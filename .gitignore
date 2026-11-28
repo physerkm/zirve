@@ -34,3 +34,6 @@ appsettings.*.Local.json
 .DS_Store
 Thumbs.db
 *.log
+
+# Firebase CLI önbelleği
+.firebase/

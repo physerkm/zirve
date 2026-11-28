@@ -1,9 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { lazy } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Layout } from '@/components/Layout';
 import { queryClient } from '@/lib/queries';
+import { isStaticSite } from '@/lib/staticSite';
 import HomePage from '@/pages/HomePage';
 import NotFoundPage, { RouteErrorPage } from '@/pages/NotFoundPage';
 
@@ -34,10 +35,15 @@ const router = createBrowserRouter([
       { path: 'problems', element: <ProblemsPage /> },
       { path: 'problems/:problemSlug', element: <ProblemPage /> },
       { path: 'problems/:problemSlug/adim-adim', element: <WalkthroughPage /> },
-      { path: 'playground', element: <PlaygroundPage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'login', element: <AuthPage key="login" mode="login" /> },
-      { path: 'register', element: <AuthPage key="register" mode="register" /> },
+      // Okuma sürümünde hesap ve kod çalıştırma yok: bu sayfalar ana sayfaya yönlenir.
+      ...(isStaticSite
+        ? ['playground', 'dashboard', 'login', 'register'].map((path) => ({ path, element: <Navigate to="/" replace /> }))
+        : [
+            { path: 'playground', element: <PlaygroundPage /> },
+            { path: 'dashboard', element: <DashboardPage /> },
+            { path: 'login', element: <AuthPage key="login" mode="login" /> },
+            { path: 'register', element: <AuthPage key="register" mode="register" /> },
+          ]),
       { path: '*', element: <NotFoundPage /> },
     ],
   },

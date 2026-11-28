@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } fr
 import { type Locale, setLocale, useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn } from '@/lib/format';
+import { isStaticSite } from '@/lib/staticSite';
 import { useLogout, useUser } from '@/lib/queries';
 import { useTheme } from '@/lib/theme';
 import { SearchBox } from './SearchBox';
@@ -28,6 +29,7 @@ const messages = defineMessages({
     openMenu: 'Menüyü aç',
     closeMenu: 'Menüyü kapat',
     tagline: 'Büyük teknoloji şirketlerinde yazılım mühendisi olmak isteyenler için konu anlatımları, testler ve kodlama pratiği.',
+    readingVersion: 'Bu, Zirve\'nin okuma sürümüdür: dersler, problemler ve testler burada; hesap, ilerleme kaydı ve kod çalıştırma tam sürümdedir.',
     skipToContent: 'İçeriğe geç',
   },
   en: {
@@ -48,6 +50,7 @@ const messages = defineMessages({
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
     tagline: 'Lessons, quizzes and coding practice for anyone who wants to become a software engineer at a big tech company.',
+    readingVersion: 'This is the reading version of Zirve: lessons, problems and quizzes are here; accounts, progress tracking and running code are in the full version.',
     skipToContent: 'Skip to content',
   },
 });
@@ -61,7 +64,9 @@ const navigationPaths = [
 
 function useNavigation() {
   const t = useMessages(messages);
-  return navigationPaths.map((item) => ({ to: item.to, label: t.navigation[item.key] }));
+  return navigationPaths
+    .filter((item) => !(isStaticSite && item.key === 'playground'))
+    .map((item) => ({ to: item.to, label: t.navigation[item.key] }));
 }
 
 export function Logo({ className }: { className?: string }) {
@@ -145,6 +150,7 @@ function UserMenu() {
     };
   }, [open]);
 
+  if (isStaticSite) return null;
   if (isLoading) return <div className="h-9 w-20 animate-pulse rounded-lg bg-surface-2" />;
 
   if (!user) {
@@ -289,6 +295,7 @@ function Footer() {
         <div>
           <Logo />
           <p className="mt-2 max-w-sm text-sm text-muted">{t.tagline}</p>
+          {isStaticSite && <p className="mt-2 max-w-sm text-xs text-subtle">{t.readingVersion}</p>}
         </div>
         <nav aria-label={t.footerMenu} className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
           {navigation.map((item) => (

@@ -129,6 +129,24 @@ content/en/
 
 CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştırır.
 
+## Okuma sürümü (zirve.web.app)
+
+Zirve'nin sunucusuz, salt okunur bir sürümü Firebase Hosting'de yayımlanır: <https://zirve.web.app>. Dersler, problemler (tanım, ipuçları, çözüm, adım adım anlatımlar) ve testler iki dilde okunabilir; testler tarayıcıda puanlanır. Hesap, ilerleme kaydı ve kod çalıştırma yalnızca tam sürümdedir.
+
+Nasıl üretilir:
+
+1. API bir veritabanıyla çalıştırılır ve `scripts/export-static.mjs` yanıtlarını iki dilde `web/dist/data/{tr,en}/…json` dosyalarına döker. Böylece içerik ayrıştırma mantığı ikinci kez yazılmaz ve okuma sürümü tam sürümle birebir aynı veriyi gösterir.
+2. Ön yüz `VITE_STATIC_SITE=true` ile derlenir: istekler bu dosyalardan karşılanır (`web/src/lib/staticSite.ts`), giriş ve kod çalıştırma gizlenir.
+3. `firebase.json` tek sayfalık uygulama yönlendirmesini, nginx'tekiyle aynı güvenlik başlıklarını ve önbellek kurallarını tanımlar.
+
+```bash
+npm run db -- start
+RateLimiting__GlobalPerMinute=100000 dotnet run --project src/Zirve.Api --launch-profile http   # ayrı bir terminalde
+VITE_STATIC_SITE=true npm --prefix web run build
+node scripts/export-static.mjs http://localhost:5080 web/dist/data
+npx firebase-tools deploy --only hosting:zirve
+```
+
 ## Docker ile çalıştırma
 
 ```bash
