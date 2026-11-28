@@ -139,6 +139,8 @@ Nasıl üretilir:
 2. Ön yüz `VITE_STATIC_SITE=true` ile derlenir: istekler bu dosyalardan karşılanır (`web/src/lib/staticSite.ts`), giriş ve kod çalıştırma gizlenir.
 3. `firebase.json` tek sayfalık uygulama yönlendirmesini, nginx'tekiyle aynı güvenlik başlıklarını ve önbellek kurallarını tanımlar.
 
+`main`'e her birleştirmede GitHub Actions (`.github/workflows/deploy-okuma.yml`) bunların hepsini yapar ve siteyi yayımlar; PR'larda yalnızca derler. Google'a giriş anahtarsızdır (Workload Identity Federation): Google tarafı yalnızca bu deponun `main` dalından gelen çalıştırmaları kabul eder, kullanılan hizmet hesabının yalnızca Firebase Hosting yetkisi vardır ve depoda saklanan bir anahtar yoktur. Elle yayımlamak için:
+
 ```bash
 npm run db -- start
 RateLimiting__GlobalPerMinute=100000 dotnet run --project src/Zirve.Api --launch-profile http   # ayrı bir terminalde
