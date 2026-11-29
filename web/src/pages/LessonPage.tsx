@@ -7,6 +7,7 @@ import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn, percent } from '@/lib/format';
 import { useLesson, useSetLessonProgress, useUser } from '@/lib/queries';
 import { buildToc } from '@/lib/toc';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -112,7 +113,7 @@ export default function LessonPage() {
           </Markdown>
 
           <footer className="mt-12 border-t border-border pt-8">
-            <div className="rounded-xl border border-border bg-surface p-5">
+            <div className={cn('rounded-xl border border-border bg-surface p-5', isStaticSite && 'hidden')}>
               {user ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>

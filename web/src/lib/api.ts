@@ -1,5 +1,6 @@
 import { getLocale, type Locale } from '@/i18n/locale';
 import { currentMessages, defineMessages } from '@/i18n/messages';
+import { isStaticSite, staticRequest } from './staticSite';
 import type { Session } from './types';
 
 /** Sunucunun RFC 9457 problem yanıtlarından üretilen hata. */
@@ -97,6 +98,9 @@ async function request<T>(
   isRetry = false,
   locale: Locale = getLocale(),
 ): Promise<T> {
+  // Okuma sürümü: istekler derleme sırasında üretilen statik dosyalardan karşılanır.
+  if (isStaticSite) return staticRequest<T>(method, path, body, locale);
+
   const isUnsafe = method !== 'GET';
 
   if (isUnsafe && csrfToken === null) {

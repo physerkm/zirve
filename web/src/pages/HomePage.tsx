@@ -4,6 +4,7 @@ import { TrackCard } from '@/components/TrackCard';
 import { ButtonLink, Card, ErrorNotice } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { useProblems, useQuizzes, useTracks, useUser } from '@/lib/queries';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -246,7 +247,7 @@ export default function HomePage() {
           ))}
         </ol>
 
-        {!user && (
+        {!user && !isStaticSite && (
           <Card className="mt-12 flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
             <div>
               <h3 className="flex items-center gap-2 text-lg font-semibold">

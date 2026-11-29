@@ -12,6 +12,7 @@ import { useEditorial, useJudge, useProblem, useSubmission, useSubmissions, useU
 import { readStorage, removeStorage, writeStorage } from '@/lib/storage';
 import type { Language, ProblemDetail } from '@/lib/types';
 import { hasWalkthrough, walkthroughPath } from '@/lib/walkthroughs';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -28,6 +29,7 @@ const messages = defineMessages({
       reset: 'Sıfırla',
       run: 'Çalıştır',
       submit: 'Gönder',
+      readingVersion: 'Okuma sürümü: kodu bu sürümde çalıştıramazsın. Problemi, ipuçlarını ve çözümü okuyabilirsin.',
       signInBefore: 'Kodunuzu çalıştırmak ve göndermek için ',
       signInLink: 'giriş yapın',
       signInAfter: '. Yazdığınız kod bu tarayıcıda saklanır.',
@@ -86,6 +88,7 @@ const messages = defineMessages({
       reset: 'Reset',
       run: 'Run',
       submit: 'Submit',
+      readingVersion: 'Reading version: you can\x27t run code here. You can read the problem, the hints and the solution.',
       signInBefore: '',
       signInLink: 'Sign in',
       signInAfter: ' to run and submit your code. The code you write is saved in this browser.',
@@ -136,7 +139,10 @@ const CodeEditor = lazy(() => import('@/components/CodeEditor'));
 
 type InfoTab = 'description' | 'hints' | 'editorial' | 'submissions';
 
-const infoTabs: readonly InfoTab[] = ['description', 'hints', 'editorial', 'submissions'];
+// Okuma sürümünde gönderim yok.
+const infoTabs: readonly InfoTab[] = isStaticSite
+  ? ['description', 'hints', 'editorial']
+  : ['description', 'hints', 'editorial', 'submissions'];
 
 const fileExtensions: Record<Language, string> = { csharp: 'cs', javascript: 'js', typescript: 'ts' };
 
@@ -257,7 +263,7 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
           {confirmingReset ? t.confirmReset : t.reset}
         </Button>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className={cn('ml-auto flex items-center gap-2', isStaticSite && 'hidden')}>
           <Button variant="secondary" size="sm" onClick={() => execute('run')} disabled={!user} loading={judge.isPending && mode === 'run'}>
             {!(judge.isPending && mode === 'run') && <Play className="size-3.5" aria-hidden />}
             {t.run}
@@ -269,7 +275,9 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         </div>
       </div>
 
-      {!user && (
+      {isStaticSite ? (
+        <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">{t.readingVersion}</p>
+      ) : !user && (
         <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">
           {t.signInBefore}
           <Link to="/login" state={{ from: location.pathname }} className="font-medium text-primary-text underline underline-offset-2">

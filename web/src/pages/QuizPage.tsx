@@ -7,6 +7,7 @@ import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn, formatDuration, percent } from '@/lib/format';
 import { useQuiz, useSubmitQuiz, useUser } from '@/lib/queries';
 import type { QuestionResult, QuizDetail, QuizQuestion } from '@/lib/types';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -228,14 +229,14 @@ function QuizRunner({ quiz }: { quiz: QuizDetail }) {
             <li>{t.intro.multipleNote}</li>
             <li>{t.intro.reviewNote}</li>
             {quiz.timeLimitMinutes && <li>{t.intro.autoSubmitNote}</li>}
-            {!user && <li>{t.intro.signInNote}</li>}
+            {!user && !isStaticSite && <li>{t.intro.signInNote}</li>}
           </ul>
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Button size="lg" onClick={start}>
               {t.intro.start}
             </Button>
-            {!user && (
+            {!user && !isStaticSite && (
               <ButtonLink to="/login" state={{ from: location.pathname }} variant="secondary" size="lg">
                 {t.intro.signIn}
               </ButtonLink>
@@ -280,7 +281,7 @@ function QuizRunner({ quiz }: { quiz: QuizDetail }) {
           />
           <p className="mt-4 text-sm text-muted">
             {passed ? t.result.passed : t.result.failed}
-            {!result.saved && t.result.notSaved}
+            {!result.saved && !isStaticSite && t.result.notSaved}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button onClick={start}>

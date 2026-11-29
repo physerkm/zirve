@@ -1,0 +1,105 @@
+name: Okuma sürümü (zirve.web.app)
+
+# main'e her birleştirmede okuma sürümü yeniden üretilir ve Firebase Hosting'e yayımlanır. PR'larda yalnızca
+# derlenir ve veri dışa aktarılır (yayın yok): okuma sürümünü bozan bir değişiklik birleştirilmeden yakalanır.
+# Kimlik doğrulama anahtarsızdır (Workload Identity Federation): GitHub her çalıştırmada kısa ömürlü bir
+# kimlik alır; Google tarafı yalnızca bu deponun (kimliğiyle) main dalından gelen çalıştırmaları kabul eder ve
+# hizmet hesabının yalnızca Firebase Hosting yetkisi vardır. Depoda saklanan bir anahtar yoktur.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # Yayınlar sıraya girer; PR derlemeleri kendi gruplarında birbirini iptal eder.
+  group: deploy-okuma-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  FIREBASE_PROJECT: zirve-42729
+  WORKLOAD_IDENTITY_PROVIDER: projects/823451394468/locations/global/workloadIdentityPools/github/providers/zirve-main
+  SERVICE_ACCOUNT: github-deploy@zirve-42729.iam.gserviceaccount.com
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  deploy:
+    name: ${{ github.ref == 'refs/heads/main' && 'Derle ve yayımla' || 'Derle (yayın yok)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Veri, gerçek API'den dökülür; API'nin bir veritabanına ihtiyacı var.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Ön yüz bağımlılıkları
+        run: npm ci
+        working-directory: web
+
+      - name: API'yi başlat (içerik açılışta veritabanına eşitlenir)
+        env:
+          ConnectionStrings__Default: Host=localhost;Port=5432;Database=zirve;Username=postgres;Password=postgres
+          # Dışa aktarma ~1000 istek atar; genel istek sınırı bu çalıştırma için yükseltilir.
+          RateLimiting__GlobalPerMinute: "100000"
+        run: |
+          dotnet build src/Zirve.Api/Zirve.Api.csproj -c Release
+          nohup dotnet run --project src/Zirve.Api -c Release --no-build --launch-profile http > api.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:5080/health/ready > /dev/null && exit 0
+            sleep 2
+          done
+          cat api.log
+          exit 1
+
+      - name: Ön yüzü okuma modunda derle
+        run: npm run build
+        working-directory: web
+        env:
+          VITE_STATIC_SITE: "true"
+
+      - name: Veriyi dışa aktar
+        run: node scripts/export-static.mjs http://localhost:5080 web/dist/data
+
+      - name: Google'a anahtarsız giriş
+        if: github.ref == 'refs/heads/main'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.SERVICE_ACCOUNT }}
+
+      - name: Firebase Hosting'e yayımla
+        if: github.ref == 'refs/heads/main'
+        run: npx --yes firebase-tools@15 deploy --only hosting:zirve --project "$FIREBASE_PROJECT" --non-interactive --message "${GITHUB_SHA::7}"
+
+      - name: API günlüğü
+        if: failure()
+        run: cat api.log || true

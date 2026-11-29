@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn, languageLabels } from '@/lib/format';
 import type { Language } from '@/lib/types';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -143,7 +144,7 @@ function CodeBlock({ node, children, playground }: { node?: HastNode; children?:
       <div className="flex h-9 items-center justify-between border-b border-border px-3">
         <span className="text-xs font-medium text-muted">{languageLabel}</span>
         <div className="flex items-center gap-1">
-          {playground && runnable && (
+          {playground && runnable && !isStaticSite && (
             <Link
               to="/playground"
               state={{ language: runnable, code: text }}
