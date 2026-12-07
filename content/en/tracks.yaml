@@ -91,16 +91,30 @@
       title: Reference
       description: Clean Code checklist, the review process, a glossary and resources.
 
+- slug: web-temelleri
+  title: Web Frontend Fundamentals
+  description: HTML5, CSS3, responsive and cross-browser interfaces, jQuery, Bootstrap and frontend development tools.
+  modules:
+    - slug: html-css
+      title: HTML and CSS
+      description: Semantic HTML5, accessibility, CSS3 layout systems and responsive design.
+    - slug: kutuphaneler
+      title: jQuery and Bootstrap
+      description: Two classic libraries that are still widespread, and their modern counterparts.
+    - slug: araclar
+      title: Development Tools
+      description: npm, bundling with Webpack and debugging with Chrome DevTools.
+
 - slug: javascript
   title: JavaScript
-  description: How the language really works. Types, closures, prototypes, the event loop and asynchronous programming.
+  description: How the language really works. Types, closures, prototypes, modules, the event loop, REST requests and RxJS.
   modules:
     - slug: temeller
       title: Core Language
-      description: Types, scope, closures, this and prototypes.
+      description: Types, scope, closures, this, prototypes and modular, clean code.
     - slug: asenkron
       title: Asynchronous JavaScript
-      description: The event loop, Promises and async/await.
+      description: The event loop, Promises, async/await, REST requests and RxJS.
 
 - slug: typescript
   title: TypeScript
@@ -123,6 +137,17 @@
     - slug: ileri
       title: Advanced Topics
       description: State management, data fetching, testing and performance.
+
+- slug: flutter
+  title: Dart and Flutter
+  description: Mobile and web interfaces from a single codebase with the Dart language and Flutter. The widget tree, state, layout and network requests.
+  modules:
+    - slug: dart
+      title: The Dart Language
+      description: Types, null safety, classes, Futures and Streams.
+    - slug: flutter
+      title: Flutter
+      description: Widgets, state management, responsive layout and HTTP requests.
 
 - slug: veritabanlari
   title: Databases

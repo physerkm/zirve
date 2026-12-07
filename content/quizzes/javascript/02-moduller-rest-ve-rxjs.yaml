@@ -1,0 +1,208 @@
+title: Modüller, REST ve RxJS
+description: ES modülleri ve temiz kod, fetch ile REST istekleri, yarış durumları ve RxJS operatörleri üzerine sorular.
+level: intermediate
+timeLimitMinutes: 18
+questions:
+  - q: "Sunucu `await fetch('/api/orders/999')` isteğine `404 Not Found` döndürürse ne olur?"
+    options:
+      - "`fetch` bir `TypeError` ile reddeder ve `catch` bloğu çalışır."
+      - "`fetch` `null` döndürür."
+      - "Promise başarıyla tamamlanır; `response.ok` `false`, `response.status` `404` olur."
+      - "Tarayıcı isteği otomatik olarak yeniden dener."
+    answer: 3
+    difficulty: easy
+    why: |
+      `fetch` yalnızca ağ hatasında (ya da istek iptal edildiğinde) reddeder. `404` ve `500` de birer HTTP yanıtıdır; Promise başarıyla tamamlanır. Bu yüzden her istekten sonra `if (!response.ok) throw ...` gibi bir denetim gerekir. Axios ise 2xx dışındaki yanıtlarda varsayılan olarak reddeder.
+
+  - q: |
+      Aşağıdaki iki ES modülü verildiğinde `main.js` çalıştırılırsa ne olur?
+
+      ```javascript
+      // counter.js
+      export let count = 0;
+      export function increment() { count++; }
+
+      // main.js
+      import { count, increment } from './counter.js';
+      increment();
+      console.log(count);
+      count = 10;
+      ```
+    options:
+      - "`0` yazdırır, sonra `count` 10 olur."
+      - "`1` yazdırır, sonra `count = 10` satırı `TypeError` fırlatır."
+      - "`0` yazdırır, sonra `count = 10` satırı `TypeError` fırlatır."
+      - "`1` yazdırır, sonra `count` 10 olur."
+    answer: 2
+    difficulty: hard
+    why: |
+      ES modüllerinde içe aktarılan adlar değerin kopyası değil, **canlı ve salt okunur bağlardır**. `increment()` modülün içindeki `count`'u artırır ve `main.js` güncel değeri, yani `1`'i görür. İçe aktarılan bir bağa atama yapmak ise `TypeError: Assignment to constant variable.` fırlatır; değeri yalnızca onu export eden modül değiştirebilir. CommonJS'te `const { count } = require(...)` değeri kopyaladığı için `0` okunurdu.
+
+  - q: |
+      Aşağıdaki kodun çıktısı nedir?
+
+      ```javascript
+      const pipe = (...fns) => (x) => fns.reduce((acc, fn) => fn(acc), x);
+      const double = (n) => n * 2;
+      const inc = (n) => n + 1;
+
+      console.log(pipe(double, inc)(5), pipe(inc, double)(5));
+      ```
+    options:
+      - "11 12"
+      - "12 11"
+      - "11 11"
+      - "12 12"
+    answer: 1
+    difficulty: easy
+    why: |
+      `pipe` fonksiyonları soldan sağa uygular. `pipe(double, inc)(5)`: önce `5 * 2 = 10`, sonra `10 + 1 = 11`. `pipe(inc, double)(5)`: önce `5 + 1 = 6`, sonra `6 * 2 = 12`. Kompozisyonda sıra önemlidir; `compose` ise aynı işi sağdan sola yapar.
+
+  - q: |
+      Aşağıdaki kodun çıktısı nedir?
+
+      ```javascript
+      const original = [3, 1, 2];
+      const copy = original;
+      copy.sort();
+      const sorted = original.toSorted((a, b) => b - a);
+      console.log(original, sorted);
+      ```
+    options:
+      - "[3, 1, 2] [3, 2, 1]"
+      - "[1, 2, 3] [1, 2, 3]"
+      - "[3, 1, 2] [1, 2, 3]"
+      - "[1, 2, 3] [3, 2, 1]"
+    answer: 4
+    difficulty: medium
+    why: |
+      `const copy = original` diziyi kopyalamaz; iki değişken **aynı** diziyi gösterir. `sort` diziyi yerinde değiştirdiği için `original` da `[1, 2, 3]` olur. `toSorted` (ES2023) ise diziyi değiştirmeden yeni, sıralanmış bir dizi döndürür: azalan sırada `[3, 2, 1]`. Gerçek bir kopya için `[...original]` ya da doğrudan `toSorted` kullanılır.
+
+  - q: |
+      Aşağıdaki kodun çıktısı nedir?
+
+      ```javascript
+      const fakeFetch = (term, ms) =>
+        new Promise((resolve) => setTimeout(() => resolve(term), ms));
+
+      let shown = '';
+      async function search(term, ms) {
+        shown = await fakeFetch(term, ms);
+      }
+
+      search('ja', 200);
+      search('java', 50);
+      setTimeout(() => console.log(shown), 300);
+      ```
+    options:
+      - "java"
+      - "ja"
+      - "\"\" (boş dizgi)"
+      - "undefined"
+    answer: 2
+    difficulty: hard
+    why: |
+      Bu bir **yarış durumudur**. `'java'` isteği 50 ms'de tamamlanır ve `shown`'a yazılır; `'ja'` isteği 200 ms'de tamamlanır ve onun üzerine yazar. 300 ms'de ekranda kullanıcının son yazdığı terimin değil, eski terimin sonucu vardır. Çözüm: yeni istek başlarken öncekini `AbortController` ile iptal etmek, yalnızca son isteğin yanıtını kabul etmek ya da RxJS'te `switchMap` kullanmak.
+
+  - q: "Aşağıdaki HTTP metotlarından hangileri idempotenttir? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "`GET`"
+      - "`POST`"
+      - "`PUT`"
+      - "`DELETE`"
+    answer: [1, 3, 4]
+    difficulty: medium
+    why: |
+      İdempotent bir istek bir ya da on kez gönderilse de sunucuda aynı sonucu bırakır. `GET` hiçbir şeyi değiştirmez; `PUT` kaynağı her seferinde aynı değerle değiştirir; `DELETE` ikinci kez çalıştığında kaynak zaten silinmiştir. `POST` ise her çağrıda yeni bir kaynak (ör. yeni sipariş) oluşturabilir. Bu yüzden otomatik yeniden deneme yalnızca idempotent isteklerde yapılır; `POST` için sunucunun `Idempotency-Key` desteği gerekir.
+
+  - q: "`https://app.example.com` sayfası, `https://api.example.com` adresine `Content-Type: application/json` ve `Authorization` başlıklarıyla bir `POST` isteği gönderiyor. Tarayıcı ilk olarak ne yapar?"
+    options:
+      - "Önce bir `OPTIONS` preflight isteği gönderir; sunucu izin verirse asıl `POST` isteğini gönderir."
+      - "İsteği doğrudan gönderir; CORS yalnızca `GET` isteklerini etkiler."
+      - "İsteği engeller; farklı alt alan adlarına hiçbir koşulda istek gönderilemez."
+      - "`Authorization` başlığını silip isteği basit istek olarak gönderir."
+    answer: 1
+    difficulty: medium
+    why: |
+      Alt alan adı farklı olduğu için iki adres farklı kökendir. `application/json` içerik türü ve `Authorization` başlığı isteği "basit" olmaktan çıkarır; tarayıcı önce `OPTIONS` ile sunucuya bu metot ve başlıklara izin verip vermediğini sorar. Sunucu uygun `Access-Control-Allow-*` başlıklarıyla yanıt verirse asıl istek gönderilir. CORS'un çözümü sunucudadır.
+
+  - q: |
+      Aşağıdaki kodun çıktısı nedir?
+
+      ```javascript
+      const promise = new Promise((resolve) => {
+        console.log('P');
+        resolve();
+      });
+
+      const observable = {
+        subscribe(observer) {
+          console.log('O');
+          observer.next(1);
+        },
+      };
+
+      console.log('X');
+      observable.subscribe({ next: () => console.log('N') });
+      ```
+    options:
+      - "X P O N"
+      - "P X O N"
+      - "X O N P"
+      - "P O N X"
+    answer: 2
+    difficulty: medium
+    why: |
+      Promise **eager**'dır: yürütücü fonksiyonu Promise oluşturulduğu anda, eşzamanlı olarak çalışır ve önce `P` yazılır. Observable ise **lazy**'dir: üretici kod yalnızca `subscribe` çağrıldığında çalışır. Bu yüzden önce `X`, sonra abonelikle birlikte `O` ve `N` gelir. Bu, RxJS'teki Observable'ların da temel davranışıdır: abone olunmayan bir HTTP Observable'ı istek göndermez.
+
+  - q: "Arama kutusunda kullanıcı yazdıkça istek atılıyor. Yeni bir terim geldiğinde önceki isteğin iptal edilip yalnızca son terimin sonucunun gösterilmesi için hangi RxJS operatörü kullanılır?"
+    options:
+      - "`mergeMap`"
+      - "`concatMap`"
+      - "`switchMap`"
+      - "`exhaustMap`"
+    answer: 3
+    difficulty: easy
+    why: |
+      `switchMap` yeni bir değer geldiğinde önceki iç Observable'dan çıkar (isteği iptal eder) ve yenisine geçer; böylece eski yanıt yenisini ezemez. Tipik zincir: `debounceTime` → `distinctUntilChanged` → `switchMap`. `mergeMap` hepsini paralel çalıştırır, `concatMap` sıraya koyar, `exhaustMap` mevcut istek sürerken yenileri yok sayar.
+
+  - q: "Kullanıcı \"Ödemeyi tamamla\" düğmesine hızlıca üç kez tıklıyor. İlk istek sürerken gelen tıklamaların **yok sayılmasını** istiyorsunuz. Hangi operatörü kullanırsınız?"
+    options:
+      - "`switchMap`"
+      - "`mergeMap`"
+      - "`concatMap`"
+      - "`exhaustMap`"
+    answer: 4
+    difficulty: medium
+    why: |
+      `exhaustMap`, iç Observable bitene kadar gelen yeni değerleri yok sayar; çift tıklamayla ikinci bir ödeme gönderilmez. `mergeMap` üç ödeme gönderir, `concatMap` üçünü sırayla gönderir. `switchMap` ise öncekinden çıkar ama iptal edilen `POST` sunucuda zaten işlenmiş olabilir; yazma isteklerinde tehlikelidir.
+
+  - q: "Başlangıç değeri zorunlu olan, güncel değeri tutan ve yeni bir aboneye o anki değeri hemen veren Subject türü hangisidir?"
+    options:
+      - "`BehaviorSubject`"
+      - "`Subject`"
+      - "`ReplaySubject`"
+      - "`AsyncSubject`"
+    answer: 1
+    difficulty: easy
+    why: |
+      `BehaviorSubject(initial)` her zaman bir güncel değere sahiptir (`.value` ile okunur) ve yeni aboneye onu hemen yayar; bu yüzden oturumdaki kullanıcı ya da sepet gibi durumlar için kullanılır. `Subject` yeni aboneye geçmişten hiçbir şey vermez, `ReplaySubject(n)` son `n` değeri tekrar oynatır ama başlangıç değeri almaz, `AsyncSubject` yalnızca tamamlandığında son değeri verir.
+
+  - q: |
+      Aşağıdaki kodda ne olur?
+
+      ```typescript
+      import { interval, lastValueFrom } from 'rxjs';
+
+      const value = await lastValueFrom(interval(1000));
+      console.log(value);
+      ```
+    options:
+      - "1 saniye sonra `0` yazdırır."
+      - "`EmptyError` ile reddeder."
+      - "Promise hiç sonuçlanmaz; `console.log` hiçbir zaman çalışmaz."
+      - "Her saniye yeni bir değer yazdırır."
+    answer: 3
+    difficulty: hard
+    why: |
+      `lastValueFrom`, kaynağın **tamamlanmasını** bekleyip son değeri verir. `interval` hiç tamamlanmadığı için Promise asla sonuçlanmaz. İlk değer yeterliyse `firstValueFrom` kullanılır (1 saniye sonra `0`), ya da kaynak `take(n)` ile sınırlandırılır. `EmptyError`, kaynak hiç değer yaymadan **tamamlandığında** oluşur.

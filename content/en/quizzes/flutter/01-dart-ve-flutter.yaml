@@ -1,0 +1,173 @@
+title: Dart and Flutter
+description: Questions on null safety, const, Streams, the event loop, isolates, sealed classes, the State lifecycle, Keys, layout errors, and the differences between web and mobile.
+questions:
+  - q: "Which is true about `final` and `const` in Dart?"
+    options:
+      - "A `final` value must be known at compile time; a `const` can be assigned at runtime."
+      - "A `const` value must be known at compile time and is deeply immutable; a `final` is assigned once at runtime."
+      - "They are the same; `const` can only be used for class fields."
+      - "You cannot add elements to a list declared with `final`."
+    why: |
+      `final` prevents the variable from being reassigned; its value can be determined at runtime (`final now = DateTime.now()`) and the object it points to can change, so you can call `add` on a `final` list. `const`, on the other hand, must be known at compile time, is deeply immutable, and `const` objects with the same value are shared as a single instance. Flutter's `const` widget optimization relies on this sharing.
+
+  - q: |
+      What is the output of the following Dart code?
+
+      ```dart
+      import 'dart:async';
+
+      void main() {
+        print('1');
+        Future(() => print('2'));
+        scheduleMicrotask(() => print('3'));
+        Future.microtask(() => print('4'));
+        print('5');
+      }
+      ```
+    options:
+      - "1 2 3 4 5"
+      - "1 5 2 3 4"
+      - "1 5 3 4 2"
+      - "1 3 4 5 2"
+    why: |
+      The synchronous code runs first: `1`, `5`. Then **all microtasks** are processed in the order they were added: `3`, `4`. `Future(() => ...)` puts the computation on the **event queue** (like `setTimeout(fn, 0)` in JavaScript), so `2` is printed last. Unlike `new Promise(executor)` in JavaScript, the `Future` constructor doesn't run the given function immediately.
+
+  - q: |
+      What happens when the following code runs?
+
+      ```dart
+      String? nickname;
+
+      void main() {
+        print(nickname!.length);
+      }
+      ```
+    options:
+      - "It is a compile error."
+      - "It prints `0`."
+      - "It prints `null`."
+      - "It throws an error at runtime."
+    why: |
+      `!` (the null assertion) tells the compiler "this value isn't null", so the code compiles. But because `nickname` is null, a "Null check operator used on a null value" error is thrown at runtime. The safe way is to write `nickname?.length ?? 0`; every `!` is a potential runtime error.
+
+  - q: |
+      What happens in the following code?
+
+      ```dart
+      final stream = Stream.fromIterable([1, 2, 3]);
+      stream.listen(print);
+      stream.listen(print);
+      ```
+    options:
+      - "It prints `1 2 3 1 2 3`."
+      - "The second `listen` call throws a `StateError`."
+      - "It prints `1 1 2 2 3 3`."
+      - "It prints nothing; Streams are lazy."
+    why: |
+      `Stream.fromIterable` produces a **single-subscription** Stream; it can be listened to only once, and the second `listen` throws a `StateError` with the message "Stream has already been listened to". If you need several listeners, use `StreamController.broadcast()` or `stream.asBroadcastStream()`.
+
+  - q: |
+      What happens if `class Triangle extends Shape {}` is added to the following code, **in the same file**?
+
+      ```dart
+      sealed class Shape {}
+      class Circle extends Shape { Circle(this.r); final double r; }
+      class Square extends Shape { Square(this.side); final double side; }
+
+      double area(Shape shape) => switch (shape) {
+        Circle c => 3.14 * c.r * c.r,
+        Square s => s.side * s.side,
+      };
+      ```
+    options:
+      - "A compile error: the `switch` expression is no longer exhaustive."
+      - "The code compiles; an error is thrown at runtime when a `Triangle` arrives."
+      - "The code compiles; it returns `null` for a `Triangle`."
+      - "The code compiles, because a default branch is implicit for `switch` on sealed classes."
+    why: |
+      All subtypes of a `sealed` class must be defined in the same library, so the compiler knows every case and checks whether the `switch` expression is exhaustive. When a new subtype is added, every `switch` that doesn't handle it **fails to compile**. This moves the error from runtime to compile time; it's similar to exhaustiveness checking for discriminated unions in TypeScript.
+
+  - q: "Which property distinguishes isolates in Dart from classic threads?"
+    options:
+      - "Isolates share the same memory, but Dart manages the locks automatically."
+      - "Isolates can only be used for I/O work such as network and file access."
+      - "Isolates share the same event loop as the main isolate."
+      - "Each isolate has its own memory and event loop; they don't share memory, they exchange messages."
+    why: |
+      Because isolates don't share memory, no locks are needed and no data races occur; each isolate's garbage collector doesn't pause the others. The cost is that messages are generally copied. CPU-heavy work (parsing large JSON, image processing) is moved to a separate isolate with `Isolate.run` or Flutter's `compute`; I/O already doesn't block the event loop.
+
+  - q: "While the counter on screen is at 5, you change the color of a `Text` widget and do a **hot reload**. What happens?"
+    options:
+      - "The app starts over and the counter becomes 0."
+      - "The change doesn't appear; the app has to be recompiled."
+      - "The new color appears and the counter stays at 5."
+      - "`initState` runs again and the counter goes back to its initial value."
+    why: |
+      Hot reload injects the changed code into the Dart VM running with JIT and rebuilds the widget tree; **State is preserved**, and `main()` and `initState` don't run again. Hot restart, by contrast, starts the app over and resets State. Neither is enough for native code changes; those require a full rebuild.
+
+  - q: "Where should an `AnimationController` and a `StreamSubscription` created in a State object be closed?"
+    options:
+      - "At the end of the `build` method"
+      - "Inside `dispose`"
+      - "Inside `didUpdateWidget`"
+      - "There's no need to close them; the garbage collector takes care of it."
+    why: |
+      Resources created in `initState` are closed in `dispose`, which is called when the element is permanently removed from the tree (`controller.dispose()`, `subscription.cancel()`), followed by a call to `super.dispose()`. Controllers and subscriptions that aren't closed lead to memory leaks and "setState() called after dispose()" errors. `build` is called very often and must be free of side effects.
+
+  - q: |
+      `TodoTile` is a StatefulWidget and keeps each item's checkbox state in its own State. What happens when the `todos` list is reordered, and what is the fix?
+
+      ```dart
+      Column(
+        children: [
+          for (final todo in todos) TodoTile(todo: todo),
+        ],
+      )
+      ```
+    options:
+      - "Flutter automatically matches items by their content; there's no problem."
+      - "All the States are reset; the fix is to make the widget `const`."
+      - "It is a compile error; keys are mandatory in lists."
+      - "The States stay in their positions and show up on the wrong items; the fix is to provide `key: ValueKey(todo.id)`."
+    why: |
+      Without keys, Flutter matches elements by **type and position**. Because all the items are of the same type, the elements (and their States) stay in place and are merely attached to the new widgets: the checkbox state moves to another item. A `ValueKey` built from a stable identity makes the element move together with the right item. Using the array index as the key doesn't solve the same problem.
+
+  - q: "When you put a `ListView` directly inside a `Column`, you get a \"Vertical viewport was given unbounded height\" error. Which is the most appropriate fix?"
+    options:
+      - "Wrap the `ListView` in `Expanded`"
+      - "Replace the `Column` with a `Row`"
+      - "Add `const` in front of the `ListView`"
+      - "Give the `Column` `mainAxisSize: MainAxisSize.max`"
+    why: |
+      A Column gives its non-flexible children **unbounded** height along the vertical axis; a ListView, being scrollable, wants to grow as much as possible and can't choose a size. `Expanded` gives the ListView the remaining space in the Column as a tight constraint. `shrinkWrap: true` also fixes the error, but because it measures every item, it's expensive for long lists.
+
+  - q: |
+      What is the problem with the following code?
+
+      ```dart
+      @override
+      Widget build(BuildContext context) {
+        return FutureBuilder<List<Product>>(
+          future: repository.fetchProducts(),
+          builder: (context, snapshot) {
+            // loading / error / data
+          },
+        );
+      }
+      ```
+    options:
+      - "`FutureBuilder` only works with Streams."
+      - "The `future` parameter must be given an `async` function."
+      - "A new request is fired on every rebuild; the Future should be created once in `initState`."
+      - "There is no problem; Flutter automatically caches the same Future."
+    why: |
+      `build` is called often and must be pure. If the Future is created inside build, every rebuild starts a new request; when FutureBuilder sees the new Future, it goes back to the "loading" state. The right approach is to create the Future once in `initState` (or in the state management layer), store it in a field, and replace it with `setState` on retry.
+
+  - q: "Which statements about the differences between Flutter web and mobile are true? (More than one answer is correct.)"
+    options:
+      - "CORS applies only on the web; the server must allow the request for it to work."
+      - "`Platform.isAndroid` from `dart:io` can also be used safely on the web."
+      - "On the web, `compute` runs on the main thread, not in a separate isolate."
+      - "Mobile apps also perform CORS checks, like browsers do."
+    why: |
+      CORS is a browser security rule: on the web, the browser makes the request, so the server must allow it with `Access-Control-Allow-Origin`; mobile apps have no such check. Because there are no isolates on the web, `compute` runs on the main thread. `dart:io` doesn't exist on the web; to find out the platform, use `kIsWeb` and `Theme.of(context).platform`.

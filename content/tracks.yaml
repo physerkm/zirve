@@ -104,18 +104,34 @@
       title: Başvuru
       description: Clean Code kontrol listesi, review süreci, sözlük ve kaynaklar.
 
+- slug: web-temelleri
+  title: Web Önyüz Temelleri
+  description: HTML5, CSS3, responsive ve tarayıcılar arası uyumlu arayüzler, jQuery, Bootstrap ve önyüz geliştirme araçları.
+  icon: layout
+  accent: red
+  modules:
+    - slug: html-css
+      title: HTML ve CSS
+      description: Semantik HTML5, erişilebilirlik, CSS3 düzen sistemleri ve responsive tasarım.
+    - slug: kutuphaneler
+      title: jQuery ve Bootstrap
+      description: Hâlâ yaygın olan iki klasik kütüphane ve modern karşılıkları.
+    - slug: araclar
+      title: Geliştirme Araçları
+      description: npm, Webpack ile paketleme ve Chrome DevTools ile hata ayıklama.
+
 - slug: javascript
   title: JavaScript
-  description: Dilin gerçekte nasıl çalıştığı. Tipler, closure, prototipler, event loop ve asenkron programlama.
+  description: Dilin gerçekte nasıl çalıştığı. Tipler, closure, prototipler, modüller, event loop, REST istekleri ve RxJS.
   icon: javascript
   accent: yellow
   modules:
     - slug: temeller
       title: Dilin Çekirdeği
-      description: Tipler, kapsam, closure, this ve prototipler.
+      description: Tipler, kapsam, closure, this, prototipler ve modüler, temiz kod.
     - slug: asenkron
       title: Asenkron JavaScript
-      description: Event loop, Promise ve async/await.
+      description: Event loop, Promise, async/await, REST istekleri ve RxJS.
 
 - slug: typescript
   title: TypeScript
@@ -142,6 +158,19 @@
     - slug: ileri
       title: İleri Konular
       description: Durum yönetimi, veri çekme, test ve performans.
+
+- slug: flutter
+  title: Dart ve Flutter
+  description: Dart dili ve Flutter ile tek kod tabanından mobil ve web arayüzleri. Widget ağacı, durum, düzen ve ağ istekleri.
+  icon: mobile
+  accent: purple
+  modules:
+    - slug: dart
+      title: Dart Dili
+      description: Tipler, null safety, sınıflar, Future ve Stream.
+    - slug: flutter
+      title: Flutter
+      description: Widget'lar, durum yönetimi, responsive düzen ve HTTP istekleri.
 
 - slug: veritabanlari
   title: Veritabanları

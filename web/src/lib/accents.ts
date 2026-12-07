@@ -15,6 +15,8 @@ const accents: Record<string, { icon: string; bar: string }> = {
   slate: { icon: 'bg-slate-500/12 text-slate-700 dark:text-slate-300', bar: 'bg-slate-500' },
   lime: { icon: 'bg-lime-500/15 text-lime-700 dark:text-lime-400', bar: 'bg-lime-500' },
   fuchsia: { icon: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-400', bar: 'bg-fuchsia-500' },
+  red: { icon: 'bg-red-500/12 text-red-700 dark:text-red-400', bar: 'bg-red-500' },
+  purple: { icon: 'bg-purple-500/12 text-purple-700 dark:text-purple-400', bar: 'bg-purple-500' },
 };
 
 const fallback = { icon: 'bg-primary-soft text-primary-text', bar: 'bg-primary' };

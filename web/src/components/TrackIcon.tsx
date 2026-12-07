@@ -12,8 +12,10 @@ import {
   GitBranch,
   Hammer,
   Hash,
+  LayoutTemplate,
   Network,
   Server,
+  Smartphone,
   type LucideIcon,
 } from 'lucide-react';
 import { accentIconClass } from '@/lib/accents';
@@ -34,6 +36,8 @@ const icons: Record<string, LucideIcon> = {
   hammer: Hammer,
   cloud: Cloud,
   git: GitBranch,
+  layout: LayoutTemplate,
+  mobile: Smartphone,
 };
 
 const boxSizes = { sm: 'size-8 rounded-lg', md: 'size-11 rounded-xl', lg: 'size-14 rounded-2xl' };

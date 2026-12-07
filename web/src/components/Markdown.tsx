@@ -2,7 +2,9 @@ import { Check, Copy, SquareTerminal } from 'lucide-react';
 import { lazy, memo, Suspense, useState, type ComponentProps } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { Link } from 'react-router';
+import dart from 'highlight.js/lib/languages/dart';
 import rehypeHighlight from 'rehype-highlight';
+import { common } from 'lowlight';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 import { defineMessages, useMessages } from '@/i18n/messages';
@@ -37,7 +39,8 @@ const remarkPlugins: Plugins = [remarkGfm];
 const rehypePlugins: Plugins = [
   rehypeSlug,
   // detect: false -> yalnızca dili belirtilmiş bloklar renklendirilir (yanlış tahmin yok).
-  [rehypeHighlight, { detect: false, aliases: { plaintext: ['text', 'txt'], csharp: ['cs'], bash: ['sh', 'shell', 'powershell'] } }],
+  // Dart, lowlight'ın "common" kümesinde yok; Flutter dersleri için eklenir.
+  [rehypeHighlight, { detect: false, languages: { ...common, dart }, aliases: { plaintext: ['text', 'txt'], csharp: ['cs'], bash: ['sh', 'shell', 'powershell'] } }],
 ];
 
 const codeLanguageLabels: Record<string, string> = {
@@ -53,7 +56,9 @@ const codeLanguageLabels: Record<string, string> = {
   xml: 'XML',
   html: 'HTML',
   css: 'CSS',
+  scss: 'SCSS',
   http: 'HTTP',
+  dart: 'Dart',
 };
 
 // Adı dile göre değişen kod dilleri; etiketleri sözlükten gelir.
