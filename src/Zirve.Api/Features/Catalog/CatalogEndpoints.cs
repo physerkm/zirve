@@ -12,6 +12,7 @@ public sealed record TrackSummary(
     string Description,
     string Icon,
     string Accent,
+    string Category,
     int LessonCount,
     int TotalMinutes,
     int QuizCount,
@@ -90,6 +91,7 @@ public static class CatalogEndpoints
                 Description = en ? track.DescriptionEn : track.Description,
                 track.Icon,
                 track.Accent,
+                track.Category,
                 LessonCount = db.Lessons.Count(lesson => lesson.TrackId == track.Id),
                 TotalMinutes = db.Lessons.Where(lesson => lesson.TrackId == track.Id).Sum(lesson => lesson.Minutes),
                 QuizCount = track.Quizzes.Count,
@@ -106,7 +108,7 @@ public static class CatalogEndpoints
 
         return TypedResults.Ok(tracks
             .Select(track => new TrackSummary(
-                track.Slug, track.Title, track.Description, track.Icon, track.Accent,
+                track.Slug, track.Title, track.Description, track.Icon, track.Accent, track.Category,
                 track.LessonCount, track.TotalMinutes, track.QuizCount, completed.GetValueOrDefault(track.Id)))
             .ToList());
     }

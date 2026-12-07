@@ -103,6 +103,11 @@ public static partial class ContentLoader
             Require(definition.Title, where, "title", errors);
             Require(definition.Description, where, "description", errors);
 
+            if (!IsSlug(definition.Category))
+            {
+                errors.Add($"{where}: category zorunlu ve slug biçiminde olmalı.");
+            }
+
             var modules = new List<ModuleContent>();
             var seenModules = new HashSet<string>(StringComparer.Ordinal);
             var seenLessons = new HashSet<string>(StringComparer.Ordinal);
@@ -131,7 +136,7 @@ public static partial class ContentLoader
             if (modules.Count > 0)
             {
                 tracks.Add(new TrackContent(
-                    definition.Slug, definition.Title, definition.Description, definition.Icon, definition.Accent, trackIndex + 1, modules));
+                    definition.Slug, definition.Title, definition.Description, definition.Icon, definition.Accent, definition.Category, trackIndex + 1, modules));
             }
         }
 
@@ -845,6 +850,9 @@ public static partial class ContentLoader
         public string Icon { get; set; } = string.Empty;
 
         public string Accent { get; set; } = string.Empty;
+
+        /// <summary>Yolun listelerde gruplandığı kategori; başlıkları ve sırası arayüzde tanımlıdır.</summary>
+        public string Category { get; set; } = string.Empty;
 
         public List<ModuleYaml> Modules { get; set; } = [];
     }

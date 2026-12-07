@@ -60,6 +60,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             track.Property(t => t.DescriptionEn).HasMaxLength(600);
             track.Property(t => t.Icon).HasMaxLength(40);
             track.Property(t => t.Accent).HasMaxLength(40);
+            track.Property(t => t.Category).HasMaxLength(40);
             track.HasIndex(t => t.Slug).IsUnique();
         });
 

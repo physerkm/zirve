@@ -20,6 +20,7 @@ const WalkthroughPage = lazy(() => import('@/pages/WalkthroughPage'));
 const PlaygroundPage = lazy(() => import('@/pages/PlaygroundPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const AuthPage = lazy(() => import('@/pages/AuthPage'));
+const AboutPage = lazy(() => import('@/pages/AboutPage'));
 
 const router = createBrowserRouter([
   {
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { path: 'tracks', element: <TracksPage /> },
       { path: 'tracks/:trackSlug', element: <TrackPage /> },
       { path: 'tracks/:trackSlug/:lessonSlug', element: <LessonPage /> },
+      { path: 'about', element: <AboutPage /> },
       { path: 'quizzes', element: <QuizzesPage /> },
       { path: 'quizzes/:quizSlug', element: <QuizPage /> },
       { path: 'problems', element: <ProblemsPage /> },

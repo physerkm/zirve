@@ -839,6 +839,12 @@ namespace Zirve.Api.Data.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("accent");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(600)
