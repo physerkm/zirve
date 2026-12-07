@@ -1,0 +1,182 @@
+title: Modules, REST, and RxJS
+description: Questions on ES modules and clean code, REST requests with fetch, race conditions, and RxJS operators.
+questions:
+  - q: "What happens if the server responds to `await fetch('/api/orders/999')` with `404 Not Found`?"
+    options:
+      - "`fetch` rejects with a `TypeError` and the `catch` block runs."
+      - "`fetch` returns `null`."
+      - "The Promise fulfills; `response.ok` is `false` and `response.status` is `404`."
+      - "The browser retries the request automatically."
+    why: |
+      `fetch` rejects only on a network error (or when the request is aborted). A `404` or `500` is still an HTTP response; the Promise fulfills. That's why every request needs a check such as `if (!response.ok) throw ...`. Axios, by contrast, rejects on non-2xx responses by default.
+
+  - q: |
+      Given the two ES modules below, what happens when `main.js` runs?
+
+      ```javascript
+      // counter.js
+      export let count = 0;
+      export function increment() { count++; }
+
+      // main.js
+      import { count, increment } from './counter.js';
+      increment();
+      console.log(count);
+      count = 10;
+      ```
+    options:
+      - "It prints `0`, then `count` becomes 10."
+      - "It prints `1`, then the line `count = 10` throws a `TypeError`."
+      - "It prints `0`, then the line `count = 10` throws a `TypeError`."
+      - "It prints `1`, then `count` becomes 10."
+    why: |
+      In ES modules, imported names are not copies of values; they are **live, read-only bindings**. `increment()` increments the `count` inside the module, and `main.js` sees the current value, `1`. Assigning to an imported binding, however, throws `TypeError: Assignment to constant variable.`; only the module that exports the value can change it. In CommonJS, `const { count } = require(...)` copies the value, so it would read `0`.
+
+  - q: |
+      What is the output of the following code?
+
+      ```javascript
+      const pipe = (...fns) => (x) => fns.reduce((acc, fn) => fn(acc), x);
+      const double = (n) => n * 2;
+      const inc = (n) => n + 1;
+
+      console.log(pipe(double, inc)(5), pipe(inc, double)(5));
+      ```
+    options:
+      - "11 12"
+      - "12 11"
+      - "11 11"
+      - "12 12"
+    why: |
+      `pipe` applies the functions from left to right. `pipe(double, inc)(5)`: first `5 * 2 = 10`, then `10 + 1 = 11`. `pipe(inc, double)(5)`: first `5 + 1 = 6`, then `6 * 2 = 12`. Order matters in composition; `compose` does the same job from right to left.
+
+  - q: |
+      What is the output of the following code?
+
+      ```javascript
+      const original = [3, 1, 2];
+      const copy = original;
+      copy.sort();
+      const sorted = original.toSorted((a, b) => b - a);
+      console.log(original, sorted);
+      ```
+    options:
+      - "[3, 1, 2] [3, 2, 1]"
+      - "[1, 2, 3] [1, 2, 3]"
+      - "[3, 1, 2] [1, 2, 3]"
+      - "[1, 2, 3] [3, 2, 1]"
+    why: |
+      `const copy = original` doesn't copy the array; both variables point to **the same** array. Because `sort` modifies the array in place, `original` also becomes `[1, 2, 3]`. `toSorted` (ES2023), on the other hand, returns a new sorted array without modifying the original: `[3, 2, 1]` in descending order. For a real copy, use `[...original]` or `toSorted` directly.
+
+  - q: |
+      What is the output of the following code?
+
+      ```javascript
+      const fakeFetch = (term, ms) =>
+        new Promise((resolve) => setTimeout(() => resolve(term), ms));
+
+      let shown = '';
+      async function search(term, ms) {
+        shown = await fakeFetch(term, ms);
+      }
+
+      search('ja', 200);
+      search('java', 50);
+      setTimeout(() => console.log(shown), 300);
+      ```
+    options:
+      - "java"
+      - "ja"
+      - "\"\" (an empty string)"
+      - "undefined"
+    why: |
+      This is a **race condition**. The `'java'` request completes at 50 ms and is written to `shown`; the `'ja'` request completes at 200 ms and overwrites it. At 300 ms the screen shows the result for the old term, not for the term the user typed last. The fix: cancel the previous request with `AbortController` when a new one starts, accept only the response to the latest request, or use `switchMap` in RxJS.
+
+  - q: "Which of the following HTTP methods are idempotent? (More than one answer is correct.)"
+    options:
+      - "`GET`"
+      - "`POST`"
+      - "`PUT`"
+      - "`DELETE`"
+    why: |
+      An idempotent request leaves the same result on the server whether it's sent once or ten times. `GET` changes nothing; `PUT` replaces the resource with the same value every time; when `DELETE` runs a second time, the resource is already gone. `POST`, however, may create a new resource (e.g. a new order) on every call. That's why automatic retries are done only for idempotent requests; for `POST`, the server needs to support an `Idempotency-Key`.
+
+  - q: "A page at `https://app.example.com` sends a `POST` request to `https://api.example.com` with the `Content-Type: application/json` and `Authorization` headers. What does the browser do first?"
+    options:
+      - "It first sends an `OPTIONS` preflight request; if the server allows it, it sends the actual `POST` request."
+      - "It sends the request directly; CORS only affects `GET` requests."
+      - "It blocks the request; requests to different subdomains can never be sent."
+      - "It removes the `Authorization` header and sends the request as a simple request."
+    why: |
+      Because the subdomains differ, the two addresses are different origins. The `application/json` content type and the `Authorization` header make the request no longer "simple"; the browser first asks the server with `OPTIONS` whether it allows this method and these headers. If the server responds with the appropriate `Access-Control-Allow-*` headers, the actual request is sent. The fix for CORS lies on the server.
+
+  - q: |
+      What is the output of the following code?
+
+      ```javascript
+      const promise = new Promise((resolve) => {
+        console.log('P');
+        resolve();
+      });
+
+      const observable = {
+        subscribe(observer) {
+          console.log('O');
+          observer.next(1);
+        },
+      };
+
+      console.log('X');
+      observable.subscribe({ next: () => console.log('N') });
+      ```
+    options:
+      - "X P O N"
+      - "P X O N"
+      - "X O N P"
+      - "P O N X"
+    why: |
+      A Promise is **eager**: its executor function runs synchronously the moment the Promise is created, so `P` is printed first. An Observable is **lazy**: the producer code runs only when `subscribe` is called. So `X` comes next, then `O` and `N` with the subscription. This is also the fundamental behavior of Observables in RxJS: an HTTP Observable that nobody subscribes to sends no request.
+
+  - q: "A search box sends a request as the user types. Which RxJS operator do you use so that, when a new term arrives, the previous request is cancelled and only the result for the latest term is shown?"
+    options:
+      - "`mergeMap`"
+      - "`concatMap`"
+      - "`switchMap`"
+      - "`exhaustMap`"
+    why: |
+      When a new value arrives, `switchMap` unsubscribes from the previous inner Observable (cancelling the request) and switches to the new one, so an old response can't overwrite a newer one. The typical chain: `debounceTime` → `distinctUntilChanged` → `switchMap`. `mergeMap` runs them all in parallel, `concatMap` queues them, and `exhaustMap` ignores new ones while the current request is in progress.
+
+  - q: "The user clicks the \"Complete payment\" button three times in quick succession. You want clicks that arrive while the first request is in progress to be **ignored**. Which operator do you use?"
+    options:
+      - "`switchMap`"
+      - "`mergeMap`"
+      - "`concatMap`"
+      - "`exhaustMap`"
+    why: |
+      `exhaustMap` ignores new values until the inner Observable has finished; a double click doesn't send a second payment. `mergeMap` sends three payments, and `concatMap` sends all three in order. `switchMap` unsubscribes from the previous one, but the cancelled `POST` may already have been processed on the server; it's dangerous for write requests.
+
+  - q: "Which Subject type requires an initial value, holds the current value, and gives a new subscriber the current value immediately?"
+    options:
+      - "`BehaviorSubject`"
+      - "`Subject`"
+      - "`ReplaySubject`"
+      - "`AsyncSubject`"
+    why: |
+      A `BehaviorSubject(initial)` always has a current value (read with `.value`) and emits it to a new subscriber immediately; that's why it's used for state such as the signed-in user or the cart. A `Subject` gives a new subscriber nothing from the past, a `ReplaySubject(n)` replays the last `n` values but takes no initial value, and an `AsyncSubject` gives the last value only when it completes.
+
+  - q: |
+      What happens in the following code?
+
+      ```typescript
+      import { interval, lastValueFrom } from 'rxjs';
+
+      const value = await lastValueFrom(interval(1000));
+      console.log(value);
+      ```
+    options:
+      - "It prints `0` after 1 second."
+      - "It rejects with an `EmptyError`."
+      - "The Promise never settles; `console.log` never runs."
+      - "It prints a new value every second."
+    why: |
+      `lastValueFrom` waits for the source to **complete** and gives the last value. Since `interval` never completes, the Promise never settles. If the first value is enough, use `firstValueFrom` (`0` after 1 second), or limit the source with `take(n)`. An `EmptyError` occurs when the source **completes** without emitting any value.

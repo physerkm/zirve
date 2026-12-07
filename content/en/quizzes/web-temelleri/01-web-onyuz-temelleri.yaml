@@ -1,0 +1,175 @@
+title: Web Frontend Fundamentals
+description: Mixed questions on HTML5 and accessibility, the CSS box model, Flexbox and Grid, responsive design, jQuery, Bootstrap, npm, Webpack and Chrome DevTools.
+questions:
+  - q: "Which HTML element is the most appropriate for a control that performs an action on the page (rather than navigating to another page) when clicked?"
+    options:
+      - "`<a href=\"#\" onclick=\"save()\">Kaydet</a>`"
+      - "`<div class=\"btn\" onclick=\"save()\">Kaydet</div>`"
+      - "`<button type=\"button\" onclick=\"save()\">Kaydet</button>`"
+      - "`<span role=\"link\" onclick=\"save()\">Kaydet</span>`"
+    why: |
+      A `<button>` is keyboard-focusable, is activated with Enter and Space, and is announced to screen readers as a "button"; all of this comes for free. To get the same behavior from a `<div>` or `<span>`, you have to add `tabindex`, `role="button"`, and keyboard handlers by hand. An `<a>` is for going somewhere, not for performing an action. Inside a form, writing `type="button"` prevents the button from submitting the form by default (`type="submit"`).
+
+  - q: "What should the `alt` attribute be for a purely decorative image that carries no information?"
+    options:
+      - "It should be `alt=\"\"` (empty)."
+      - "The `alt` attribute should be left out entirely."
+      - "It should be `alt=\"decorative image\"`."
+      - "A description should be given with `title` instead of `alt`."
+    why: |
+      An empty `alt` tells screen readers that the image carries no content, and the image is skipped. If `alt` is left out entirely, some screen readers read the file name ("IMG_4021.jpg"). Text such as "decorative image" only adds noise. `title` is not an accessible alternative. Purely decorative images can also be applied as a CSS background.
+
+  - q: |
+      With the default `box-sizing` value, how many pixels **wide** is the following element on screen (including the border, excluding the margin)?
+
+      ```css
+      .box {
+        width: 200px;
+        padding: 20px;
+        border: 5px solid #333;
+        margin: 10px;
+      }
+      ```
+    options:
+      - "200px"
+      - "220px"
+      - "240px"
+      - "250px"
+    why: |
+      With the default `box-sizing: content-box`, `width` is only the content area; padding and border are added on top: 200 + 2 × 20 + 2 × 5 = 250px. `margin` is outside the box and doesn't count toward the width. With `box-sizing: border-box`, the box would be exactly 200px and the content area would shrink to 150px; that's why most projects use `*, *::before, *::after { box-sizing: border-box; }`.
+
+  - q: "In a container with `display: flex; flex-direction: column;`, which property centers the child elements' boxes **horizontally**?"
+    options:
+      - "`align-items: center`"
+      - "`justify-content: center`"
+      - "`text-align: center`"
+      - "`align-content: center`"
+    why: |
+      `justify-content` aligns along the main axis, `align-items` along the cross axis. With `flex-direction: column`, the main axis is vertical and the cross axis is horizontal, so horizontal centering is done with `align-items: center`. Here, `justify-content: center` centers the items vertically. `text-align` aligns the inline content inside the boxes, not the boxes themselves; `align-content` only has an effect when there is more than one line (wrapping).
+
+  - q: |
+      A 1000px-wide container has only **2** child elements (no `gap`). What happens with the following rule?
+
+      ```css
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      }
+      ```
+    options:
+      - "Five columns are created; the two items stay 200px wide and the three columns on the right stay empty."
+      - "The empty columns collapse to zero; the two items stretch to 500px each."
+      - "The items stack vertically and each one is 1000px wide."
+      - "The container overflows and a horizontal scrollbar appears."
+    why: |
+      The browser first creates as many 200px columns as will fit (1000 / 200 = 5). `auto-fit` collapses the columns that contain no items to zero width, and thanks to `1fr` the remaining space is shared among the filled columns: 2 × 500px. With `auto-fill`, the empty columns would stay in place and the items would stop at 200px (the first option). The difference only shows when there aren't enough items to fill the row.
+
+  - q: "The page has `@media (max-width: 600px)` rules, but on a phone it opens as a scaled-down version of the desktop layout and those rules are never applied. What is the most likely cause?"
+    options:
+      - "The media query should have used `em` instead of `px`."
+      - "Mobile browsers don't support `max-width` media queries."
+      - "The CSS file should have been loaded at the end of `<body>` instead of in `<head>`."
+      - "The `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">` tag is missing."
+    why: |
+      Mobile browsers treat a page without a viewport tag as written for desktop: they lay it out in a virtual layout viewport roughly 980px wide and scale it down to fit the screen. Because media queries are evaluated against that virtual width, `max-width: 600px` is never satisfied. `width=device-width` sets the layout width to the device's actual CSS width.
+
+  - q: "You want to use a new CSS feature, but some of your users' browsers don't support it. Which approach is the most robust?"
+    options:
+      - "Detect the browser from the User-Agent string and send each browser a separate CSS file."
+      - "Write a baseline style that works everywhere first, then add the new feature conditionally with `@supports`."
+      - "Add `!important` to the rule so it works in browsers that don't support it."
+      - "Test only in the most common browser and ignore the others."
+    why: |
+      This is **progressive enhancement**: everyone gets a working baseline, and browsers that support the feature get something better. `@supports` (`CSS.supports` in JavaScript) asks about the **feature**, not the browser. Relying on the User-Agent string is fragile; strings are spoofed and give wrong results in new versions. You check where a feature is supported on Can I Use; tools such as Browserslist and Autoprefixer add prefixes automatically based on your target browsers.
+
+  - q: |
+      After the following code runs, what happens when the newly added "Yeni görev" item is clicked?
+
+      ```javascript
+      $('#list li').on('click', function () {
+        $(this).toggleClass('done');
+      });
+
+      $('#list').append('<li>Yeni görev</li>');
+      ```
+    options:
+      - "The item gets the `done` class, because jQuery selections are live and automatically include new elements."
+      - "Because `append` removes existing listeners, no item responds to clicks anymore."
+      - "The new item doesn't respond; it didn't exist when the listener was bound. The fix: delegation with `$('#list').on('click', 'li', ...)`."
+      - "The click toggles the `done` class on every item in the list."
+    why: |
+      `$('#list li').on(...)` binds the listener only to the elements that match **at that moment**. With delegation, the listener is bound to a persistent parent (`#list`); the click bubbles up and jQuery checks whether the target matches `li`. That way elements added later work too, and a single listener is enough for hundreds of elements. The vanilla equivalent: `addEventListener` on the parent and `event.target.closest('li')`.
+
+  - q: |
+      You rewrote the following jQuery code with `fetch`. What happens in the new code when the server returns a **404**?
+
+      ```javascript
+      // Eski
+      $.getJSON('/api/users/42').done(showUser).fail(showError);
+
+      // Yeni
+      fetch('/api/users/42')
+        .then((r) => r.json())
+        .then(showUser)
+        .catch(showError);
+      ```
+    options:
+      - "`showError` is called, because `fetch` also rejects on a 404 response."
+      - "`fetch` waits forever on a 404 response; neither `showUser` nor `showError` is called."
+      - "`fetch` doesn't reject. If the body isn't JSON, `r.json()` throws and `showError` runs; if it is JSON, `showUser` is called with the error body."
+      - "`fetch` automatically retries a 404 response three times, then rejects."
+    why: |
+      jQuery goes to `fail` on any status code outside 2xx; `fetch`, on the other hand, rejects only on a network error (no connection, a CORS rejection). A 404 or 500 is a "successful HTTP response", and `response.ok` is `false`. The correct migration: add an `if (!r.ok) throw new Error('HTTP ' + r.status)` check before `r.json()`. This difference is the mistake most often missed when leaving jQuery.
+
+  - q: "Which of the following statements about migrating from Bootstrap 4 to 5 are true? (More than one answer is correct.)"
+    options:
+      - "Bootstrap 5's JavaScript components don't require jQuery."
+      - "Attributes such as `data-toggle` and `data-target` became `data-bs-toggle` and `data-bs-target`."
+      - "Bootstrap 5 added support for Internet Explorer 11."
+      - "The `ml-*`/`mr-*` classes became `ms-*`/`me-*` for RTL support."
+      - "The grid system went back from flexbox to a float-based layout."
+    why: |
+      Bootstrap 5 removed the jQuery dependency and rewrote the components in vanilla JavaScript; to avoid collisions, the data attributes got the `data-bs-` prefix. The logical `start/end` names instead of `left/right` let the same HTML work correctly in right-to-left languages. IE support wasn't added; on the contrary, it was **dropped**. The grid has been flexbox-based since Bootstrap 4 and still is in 5.
+
+  - q: |
+      How much space does the following column take up when the browser window is **1000px** wide? (Bootstrap 5)
+
+      ```html
+      <div class="row">
+        <div class="col-12 col-md-6 col-xl-4">...</div>
+      </div>
+      ```
+    options:
+      - "Half width (6/12)"
+      - "Full width (12/12)"
+      - "One third (4/12)"
+      - "The column is hidden because the classes conflict."
+    why: |
+      Bootstrap classes are mobile-first, and a breakpoint's value stays in effect until a larger class overrides it. 1000px falls into md (≥ 768px) and lg (≥ 992px); there's no class for lg, so `col-md-6` applies. `col-xl-4` only kicks in at 1200px and above; below 768px, `col-12` applies.
+
+  - q: "`package.json` says `\"lodash\": \"^4.17.21\"`. Which versions can `npm install` install?"
+    options:
+      - "Only exactly 4.17.21"
+      - "4.17.21 ≤ version < 4.18.0 (patches only)"
+      - "The newest published version, including 5.x"
+      - "4.17.21 ≤ version < 5.0.0 (minor versions and patches)"
+    why: |
+      The caret (`^`) keeps the major version fixed and allows minor and patch updates. A tilde (`~4.17.21`) would allow only patches (the second option). The exception: for `0.x` versions, the caret also fixes the minor version (`^0.2.3` → `< 0.3.0`). For everyone on the team to install exactly the same versions, `package-lock.json` is committed to the repository and `npm ci` is used in CI.
+
+  - q: "What is the difference between a **loader** and a **plugin** in Webpack?"
+    options:
+      - "A loader runs only in development, a plugin only in the production build."
+      - "A loader transforms individual modules (e.g., TypeScript to JavaScript, SCSS to CSS); a plugin hooks into the build process as a whole (e.g., generating an HTML file, extracting CSS into a separate file)."
+      - "They are the same thing; plugin is the old name for loader."
+      - "A loader downloads packages from the network, while a plugin compresses the output."
+    why: |
+      Webpack natively understands only JavaScript and JSON. Loaders (`babel-loader`, `ts-loader`, `css-loader`, `sass-loader`) transform other file types **file by file** before they enter the dependency graph, and they're defined in `module.rules`. Plugins (`HtmlWebpackPlugin`, `MiniCssExtractPlugin`, `DefinePlugin`) hook into the build's lifecycle and work on the bundle as a whole; they're defined in the `plugins` array.
+
+  - q: "An element's `class` attribute changes unexpectedly, and you want to find out which script is doing it. What is the most direct way in Chrome DevTools?"
+    options:
+      - "Right-click the element in the Elements panel and choose **Break on → attribute modifications**."
+      - "Replay the page's requests in the Network panel."
+      - "Run a performance report with Lighthouse."
+      - "Type `console.log(el.className)` in the Console and reload the page."
+    why: |
+      A DOM change breakpoint pauses execution on the line where the element's attribute changes; the call stack in the Sources panel shows who made the change and through which path. The same menu also has "subtree modifications" and "node removal" options. Similar tools: event listener breakpoints, XHR/fetch breakpoints, conditional breakpoints, and logpoints, which print to the console without changing the code.

@@ -1,0 +1,205 @@
+title: Web Önyüz Temelleri
+description: HTML5 ve erişilebilirlik, CSS kutu modeli, Flexbox ve Grid, responsive tasarım, jQuery, Bootstrap, npm, Webpack ve Chrome DevTools üzerine karışık sorular.
+level: intermediate
+timeLimitMinutes: 18
+questions:
+  - q: "Tıklanınca sayfada bir işlem yapan (başka sayfaya gitmeyen) bir kontrol için en doğru HTML öğesi hangisidir?"
+    options:
+      - "`<a href=\"#\" onclick=\"save()\">Kaydet</a>`"
+      - "`<div class=\"btn\" onclick=\"save()\">Kaydet</div>`"
+      - "`<button type=\"button\" onclick=\"save()\">Kaydet</button>`"
+      - "`<span role=\"link\" onclick=\"save()\">Kaydet</span>`"
+    answer: 3
+    difficulty: easy
+    why: |
+      `<button>` klavyeyle odaklanabilir, Enter ve Space ile tetiklenir ve ekran okuyuculara "düğme" olarak duyurulur; bunların hepsi ücretsiz gelir. `<div>` ya da `<span>` ile aynı davranış için `tabindex`, `role="button"` ve klavye işleyicileri elle eklenmelidir. `<a>` başka bir yere gitmek içindir, işlem için değil. Form içinde `type="button"` yazmak, düğmenin varsayılan olarak formu göndermesini (`type="submit"`) engeller.
+
+  - q: "Yalnızca süs amaçlı, hiçbir bilgi taşımayan bir görsel için `alt` özniteliği nasıl olmalıdır?"
+    options:
+      - "`alt=\"\"` (boş) yazılmalı."
+      - "`alt` özniteliği hiç yazılmamalı."
+      - "`alt=\"dekoratif görsel\"` yazılmalı."
+      - "`alt` yerine `title` ile açıklama verilmeli."
+    answer: 1
+    difficulty: medium
+    why: |
+      Boş `alt`, ekran okuyuculara görselin içerik taşımadığını söyler ve görsel atlanır. `alt` hiç yazılmazsa bazı ekran okuyucular dosya adını okur ("IMG_4021.jpg"). "Dekoratif görsel" gibi bir metin yalnızca gürültü ekler. `title` erişilebilir bir alternatif değildir. Tamamen süs olan görseller CSS arka planı olarak da verilebilir.
+
+  - q: |
+      Varsayılan `box-sizing` değeriyle aşağıdaki öğenin ekranda kapladığı **genişlik** (kenarlık dahil, dış boşluk hariç) kaç pikseldir?
+
+      ```css
+      .box {
+        width: 200px;
+        padding: 20px;
+        border: 5px solid #333;
+        margin: 10px;
+      }
+      ```
+    options:
+      - "200px"
+      - "220px"
+      - "240px"
+      - "250px"
+    answer: 4
+    difficulty: easy
+    why: |
+      Varsayılan `box-sizing: content-box`'ta `width` yalnızca içerik alanıdır; iç boşluk ve kenarlık üstüne eklenir: 200 + 2 × 20 + 2 × 5 = 250px. `margin` kutunun dışındadır, genişliğe katılmaz. `box-sizing: border-box` verilseydi kutu tam 200px olurdu ve içerik alanı 150px'e küçülürdü; bu yüzden çoğu projede `*, *::before, *::after { box-sizing: border-box; }` kullanılır.
+
+  - q: "`display: flex; flex-direction: column;` olan bir kapsayıcıda çocuk öğelerin kutularını **yatay olarak** ortalamak için hangi özellik kullanılır?"
+    options:
+      - "`align-items: center`"
+      - "`justify-content: center`"
+      - "`text-align: center`"
+      - "`align-content: center`"
+    answer: 1
+    difficulty: easy
+    why: |
+      `justify-content` ana eksen, `align-items` çapraz eksen boyunca hizalar. `flex-direction: column`'da ana eksen dikey, çapraz eksen yataydır; bu yüzden yatay ortalama `align-items: center` ile yapılır. `justify-content: center` burada öğeleri dikeyde ortalar. `text-align` kutuları değil, içlerindeki satır içi içeriği hizalar; `align-content` ise yalnızca birden fazla satır (sarma) olduğunda etkilidir.
+
+  - q: |
+      1000px genişliğindeki bir kapsayıcıda yalnızca **2** çocuk öğe var (`gap` yok). Aşağıdaki kuralla ne olur?
+
+      ```css
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      }
+      ```
+    options:
+      - "Beş sütun oluşur; iki öğe 200px genişliğinde kalır, sağdaki üç sütun boş durur."
+      - "Boş sütunlar sıfıra çöker; iki öğe genişleyip 500px'er olur."
+      - "Öğeler alt alta dizilir ve her biri 1000px olur."
+      - "Kapsayıcı taşar ve yatay kaydırma çubuğu çıkar."
+    answer: 2
+    difficulty: hard
+    why: |
+      Tarayıcı önce sığabilecek kadar 200px'lik sütun oluşturur (1000 / 200 = 5). `auto-fit`, içinde öğe olmayan sütunları sıfır genişliğe çökertir ve kalan alan `1fr` sayesinde dolu sütunlara paylaştırılır: 2 × 500px. `auto-fill` olsaydı boş sütunlar yerinde kalırdı ve öğeler 200px'te dururdu (ilk şık). Fark yalnızca öğeler satırı doldurmaya yetmediğinde görünür.
+
+  - q: "Sayfada `@media (max-width: 600px)` kuralları var, ama telefonda sayfa masaüstü görünümünün küçültülmüş hali olarak açılıyor ve bu kurallar hiç uygulanmıyor. En olası sebep nedir?"
+    options:
+      - "Medya sorgusunda `px` yerine `em` kullanılmalıydı."
+      - "Mobil tarayıcılar `max-width` medya sorgularını desteklemez."
+      - "CSS dosyası `<head>` yerine `<body>` sonunda yüklenmeliydi."
+      - "`<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">` etiketi eksik."
+    answer: 4
+    difficulty: medium
+    why: |
+      Viewport etiketi olmayan sayfayı mobil tarayıcılar masaüstü için yazılmış sayar: yaklaşık 980px genişliğinde sanal bir yerleşim alanında çizip ekrana sığdırmak için küçültür. Medya sorguları bu sanal genişliğe göre değerlendirildiği için `max-width: 600px` hiçbir zaman sağlanmaz. `width=device-width` yerleşim genişliğini cihazın gerçek CSS genişliğine eşitler.
+
+  - q: "Yeni bir CSS özelliğini kullanmak istiyorsunuz, ama kullanıcıların bir kısmının tarayıcısı onu desteklemiyor. En sağlam yaklaşım hangisidir?"
+    options:
+      - "User-Agent dizgisinden tarayıcıyı tespit edip her tarayıcıya ayrı CSS dosyası göndermek."
+      - "Önce her yerde çalışan temel stili yazmak, yeni özelliği `@supports` ile koşullu olarak eklemek."
+      - "Desteklemeyen tarayıcılarda çalışsın diye kurala `!important` eklemek."
+      - "Yalnızca en yaygın tarayıcıda test edip diğerlerini göz ardı etmek."
+    answer: 2
+    difficulty: medium
+    why: |
+      Bu, **aşamalı geliştirmedir** (progressive enhancement): herkes çalışan bir temel alır, destekleyen tarayıcılar daha iyisini görür. `@supports` (JavaScript'te `CSS.supports`) tarayıcıyı değil **özelliği** sorar. User-Agent dizgisine güvenmek kırılgandır; dizgiler taklit edilir ve yeni sürümlerde yanlış sonuç verir. Hangi özelliğin nerede desteklendiğine Can I Use'dan bakılır; Browserslist ve Autoprefixer gibi araçlar hedef tarayıcılara göre önekleri otomatik ekler.
+
+  - q: |
+      Aşağıdaki kod çalıştıktan sonra yeni eklenen "Yeni görev" öğesine tıklanırsa ne olur?
+
+      ```javascript
+      $('#list li').on('click', function () {
+        $(this).toggleClass('done');
+      });
+
+      $('#list').append('<li>Yeni görev</li>');
+      ```
+    options:
+      - "Öğe `done` sınıfını alır, çünkü jQuery seçimleri canlıdır ve yeni öğeleri kendiliğinden kapsar."
+      - "`append` mevcut dinleyicileri sildiği için hiçbir öğe artık tıklamaya tepki vermez."
+      - "Yeni öğe tepki vermez; dinleyici bağlandığında o öğe yoktu. Çözüm: `$('#list').on('click', 'li', ...)` ile delegasyon."
+      - "Tıklama, listedeki bütün öğelerin `done` sınıfını değiştirir."
+    answer: 3
+    difficulty: medium
+    why: |
+      `$('#list li').on(...)` dinleyiciyi yalnızca **o anda** eşleşen öğelere bağlar. Delegasyonda dinleyici kalıcı üst öğeye (`#list`) bağlanır; tıklama kabarcıklanarak yukarı çıkar ve jQuery hedefin `li` ile eşleşip eşleşmediğine bakar. Böylece sonradan eklenen öğeler de çalışır ve yüzlerce öğe için tek dinleyici yeterli olur. Vanilla karşılığı: üst öğede `addEventListener` ve `event.target.closest('li')`.
+
+  - q: |
+      Aşağıdaki jQuery kodunu `fetch` ile yeniden yazdınız. Sunucu **404** döndürdüğünde yeni kodda ne olur?
+
+      ```javascript
+      // Eski
+      $.getJSON('/api/users/42').done(showUser).fail(showError);
+
+      // Yeni
+      fetch('/api/users/42')
+        .then((r) => r.json())
+        .then(showUser)
+        .catch(showError);
+      ```
+    options:
+      - "`showError` çağrılır, çünkü `fetch` de 404 yanıtında reddedilir."
+      - "`fetch` 404 yanıtında sonsuza kadar bekler; ne `showUser` ne `showError` çağrılır."
+      - "`fetch` reddedilmez. Gövde JSON değilse `r.json()` hata fırlatır ve `showError` çalışır; JSON ise `showUser` hata gövdesiyle çağrılır."
+      - "`fetch` 404 yanıtını otomatik olarak üç kez yeniden dener, sonra reddedilir."
+    answer: 3
+    difficulty: hard
+    why: |
+      jQuery 2xx dışındaki durum kodlarında `fail`'e düşer; `fetch` ise yalnızca ağ hatasında (bağlantı yok, CORS reddi) reddedilir. 404 ve 500 "başarılı bir HTTP yanıtı"dır ve `response.ok` değeri `false` olur. Doğru geçiş: `if (!r.ok) throw new Error('HTTP ' + r.status)` denetimini `r.json()`'dan önce eklemek. Bu fark, jQuery'den çıkışta en sık atlanan hatadır.
+
+  - q: "Bootstrap 4'ten 5'e geçişle ilgili aşağıdaki ifadelerden hangileri doğrudur? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "Bootstrap 5'in JavaScript bileşenleri jQuery gerektirmez."
+      - "`data-toggle`, `data-target` gibi öznitelikler `data-bs-toggle`, `data-bs-target` oldu."
+      - "Bootstrap 5, Internet Explorer 11 desteği ekledi."
+      - "`ml-*`/`mr-*` sınıfları RTL desteği için `ms-*`/`me-*` oldu."
+      - "Izgara sistemi flexbox'tan float tabanlı yapıya geri döndü."
+    answer: [1, 2, 4]
+    difficulty: medium
+    why: |
+      Bootstrap 5 jQuery bağımlılığını kaldırdı ve bileşenleri vanilla JavaScript ile yeniden yazdı; çakışmaları önlemek için data öznitelikleri `data-bs-` önekini aldı. `left/right` yerine `start/end` mantıksal adları, sağdan sola yazılan dillerde aynı HTML'in doğru çalışmasını sağlar. IE desteği eklenmedi, tam tersine **bırakıldı**. Izgara Bootstrap 4'ten beri flexbox tabanlıdır ve 5'te de öyledir.
+
+  - q: |
+      Tarayıcı penceresi **1000px** genişliğindeyken aşağıdaki sütun ne kadar yer kaplar? (Bootstrap 5)
+
+      ```html
+      <div class="row">
+        <div class="col-12 col-md-6 col-xl-4">...</div>
+      </div>
+      ```
+    options:
+      - "Yarım genişlik (6/12)"
+      - "Tam genişlik (12/12)"
+      - "Üçte bir (4/12)"
+      - "Sınıflar çakıştığı için sütun gizlenir."
+    answer: 1
+    difficulty: medium
+    why: |
+      Bootstrap sınıfları mobile-first'tür ve bir kırılma noktasının değeri daha büyük bir sınıf onu ezene kadar geçerlidir. 1000px, md (≥ 768px) ve lg (≥ 992px) aralığındadır; lg için sınıf yoktur, bu yüzden `col-md-6` geçerlidir. `col-xl-4` ancak 1200px ve üstünde devreye girer; 768px'in altında ise `col-12` geçerlidir.
+
+  - q: "`package.json`'da `\"lodash\": \"^4.17.21\"` yazıyor. `npm install` hangi sürümleri kurabilir?"
+    options:
+      - "Yalnızca tam olarak 4.17.21"
+      - "4.17.21 ≤ sürüm < 4.18.0 (yalnızca yamalar)"
+      - "5.x dahil, yayımlanmış en yeni sürüm"
+      - "4.17.21 ≤ sürüm < 5.0.0 (küçük sürümler ve yamalar)"
+    answer: 4
+    difficulty: medium
+    why: |
+      Şapka (`^`) ana sürümü sabit tutar, küçük sürüm ve yama güncellemelerine izin verir. Tilde (`~4.17.21`) yalnızca yamalara izin verirdi (ikinci şık). İstisna: `0.x` sürümlerinde şapka küçük sürümü de sabitler (`^0.2.3` → `< 0.3.0`). Ekipte herkesin birebir aynı sürümleri kurması için `package-lock.json` depoya eklenir ve CI'da `npm ci` kullanılır.
+
+  - q: "Webpack'te **loader** ile **plugin** arasındaki fark hangisidir?"
+    options:
+      - "Loader yalnızca geliştirme ortamında, plugin yalnızca üretim derlemesinde çalışır."
+      - "Loader tek tek modülleri dönüştürür (ör. TypeScript'i JavaScript'e, SCSS'i CSS'e); plugin derleme sürecinin geneline bağlanır (ör. HTML dosyası üretmek, CSS'i ayrı dosyaya çıkarmak)."
+      - "İkisi aynı şeydir; plugin, loader'ın eski adıdır."
+      - "Loader paketleri ağdan indirir, plugin ise çıktıyı sıkıştırır."
+    answer: 2
+    difficulty: medium
+    why: |
+      Webpack yalnızca JavaScript ve JSON'u yerel olarak anlar. Loader'lar (`babel-loader`, `ts-loader`, `css-loader`, `sass-loader`) diğer dosya türlerini, bağımlılık grafiğine girmeden önce **dosya dosya** dönüştürür ve `module.rules` içinde tanımlanır. Plugin'ler (`HtmlWebpackPlugin`, `MiniCssExtractPlugin`, `DefinePlugin`) derlemenin yaşam döngüsü kancalarına bağlanır ve paketin bütünü üzerinde çalışır; `plugins` dizisinde tanımlanır.
+
+  - q: "Bir öğenin `class` özniteliği beklenmedik biçimde değişiyor ve bunu hangi betiğin yaptığını bulmak istiyorsunuz. Chrome DevTools'ta en doğrudan yol hangisidir?"
+    options:
+      - "Elements panelinde öğeye sağ tıklayıp **Break on → attribute modifications** seçmek."
+      - "Network panelinde sayfanın isteklerini yeniden göndermek."
+      - "Lighthouse ile performans raporu çalıştırmak."
+      - "Console'a `console.log(el.className)` yazıp sayfayı yenilemek."
+    answer: 1
+    difficulty: hard
+    why: |
+      DOM değişikliği kesme noktası, öğenin özniteliği değiştiği anda yürütmeyi o satırda durdurur; Sources panelindeki çağrı yığını değişikliği kimin, hangi yoldan yaptığını gösterir. Aynı menüde "subtree modifications" ve "node removal" seçenekleri de vardır. Benzer araçlar: olay dinleyici kesme noktaları, XHR/fetch kesme noktaları, koşullu kesme noktaları ve kodu değiştirmeden konsola yazdıran logpoint'ler.

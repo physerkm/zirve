@@ -1,0 +1,199 @@
+title: Dart ve Flutter
+description: Null safety, const, Stream, event loop, isolate'lar, sealed sınıflar, State yaşam döngüsü, Key'ler, düzen hataları ve web ile mobil farkları üzerine sorular.
+level: intermediate
+timeLimitMinutes: 18
+questions:
+  - q: "Dart'ta `final` ve `const` için hangisi doğrudur?"
+    options:
+      - "`final` değer derleme zamanında bilinmelidir; `const` çalışma zamanında atanabilir."
+      - "`const` değer derleme zamanında bilinmelidir ve derinlemesine değişmezdir; `final` çalışma zamanında bir kez atanır."
+      - "İkisi aynıdır; `const` yalnızca sınıf alanlarında kullanılabilir."
+      - "`final` ile tanımlanmış bir listeye eleman eklenemez."
+    answer: 2
+    difficulty: easy
+    why: |
+      `final` değişkenin yeniden atanmasını engeller; değeri çalışma zamanında belirlenebilir (`final now = DateTime.now()`) ve gösterdiği nesne değişebilir, yani `final` bir listeye `add` yapılabilir. `const` ise derleme zamanında bilinmelidir, derinlemesine değişmezdir ve aynı değerli `const` nesneler tek bir örnek olarak paylaşılır. Flutter'daki `const` widget optimizasyonu bu paylaşıma dayanır.
+
+  - q: |
+      Aşağıdaki Dart kodunun çıktısı nedir?
+
+      ```dart
+      import 'dart:async';
+
+      void main() {
+        print('1');
+        Future(() => print('2'));
+        scheduleMicrotask(() => print('3'));
+        Future.microtask(() => print('4'));
+        print('5');
+      }
+      ```
+    options:
+      - "1 2 3 4 5"
+      - "1 5 2 3 4"
+      - "1 5 3 4 2"
+      - "1 3 4 5 2"
+    answer: 3
+    difficulty: medium
+    why: |
+      Önce eşzamanlı kod çalışır: `1`, `5`. Ardından **bütün mikro görevler** eklenme sırasıyla işlenir: `3`, `4`. `Future(() => ...)` hesaplamayı **olay kuyruğuna** koyar (JavaScript'teki `setTimeout(fn, 0)` gibi), bu yüzden `2` en son yazılır. JavaScript'teki `new Promise(executor)`'dan farklı olarak `Future` yapıcısı verilen fonksiyonu hemen çalıştırmaz.
+
+  - q: |
+      Aşağıdaki kod çalıştırılınca ne olur?
+
+      ```dart
+      String? nickname;
+
+      void main() {
+        print(nickname!.length);
+      }
+      ```
+    options:
+      - "Derleme hatası verir."
+      - "`0` yazdırır."
+      - "`null` yazdırır."
+      - "Çalışma zamanında hata fırlatır."
+    answer: 4
+    difficulty: easy
+    why: |
+      `!` (null assertion) derleyiciye "bu değer null değil" der; kod bu yüzden derlenir. Ancak `nickname` null olduğu için çalışma zamanında "Null check operator used on a null value" hatası fırlatılır. Güvenli yol `nickname?.length ?? 0` yazmaktır; her `!` olası bir çalışma zamanı hatasıdır.
+
+  - q: |
+      Aşağıdaki kodda ne olur?
+
+      ```dart
+      final stream = Stream.fromIterable([1, 2, 3]);
+      stream.listen(print);
+      stream.listen(print);
+      ```
+    options:
+      - "`1 2 3 1 2 3` yazdırır."
+      - "İkinci `listen` çağrısı `StateError` fırlatır."
+      - "`1 1 2 2 3 3` yazdırır."
+      - "Hiçbir şey yazdırmaz; Stream'ler tembeldir."
+    answer: 2
+    difficulty: medium
+    why: |
+      `Stream.fromIterable` **tek abonelikli** (single-subscription) bir Stream üretir; yalnızca bir kez dinlenebilir ve ikinci `listen` "Stream has already been listened to" mesajıyla `StateError` fırlatır. Birden çok dinleyici gerekiyorsa `StreamController.broadcast()` ya da `stream.asBroadcastStream()` kullanılır.
+
+  - q: |
+      Aşağıdaki koda, **aynı dosyada** `class Triangle extends Shape {}` eklenirse ne olur?
+
+      ```dart
+      sealed class Shape {}
+      class Circle extends Shape { Circle(this.r); final double r; }
+      class Square extends Shape { Square(this.side); final double side; }
+
+      double area(Shape shape) => switch (shape) {
+        Circle c => 3.14 * c.r * c.r,
+        Square s => s.side * s.side,
+      };
+      ```
+    options:
+      - "Derleme hatası: `switch` ifadesi artık eksiksiz (exhaustive) değildir."
+      - "Kod derlenir; `Triangle` geldiğinde çalışma zamanında hata fırlatılır."
+      - "Kod derlenir; `Triangle` için `null` döner."
+      - "Kod derlenir, çünkü sealed sınıflarda `switch` için varsayılan dal örtüktür."
+    answer: 1
+    difficulty: hard
+    why: |
+      `sealed` sınıfın bütün alt tipleri aynı kütüphanede tanımlanmak zorundadır; bu yüzden derleyici bütün durumları bilir ve `switch` ifadesinin eksiksiz olup olmadığını denetler. Yeni bir alt tip eklendiğinde onu ele almayan her `switch` **derlenmez**. Bu, hatayı çalışma zamanından derleme zamanına taşır; TypeScript'teki ayrımlı birleşimlerin eksiksizlik denetimine benzer.
+
+  - q: "Dart'ta isolate'ları klasik thread'lerden ayıran özellik hangisidir?"
+    options:
+      - "Isolate'lar aynı belleği paylaşır, ama kilitleri Dart otomatik yönetir."
+      - "Isolate'lar yalnızca ağ ve dosya gibi G/Ç işleri için kullanılabilir."
+      - "Isolate'lar ana isolate ile aynı event loop'u paylaşır."
+      - "Her isolate'ın kendi belleği ve event loop'u vardır; bellek paylaşmazlar, mesajlaşırlar."
+    answer: 4
+    difficulty: medium
+    why: |
+      Isolate'lar bellek paylaşmadığı için kilit gerekmez ve veri yarışı oluşmaz; her isolate'ın çöp toplayıcısı diğerlerini durdurmaz. Bedeli, mesajların genellikle kopyalanmasıdır. İşlemci yoğun işler (büyük JSON ayrıştırma, görüntü işleme) `Isolate.run` ya da Flutter'daki `compute` ile ayrı isolate'a taşınır; G/Ç ise zaten event loop'u bloklamaz.
+
+  - q: "Ekrandaki sayaç 5'teyken bir `Text` widget'ının rengini değiştirip **hot reload** yapıyorsunuz. Ne olur?"
+    options:
+      - "Uygulama baştan başlar ve sayaç 0 olur."
+      - "Değişiklik görünmez; uygulamanın yeniden derlenmesi gerekir."
+      - "Yeni renk görünür ve sayaç 5'te kalır."
+      - "`initState` yeniden çalışır ve sayaç başlangıç değerine döner."
+    answer: 3
+    difficulty: easy
+    why: |
+      Hot reload, değişen kodu JIT ile çalışan Dart VM'e enjekte eder ve widget ağacını yeniden build eder; **State korunur**, `main()` ve `initState` yeniden çalışmaz. Hot restart ise uygulamayı baştan başlatır ve State'i sıfırlar. Yerel (native) kod değişiklikleri için ikisi de yetmez, tam yeniden derleme gerekir.
+
+  - q: "Bir State nesnesinde oluşturduğunuz `AnimationController` ve `StreamSubscription` nerede kapatılmalıdır?"
+    options:
+      - "`build` metodunun sonunda"
+      - "`dispose` içinde"
+      - "`didUpdateWidget` içinde"
+      - "Kapatmaya gerek yoktur; çöp toplayıcı halleder."
+    answer: 2
+    difficulty: easy
+    why: |
+      `initState`'te oluşturulan kaynaklar, element ağaçtan kalıcı olarak kaldırıldığında çağrılan `dispose` içinde kapatılır (`controller.dispose()`, `subscription.cancel()`), ardından `super.dispose()` çağrılır. Kapatılmayan controller ve abonelikler bellek sızıntısına ve "setState() called after dispose()" hatalarına yol açar. `build` çok sık çağrılır ve yan etkisiz olmalıdır.
+
+  - q: |
+      `TodoTile` bir StatefulWidget'tır ve her öğenin onay kutusu durumunu kendi State'inde tutar. `todos` listesi yeniden sıralanınca ne olur ve çözüm nedir?
+
+      ```dart
+      Column(
+        children: [
+          for (final todo in todos) TodoTile(todo: todo),
+        ],
+      )
+      ```
+    options:
+      - "Flutter öğeleri içeriklerine göre otomatik eşleştirir; sorun olmaz."
+      - "Bütün State'ler sıfırlanır; çözüm widget'ı `const` yapmaktır."
+      - "Derleme hatası verir; listelerde key zorunludur."
+      - "State'ler konumlarında kalır ve yanlış öğelerde görünür; çözüm `key: ValueKey(todo.id)` vermektir."
+    answer: 4
+    difficulty: hard
+    why: |
+      Key yoksa Flutter element'leri **tür ve sıraya** göre eşleştirir. Bütün öğeler aynı türde olduğu için element'ler (ve State'leri) yerinde kalır, yalnızca yeni widget'lara bağlanır: onay kutusu durumu başka bir öğeye geçer. Kararlı kimlikten üretilen bir `ValueKey`, element'in doğru öğeyle birlikte taşınmasını sağlar. Dizi indeksini key yapmak aynı sorunu çözmez.
+
+  - q: "`Column` içine doğrudan bir `ListView` koyduğunuzda \"Vertical viewport was given unbounded height\" hatası alıyorsunuz. En uygun çözüm hangisidir?"
+    options:
+      - "`ListView`'ı `Expanded` ile sarmak"
+      - "`Column`'u `Row` ile değiştirmek"
+      - "`ListView`'ın önüne `const` eklemek"
+      - "`Column`'a `mainAxisSize: MainAxisSize.max` vermek"
+    answer: 1
+    difficulty: medium
+    why: |
+      Column, esnek olmayan çocuklarına dikey eksende **sınırsız** yükseklik verir; ListView ise kaydırılabilir olduğu için olabildiğince uzamak ister ve boyut seçemez. `Expanded`, ListView'a Column'daki kalan alanı sıkı bir kısıt olarak verir. `shrinkWrap: true` de hatayı giderir, ama bütün öğeleri ölçtüğü için uzun listelerde pahalıdır.
+
+  - q: |
+      Aşağıdaki kodun sorunu nedir?
+
+      ```dart
+      @override
+      Widget build(BuildContext context) {
+        return FutureBuilder<List<Product>>(
+          future: repository.fetchProducts(),
+          builder: (context, snapshot) {
+            // yükleniyor / hata / veri
+          },
+        );
+      }
+      ```
+    options:
+      - "`FutureBuilder` yalnızca Stream ile çalışır."
+      - "`future` parametresine `async` bir fonksiyon verilmelidir."
+      - "Her rebuild'de yeni bir istek atılır; Future `initState`'te bir kez oluşturulmalıdır."
+      - "Sorun yoktur; Flutter aynı Future'ı otomatik önbelleğe alır."
+    answer: 3
+    difficulty: medium
+    why: |
+      `build` sık çağrılır ve saf olmalıdır. Future build içinde oluşturulursa her rebuild yeni bir istek başlatır; FutureBuilder yeni Future'ı görünce yeniden "yükleniyor" durumuna döner. Doğrusu Future'ı `initState`'te (ya da durum yönetimi katmanında) bir kez oluşturup bir alanda saklamak, yeniden denemede `setState` ile değiştirmektir.
+
+  - q: "Flutter web ile mobil arasındaki farklar hakkında hangileri doğrudur? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "CORS yalnızca web'de geçerlidir; isteğin çalışması için sunucunun izin vermesi gerekir."
+      - "`dart:io`'daki `Platform.isAndroid` web'de de güvenle kullanılabilir."
+      - "Web'de `compute` ayrı bir isolate'ta değil, ana thread'de çalışır."
+      - "Mobil uygulamalar da tarayıcılar gibi CORS denetimi yapar."
+    answer: [1, 3]
+    difficulty: hard
+    why: |
+      CORS bir tarayıcı güvenlik kuralıdır: web'de isteği tarayıcı attığı için sunucu `Access-Control-Allow-Origin` ile izin vermelidir; mobil uygulamalarda böyle bir denetim yoktur. Web'de isolate olmadığı için `compute` ana thread'de çalışır. `dart:io` web'de bulunmaz; platformu öğrenmek için `kIsWeb` ve `Theme.of(context).platform` kullanılır.
