@@ -3,20 +3,25 @@
 // (bkz. web/src/lib/staticSite.ts). İçerik ayrıştırma mantığı ikinci kez yazılmaz; veri, tam sürümün
 // gösterdiğiyle birebir aynıdır.
 //
-//   node scripts/export-static.mjs <api-adresi> <çıktı-klasörü>
-//   node scripts/export-static.mjs http://localhost:5080 web/dist/data
+//   node scripts/export-static.mjs <api-adresi> <çıktı-klasörü> [site-adresi]
+//   node scripts/export-static.mjs http://localhost:5080 web/dist/data https://zirve.web.app
+//
+// Site adresi verilirse arama motorları için çıktı klasörünün üstüne (web/dist) sitemap.xml ve robots.txt yazılır.
 //
 // API'nin istek sınırı bu betik için yükseltilmelidir (ör. RateLimiting__GlobalPerMinute=100000).
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-const [base = 'http://localhost:5080', output = 'web/dist/data'] = process.argv.slice(2);
+const [base = 'http://localhost:5080', output = 'web/dist/data', siteUrl] = process.argv.slice(2);
 const locales = ['tr', 'en'];
 const parallelism = 8;
 
 let cookies = '';
 let csrfToken = '';
 let written = 0;
+
+// Site haritasındaki sayfalar. Dil istemcide seçildiği için her sayfanın tek bir adresi vardır.
+const sitePaths = new Set(['/', '/tracks', '/problems', '/quizzes', '/about']);
 
 async function call(method, path, locale, body) {
   const headers = { Accept: 'application/json', 'Accept-Language': locale };
@@ -63,9 +68,11 @@ for (const locale of locales) {
   await inParallel(tracks, async (track) => {
     const detail = await call('GET', `/tracks/${track.slug}`, locale);
     await save(locale, `/tracks/${track.slug}`, detail);
+    sitePaths.add(`/tracks/${track.slug}`);
 
     const lessons = detail.modules.flatMap((module) => module.lessons);
     for (const lesson of lessons) {
+      sitePaths.add(`/tracks/${track.slug}/${lesson.slug}`);
       searchIndex.push({
         type: 'lesson', slug: lesson.slug, trackSlug: track.slug, trackTitle: track.title,
         title: lesson.title, summary: lesson.summary, text: lower(`${lesson.title} ${lesson.summary}`),
@@ -83,6 +90,7 @@ for (const locale of locales) {
 
   await inParallel(quizzes, async (quiz) => {
     await save(locale, `/quizzes/${quiz.slug}`, await call('GET', `/quizzes/${quiz.slug}`, locale));
+    sitePaths.add(`/quizzes/${quiz.slug}`);
 
     // Boş bir deneme, her sorunun doğru şıklarını ve açıklamasını döndürür; tarayıcıda puanlama bununla yapılır.
     const attempt = await call('POST', `/quizzes/${quiz.slug}/attempts`, locale, { answers: {}, durationSeconds: 0 });
@@ -103,6 +111,7 @@ for (const locale of locales) {
   await inParallel(problems, async (problem) => {
     const detail = await call('GET', `/problems/${problem.slug}`, locale);
     await save(locale, `/problems/${problem.slug}`, detail);
+    sitePaths.add(`/problems/${problem.slug}`);
 
     if (detail.hasEditorial) {
       await save(locale, `/problems/${problem.slug}/editorial`, await call('GET', `/problems/${problem.slug}/editorial`, locale));
@@ -122,3 +131,22 @@ for (const locale of locales) {
 }
 
 console.log(`${written} dosya yazıldı → ${output}`);
+
+// ---------------------------------------------------------------- arama motorları
+if (siteUrl) {
+  const site = siteUrl.replace(/\/+$/, '');
+  const root = dirname(output);
+  const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const urls = [...sitePaths].sort().map((path) => `  <url><loc>${escape(site + path)}</loc></url>`);
+
+  const sitemap = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    '</urlset>',
+    '',
+  ].join('\n');
+  await writeFile(join(root, 'sitemap.xml'), sitemap);
+  await writeFile(join(root, 'robots.txt'), ['User-agent: *', 'Allow: /', '', `Sitemap: ${site}/sitemap.xml`, ''].join('\n'));
+  console.log(`sitemap.xml (${urls.length} adres) ve robots.txt yazıldı → ${root}`);
+}

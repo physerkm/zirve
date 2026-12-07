@@ -46,6 +46,8 @@ export interface TrackSummary {
   description: string;
   icon: string;
   accent: string;
+  /** Listelerdeki grup; başlığı ve sırası `trackCategories.ts` dosyasındadır. */
+  category: string;
   lessonCount: number;
   totalMinutes: number;
   quizCount: number;

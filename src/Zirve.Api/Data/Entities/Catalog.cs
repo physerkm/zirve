@@ -23,6 +23,8 @@ public sealed class Track
 
     public string Accent { get; set; } = string.Empty;
 
+    public string Category { get; set; } = string.Empty;
+
     public int Order { get; set; }
 
     public List<Module> Modules { get; set; } = [];

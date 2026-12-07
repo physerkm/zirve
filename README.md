@@ -145,7 +145,7 @@ Nasıl üretilir:
 npm run db -- start
 RateLimiting__GlobalPerMinute=100000 dotnet run --project src/Zirve.Api --launch-profile http   # ayrı bir terminalde
 VITE_STATIC_SITE=true npm --prefix web run build
-node scripts/export-static.mjs http://localhost:5080 web/dist/data
+node scripts/export-static.mjs http://localhost:5080 web/dist/data https://zirve.web.app
 npx firebase-tools deploy --only hosting:zirve
 ```
 

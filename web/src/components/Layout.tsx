@@ -1,9 +1,10 @@
-import { Languages, LayoutDashboard, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { ExternalLink, Languages, LayoutDashboard, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { type Locale, setLocale, useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn } from '@/lib/format';
+import { repositoryUrl } from '@/lib/site';
 import { isStaticSite } from '@/lib/staticSite';
 import { useLogout, useUser } from '@/lib/queries';
 import { useTheme } from '@/lib/theme';
@@ -26,6 +27,9 @@ const messages = defineMessages({
     mainMenu: 'Ana menü',
     mobileMenu: 'Mobil menü',
     footerMenu: 'Alt menü',
+    footerLearn: 'Öğren',
+    footerProject: 'Proje',
+    about: 'Hakkında',
     openMenu: 'Menüyü aç',
     closeMenu: 'Menüyü kapat',
     tagline: 'Büyük teknoloji şirketlerinde yazılım mühendisi olmak isteyenler için konu anlatımları, testler ve kodlama pratiği.',
@@ -47,6 +51,9 @@ const messages = defineMessages({
     mainMenu: 'Main menu',
     mobileMenu: 'Mobile menu',
     footerMenu: 'Footer menu',
+    footerLearn: 'Learn',
+    footerProject: 'Project',
+    about: 'About',
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
     tagline: 'Lessons, quizzes and coding practice for anyone who wants to become a software engineer at a big tech company.',
@@ -291,18 +298,41 @@ function Footer() {
 
   return (
     <footer className="mt-20 border-t border-border">
-      <div className="container-page flex flex-col gap-6 py-10 sm:flex-row sm:items-center sm:justify-between">
+      <div className="container-page flex flex-col gap-8 py-10 sm:flex-row sm:justify-between">
         <div>
           <Logo />
           <p className="mt-2 max-w-sm text-sm text-muted">{t.tagline}</p>
           {isStaticSite && <p className="mt-2 max-w-sm text-xs text-subtle">{t.readingVersion}</p>}
         </div>
-        <nav aria-label={t.footerMenu} className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-          {navigation.map((item) => (
-            <Link key={item.to} to={item.to} className="hover:text-fg">
-              {item.label}
-            </Link>
-          ))}
+        <nav aria-label={t.footerMenu} className="grid grid-cols-2 gap-x-12 gap-y-8 text-sm">
+          <div>
+            <h2 className="text-xs font-semibold tracking-wide text-subtle uppercase">{t.footerLearn}</h2>
+            <ul className="mt-3 space-y-2">
+              {navigation.map((item) => (
+                <li key={item.to}>
+                  <Link to={item.to} className="text-muted hover:text-fg">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h2 className="text-xs font-semibold tracking-wide text-subtle uppercase">{t.footerProject}</h2>
+            <ul className="mt-3 space-y-2">
+              <li>
+                <Link to="/about" className="text-muted hover:text-fg">
+                  {t.about}
+                </Link>
+              </li>
+              <li>
+                <a href={repositoryUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-fg">
+                  GitHub
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </li>
+            </ul>
+          </div>
         </nav>
       </div>
     </footer>

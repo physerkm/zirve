@@ -1,12 +1,15 @@
 # Öğrenme yolları ve bölümleri. Sıra, dosyadaki sıradır.
 # Dersler:  content/lessons/{yol}/{bölüm}/NN-slug.md
 # Testler:  content/quizzes/{yol}/NN-slug.yaml
+# category: listelerdeki grup (temeller, diller, altyapi, rehberler); başlıkları ve sırası
+#           web/src/lib/trackCategories.ts dosyasındadır.
 
 - slug: mulakat
   title: Mülakat Hazırlığı
   description: Büyük teknoloji şirketlerinde mülakat süreci nasıl işler, nasıl plan yapılır, kodlama ve davranışsal mülakatlarda nelere bakılır.
   icon: compass
   accent: amber
+  category: temeller
   modules:
     - slug: surec
       title: Süreç ve Plan
@@ -20,6 +23,7 @@
   description: Kodlama mülakatlarının omurgası. Karmaşıklık analizi, temel veri yapıları ve problem çözme kalıpları.
   icon: binary
   accent: emerald
+  category: temeller
   modules:
     - slug: temeller
       title: Temeller
@@ -39,6 +43,7 @@
   description: Ölçeklenebilir sistemleri tasarlamak ve bunu 45 dakikada anlatabilmek. Yapı taşları, ödünleşimler, uçtan uca çözülmüş klasik sorular ve kendi elinle kuracağın dağıtık sistem projeleri.
   icon: network
   accent: sky
+  category: temeller
   modules:
     - slug: temeller
       title: Temeller
@@ -58,6 +63,7 @@
   description: Tip sistemi, bellek yönetimi, LINQ, async/await ve eşzamanlılık. Dilin mülakatlarda sorulan derin konuları.
   icon: csharp
   accent: violet
+  category: diller
   modules:
     - slug: temeller
       title: Tip Sistemi ve Bellek
@@ -74,6 +80,7 @@
   description: İş ilanlarının omurgası. İstek hattı, Web API tasarımı, güvenlik, EF Core, önbellek, test, gözlemlenebilirlik, mimari, mesajlaşma ve LLM entegrasyonu.
   icon: server
   accent: indigo
+  category: diller
   modules:
     - slug: aspnet-core
       title: ASP.NET Core
@@ -93,6 +100,7 @@
   description: Sıfırdan, faz faz kendi yazacağın bir .NET 10 Minimal API. Clean Architecture, iş kuralları, testler ve her fazın sonunda kod review'ı.
   icon: hammer
   accent: orange
+  category: rehberler
   modules:
     - slug: hazirlik
       title: Hazırlık
@@ -109,6 +117,7 @@
   description: HTML5, CSS3, responsive ve tarayıcılar arası uyumlu arayüzler, jQuery, Bootstrap ve önyüz geliştirme araçları.
   icon: layout
   accent: red
+  category: diller
   modules:
     - slug: html-css
       title: HTML ve CSS
@@ -125,6 +134,7 @@
   description: Dilin gerçekte nasıl çalıştığı. Tipler, closure, prototipler, modüller, event loop, REST istekleri ve RxJS.
   icon: javascript
   accent: yellow
+  category: diller
   modules:
     - slug: temeller
       title: Dilin Çekirdeği
@@ -138,6 +148,7 @@
   description: Yapısal tip sistemi, daraltma, generics ve ileri tip programlama.
   icon: typescript
   accent: blue
+  category: diller
   modules:
     - slug: temeller
       title: Tip Sistemi
@@ -151,6 +162,7 @@
   description: Render modeli, hook'lar, durum yönetimi ve performans. Frontend mülakatlarında beklenen derinlik.
   icon: react
   accent: cyan
+  category: diller
   modules:
     - slug: temeller
       title: Temeller
@@ -164,6 +176,7 @@
   description: Dart dili ve Flutter ile tek kod tabanından mobil ve web arayüzleri. Widget ağacı, durum, düzen ve ağ istekleri.
   icon: mobile
   accent: purple
+  category: diller
   modules:
     - slug: dart
       title: Dart Dili
@@ -177,6 +190,7 @@
   description: SQL, indeksler, transaction'lar ve veri modelleme. PostgreSQL örnekleriyle.
   icon: database
   accent: teal
+  category: altyapi
   modules:
     - slug: sql
       title: SQL ve Performans
@@ -190,6 +204,7 @@
   description: Kodun üretime nasıl ulaştığı. Docker, Kubernetes, CI/CD hatları, Azure ve AWS servisleri, backend geliştiricisi için Linux.
   icon: cloud
   accent: lime
+  category: altyapi
   modules:
     - slug: konteynerler
       title: Konteynerler
@@ -203,6 +218,7 @@
   description: İşletim sistemleri, ağlar ve nesne yönelimli tasarım. Her mühendisin bilmesi beklenen temel.
   icon: cpu
   accent: rose
+  category: temeller
   modules:
     - slug: sistemler
       title: Sistemler ve Ağlar
@@ -216,6 +232,7 @@
   description: Ekipte çalışmanın ve canlı sistem işletmenin araçları. Git, Agile ve Scrum, code review, ADR, teknik liderlik, olay yönetimi.
   icon: git
   accent: fuchsia
+  category: altyapi
   modules:
     - slug: ekip
       title: Ekip Çalışması
@@ -229,6 +246,7 @@
   description: Google, Meta, Amazon, Microsoft, Apple, IBM, Oracle ve Tesla mülakatlarında neye odaklanılır.
   icon: building
   accent: slate
+  category: rehberler
   modules:
     - slug: rehberler
       title: Şirketler

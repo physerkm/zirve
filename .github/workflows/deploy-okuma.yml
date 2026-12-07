@@ -87,7 +87,7 @@ jobs:
           VITE_STATIC_SITE: "true"
 
       - name: Veriyi dışa aktar
-        run: node scripts/export-static.mjs http://localhost:5080 web/dist/data
+        run: node scripts/export-static.mjs http://localhost:5080 web/dist/data https://zirve.web.app
 
       - name: Google'a anahtarsız giriş
         if: github.ref == 'refs/heads/main'

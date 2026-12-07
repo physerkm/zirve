@@ -1,10 +1,11 @@
-import { CircleCheck, CircleDot, Search } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleCheck, CircleDot, Search } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Card, DifficultyBadge, EmptyState, PageError, PageHeader, PageLoading, ProgressBar } from '@/components/ui';
 import { intlLocale, useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn, difficultyLabel, percent, tagLabel } from '@/lib/format';
+import { filterAndSort, nextSort, parseList, parseSort, type Sort, type SortKey } from '@/lib/problemFilters';
 import { useProblems, useUser } from '@/lib/queries';
 import type { Difficulty, ProblemListItem } from '@/lib/types';
 
@@ -19,16 +20,16 @@ const messages = defineMessages({
     searchLabel: 'Problem ara',
     searchPlaceholder: 'Ada ya da numaraya göre ara',
     difficulty: 'Zorluk',
-    allDifficulties: 'Tüm zorluklar',
     topic: 'Konu',
-    allTopics: 'Tüm konular',
     statusLabel: 'Durum',
-    allStatuses: 'Tüm durumlar',
+    showAllTopics: (n: number) => `Tümünü göster (${n})`,
+    showFewerTopics: 'Daha az göster',
     count: (n: number) => `${n} problem`,
     clearFilters: 'Süzgeçleri temizle',
     emptyTitle: 'Eşleşen problem yok',
     emptyDescription: 'Süzgeçleri değiştirerek tekrar deneyin.',
     columns: { problem: 'Problem', topics: 'Konular' },
+    sortBy: (column: string) => `${column} sütununa göre sırala`,
   },
   en: {
     pageTitle: 'Problems — Zirve',
@@ -40,24 +41,24 @@ const messages = defineMessages({
     searchLabel: 'Search problems',
     searchPlaceholder: 'Search by name or number',
     difficulty: 'Difficulty',
-    allDifficulties: 'All difficulties',
     topic: 'Topic',
-    allTopics: 'All topics',
     statusLabel: 'Status',
-    allStatuses: 'All statuses',
+    showAllTopics: (n: number) => `Show all (${n})`,
+    showFewerTopics: 'Show fewer',
     count: (n: number) => (n === 1 ? '1 problem' : `${n} problems`),
     clearFilters: 'Clear filters',
     emptyTitle: 'No matching problems',
     emptyDescription: 'Try changing the filters.',
     columns: { problem: 'Problem', topics: 'Topics' },
+    sortBy: (column: string) => `Sort by ${column}`,
   },
 });
 
 const difficulties: Difficulty[] = ['easy', 'medium', 'hard'];
 const statuses = ['todo', 'attempted', 'solved'] as const;
 
-const selectClass =
-  'h-10 rounded-lg border border-border bg-surface px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25';
+/** Konu süzgecinde kapalıyken gösterilen en sık konu sayısı; seçili konular her zaman görünür. */
+const collapsedTopicCount = 10;
 
 function StatusIcon({ status }: { status: ProblemListItem['status'] }) {
   const t = useMessages(messages);
@@ -66,20 +67,81 @@ function StatusIcon({ status }: { status: ProblemListItem['status'] }) {
   return <span className="block size-4.5" aria-label={t.status.todo} />;
 }
 
+function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
+        selected
+          ? 'border-primary bg-primary-soft text-primary-text'
+          : 'border-border bg-surface text-muted hover:border-border-strong hover:text-fg',
+      )}
+    >
+      {selected && <Check className="size-3.5" aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-start gap-2">
+      <span className="flex h-8 w-14 shrink-0 items-center text-xs font-medium text-muted">{label}</span>
+      {/* Alt satıra kayan seçenekler etiketin altına değil, seçenek sütununa hizalanır. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+function SortableHeader({ label, sortKey, sort, onSort, className }: {
+  label: string;
+  sortKey: SortKey;
+  sort: Sort;
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const t = useMessages(messages);
+  const active = sort?.key === sortKey ? sort.direction : null;
+  const Icon = active === 'asc' ? ArrowUp : active === 'desc' ? ArrowDown : ArrowUpDown;
+
+  return (
+    <th scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : 'none'} className={className}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={t.sortBy(label)}
+        className={cn('-mx-1 inline-flex items-center gap-1 rounded px-1 font-medium hover:text-fg', active && 'text-fg')}
+      >
+        {label}
+        <Icon className={cn('size-3.5', !active && 'opacity-50')} aria-hidden />
+      </button>
+    </th>
+  );
+}
+
 export default function ProblemsPage() {
   const t = useMessages(messages);
   const locale = useLocale();
   const problems = useProblems();
   const { user } = useUser();
-  // Süzgeçler adres çubuğunda tutulur: bağlantı paylaşılabilir, geri tuşu beklendiği gibi çalışır.
+  const [showAllTopics, setShowAllTopics] = useState(false);
+  // Süzgeçler ve sıralama adres çubuğunda tutulur: bağlantı paylaşılabilir, geri tuşu beklendiği gibi çalışır.
   const [params, setParams] = useSearchParams();
 
   const query = params.get('q') ?? '';
-  const difficulty = params.get('difficulty') ?? '';
-  const tag = params.get('tag') ?? '';
-  const status = params.get('status') ?? '';
+  const difficultyParam = params.get('difficulty');
+  const tagParam = params.get('tag');
+  const statusParam = params.get('status');
+  const selectedDifficulties = parseList(difficultyParam);
+  const selectedTags = parseList(tagParam);
+  const selectedStatuses = parseList(statusParam);
+  const sortParam = params.get('sort');
+  const sort = parseSort(sortParam);
 
-  const setFilter = (key: string, value: string) => {
+  const setParam = (key: string, value: string) => {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -91,34 +153,50 @@ export default function ProblemsPage() {
     );
   };
 
+  const toggle = (key: string, selected: string[], value: string) =>
+    setParam(key, (selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]).join(','));
+
   const all = problems.data;
 
+  // Konular kullanım sıklığına göre sıralanır; kapalı görünümde en sık olanlar gösterilir.
   const tags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const problem of all ?? []) {
       for (const item of problem.tags) counts.set(item, (counts.get(item) ?? 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => tagLabel(a[0]).localeCompare(tagLabel(b[0]), intlLocale(locale)));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || tagLabel(a[0]).localeCompare(tagLabel(b[0]), intlLocale(locale)));
   }, [all, locale]);
 
-  const filtered = useMemo(() => {
-    const lang = intlLocale(locale);
-    const needle = query.trim().toLocaleLowerCase(lang);
+  const visibleTags = showAllTopics
+    ? tags
+    : tags.filter(([value], index) => index < collapsedTopicCount || selectedTags.includes(value));
 
-    return (all ?? []).filter((problem) => {
-      if (difficulty && problem.difficulty !== difficulty) return false;
-      if (tag && !problem.tags.includes(tag)) return false;
-      if (status && (problem.status ?? 'todo') !== status) return false;
-      if (needle && !problem.title.toLocaleLowerCase(lang).includes(needle) && String(problem.number) !== needle) return false;
-      return true;
-    });
-  }, [all, query, difficulty, tag, status, locale]);
+  // Liste birkaç yüz öğeden küçüktür; süzme ve sıralama her çizimde yeniden hesaplanabilir.
+  const filtered = filterAndSort(all ?? [], {
+    query,
+    difficulties: selectedDifficulties,
+    tags: selectedTags,
+    statuses: selectedStatuses,
+    sort,
+    lang: intlLocale(locale),
+  });
 
   if (problems.isPending) return <PageLoading />;
   if (problems.isError) return <PageError error={problems.error} onRetry={() => problems.refetch()} />;
 
   const solved = problems.data.filter((problem) => problem.status === 'solved').length;
-  const hasFilters = Boolean(query || difficulty || tag || status);
+  const hasFilters = Boolean(query || selectedDifficulties.length || selectedTags.length || selectedStatuses.length);
+
+  const clearFilters = () =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams();
+        const currentSort = current.get('sort');
+        if (currentSort) next.set('sort', currentSort);
+        return next;
+      },
+      { replace: true },
+    );
 
   return (
     <div className="container-page py-10">
@@ -141,56 +219,55 @@ export default function ProblemsPage() {
         }
       />
 
-      <form role="search" className="mt-8 flex flex-wrap gap-3" onSubmit={(event) => event.preventDefault()}>
-        <label className="relative min-w-56 flex-1">
+      <form role="search" className="mt-8 space-y-3" onSubmit={(event) => event.preventDefault()}>
+        <label className="relative block">
           <span className="sr-only">{t.searchLabel}</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
           <input
             type="search"
             value={query}
-            onChange={(event) => setFilter('q', event.target.value)}
+            onChange={(event) => setParam('q', event.target.value)}
             placeholder={t.searchPlaceholder}
-            className={cn(selectClass, 'w-full pl-9')}
+            className="h-10 w-full rounded-lg border border-border bg-surface px-3 pl-9 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25"
           />
         </label>
 
-        <label>
-          <span className="sr-only">{t.difficulty}</span>
-          <select value={difficulty} onChange={(event) => setFilter('difficulty', event.target.value)} className={selectClass}>
-            <option value="">{t.allDifficulties}</option>
-            {difficulties.map((value) => (
-              <option key={value} value={value}>
-                {difficultyLabel(value)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          <span className="sr-only">{t.topic}</span>
-          <select value={tag} onChange={(event) => setFilter('tag', event.target.value)} className={selectClass}>
-            <option value="">{t.allTopics}</option>
-            {tags.map(([value, count]) => (
-              <option key={value} value={value}>
-                {tagLabel(value)} ({count})
-              </option>
-            ))}
-          </select>
-        </label>
+        <FilterGroup label={t.difficulty}>
+          {difficulties.map((value) => (
+            <Chip key={value} selected={selectedDifficulties.includes(value)} onClick={() => toggle('difficulty', selectedDifficulties, value)}>
+              {difficultyLabel(value)}
+            </Chip>
+          ))}
+        </FilterGroup>
 
         {user && (
-          <label>
-            <span className="sr-only">{t.statusLabel}</span>
-            <select value={status} onChange={(event) => setFilter('status', event.target.value)} className={selectClass}>
-              <option value="">{t.allStatuses}</option>
-              {statuses.map((value) => (
-                <option key={value} value={value}>
-                  {t.status[value]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterGroup label={t.statusLabel}>
+            {statuses.map((value) => (
+              <Chip key={value} selected={selectedStatuses.includes(value)} onClick={() => toggle('status', selectedStatuses, value)}>
+                {t.status[value]}
+              </Chip>
+            ))}
+          </FilterGroup>
         )}
+
+        <FilterGroup label={t.topic}>
+          {visibleTags.map(([value, count]) => (
+            <Chip key={value} selected={selectedTags.includes(value)} onClick={() => toggle('tag', selectedTags, value)}>
+              {tagLabel(value)}
+              <span className="tabular-nums opacity-70">{count}</span>
+            </Chip>
+          ))}
+          {tags.length > collapsedTopicCount && (
+            <button
+              type="button"
+              onClick={() => setShowAllTopics((value) => !value)}
+              aria-expanded={showAllTopics}
+              className="h-8 px-2 text-xs font-medium text-primary-text hover:underline"
+            >
+              {showAllTopics ? t.showFewerTopics : t.showAllTopics(tags.length)}
+            </button>
+          )}
+        </FilterGroup>
       </form>
 
       <p className="mt-4 text-sm text-muted" aria-live="polite">
@@ -198,7 +275,7 @@ export default function ProblemsPage() {
         {hasFilters && (
           <>
             {' · '}
-            <button type="button" onClick={() => setParams({}, { replace: true })} className="font-medium text-primary-text hover:underline">
+            <button type="button" onClick={clearFilters} className="font-medium text-primary-text hover:underline">
               {t.clearFilters}
             </button>
           </>
@@ -215,15 +292,23 @@ export default function ProblemsPage() {
                 <th scope="col" className="w-12 px-4 py-3">
                   <span className="sr-only">{t.statusLabel}</span>
                 </th>
-                <th scope="col" className="px-2 py-3 font-medium">
-                  {t.columns.problem}
-                </th>
+                <SortableHeader
+                  label={t.columns.problem}
+                  sortKey="title"
+                  sort={sort}
+                  onSort={(key) => setParam('sort', nextSort(sort, key))}
+                  className="px-2 py-3"
+                />
                 <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
                   {t.columns.topics}
                 </th>
-                <th scope="col" className="w-24 px-4 py-3 font-medium">
-                  {t.difficulty}
-                </th>
+                <SortableHeader
+                  label={t.difficulty}
+                  sortKey="difficulty"
+                  sort={sort}
+                  onSort={(key) => setParam('sort', nextSort(sort, key))}
+                  className="w-28 px-4 py-3"
+                />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -244,7 +329,7 @@ export default function ProblemsPage() {
                         <button
                           key={item}
                           type="button"
-                          onClick={() => setFilter('tag', item)}
+                          onClick={() => !selectedTags.includes(item) && toggle('tag', selectedTags, item)}
                           className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-muted hover:text-fg"
                         >
                           {tagLabel(item)}

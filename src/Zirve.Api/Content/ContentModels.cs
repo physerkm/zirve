@@ -30,6 +30,7 @@ public sealed record TrackContent(
     string Description,
     string Icon,
     string Accent,
+    string Category,
     int Order,
     IReadOnlyList<ModuleContent> Modules,
     TrackText? English = null);

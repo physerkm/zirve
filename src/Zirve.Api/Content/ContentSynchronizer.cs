@@ -90,6 +90,7 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
             track.DescriptionEn = content.English?.Description ?? content.Description;
             track.Icon = content.Icon;
             track.Accent = content.Accent;
+            track.Category = content.Category;
             track.Order = content.Order;
 
             // Dersler yol içinde slug ile eşleşir; bir ders başka bölüme taşınsa da kimliği değişmez.
