@@ -310,10 +310,42 @@ function QuizRunner({ quiz }: { quiz: QuizDetail }) {
   const lowOnTime = remainingSeconds !== null && remainingSeconds <= 60;
 
   return (
-    <div className="container-page max-w-3xl pt-6 pb-28">
+    <div className="container-page max-w-3xl pt-6 pb-16">
       <title>{t.pageTitle(quiz.title)}</title>
       {breadcrumb}
       <h1 className="mt-4 text-2xl font-bold tracking-tight">{quiz.title}</h1>
+
+      {/* Süre ve ilerleme başlığın altında, kaydırınca site başlığının hemen altına yapışır. Alt kenar
+          telefonda tarayıcı araç çubuklarıyla çakıştığı için kullanılmaz. */}
+      <div className="sticky top-[4.5rem] z-30 mt-4 rounded-xl border border-border bg-bg/90 px-4 py-3 shadow-card backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="truncate text-muted">
+                <span className="font-medium text-fg tabular-nums">{answeredCount}</span>
+                {t.running.answered(quiz.questions.length)}
+              </span>
+              {remainingSeconds !== null && (
+                <span
+                  role="timer"
+                  aria-label={t.running.remaining}
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-1.5 font-mono whitespace-nowrap tabular-nums',
+                    lowOnTime ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-fg',
+                  )}
+                >
+                  <Timer className="size-4" aria-hidden />
+                  {formatDuration(remainingSeconds)}
+                </span>
+              )}
+            </div>
+            <ProgressBar value={percent(answeredCount, quiz.questions.length)} className="mt-2" label={t.running.answeredLabel} />
+          </div>
+          <Button onClick={finish} loading={submit.isPending} size="sm" className="shrink-0">
+            {t.running.finish}
+          </Button>
+        </div>
+      </div>
 
       <ol className="mt-6 space-y-5">
         {quiz.questions.map((question, index) => (
@@ -325,32 +357,10 @@ function QuizRunner({ quiz }: { quiz: QuizDetail }) {
 
       {submit.isError && <ErrorNotice error={submit.error} className="mt-6" />}
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-bg/90 backdrop-blur-md">
-        <div className="container-page flex max-w-3xl items-center gap-4 py-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted">
-                <span className="font-medium text-fg tabular-nums">{answeredCount}</span>
-                {t.running.answered(quiz.questions.length)}
-              </span>
-              {remainingSeconds !== null && (
-                <span
-                  role="timer"
-                  aria-label={t.running.remaining}
-                  className={cn('inline-flex items-center gap-1.5 font-mono tabular-nums', lowOnTime ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted')}
-                >
-                  <Timer className="size-4" aria-hidden />
-                  {formatDuration(remainingSeconds)}
-                </span>
-              )}
-            </div>
-            <ProgressBar value={percent(answeredCount, quiz.questions.length)} className="mt-2" label={t.running.answeredLabel} />
-          </div>
-          <Button onClick={finish} loading={submit.isPending} className="shrink-0">
-            {t.running.finish}
-          </Button>
-        </div>
-      </div>
+      {/* Bütün soruları yanıtlayan kişi listenin sonundadır; bitirme düğmesi orada da bulunur. */}
+      <Button onClick={finish} loading={submit.isPending} size="lg" className="mt-8 w-full sm:w-auto">
+        {t.running.finish}
+      </Button>
     </div>
   );
 }
@@ -369,7 +379,9 @@ function QuestionCard({ question, index, selected, onToggle, result }: QuestionC
 
   return (
     <Card className="p-5 sm:p-6">
-      <fieldset disabled={reviewing}>
+      {/* min-w-0: fieldset'in en küçük genişliği varsayılan olarak içeriği kadardır; uzun bir kod satırı
+          kartı ekrandan taşırırdı. Böylece kod bloğu kendi içinde yatay kaydırılır. */}
+      <fieldset disabled={reviewing} className="min-w-0">
         <legend className="float-left mb-4 w-full">
           <span className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-mono font-semibold text-primary-text">{t.number(index + 1)}</span>
