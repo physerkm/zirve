@@ -1,7 +1,6 @@
 ---
 title: SOLID İlkeleri
 summary: Beş ilkenin her biri için bir ihlal ve düzeltme örneği, ilkelerin hangi sorunu çözdüğü, kalıtım yerine bileşim ve ilkelerin aşırıya kaçtığı durumlar. Nesne yönelimli tasarım mülakatlarının ortak dili.
-minutes: 18
 level: intermediate
 ---
 

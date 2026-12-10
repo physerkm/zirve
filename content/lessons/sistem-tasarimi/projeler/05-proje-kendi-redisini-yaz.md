@@ -1,7 +1,6 @@
 ---
 title: "Proje 4: Kendi Redis'ini Yaz"
 summary: Gerçek redis-cli ile konuşabilen bir bellek içi anahtar–değer sunucusu. TCP ve RESP protokolü, eşzamanlı istemciler, TTL ve süre dolumu, LRU çıkarma, AOF ile kalıcılık ve lider–takipçi kopyalama.
-minutes: 30
 level: advanced
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: İki İşaretçi ve Kayan Pencere
 summary: Dizi ve dizgi problemlerinde iç içe döngüleri tek geçişe indiren iki kalıp. Ne zaman kullanılır, nasıl kurulur ve hangi hatalara dikkat edilir.
-minutes: 16
 level: intermediate
 ---
 

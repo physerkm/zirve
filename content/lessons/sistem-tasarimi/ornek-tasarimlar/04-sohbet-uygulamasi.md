@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Sohbet Uygulaması (WhatsApp / Messenger)"
 summary: Birebir ve grup mesajlaşma. WebSocket bağlantı sunucuları, mesajın doğru sunucuya yönlendirilmesi, sıralama ve teslim garantileri, çevrimdışı teslim, iletildi/okundu bilgisi, çevrimiçi durumu ve mesaj deposu.
-minutes: 24
 level: advanced
 ---
 

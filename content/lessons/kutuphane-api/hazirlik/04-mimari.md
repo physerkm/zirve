@@ -1,7 +1,6 @@
 ---
 title: Mimari
 summary: Clean Architecture katmanları, bağımlılık kuralı, klasör yapısı ve temel tasarım kararları.
-minutes: 5
 level: intermediate
 ---
 ## 4.1 Katmanlar ve bağımlılık kuralı

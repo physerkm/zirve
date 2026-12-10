@@ -1,7 +1,6 @@
 ---
 title: Büyük Teknoloji Şirketlerinde Mülakat Süreci
 summary: Başvurudan teklife kadar aşamalar, her aşamada neyin ölçüldüğü ve seviye (level) sisteminin beklentileri nasıl değiştirdiği.
-minutes: 12
 level: beginner
 ---
 

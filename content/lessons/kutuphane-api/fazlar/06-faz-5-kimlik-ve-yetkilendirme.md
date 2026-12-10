@@ -1,7 +1,6 @@
 ---
 title: Faz 5 — Kimlik doğrulama ve yetkilendirme
 summary: "JWT girişi, rol bazlı policy'ler, rate limiting ve uçtan uca ödünç akışı."
-minutes: 4
 level: advanced
 ---
 | Faz özeti |  |

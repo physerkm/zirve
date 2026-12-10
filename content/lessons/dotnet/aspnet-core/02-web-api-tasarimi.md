@@ -1,7 +1,6 @@
 ---
 title: ASP.NET Core ile Web API Tasarımı
 summary: Minimal API ve controller seçimi, kaynak odaklı URL'ler, doğru durum kodları, doğrulama, ProblemDetails, sayfalama, versiyonlama, idempotency ve hız sınırlama. İlanlardaki "RESTful API tasarımı" maddesinin karşılığı.
-minutes: 22
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: "Proje 1: Ölçeklenebilir URL Kısaltıcı ve Yük Testi"
 summary: URL kısaltıcı tasarımını .NET, PostgreSQL, Redis ve Docker ile gerçekten kur; k6 ile yük altında ölç. Aralık dağıtan kimlik üreteci, cache-aside, yatay ölçek, okuma kopyası, kuyrukla analitik ve kaos testleri.
-minutes: 30
 level: intermediate
 ---
 

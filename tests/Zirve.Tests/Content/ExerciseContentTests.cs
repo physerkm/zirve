@@ -75,7 +75,6 @@ public sealed class ExerciseContentTests : IDisposable
             ---
             title: Ders
             summary: Özet
-            minutes: 5
             level: beginner
             ---
             ## Birinci bölüm
@@ -126,7 +125,7 @@ public sealed class ExerciseContentTests : IDisposable
                 - slug: bolum
                   title: Bölüm
             """);
-        Write("lessons/yol/bolum/01-ders.md", "---\ntitle: Ders\nsummary: Özet\nminutes: 5\nlevel: beginner\n---\nGiriş\n\n## Bir\n\n## İki\n");
+        Write("lessons/yol/bolum/01-ders.md", "---\ntitle: Ders\nsummary: Özet\nlevel: beginner\n---\nGiriş\n\n## Bir\n\n## İki\n");
         Write("en/lessons/yol/bolum/01-ders.md", "---\ntitle: Lesson\nsummary: Summary\n---\nIntro\n\n## One\n\n## Two\n");
         Write("exercises/yol/bolum/01-ders.yaml", """
             exercises:

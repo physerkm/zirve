@@ -1,7 +1,6 @@
 ---
 title: Arama, Konum ve Büyük Dosyalar
 summary: Özel amaçlı üç yapı taşı. Ters indeks ve Elasticsearch ile tam metin arama, geohash, quadtree ve H3 ile yakınlık sorguları, nesne deposu, ön imzalı URL, parçalı yükleme ve CDN.
-minutes: 20
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Değer ve Referans Tipleri
 summary: C# tip sisteminin temeli. struct ile class farkı, yığın ve öbek, kopyalama davranışı, boxing, ref/out/in ve record tipleri.
-minutes: 15
 level: beginner
 ---
 

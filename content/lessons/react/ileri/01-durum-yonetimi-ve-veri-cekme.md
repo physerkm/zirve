@@ -1,7 +1,6 @@
 ---
 title: Durum Yönetimi ve Veri Çekme
 summary: Sunucu durumu ile istemci durumunu ayırmak, durumun nerede yaşayacağı, Context'in sınırları, Redux Toolkit, Zustand, TanStack Query ile önbellek, geçersiz kılma ve iyimser güncelleme, URL'de durum ve form durumu.
-minutes: 22
 level: intermediate
 ---
 

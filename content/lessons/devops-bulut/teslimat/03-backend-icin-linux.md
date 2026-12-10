@@ -1,7 +1,6 @@
 ---
 title: Backend Geliştiricisi için Linux
 summary: Dosya sistemi ve izinler, süreçler ve sinyaller, systemd, log okuma, ağ teşhis araçları, kaynak kullanımını izleme, metin işleme komutları ve üretimde bir sorunu adım adım teşhis etmek.
-minutes: 18
 level: beginner
 ---
 

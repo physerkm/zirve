@@ -258,10 +258,6 @@ namespace Zirve.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("level");
 
-                    b.Property<int>("Minutes")
-                        .HasColumnType("integer")
-                        .HasColumnName("minutes");
-
                     b.Property<int>("ModuleId")
                         .HasColumnType("integer")
                         .HasColumnName("module_id");

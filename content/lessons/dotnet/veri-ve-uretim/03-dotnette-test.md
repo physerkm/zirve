@@ -1,7 +1,6 @@
 ---
 title: .NET'te Test
 summary: Test piramidi, iyi bir birim testinin özellikleri, xUnit, test çiftleri (stub, mock, fake), NSubstitute, test edilebilir tasarım, WebApplicationFactory ile entegrasyon testi, Testcontainers, TDD ve CI'da test.
-minutes: 24
 level: intermediate
 ---
 

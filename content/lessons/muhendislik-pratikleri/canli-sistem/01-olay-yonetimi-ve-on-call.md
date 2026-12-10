@@ -1,7 +1,6 @@
 ---
 title: Olay Yönetimi ve On-Call
 summary: SLI, SLO ve hata bütçesi, iyi alarm tasarımı, on-call nöbeti, olay anında roller ve iletişim, önce hafifletme, runbook, kök neden analizi ve beş neden, suçlamasız postmortem.
-minutes: 18
 level: intermediate
 ---
 

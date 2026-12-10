@@ -28,8 +28,6 @@ const labels = defineMessages({
       timeout: 'Zaman aşımı',
       skipped: 'Çalışmadı',
     } as Record<TestStatus, string>,
-    minutes: (m: number) => `${m} dk`,
-    hours: (h: number) => `${h} sa`,
     justNow: 'az önce',
   },
   en: {
@@ -51,8 +49,6 @@ const labels = defineMessages({
       timeout: 'Timed out',
       skipped: 'Not run',
     },
-    minutes: (m: number) => `${m} min`,
-    hours: (h: number) => `${h} h`,
     justNow: 'just now',
   },
 });
@@ -154,14 +150,6 @@ export function tagLabel(tag: string): string {
       .map((word) => word.charAt(0).toLocaleUpperCase(locale) + word.slice(1))
       .join(' ')
   );
-}
-
-export function formatMinutes(minutes: number): string {
-  const t = currentMessages(labels);
-  if (minutes < 60) return t.minutes(minutes);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest === 0 ? t.hours(hours) : `${t.hours(hours)} ${t.minutes(rest)}`;
 }
 
 export function formatDuration(totalSeconds: number): string {

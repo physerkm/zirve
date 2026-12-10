@@ -1,8 +1,8 @@
-import { ArrowRight, BookOpen, Clock, ListChecks } from 'lucide-react';
+import { ArrowRight, BookOpen, ListChecks } from 'lucide-react';
 import { Link } from 'react-router';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { accentBarClass } from '@/lib/accents';
-import { formatMinutes, percent } from '@/lib/format';
+import { percent } from '@/lib/format';
 import type { TrackSummary } from '@/lib/types';
 import { TrackIcon } from './TrackIcon';
 import { ProgressBar } from './ui';
@@ -45,10 +45,6 @@ export function TrackCard({ track }: { track: TrackSummary }) {
         <span className="inline-flex items-center gap-1">
           <BookOpen className="size-3.5" aria-hidden />
           {t.lessons(track.lessonCount)}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Clock className="size-3.5" aria-hidden />
-          {formatMinutes(track.totalMinutes)}
         </span>
         {track.quizCount > 0 && (
           <span className="inline-flex items-center gap-1">

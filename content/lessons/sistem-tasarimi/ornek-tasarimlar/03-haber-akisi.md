@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Haber Akışı (Twitter / Instagram)"
 summary: Takip edilen hesapların gönderilerinden oluşan kişisel akış. Yazma anında ve okuma anında dağıtım, ünlü hesap sorunu ve melez model, akış önbelleği, sayaçlar, sıralama ve medya.
-minutes: 22
 level: advanced
 ---
 

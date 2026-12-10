@@ -1,7 +1,6 @@
 ---
 title: "Proje 2: Dağıtık Hız Sınırlayıcı"
 summary: Önce yarış durumu olan saf bir sürüm yazıp kırılmasını izle, sonra Redis ve Lua ile atomik token bucket ve kayan pencere sayacı kur. Çok örnekli testler, ek gecikme ölçümü, açık/kapalı başarısızlık ve standart başlıklar.
-minutes: 25
 level: intermediate
 ---
 

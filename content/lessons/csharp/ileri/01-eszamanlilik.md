@@ -1,7 +1,6 @@
 ---
 title: C#'ta Eşzamanlılık
 summary: Yarış durumu ve atomiklik, lock ve yeni Lock tipi, Interlocked, SemaphoreSlim ile async kilitleme, eşzamanlı koleksiyonlar ve tuzakları, Channel ile üretici–tüketici, Parallel.ForEachAsync, thread havuzu açlığı ve kilitlenmeler.
-minutes: 24
 level: advanced
 ---
 

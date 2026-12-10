@@ -1,7 +1,6 @@
 ---
 title: Düzen, Responsive Tasarım ve HTTP
 summary: Flutter'ın düzen kuralı ve temel düzen widget'ları, taşma hataları, responsive ve adaptive tasarım, tema, http ve Dio ile REST istekleri, JSON modelleri, FutureBuilder, depo katmanı, isolate'ta ayrıştırma ve web ile mobil farkları.
-minutes: 24
 level: intermediate
 ---
 

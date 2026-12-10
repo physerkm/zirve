@@ -1,7 +1,6 @@
 ---
 title: İstek Hattı, Middleware ve Dependency Injection
 summary: ASP.NET Core'da bir HTTP isteğinin yolculuğu. Middleware sırası neden önemlidir, servis ömürleri (singleton, scoped, transient) ve en sık yapılan DI hataları.
-minutes: 18
 level: intermediate
 ---
 

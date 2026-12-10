@@ -1,7 +1,6 @@
 ---
 title: Kaskad, Kutu Modeli, Flexbox ve Grid
 summary: Kaskad, özgüllük ve kalıtım, kutu modeli ve margin çökmesi, display ve position, stacking context ve z-index, Flexbox ve Grid ile düzen, birimler, CSS değişkenleri, performanslı animasyonlar ve sık sorulan CSS mülakat soruları.
-minutes: 25
 level: intermediate
 ---
 

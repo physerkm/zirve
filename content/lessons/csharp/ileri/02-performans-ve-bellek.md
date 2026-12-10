@@ -1,7 +1,6 @@
 ---
 title: Performans ve Bellek
 summary: Ölçmeden optimize etmemek, BenchmarkDotNet, tahsisleri azaltmak, Span ve Memory, stackalloc, ArrayPool, string işlemleri, kutulama, struct tasarımı, GC nesilleri ve LOH, sunucu GC ve DATAS, kaynak üreteçleri ve Native AOT.
-minutes: 24
 level: advanced
 ---
 

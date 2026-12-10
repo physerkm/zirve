@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Bilet Satış Sistemi (Ticketmaster)"
 summary: Aynı koltuğa binlerce kişinin aynı anda saldırdığı bir sistem. Süreli rezervasyon, koşullu güncelleme ve dağıtık kilit, sanal bekleme odası, ödeme ve idempotency, etkinlik sayfasının ölçeklenmesi ve arama.
-minutes: 22
 level: advanced
 ---
 

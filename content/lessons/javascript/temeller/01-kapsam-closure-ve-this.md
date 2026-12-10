@@ -1,7 +1,6 @@
 ---
 title: Kapsam, Closure ve this
 summary: JavaScript mülakatlarının üç temel taşı. var/let/const ve hoisting, closure'ın ne olduğu ve neye yaradığı, this'in çağrı biçimine göre nasıl belirlendiği.
-minutes: 17
 level: intermediate
 ---
 

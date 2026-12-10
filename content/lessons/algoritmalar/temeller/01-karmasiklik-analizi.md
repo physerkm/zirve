@@ -1,7 +1,6 @@
 ---
 title: Karmaşıklık Analizi (Big-O)
 summary: Bir çözümün girdi büyüdükçe nasıl ölçeklendiğini ölçmenin dili. Zaman ve alan karmaşıklığı, sık görülen sınıflar ve mülakatta analiz yapmanın yolu.
-minutes: 15
 level: beginner
 ---
 

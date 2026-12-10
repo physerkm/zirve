@@ -1,7 +1,6 @@
 ---
 title: .NET'te Önbellekleme ve Redis
 summary: IMemoryCache, IDistributedCache ve HybridCache farkları, cache-aside deseni, TTL ve invalidation stratejileri, cache stampede, Redis veri yapıları ve StackExchange.Redis ile doğru kullanım.
-minutes: 20
 level: intermediate
 ---
 

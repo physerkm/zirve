@@ -76,7 +76,6 @@ Dersi henüz yazılmamış bölümler ve yollar sitede yayımlanmaz; `tracks.yam
 ---
 title: Değer ve Referans Tipleri
 summary: Tek cümlelik özet.
-minutes: 12
 level: beginner        # beginner | intermediate | advanced
 ---
 Markdown içerik. ```mermaid kod blokları diyagram olarak çizilir.

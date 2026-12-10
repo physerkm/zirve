@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronRight, CircleCheck, Clock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, CircleCheck } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import LessonWithExercises from '@/components/exercises/LessonWithExercises';
@@ -14,7 +14,6 @@ const messages = defineMessages({
   tr: {
     breadcrumb: 'Konum',
     tracks: 'Öğrenme Yolları',
-    readingTime: (minutes: number) => `${minutes} dk okuma`,
     lessonPosition: (position: number, total: number) => `Yolun ${position}. dersi (toplam ${total})`,
     completed: 'Tamamlandı',
     youCompleted: 'Bu dersi tamamladınız.',
@@ -36,7 +35,6 @@ const messages = defineMessages({
   en: {
     breadcrumb: 'Breadcrumb',
     tracks: 'Learning Tracks',
-    readingTime: (minutes: number) => `${minutes} min read`,
     lessonPosition: (position: number, total: number) => `Lesson ${position} of ${total} in this track`,
     completed: 'Completed',
     youCompleted: 'You have completed this lesson.',
@@ -92,10 +90,6 @@ export default function LessonPage() {
     <header className="border-b border-border pb-6">
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <LevelBadge level={data.level} />
-        <span className="inline-flex items-center gap-1">
-          <Clock className="size-3.5" aria-hidden />
-          {t.readingTime(data.minutes)}
-        </span>
         <span>{t.lessonPosition(data.position, data.total)}</span>
         {data.completed && (
           <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">

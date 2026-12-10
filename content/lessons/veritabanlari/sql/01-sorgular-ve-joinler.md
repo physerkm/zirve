@@ -1,7 +1,6 @@
 ---
 title: SQL Sorguları ve Join'ler
 summary: Sorgunun mantıksal yürütme sırası, join türleri, NULL'ın üç değerli mantığı, gruplama ve pencere fonksiyonları. Mülakatlarda sorulan klasik SQL kalıpları.
-minutes: 18
 level: beginner
 ---
 

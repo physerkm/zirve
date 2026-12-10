@@ -1,7 +1,6 @@
 ---
 title: .NET Geliştiricisi için Bulut (Azure ve AWS)
 summary: IaaS, PaaS ve serverless farkı, uygulama barındırma seçenekleri, veri ve mesajlaşma servisleri, kimlik ve gizli bilgi yönetimi, izleme, Azure ve AWS servis karşılıkları tablosu, altyapıyı kodla yönetmek ve maliyet.
-minutes: 22
 level: intermediate
 ---
 

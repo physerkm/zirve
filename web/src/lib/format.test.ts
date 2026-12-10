@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from '@/i18n/locale';
-import { formatArguments, formatDuration, formatMinutes, formatOperations, formatRelative, formatValue, percent, tagLabel } from './format';
+import { formatArguments, formatDuration, formatOperations, formatRelative, formatValue, percent, tagLabel } from './format';
 import { buildToc } from './toc';
 
 describe('biçimlendirme yardımcıları', () => {
@@ -27,9 +27,6 @@ describe('biçimlendirme yardımcıları', () => {
   });
 
   it('süreleri ve yüzdeleri biçimlendirir', () => {
-    expect(formatMinutes(45)).toBe('45 dk');
-    expect(formatMinutes(60)).toBe('1 sa');
-    expect(formatMinutes(135)).toBe('2 sa 15 dk');
     expect(formatDuration(75)).toBe('01:15');
     expect(percent(1, 3)).toBe(33);
     expect(percent(0, 0)).toBe(0);
@@ -58,7 +55,6 @@ describe('İngilizce biçimlendirme', () => {
 
     expect(tagLabel('hash-tablosu')).toBe('Hash Table');
     expect(tagLabel('bilinmeyen-etiket')).toBe('Bilinmeyen Etiket');
-    expect(formatMinutes(135)).toBe('2 h 15 min');
     expect(formatRelative('2026-11-15T11:59:50Z', now)).toBe('just now');
     expect(formatRelative('2026-11-14T12:00:00Z', now)).toBe('yesterday');
   });

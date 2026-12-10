@@ -1,7 +1,6 @@
 ---
 title: Önbellek ve Mesaj Kuyrukları
 summary: Hemen her tasarımda kullanılan iki yapı taşı. Önbellek stratejileri ve geçersiz kılma, kuyruklarla eşzamansız işleme, teslim garantileri ve idempotency.
-minutes: 17
 level: intermediate
 ---
 

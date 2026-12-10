@@ -1,7 +1,6 @@
 ---
 title: Bağlı Liste, Yığın ve Kuyruk
 summary: Üç temel doğrusal yapı. Bağlı listede işaretçi teknikleri, yığının (stack) çözdüğü problem türleri, kuyruk ve monoton yığın kalıbı.
-minutes: 15
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Domain-Driven Design
 summary: Ortak dil, bounded context ve context map, entity ve value object, aggregate ve tutarlılık sınırı, domain olayları, anemik model sorunu ve DDD'nin EF Core ile uygulanması.
-minutes: 24
 level: advanced
 ---
 

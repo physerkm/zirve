@@ -1,7 +1,6 @@
 ---
 title: İkili Arama
 summary: Sıralı veride O(log n) arama. Sınır hatası yapmadan yazmanın şablonu, ilk/son konumu bulma ve "yanıt üzerinde ikili arama" tekniği.
-minutes: 13
 level: intermediate
 ---
 

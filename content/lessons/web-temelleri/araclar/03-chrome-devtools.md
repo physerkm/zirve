@@ -1,7 +1,6 @@
 ---
 title: Chrome DevTools ile Hata Ayıklama
 summary: Elements, Console, Sources, Network, Performance, Lighthouse, Memory ve Application panelleri; kesme noktası türleri, CORS hatalarını okumak, Core Web Vitals, bellek sızıntısı bulmak, cihaz modu, Rendering paneli, React DevTools ve sistematik bir hata ayıklama akışı.
-minutes: 22
 level: intermediate
 ---
 

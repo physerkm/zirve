@@ -1,7 +1,6 @@
 ---
 title: Webpack ve Modül Paketleme
 summary: Paketleyici neden gerekir, Webpack'in çekirdek kavramları, örnek yapılandırma, dev server ve HMR, kod bölme, tree shaking, içerik hash'i ile önbellek, source map türleri, ortam değişkenleri, paket analizi ve Vite, esbuild gibi modern alternatifler.
-minutes: 22
 level: intermediate
 ---
 

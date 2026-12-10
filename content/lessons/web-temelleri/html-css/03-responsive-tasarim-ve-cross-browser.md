@@ -1,7 +1,6 @@
 ---
 title: Responsive Tasarım ve Cross-Browser Uyumluluk
 summary: Mobile-first yaklaşım, media query'ler ve içerik odaklı kırılma noktaları, clamp ile akışkan tipografi, container query'ler, dokunmatik ve yüksek DPI cihazlar, güvenli alanlar, özellik algılama, Autoprefixer ve Browserslist, polyfill ile transpile farkı, test yöntemleri ve Safari'deki tipik farklar.
-minutes: 24
 level: intermediate
 ---
 

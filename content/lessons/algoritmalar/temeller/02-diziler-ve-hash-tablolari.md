@@ -1,7 +1,6 @@
 ---
 title: Diziler ve Hash Tabloları
 summary: Mülakat sorularının yarısından fazlasında kullanılan iki veri yapısı. Nasıl çalışırlar, hangi işlem ne kadar sürer ve hash tablosuyla O(n²) çözümler nasıl O(n)'e iner.
-minutes: 14
 level: beginner
 ---
 

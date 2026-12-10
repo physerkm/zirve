@@ -1,7 +1,6 @@
 ---
 title: 12 Haftalık Çalışma Planı
 summary: Çalışırken ya da okurken uygulanabilecek gerçekçi bir hazırlık takvimi. Neye ne kadar zaman ayrılır, ilerleme nasıl ölçülür ve en sık yapılan çalışma hataları.
-minutes: 10
 level: beginner
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Sözlük
 summary: Rehberde geçen mimari ve domain terimlerinin kısa açıklamaları.
-minutes: 3
 level: beginner
 ---
 | Terim | Açıklama |

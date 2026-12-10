@@ -1,7 +1,6 @@
 ---
 title: Widget'lar ve Durum
 summary: Flutter'ın widget, element ve render object ağaçları; StatelessWidget ve StatefulWidget, State yaşam döngüsü, Key'ler, InheritedWidget, durum yönetimi seçenekleri, navigasyon, hot reload ve widget testleri.
-minutes: 24
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Dağıtık Anahtar–Değer Deposu (Dynamo)"
 summary: Amazon Dynamo ve Cassandra'nın arkasındaki fikirlerle sıfırdan bir anahtar–değer deposu. Tutarlı hash ve sanal düğümler, quorum ile kopyalama, sürüm çakışmaları, ipucu bırakma, Merkle ağaçlarıyla onarım, gossip ile üyelik ve yazma yolu.
-minutes: 24
 level: advanced
 ---
 

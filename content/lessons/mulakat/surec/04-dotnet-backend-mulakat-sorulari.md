@@ -1,7 +1,6 @@
 ---
 title: .NET Backend Mülakatlarında Sık Sorulan Sorular
 summary: Türkiye'de ve yurt dışında .NET backend ve full-stack mülakatlarında en sık sorulan teknik sorular ve kısa model cevapları, ev ödevi (take-home) ve canlı kodlama turları için ipuçları, sorulara hazırlanırken Zirve'de hangi derse bakılacağı.
-minutes: 30
 level: intermediate
 ---
 

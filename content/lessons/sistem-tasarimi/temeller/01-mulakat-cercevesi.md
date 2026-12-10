@@ -1,7 +1,6 @@
 ---
 title: Sistem Tasarımı Mülakatı için Çerçeve
 summary: 45 dakikalık açık uçlu bir soruyu yönetmenin adımları. Gereksinimler, kapasite tahmini, API, veri modeli, üst düzey tasarım ve derinleşme.
-minutes: 16
 level: intermediate
 ---
 

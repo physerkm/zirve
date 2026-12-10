@@ -1,7 +1,6 @@
 ---
 title: Ölçekleme Temelleri
 summary: Tek sunucudan milyonlarca kullanıcıya. Dikey ve yatay ölçekleme, yük dengeleme, durumsuz servisler, veritabanı kopyalama ve parçalama, CAP teoremi.
-minutes: 18
 level: intermediate
 ---
 

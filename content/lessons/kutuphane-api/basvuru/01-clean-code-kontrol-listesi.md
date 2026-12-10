@@ -1,7 +1,6 @@
 ---
 title: Clean Code kontrol listesi
 summary: Her fazda kodunu gözden geçirirken kullanacağın kurallar.
-minutes: 3
 level: intermediate
 ---
 Her fazda kodunu bu listeye göre gözden geçir. Review'da da bu kurallara bakacağım.

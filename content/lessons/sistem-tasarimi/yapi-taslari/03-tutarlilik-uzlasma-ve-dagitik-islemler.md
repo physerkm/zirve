@@ -1,7 +1,6 @@
 ---
 title: Tutarlılık, Uzlaşma ve Dağıtık İşlemler
 summary: Dağıtık sistemlerin en zor kısmı. Tutarlılık modelleri, PACELC, saatler ve sıralama, lider seçimi ve Raft, dağıtık kilitler ve fencing token, iki aşamalı commit, saga ve transactional outbox.
-minutes: 26
 level: advanced
 ---
 

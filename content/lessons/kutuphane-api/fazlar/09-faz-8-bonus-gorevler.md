@@ -1,7 +1,6 @@
 ---
 title: Faz 8 — Bonus görevler
 summary: "Docker, CI, Outbox, strongly-typed ID, PostgreSQL'e geçiş ve diğer ileri görevler."
-minutes: 3
 level: advanced
 ---
 Ana projeyi bitirdikten sonra seviyeni artırmak için seçebileceğin görevler. Her biri bağımsızdır; istediğin sırayla yapabilirsin.

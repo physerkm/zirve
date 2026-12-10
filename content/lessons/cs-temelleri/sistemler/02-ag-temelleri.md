@@ -1,7 +1,6 @@
 ---
 title: "Ağ Temelleri: TCP, TLS ve HTTP"
 summary: Katmanlı ağ modeli, TCP ile UDP, DNS, TLS el sıkışması, HTTP yöntemleri ve durum kodları, HTTP/1.1'den HTTP/3'e değişenler ve "tarayıcıya adres yazınca ne olur?" sorusunun yanıtı.
-minutes: 22
 level: intermediate
 ---
 

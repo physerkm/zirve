@@ -194,17 +194,12 @@ public static partial class ContentLoader
                 errors.Add($"{where}: level 'beginner', 'intermediate' ya da 'advanced' olmalı.");
             }
 
-            if (meta.Minutes is < 1 or > 180)
-            {
-                errors.Add($"{where}: minutes 1 ile 180 arasında olmalı.");
-            }
-
             if (string.IsNullOrWhiteSpace(body))
             {
                 errors.Add($"{where}: ders içeriği boş.");
             }
 
-            lessons.Add(new LessonContent(slug, meta.Title, meta.Summary, meta.Minutes, level, int.Parse(match.Groups[1].Value), body.Trim()));
+            lessons.Add(new LessonContent(slug, meta.Title, meta.Summary, level, int.Parse(match.Groups[1].Value), body.Trim()));
         }
 
         return [.. lessons.OrderBy(lesson => lesson.Order)];
@@ -873,8 +868,6 @@ public static partial class ContentLoader
         public string Title { get; set; } = string.Empty;
 
         public string Summary { get; set; } = string.Empty;
-
-        public int Minutes { get; set; }
 
         public string Level { get; set; } = string.Empty;
     }

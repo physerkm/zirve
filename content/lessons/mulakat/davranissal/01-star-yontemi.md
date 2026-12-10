@@ -1,7 +1,6 @@
 ---
 title: Davranışsal Mülakat ve STAR Yöntemi
 summary: Geçmiş deneyim sorularına ("Bana bir zaman anlat…") hazırlanmak. STAR yapısı, hikâye bankası oluşturmak, sık sorulan başlıklar ve en yaygın hatalar.
-minutes: 12
 level: beginner
 ---
 

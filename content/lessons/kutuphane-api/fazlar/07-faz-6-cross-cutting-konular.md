@@ -1,7 +1,6 @@
 ---
 title: Faz 6 — Cross-cutting konular
 summary: Yapısal loglama, izlenebilirlik, health check, CORS ve output caching.
-minutes: 3
 level: advanced
 ---
 | Faz özeti |  |

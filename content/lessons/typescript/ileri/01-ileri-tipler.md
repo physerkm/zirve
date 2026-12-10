@@ -1,7 +1,6 @@
 ---
 title: İleri Tipler
 summary: keyof, typeof ve indeksli erişim tipleri, koşullu tipler ve infer, dağılımlı koşullu tipler, eşlenmiş tipler ve anahtar yeniden adlandırma, şablon literal tipler, yardımcı tiplerin kendisini yazmak, satisfies, as const, markalı tipler ve kapsamlılık kontrolü.
-minutes: 22
 level: advanced
 ---
 

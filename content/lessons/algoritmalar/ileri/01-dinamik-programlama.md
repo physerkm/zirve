@@ -1,7 +1,6 @@
 ---
 title: Dinamik Programlama
 summary: Örtüşen alt problemleri bir kez çözüp saklama tekniği. Bir problemi DP olarak tanımak, durumu ve geçişi tanımlamak, yukarıdan aşağı ve aşağıdan yukarı yazmak.
-minutes: 20
 level: advanced
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: npm ve Paket Yönetimi
 summary: package.json alanları, semantik sürümleme ve ^/~ aralıkları, lock dosyası, npm install ile npm ci farkı, npm scripts, npx, node_modules çözümlemesi, tedarik zinciri güvenliği, workspaces, yarn ve pnpm, paket yayınlamak.
-minutes: 20
 level: intermediate
 ---
 

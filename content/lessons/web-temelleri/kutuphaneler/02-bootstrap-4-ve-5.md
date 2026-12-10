@@ -1,7 +1,6 @@
 ---
 title: Bootstrap 4 ve 5
 summary: Izgara sistemi ve kırılma noktaları, yaygın bileşenler ve JavaScript davranışları, Bootstrap 4 ile 5 arasındaki farklar, Sass ve CSS değişkenleriyle özelleştirme, erişilebilirlik, React ile kullanım, Tailwind karşılaştırması ve geçiş kontrol listesi.
-minutes: 20
 level: intermediate
 ---
 

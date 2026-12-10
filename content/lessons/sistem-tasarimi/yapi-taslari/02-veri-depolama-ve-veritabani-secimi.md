@@ -1,7 +1,6 @@
 ---
 title: "Veri Depolama: Veritabanı Seçimi, Kopyalama ve Parçalama"
 summary: Doğru depoyu erişim desenine göre seçmek. B-ağacı ve LSM ağacı, veritabanı türleri, tek liderli, çok liderli ve lidersiz kopyalama, quorum, parçalama stratejileri, sıcak anahtarlar ve dağıtık kimlik üretimi.
-minutes: 26
 level: advanced
 ---
 

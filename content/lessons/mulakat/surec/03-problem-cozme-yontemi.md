@@ -1,7 +1,6 @@
 ---
 title: Kodlama Mülakatında Problem Çözme Yöntemi
 summary: 45 dakikayı yönetmek için altı adım. Soruyu netleştirmek, örnekle düşünmek, yaklaşımı anlatmak, kodlamak, test etmek ve analiz etmek.
-minutes: 12
 level: beginner
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Modern C# (C# 9–14)
 summary: Record'lar ve with ifadesi, init ve required, desen eşleme ve switch ifadeleri, nullable reference types, primary constructor, collection expression, raw string literal, dosya kapsamlı namespace ve global using, field anahtar kelimesi ve extension üyeleri.
-minutes: 22
 level: intermediate
 ---
 

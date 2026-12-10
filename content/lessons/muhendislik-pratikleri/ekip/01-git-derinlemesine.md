@@ -1,7 +1,6 @@
 ---
 title: Git Derinlemesine
 summary: Git'in veri modeli, commit, dal ve HEAD, merge ve rebase farkı, çakışma çözme, geçmişi düzenlemek, reset ve revert, reflog ile kurtarma, cherry-pick, bisect, dal stratejileri, iyi commit mesajı ve PR akışı.
-minutes: 22
 level: intermediate
 ---
 

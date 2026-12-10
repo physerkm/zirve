@@ -1,7 +1,6 @@
 ---
 title: async ve await
 summary: Asenkron programlamanın C#'taki modeli. Task nedir, await ne yapar, thread ile farkı, sık yapılan hatalar (deadlock, async void, fire-and-forget) ve iptal.
-minutes: 18
 level: intermediate
 ---
 

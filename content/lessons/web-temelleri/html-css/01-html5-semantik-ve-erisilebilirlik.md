@@ -1,7 +1,6 @@
 ---
 title: HTML5 Semantik ve Erişilebilirlik
 summary: Belge iskeleti, semantik öğeler ve başlık hiyerarşisi, yerleşik doğrulamalı formlar, responsive görseller ve medya, ARIA'nın ilk kuralı, klavye erişimi ve renk kontrastı, script yükleme (defer, async, module) ve SEO temelleri.
-minutes: 22
 level: beginner
 ---
 

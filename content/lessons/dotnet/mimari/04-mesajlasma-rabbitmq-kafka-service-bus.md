@@ -1,7 +1,6 @@
 ---
 title: ".NET'te Mesajlaşma: RabbitMQ, Kafka ve Azure Service Bus"
 summary: Teslim garantileri, RabbitMQ'da exchange, queue, ack, prefetch ve dead-letter, Kafka'da topic, partition, consumer group ve offset, Azure Service Bus'ta peek-lock ve session'lar, MassTransit, idempotent tüketici ve outbox.
-minutes: 28
 level: advanced
 ---
 
