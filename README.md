@@ -97,7 +97,7 @@ questions:
     why: Neden doğru olduğunun açıklaması.
 ```
 
-**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Geniş ekranda ders metni solda, alıştırma sağda durur; dar ekranda bölümün sonunda açılan bir kart olur. Kod tarayıcıda, ağ erişimi kapalı bir Web Worker'da çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Yalnızca `javascript` ve `typescript` desteklenir.
+**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Kod tarayıcıda, ağ erişimi kapalı bir Web Worker'da çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Yalnızca `javascript` ve `typescript` desteklenir.
 
 ```yaml
 exercises:

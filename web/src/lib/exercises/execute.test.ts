@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { executeExercise } from './execute';
 import { inspect } from './inspect';
-import { splitSections } from './sections';
+import { buildSteps, splitSections } from './sections';
 
 describe('executeExercise', () => {
   it('captures console output and runs test checks in the code scope', async () => {
@@ -130,5 +130,24 @@ describe('strict mode and patterns', () => {
     const without = await executeExercise({ code: '', source: 'let a;\nconst b = 1;', checks: [check] });
     expect(withVar.checks?.[0].passed).toBe(false);
     expect(without.checks?.[0].passed).toBe(true);
+  });
+});
+
+describe('buildSteps', () => {
+  it('gives each exercise its own step and covers every chunk once in order', () => {
+    // Parçalar: 0 giriş, 1..6 bölümler. Alıştırmalar bölüm 0, 1, 1, 3'e bağlı.
+    expect(buildSteps(7, [0, 1, 1, 3])).toEqual([
+      { chunks: [0, 1], exercise: 0 },
+      { chunks: [2], exercise: 1 },
+      { chunks: [2], exercise: 2 },
+      { chunks: [3, 4, 5, 6], exercise: 3 },
+    ]);
+  });
+
+  it('starts later steps where the previous one stopped', () => {
+    expect(buildSteps(5, [2, 3])).toEqual([
+      { chunks: [0, 1, 2, 3], exercise: 0 },
+      { chunks: [4], exercise: 1 },
+    ]);
   });
 });

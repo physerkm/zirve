@@ -208,6 +208,8 @@ export default function CodeEditor({ path, language, value, onChange, diagnostic
         fixedOverflowWidgets: true,
         scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
         overviewRulerBorder: false,
+        // Türkçe "ı" gibi harfler "karıştırılabilir karakter" diye kutu içine alınmasın; görünmez karakter uyarısı kalır.
+        unicodeHighlight: { ambiguousCharacters: false },
         // Sekme tuşu editörde tuzak oluşturmasın: Ctrl+M ile "Tab odağı taşır" kipi açılabilir.
         tabFocusMode: false,
       }}

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, Eye, EyeOff, Lightbulb, Play, RotateCcw, ScrollText, SquareCheckBig, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, Eye, EyeOff, Lightbulb, Play, RotateCcw, SquareCheckBig, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import CodeEditor from '@/components/CodeEditor';
 import { Markdown } from '@/components/Markdown';
@@ -17,7 +17,6 @@ const messages = defineMessages({
     solved: 'Çözüldü',
     previous: 'Önceki alıştırma',
     next: 'Sonraki alıştırma',
-    showInLesson: 'Konuyu derste göster',
     editorLabel: (title: string) => `${title}: kod editörü`,
     run: 'Çalıştır',
     check: 'Kontrol et',
@@ -54,7 +53,6 @@ const messages = defineMessages({
     solved: 'Solved',
     previous: 'Previous exercise',
     next: 'Next exercise',
-    showInLesson: 'Show the topic in the lesson',
     editorLabel: (title: string) => `${title}: code editor`,
     run: 'Run',
     check: 'Check',
@@ -102,7 +100,6 @@ interface ExercisePanelProps {
   variant: 'side' | 'inline';
   onPrevious?: () => void;
   onNext?: () => void;
-  onShowInLesson?: () => void;
 }
 
 /**
@@ -119,7 +116,6 @@ export default function ExercisePanel({
   variant,
   onPrevious,
   onNext,
-  onShowInLesson,
 }: ExercisePanelProps) {
   const t = useMessages(messages);
   const codeKey = `${storageKey}:code`;
@@ -199,11 +195,6 @@ export default function ExercisePanel({
           </span>
         )}
         <div className="ml-auto flex items-center">
-          {onShowInLesson && (
-            <button type="button" onClick={onShowInLesson} className={iconButton} title={t.showInLesson} aria-label={t.showInLesson}>
-              <ScrollText className="size-4" aria-hidden />
-            </button>
-          )}
           {side && (
             <>
               <button type="button" onClick={onPrevious} disabled={!onPrevious} className={iconButton} title={t.previous} aria-label={t.previous}>
