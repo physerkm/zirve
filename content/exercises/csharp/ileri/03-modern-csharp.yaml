@@ -1,0 +1,126 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Desen eşleme (C# 7–11)
+    title: Kargo ücreti için switch ifadesi
+    language: csharp
+    instructions: |
+      `Shipping` doğru çalışıyor ama iç içe `if`'lerle yazılmış. Aynı kuralları tek bir **switch ifadesi** ve özellik desenleriyle (`{ Total: >= 500m }` gibi) yeniden yaz:
+
+      | Koşul | Ücret |
+      | --- | --- |
+      | Tutar 500 ve üstü | 0 |
+      | Türkiye, en fazla 2 ürün | 29,90 |
+      | Türkiye | 49,90 |
+      | Diğer ülkeler | 149 |
+      | Ülke yok (`null`) | `ArgumentException` |
+
+      Davranış değişmemeli; kodda `if` kalmamalı.
+    starter: |
+      Console.WriteLine(Shipping(new Order(120m, 1, "TR")));
+
+      static decimal Shipping(Order order)
+      {
+          if (order.Total >= 500m)
+          {
+              return 0m;
+          }
+
+          if (order.Country == "TR")
+          {
+              if (order.ItemCount <= 2)
+              {
+                  return 29.90m;
+              }
+
+              return 49.90m;
+          }
+
+          if (order.Country != null)
+          {
+              return 149m;
+          }
+
+          throw new ArgumentException("Ülke eksik", nameof(order));
+      }
+
+      public record Order(decimal Total, int ItemCount, string Country);
+    solution: |
+      Console.WriteLine(Shipping(new Order(120m, 1, "TR")));
+
+      static decimal Shipping(Order order) => order switch
+      {
+          { Total: >= 500m } => 0m,
+          { Country: "TR", ItemCount: <= 2 } => 29.90m,
+          { Country: "TR" } => 49.90m,
+          { Country: not null } => 149m,
+          _ => throw new ArgumentException("Ülke eksik", nameof(order)),
+      };
+
+      public record Order(decimal Total, int ItemCount, string Country);
+    checks:
+      - name: Kurallar doğru uygulanıyor
+        test: |
+          Shipping(new Order(600m, 5, "DE")) == 0m
+          && Shipping(new Order(100m, 2, "TR")) == 29.90m
+          && Shipping(new Order(100m, 3, "TR")) == 49.90m
+          && Shipping(new Order(100m, 1, "DE")) == 149m
+      - name: Ülke yoksa ArgumentException
+        test: |
+          new Func<bool>(() =>
+          {
+              try { Shipping(new Order(10m, 1, null)); return false; }
+              catch (ArgumentException) { return true; }
+          })()
+      - name: switch ifadesi kullanılıyor
+        pattern: '\border\s+switch\s*\{'
+      - name: Kodda if kalmadı
+        pattern: '^(?![\s\S]*\bif\s*\()'
+    hints:
+      - 'Kollar yukarıdan aşağı denenir; ilk eşleşen kazanır. Bu yüzden 500 kuralı en üstte, ülkesiz durum (`_`) en altta olmalı.'
+      - 'İki özelliği aynı desende sınayabilirsin: `{ Country: "TR", ItemCount: <= 2 } => 29.90m`. Hata kolu: `_ => throw new ArgumentException(...)`.'
+
+  - section: Nullable reference types (C# 8)
+    title: null'a dayanıklı karşılama
+    language: csharp
+    instructions: |
+      `Greeting`, kullanıcı yoksa ya da adı eksikse `NullReferenceException` fırlatıyor. Şu kurala göre düzelt:
+
+      - Takma adı (`Nickname`) varsa onu,
+      - yoksa adını (`Name`),
+      - kullanıcı `null` ise ya da ikisi de yoksa `misafir` kelimesini kullan.
+
+      Metin her zaman `Merhaba, {ad}!` biçiminde olmalı. `?.` ve `??` işleçleriyle tek satırda yazılabilir.
+    starter: |
+      Console.WriteLine(Greeting(new User("Ayşe", "ayse42")));
+      Console.WriteLine(Greeting(null));
+
+      static string Greeting(User? user)
+      {
+          return $"Merhaba, {user.Nickname.Trim()}!";
+      }
+
+      public record User(string? Name, string? Nickname);
+    solution: |
+      Console.WriteLine(Greeting(new User("Ayşe", "ayse42")));
+      Console.WriteLine(Greeting(null));
+
+      static string Greeting(User? user)
+      {
+          return $"Merhaba, {user?.Nickname ?? user?.Name ?? "misafir"}!";
+      }
+
+      public record User(string? Name, string? Nickname);
+    checks:
+      - name: Takma ad öncelikli
+        test: Greeting(new User("Ayşe", "ayse42")) == "Merhaba, ayse42!"
+      - name: Takma ad yoksa ad kullanılıyor
+        test: Greeting(new User("Ayşe", null)) == "Merhaba, Ayşe!"
+      - name: Kullanıcı ya da ad yoksa misafir
+        test: Greeting(null) == "Merhaba, misafir!" && Greeting(new User(null, null)) == "Merhaba, misafir!"
+      - name: Çıktı iki satır
+        output: |
+          Merhaba, ayse42!
+          Merhaba, misafir!
+    hints:
+      - '`user?.Nickname`, `user` null ise hata vermek yerine `null` üretir.'
+      - '`??` soldaki değer null ise sağdakine geçer ve zincirlenebilir: `user?.Nickname ?? user?.Name ?? "misafir"`.'

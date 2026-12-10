@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using Zirve.Runner.Execution;
 using Zirve.Shared.Execution;
 
@@ -99,20 +100,21 @@ public static class ApiRestrictionAnalyzer
         "SetOut", "SetError", "SetIn", "OpenStandardInput", "OpenStandardOutput", "OpenStandardError",
     };
 
-    public static List<CompileDiagnostic> Analyze(CSharpCompilation compilation, SyntaxTree userTree)
+    /// <param name="trusted">Kullanıcı kodunun içine eklenmiş, denetlenmeyecek aralık (alıştırma denetimleri).</param>
+    public static List<CompileDiagnostic> Analyze(CSharpCompilation compilation, SyntaxTree userTree, TextSpan? trusted = null)
     {
         var model = compilation.GetSemanticModel(userTree);
         var violations = new List<CompileDiagnostic>();
         var reported = new HashSet<string>(StringComparer.Ordinal);
 
         // extern metotlar (gövdesiz, dışarıdan bağlanan) yalnızca interop ya da UnsafeAccessor için anlamlıdır.
-        foreach (var modifier in userTree.GetRoot().DescendantTokens().Where(token => token.IsKind(SyntaxKind.ExternKeyword)))
+        foreach (var modifier in userTree.GetRoot().DescendantTokens().Where(token => token.IsKind(SyntaxKind.ExternKeyword) && !Inside(token.Span, trusted)))
         {
-            var position = modifier.GetLocation().GetLineSpan().StartLinePosition;
+            var position = modifier.GetLocation().GetMappedLineSpan().StartLinePosition;
             violations.Add(new CompileDiagnostic(position.Line + 1, position.Character + 1, Message("extern")));
         }
 
-        foreach (var node in userTree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+        foreach (var node in userTree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>().Where(node => !Inside(node.Span, trusted)))
         {
             var info = model.GetSymbolInfo(node);
             var symbol = info.Symbol ?? (info.CandidateSymbols.Length > 0 ? info.CandidateSymbols[0] : null);
@@ -127,7 +129,7 @@ public static class ApiRestrictionAnalyzer
                 continue;
             }
 
-            var position = node.GetLocation().GetLineSpan().StartLinePosition;
+            var position = node.GetLocation().GetMappedLineSpan().StartLinePosition;
             if (reported.Add($"{position.Line}:{violation}"))
             {
                 violations.Add(new CompileDiagnostic(position.Line + 1, position.Character + 1, Message(violation)));
@@ -141,6 +143,8 @@ public static class ApiRestrictionAnalyzer
 
         return violations;
     }
+
+    private static bool Inside(TextSpan span, TextSpan? trusted) => trusted is { } range && range.Contains(span);
 
     private static string Message(string violation) => RunnerText.T(
         $"Güvenlik nedeniyle bu ortamda '{violation}' kullanılamaz.",

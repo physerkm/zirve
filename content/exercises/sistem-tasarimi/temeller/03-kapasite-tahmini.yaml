@@ -1,0 +1,57 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: Zaman
+    type: choice
+    title: Günlük istekten QPS'e
+    question: |
+      Bir servis günde **20 milyon** istek alıyor. Ortalama istek hızı yaklaşık kaçtır?
+    options:
+      - ~20 istek/saniye
+      - ~200 istek/saniye
+      - ~2.000 istek/saniye
+      - ~20.000 istek/saniye
+    answer: 2
+    why: |
+      Bir gün ≈ 10⁵ saniyedir: 2 × 10⁷ / 10⁵ = 2 × 10² = **~200 QPS** (tam hesapla ~231). Kısayol: günde 1 milyon istek ≈ 12 QPS, 20 milyon ≈ 240 QPS. Zirve için bunu 2–10 ile çarpmayı unutmayın.
+
+  - section: Gecikme sayıları
+    type: choice
+    title: Sırayla yapılan servis çağrıları
+    question: |
+      Bir API isteği, yanıt vermeden önce aynı veri merkezindeki **40** iç servisi **sırayla** çağırıyor. Yalnızca ağ gidiş dönüşleri isteğe kabaca ne kadar süre ekler?
+    options:
+      - ~0,02 ms
+      - ~2 ms
+      - ~20 ms
+      - ~2 saniye
+    answer: 3
+    why: |
+      Aynı veri merkezi içinde bir gidiş dönüş ~0,5 ms'dir: 40 × 0,5 ms = **~20 ms**. Bu, işin kendisi hiç hesaba katılmadan eklenen süredir. Çözüm, bağımsız çağrıları paralelleştirmek ya da çağrı sayısını azaltmaktır (toplu uç noktalar, veriyi birlikte getirmek).
+
+  - section: Tek bir makine ne kadar iş yapar
+    type: choice
+    title: Parçalama gerekli mi?
+    question: |
+      Ortalama **500 okuma/saniye**, **50 yazma/saniye** ve toplam **200 GB** veri olan bir sistem tasarlıyorsunuz. Veritabanı için en makul ilk öneri hangisi?
+    options:
+      - Veriyi kullanıcı kimliğine göre baştan 16 parçaya bölmek
+      - İyi indekslenmiş tek bir ilişkisel veritabanı ve erişilebilirlik için bir kopya
+      - Her tablo için ayrı bir veritabanı sunucusu
+      - Bütün veriyi yalnızca Redis'te tutmak
+    answer: 2
+    why: |
+      Tek bir iyi yapılandırılmış PostgreSQL/MySQL düğümü on binlerce indeksli okuma ve binlerce yazma/saniye kaldırır; 200 GB da tek makineye rahatça sığar. Bu yükte parçalama gereksiz karmaşıklıktır ve görüşmeciye sayıları bilmediğinizi gösterir. Bir kopya, birincil çökerse yerine geçmek ve okumaları paylaşmak için yeterlidir.
+
+  - section: Erişilebilirlik bütçesi
+    type: choice
+    title: İki bağımsız kopya
+    question: |
+      Her biri ayrı ayrı **%99** erişilebilir, birbirinden bağımsız iki kopyanız var ve en az birinin ayakta olması yetiyor. Sistemin erişilebilirliği yaklaşık nedir?
+    options:
+      - '%98'
+      - '%99'
+      - '%99,5'
+      - '%99,99'
+    answer: 4
+    why: |
+      Paralel yedeklerde **başarısızlık olasılıkları** çarpılır: ikisinin birden çökme olasılığı 0,01 × 0,01 = 0,0001'dir. Erişilebilirlik 1 − 0,0001 = **%99,99** olur. Bu hesap kopyaların gerçekten bağımsız olduğunu varsayar; aynı rafta, aynı güç kaynağında ya da aynı hatalı sürümle çalışan kopyalar birlikte çöker.

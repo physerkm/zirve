@@ -9,6 +9,7 @@ import { cn } from '@/lib/format';
 import { useMediaQuery } from '@/lib/hooks';
 import { readStorage, writeStorage } from '@/lib/storage';
 import type { LessonExercise } from '@/lib/types';
+import ChoicePanel from './ChoicePanel';
 
 // Editör (Monaco) büyük bir parçadır; yalnızca alıştırması olan derslerde yüklenir.
 const ExercisePanel = lazy(() => import('./ExercisePanel'));
@@ -17,14 +18,14 @@ const messages = defineMessages({
   tr: {
     step: 'Adım',
     solved: 'çözüldü',
-    progress: (solved: number, total: number) => `${solved} / ${total} alıştırma çözüldü`,
+    progress: (solved: number, total: number) => `${solved} / ${total} adım çözüldü`,
     previousStep: 'Önceki adım',
     nextStep: 'Sonraki adım',
   },
   en: {
     step: 'Step',
     solved: 'solved',
-    progress: (solved: number, total: number) => `${solved} of ${total} exercises solved`,
+    progress: (solved: number, total: number) => `${solved} of ${total} steps solved`,
     previousStep: 'Previous step',
     nextStep: 'Next step',
   },
@@ -125,22 +126,34 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
     </p>
   );
 
-  const panel = (variant: 'side' | 'inline') => (
-    <Suspense fallback={<div className={cn('animate-pulse rounded-xl bg-surface-2', variant === 'side' ? 'h-full' : 'h-96')} />}>
-      <ExercisePanel
-        key={`${lessonKey}/${step.exercise}`}
-        exercise={exercises[step.exercise]}
-        storageKey={`exercise:${lessonKey}/${step.exercise}`}
-        number={current + 1}
-        total={steps.length}
-        solved={solved.includes(step.exercise)}
-        onSolved={() => markSolved(step.exercise)}
-        variant={variant}
-        onPrevious={previous}
-        onNext={next}
-      />
-    </Suspense>
-  );
+  const exercise = exercises[step.exercise];
+  const key = `${lessonKey}/${step.exercise}`;
+  const common = {
+    storageKey: `exercise:${lessonKey}/${step.exercise}`,
+    number: current + 1,
+    total: steps.length,
+    solved: stepSolved,
+    onSolved: () => markSolved(step.exercise),
+    onPrevious: previous,
+    onNext: next,
+  };
+
+  // Sorular hafif bir bileşendir; kod editörü (Monaco) yalnızca kod alıştırmalarında yüklenir.
+  const panel = (variant: 'side' | 'inline') =>
+    exercise.type === 'choice' ? (
+      <ChoicePanel {...common} key={key} question={exercise} variant={variant} />
+    ) : (
+      <Suspense fallback={<div className={cn('animate-pulse rounded-xl bg-surface-2', variant === 'side' ? 'h-full' : 'h-96')} />}>
+        <ExercisePanel
+          {...common}
+          key={key}
+          exercise={exercise}
+          // lessonKey "yol/ders" biçimindedir; sunucuda çalışan (C#) alıştırmaların adresi.
+          runPath={`/tracks/${lessonKey.replace('/', '/lessons/')}/exercises/${step.exercise}/run`}
+          variant={variant}
+        />
+      </Suspense>
+    );
 
   return (
     <div className="mx-auto w-full max-w-[100rem] px-4 py-8 lg:px-6">

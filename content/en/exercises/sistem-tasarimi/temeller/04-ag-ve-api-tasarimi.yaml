@@ -1,0 +1,44 @@
+exercises:
+  - title: Routing by path
+    question: |
+      You want to send `/api/*` requests to the API service and `/images/*` requests to the image service, and to terminate TLS at the balancer. Which load balancer do you need?
+    options:
+      - An L4 balancer, because it is faster
+      - An L7 balancer, because it can read the HTTP path and headers
+      - DNS round robin is enough
+      - None; this can only be done in application code
+    why: |
+      An L4 balancer only looks at the IP and port; it does not read the content of the request. Routing by path, terminating TLS, retries and A/B routing all require parsing HTTP: that is the job of an **L7** balancer (e.g. nginx, Envoy, AWS ALB).
+
+  - title: Live score
+    question: |
+      A sports app wants to show the score and match events to users **instantly** during a game. The client doesn't send anything to the server; data only flows from the server to the client. What is the best choice?
+    options:
+      - Short polling every second
+      - WebSocket
+      - Server-Sent Events (SSE)
+      - WebRTC
+    why: |
+      When the flow is **one-way** (server → client), SSE is the simplest correct choice: it is an ordinary HTTP response, reconnects automatically and works with existing HTTP infrastructure. WebSocket is needed for two-way, frequent messaging (chat, games) and brings the burden of stateful connections. Short polling wastes resources on empty requests; WebRTC is for audio and video.
+
+  - title: A repeated payment request
+    question: |
+      The mobile app sent a `POST /v1/payments` request; the connection dropped before the response arrived and the app sent the request again. What is the right way to make sure the customer is not charged **twice**?
+    options:
+      - Use GET instead of POST, because GET is idempotent
+      - Have the client send a new random key on every attempt
+      - Have the client resend the same Idempotency-Key header; the server stores the key in the same transaction as the operation and returns the first response on a repeat
+      - Have the server reject payments of the same amount for one minute
+    why: |
+      `POST` is not idempotent. The client generates one **idempotency key** per operation and sends the same one on every attempt. The server records the key and its result in the **same transaction** as the operation itself; if the key comes again, it returns the first response without repeating the operation. A new key on every attempt defeats this protection, and rejecting by amount blocks legitimate second payments.
+
+  - title: Pagination for infinite scrolling
+    question: |
+      In a social feed, new posts load as the user scrolls down, while new posts keep being added to the feed. Which pagination method fits?
+    options:
+      - 'Offset pagination with `?offset=40&limit=20`'
+      - Cursor pagination that carries the sort key of the last item seen
+      - Returning the whole feed in a single request
+      - Pagination by random page number
+    why: |
+      With offset pagination, when new items are inserted the same post shows up twice or one is skipped, and large offsets get slow because the database also reads the skipped rows. A **cursor** carries the sort key of the last item seen, such as `(created_at, id)`; the query runs in constant time with an index and is not affected by inserted items. The cost is that you can't jump to a random page, which infinite scrolling doesn't need.

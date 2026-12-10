@@ -54,8 +54,9 @@ public sealed record LessonContent(
     IReadOnlyList<ExerciseContent>? Exercises = null);
 
 /// <summary>
-/// Dersin bir bölümüne bağlı, tarayıcıda çalışan alıştırma. <see cref="Section"/>, Türkçe dersteki "## " başlıklarının
-/// 0 tabanlı sırasıdır; İngilizce derste de aynı sıradaki başlığa denk gelir.
+/// Dersin bir bölümüne bağlı alıştırma ya da soru. <see cref="Section"/>, Türkçe dersteki "## " başlıklarının 0 tabanlı
+/// sırasıdır; İngilizce derste de aynı sıradaki başlığa denk gelir. <see cref="Type"/> "code" (kod alıştırması) ya da
+/// "choice" (çoktan seçmeli soru) olur; sorularda soru metni <see cref="Instructions"/>'tadır, kod alanları boştur.
 /// </summary>
 public sealed record ExerciseContent(
     int Section,
@@ -67,19 +68,32 @@ public sealed record ExerciseContent(
     string? Setup,
     IReadOnlyList<ExerciseCheck> Checks,
     IReadOnlyList<string> Hints,
-    ExerciseText? English = null);
+    ExerciseText? English = null,
+    string Type = ExerciseTypes.Code,
+    ExerciseChoice? Choice = null);
+
+public static class ExerciseTypes
+{
+    public const string Code = "code";
+    public const string Choice = "choice";
+}
+
+/// <summary>Çoktan seçmeli sorunun seçenekleri, doğru seçeneğin 0 tabanlı sırası ve açıklaması.</summary>
+public sealed record ExerciseChoice(IReadOnlyList<string> Options, int Answer, string Explanation);
 
 /// <summary>Alıştırmanın bir denetimi. <see cref="Kind"/>: test (doğru olması gereken ifade), output (beklenen çıktı) ya da pattern (kodda geçmesi gereken düzenli ifade).</summary>
 public sealed record ExerciseCheck(string Name, string Kind, string Value);
 
-/// <summary>Alıştırmanın İngilizce metinleri; kod verilmezse Türkçe dosyadaki kod kullanılır.</summary>
+/// <summary>Alıştırmanın İngilizce metinleri; kod verilmezse Türkçe dosyadaki kod kullanılır. Sorularda Options ve Explanation da çevrilir.</summary>
 public sealed record ExerciseText(
     string Title,
     string Instructions,
     IReadOnlyList<string> CheckNames,
     IReadOnlyList<string> Hints,
     string? Starter,
-    string? Solution);
+    string? Solution,
+    IReadOnlyList<string>? Options = null,
+    string? Explanation = null);
 
 public sealed record QuizContent(
     string Slug,

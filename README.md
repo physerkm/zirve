@@ -96,7 +96,7 @@ questions:
     why: Neden doğru olduğunun açıklaması.
 ```
 
-**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Kod tarayıcıda çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Diller: `javascript` ve `typescript` (ağ erişimi kapalı bir Web Worker'da), `html` (betiksiz bir önizleme çerçevesinde) ve `sql` (WebAssembly'ye derlenmiş PostgreSQL, [PGlite](https://pglite.dev), ayrı bir Worker'da).
+**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Diller: `javascript` ve `typescript` (ağ erişimi kapalı bir Web Worker'da), `html` (betiksiz bir önizleme çerçevesinde) ve `sql` (WebAssembly'ye derlenmiş PostgreSQL, [PGlite](https://pglite.dev), ayrı bir Worker'da) tarayıcıda çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. `csharp` alıştırmaları sunucuda, Runner'da çalışır: giriş gerektirir, okuma sürümünde yalnızca okunur.
 
 ```yaml
 exercises:
@@ -130,6 +130,24 @@ Dile göre kullanılabilen denetimler:
 | `javascript`, `typescript` | `test`, `output`, `pattern` |
 | `html` | `test`: önizlemedeki sayfa üzerinde çalışan JS ifadesi; `pattern` |
 | `sql` | `test`: ilk değeri `true` olması gereken sorgu; `result`: son sorgunun sonucu örnek çözümünkiyle aynı mı (`ordered` ya da `unordered`); `fails`: hata vermesi gereken komut (ör. kısıtı çiğneyen `INSERT`); `pattern` (büyük/küçük harfe duyarsız) |
+| `csharp` | `test`: `bool` döndüren C# ifadesi (`await` kullanılabilir); `output`: konsol çıktısı; `pattern` |
+
+**C# alıştırmaları** (`exercises/csharp/`): kullanıcının kodu üst düzey deyimler (top-level statements) olarak derlenir; denetimler son deyimden hemen sonra kodun içine eklenir, bu yüzden yerel değişkenleri, yerel fonksiyonları ve tipleri görür. Her denetim ayrı ayrı, 2 saniye sınırla çalışır; derlenemeyen bir denetim yalnızca kendisini düşürür. Satır numaraları kullanıcının koduna göre korunur. Denetimler istemciden değil içerikten gelir (`POST /api/tracks/{yol}/lessons/{ders}/exercises/{sıra}/run`). `setup`, kullanıcının koduyla birlikte ayrı bir dosya olarak derlenen görünmeyen tipler içindir (ör. sahte bir servis). Yasaklı API kısıtları kullanıcının koduna uygulanır, denetimlere uygulanmaz. Çözümler ve başlangıç kodları .NET testlerinde gerçek Runner'la doğrulanır (`tests/Zirve.Tests/Content/CSharpExerciseContentTests.cs`).
+
+**Sorular** (kodsuz dersler için; ör. `exercises/sistem-tasarimi/temeller/02-olcekleme-temelleri.yaml`): `type: choice` olan bir adım, kod yerine tek doğru cevaplı bir soru gösterir. Doğru şık işaretlenince adım çözülmüş sayılır; "Cevabı göster" adımı çözmeden cevabı ve açıklamayı açar. Tamamen tarayıcıda çalışır.
+
+```yaml
+exercises:
+  - section: Erişilebilirlik bütçesi   # dersteki "## " başlığı
+    type: choice
+    title: İki bağımsız kopya
+    question: |                        # Markdown
+      ...
+    options: [...]                     # 2–6 şık
+    answer: 4                          # doğru şık, 1'den başlar
+    why: |                             # cevaptan sonra gösterilen açıklama
+      ...
+```
 
 **HTML/CSS alıştırmaları** (`exercises/web-temelleri/html-css/`): kullanıcının yazdığı belge, yazdıkça güncellenen bir önizlemede gösterilir (`web/public/exercise-frame/`). Önizlemede betik çalışmaz, form gönderilmez ve sayfanın güvenlik politikası dışarıya her türlü isteği engeller. `test` ifadeleri şu yardımcıları kullanabilir: `$` / `$$` (querySelector / querySelectorAll), `style(seçici ya da öğe, 'özellik')` (hesaplanmış stil), `rect(...)` (getBoundingClientRect), `text(...)`, `await viewport(genişlik)` (önizlemenin genişliğini değiştirir; media query denetimleri için, denetimden sonra geri alınır), `doc`, `win`. Örnek: `test: style('.hero', 'display') === 'flex'`. `setup` kullanılmaz. Bu alıştırmalar testlerde başsız Chrome ya da Edge ile doğrulanır (`web/tests/exercises.html.test.ts`; tarayıcı yolu `CHROME_PATH` ile verilebilir, bulunamazsa yerelde atlanır).
 
@@ -150,7 +168,8 @@ content/en/
   tracks.yaml                        yolların ve bölümlerin İngilizce başlık ve açıklamaları (slug ile eşleşir)
   lessons/{yol}/{bölüm}/NN-slug.md    ön bilgide yalnızca title ve summary + Markdown
   quizzes/{yol}/NN-slug.yaml          title, description, questions: [{ q, options, why }] (sıra ve şık sayısı aynı)
-  exercises/{yol}/{bölüm}/NN-slug.yaml exercises: [{ title, instructions, checks: [ad], hints, starter?, solution? }] (sıra aynı)
+  exercises/{yol}/{bölüm}/NN-slug.yaml exercises: [{ title, instructions, checks: [ad], hints, starter?, solution? }]
+                                       ya da sorular için [{ title, question, options, why }] (sıra ve şık sayısı aynı)
   problems/NNN-slug.md                ön bilgide yalnızca title + tanım + "## Hints" + "## Solution" (Testler yok)
 ```
 
@@ -164,10 +183,10 @@ content/en/
 
 ## Testler
 
-- **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri.
-- **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
+- **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri; C# alıştırma kipinde denetimlerin kullanıcı koduna eklenmesi, satır numaraları ve denetim başına hata/zaman aşımı.
+- **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. C# alıştırmalarının çözümleri bütün denetimlerden geçer, başlangıç kodları derlenir ama en az bir denetimde kalır. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
 - **API entegrasyon testleri:** uygulama bellekte, gerçek PostgreSQL'e karşı ayağa kalkar (her test sınıfı için tek kullanımlık veritabanı). Sunucu adresi `ZIRVE_TEST_DB` ortam değişkeniyle verilir; yoksa yerel geliştirme veritabanı kullanılır, ona da ulaşılamazsa bu testler atlanır.
-- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcıları ve bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`, HTML için gerçek tarayıcıyla `web/tests/exercises.html.test.ts`).
+- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcıları ve tarayıcıda çalışan bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`, HTML için gerçek tarayıcıyla `web/tests/exercises.html.test.ts`).
 
 CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştırır.
 

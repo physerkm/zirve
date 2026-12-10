@@ -1,0 +1,161 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Delegeler
+    title: Fonksiyon birleştirme
+    language: csharp
+    instructions: |
+      `Compose(first, second)`, önce `first`'ü, sonra sonucuna `second`'ı uygulayan **yeni bir fonksiyon** döndürmeli. Şu an aldığı değeri olduğu gibi geri veren bir fonksiyon döndürüyor.
+
+      `Compose`'u tamamla. Program `8` yazmalı: `3 + 1 = 4`, sonra `4 * 2 = 8`.
+    starter: |
+      Func<int, int> addOne = x => x + 1;
+      Func<int, int> twice = x => x * 2;
+
+      var addThenDouble = Compose(addOne, twice);
+      Console.WriteLine(addThenDouble(3));
+
+      // first'ü, ardından second'ı uygulayan bir fonksiyon döndür.
+      static Func<int, int> Compose(Func<int, int> first, Func<int, int> second)
+      {
+          return x => x;
+      }
+    solution: |
+      Func<int, int> addOne = x => x + 1;
+      Func<int, int> twice = x => x * 2;
+
+      var addThenDouble = Compose(addOne, twice);
+      Console.WriteLine(addThenDouble(3));
+
+      // first'ü, ardından second'ı uygulayan bir fonksiyon döndür.
+      static Func<int, int> Compose(Func<int, int> first, Func<int, int> second)
+      {
+          return x => second(first(x));
+      }
+    checks:
+      - name: Önce ilk fonksiyon uygulanıyor
+        test: Compose(x => x + 1, x => x * 2)(3) == 8
+      - name: Sıra değişince sonuç da değişiyor
+        test: Compose(x => x * 2, x => x + 1)(3) == 7
+      - name: Çıktı 8
+        output: '8'
+    hints:
+      - Dönen lambda `x`'i alır; önce `first(x)`'i hesaplar, sonra bu sonucu `second`'a verir.
+      - '`return x => second(first(x));`'
+
+  - section: 'Closure: dış değişkeni yakalamak'
+    title: Döngü değişkeni tuzağı
+    language: csharp
+    instructions: |
+      `MakeGetters(count)`, her biri kendi sırasını (`0`, `1`, `2`…) döndüren `count` tane fonksiyon üretmeli. Ama bütün lambdalar aynı `i` değişkenini yakalıyor ve döngü bittiğinde `i`, `count`'a eşit oluyor; program `3, 3, 3` yazıyor.
+
+      Her lambdanın kendi değerini yakalamasını sağla. Program `0, 1, 2` yazmalı.
+    starter: |
+      var getters = MakeGetters(3);
+      Console.WriteLine(string.Join(", ", getters.Select(get => get())));
+
+      static List<Func<int>> MakeGetters(int count)
+      {
+          var getters = new List<Func<int>>();
+          for (var i = 0; i < count; i++)
+          {
+              getters.Add(() => i);
+          }
+
+          return getters;
+      }
+    solution: |
+      var getters = MakeGetters(3);
+      Console.WriteLine(string.Join(", ", getters.Select(get => get())));
+
+      static List<Func<int>> MakeGetters(int count)
+      {
+          var getters = new List<Func<int>>();
+          for (var i = 0; i < count; i++)
+          {
+              var index = i;
+              getters.Add(() => index);
+          }
+
+          return getters;
+      }
+    checks:
+      - name: 'Çıktı "0, 1, 2"'
+        output: '0, 1, 2'
+      - name: Her fonksiyon kendi sırasını döndürüyor
+        test: MakeGetters(5).Select(get => get()).SequenceEqual(new[] { 0, 1, 2, 3, 4 })
+      - name: count 0 iken boş liste
+        test: MakeGetters(0).Count == 0
+    hints:
+      - Yakalanan şey değişkenin değeri değil, kendisidir. Her turda **yeni** bir değişken gerekir.
+      - 'Döngünün içinde `var index = i;` yaz ve lambdada `index`''i kullan.'
+
+  - section: LINQ
+    title: En çok harcayan müşteriler
+    language: csharp
+    instructions: |
+      `TopCustomers(orders, count)`, siparişleri müşteriye göre gruplayıp **toplam harcamaya** göre çoktan aza sıralamalı ve ilk `count` müşterinin adını döndürmeli. Toplamı eşit olan müşteriler ada göre (alfabetik) sıralanır.
+
+      Fonksiyonu LINQ ile yaz. Örnek veride program önce `zeynep` (200), sonra `mehmet` (170) yazmalı.
+    starter: |
+      var orders = new List<Order>
+      {
+          new("ayse", 120m),
+          new("mehmet", 80m),
+          new("ayse", 40m),
+          new("zeynep", 200m),
+          new("mehmet", 90m),
+      };
+
+      foreach (var name in TopCustomers(orders, 2))
+      {
+          Console.WriteLine(name);
+      }
+
+      static List<string> TopCustomers(IEnumerable<Order> orders, int count)
+      {
+          return new List<string>();
+      }
+
+      public record Order(string Customer, decimal Total);
+    solution: |
+      var orders = new List<Order>
+      {
+          new("ayse", 120m),
+          new("mehmet", 80m),
+          new("ayse", 40m),
+          new("zeynep", 200m),
+          new("mehmet", 90m),
+      };
+
+      foreach (var name in TopCustomers(orders, 2))
+      {
+          Console.WriteLine(name);
+      }
+
+      static List<string> TopCustomers(IEnumerable<Order> orders, int count)
+      {
+          return orders
+              .GroupBy(order => order.Customer)
+              .Select(group => new { Customer = group.Key, Spent = group.Sum(order => order.Total) })
+              .OrderByDescending(item => item.Spent)
+              .ThenBy(item => item.Customer)
+              .Take(count)
+              .Select(item => item.Customer)
+              .ToList();
+      }
+
+      public record Order(string Customer, decimal Total);
+    checks:
+      - name: Örnek veride ilk iki müşteri doğru
+        output: |
+          zeynep
+          mehmet
+      - name: Bütün müşteriler toplam harcamaya göre sıralı
+        test: TopCustomers(orders, 3).SequenceEqual(new[] { "zeynep", "mehmet", "ayse" })
+      - name: Eşit toplamda ada göre sıralanıyor
+        test: TopCustomers(new[] { new Order("b", 10m), new Order("a", 10m), new Order("c", 5m) }, 2).SequenceEqual(new[] { "a", "b" })
+      - name: Siparişler müşteriye göre gruplanıyor
+        pattern: '\.GroupBy\s*\('
+    hints:
+      - '`GroupBy(order => order.Customer)` her müşteri için bir grup verir; grubun anahtarı (`Key`) müşterinin adıdır.'
+      - 'Sırayla: `GroupBy`, toplamı hesaplayan bir `Select`, `OrderByDescending`, eşitlik için `ThenBy`, sonra `Take(count)` ve adları seçen bir `Select`.'

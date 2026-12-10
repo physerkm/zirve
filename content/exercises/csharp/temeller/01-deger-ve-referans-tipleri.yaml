@@ -1,0 +1,139 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# C# alıştırmaları sunucuda çalışır; denetimler kodun sonunda, üst düzey değişken ve fonksiyonları da görerek çalışır.
+exercises:
+  - section: 'Temel fark: kopyalama'
+    title: Kopyası bağımsız sayaç
+    language: csharp
+    instructions: |
+      `Counter` bir sınıf olduğu için `var copy = original;` satırı yalnızca **referansı** kopyalıyor; iki değişken aynı nesneyi gösteriyor ve `copy.Increment()` özgün sayacı da artırıyor.
+
+      `Counter`'ı, atamada verinin kendisi kopyalanacak şekilde değiştir. Program `original: 0, copy: 1` yazmalı.
+    starter: |
+      var original = new Counter();
+      var copy = original;
+      copy.Increment();
+
+      Console.WriteLine($"original: {original.Value}, copy: {copy.Value}");
+
+      public class Counter
+      {
+          public int Value;
+
+          public void Increment() => Value++;
+      }
+    solution: |
+      var original = new Counter();
+      var copy = original;
+      copy.Increment();
+
+      Console.WriteLine($"original: {original.Value}, copy: {copy.Value}");
+
+      public struct Counter
+      {
+          public int Value;
+
+          public void Increment() => Value++;
+      }
+    checks:
+      - name: 'Çıktı "original: 0, copy: 1"'
+        output: 'original: 0, copy: 1'
+      - name: Counter bir değer tipi
+        test: typeof(Counter).IsValueType
+    hints:
+      - Hangi tiplerde atama verinin kendisini kopyalar? Dersteki tablonun ilk sütununa bak.
+      - '`class` sözcüğünü `struct` yapmak yeterli.'
+
+  - section: Parametre geçirme
+    title: Gerçekten yer değiştiren Swap
+    language: csharp
+    instructions: |
+      `Swap`, aldığı değerlerin **kopyalarını** değiştiriyor; çağıranın `x` ve `y` değişkenleri olduğu gibi kalıyor.
+
+      `Swap`'ı çağıranın değişkenlerini değiştirecek şekilde düzelt ve çağrıyı da buna göre güncelle. Program `x = 2, y = 1` yazmalı.
+    starter: |
+      int x = 1, y = 2;
+      Swap(x, y);
+      Console.WriteLine($"x = {x}, y = {y}");
+
+      static void Swap(int a, int b)
+      {
+          var temp = a;
+          a = b;
+          b = temp;
+      }
+    solution: |
+      int x = 1, y = 2;
+      Swap(ref x, ref y);
+      Console.WriteLine($"x = {x}, y = {y}");
+
+      static void Swap(ref int a, ref int b)
+      {
+          var temp = a;
+          a = b;
+          b = temp;
+      }
+    checks:
+      - name: 'Çıktı "x = 2, y = 1"'
+        output: 'x = 2, y = 1'
+      - name: Swap değişkenleri ref ile alıyor
+        pattern: 'Swap\s*\(\s*ref\s+int\s+\w+\s*,\s*ref\s+int'
+    hints:
+      - Değişkenin kendisini (kopyasını değil) geçirmek için hangi anahtar sözcük kullanılır? Hem okunup hem yazılacak.
+      - '`ref` hem metodun parametrelerinde hem de çağrıda yazılmalı: `Swap(ref x, ref y)`.'
+
+  - section: 'record: değer semantiğiyle referans tipi'
+    title: Money bir record olsun
+    language: csharp
+    instructions: |
+      `Money` bir değer nesnesi: aynı tutar ve para birimine sahip iki `Money` eşit sayılmalı. Şu an sınıf olduğu için `==` kimliği karşılaştırıyor ve program `False` yazıyor. `WithAmount` da elle yazılmış bir kopyalama metodu.
+
+      - `Money`'yi `Amount` ve `Currency` özellikleri olan konumsal bir `record` yap.
+      - `WithAmount`'u sil; indirimli fiyatı `with` ifadesiyle üret.
+
+      Program önce `True`, sonra `10 → 8` yazmalı.
+    starter: |
+      var price = new Money(10m, "TRY");
+      var same = new Money(10m, "TRY");
+      Console.WriteLine(price == same);
+
+      var discounted = price.WithAmount(8m);
+      Console.WriteLine($"{price.Amount} → {discounted.Amount}");
+
+      public class Money
+      {
+          public decimal Amount { get; }
+          public string Currency { get; }
+
+          public Money(decimal amount, string currency)
+          {
+              Amount = amount;
+              Currency = currency;
+          }
+
+          public Money WithAmount(decimal amount) => new Money(amount, Currency);
+      }
+    solution: |
+      var price = new Money(10m, "TRY");
+      var same = new Money(10m, "TRY");
+      Console.WriteLine(price == same);
+
+      var discounted = price with { Amount = 8m };
+      Console.WriteLine($"{price.Amount} → {discounted.Amount}");
+
+      public record Money(decimal Amount, string Currency);
+    checks:
+      - name: Aynı içerikli iki Money eşit
+        test: new Money(10m, "TRY") == new Money(10m, "TRY") && new Money(10m, "TRY") != new Money(10m, "EUR")
+      - name: Eşit nesnelerin karma kodu da aynı
+        test: new Money(5m, "EUR").GetHashCode() == new Money(5m, "EUR").GetHashCode()
+      - name: ToString record biçiminde
+        test: new Money(5m, "EUR").ToString() == "Money { Amount = 5, Currency = EUR }"
+      - name: İndirimli fiyat with ile üretiliyor
+        pattern: '\bwith\s*\{'
+      - name: 'Çıktı "True" ve "10 → 8"'
+        output: |
+          True
+          10 → 8
+    hints:
+      - 'Konumsal record tek satırdır: `public record Money(decimal Amount, string Currency);`. Derleyici kurucuyu, özellikleri, `Equals`, `GetHashCode` ve `ToString`''i üretir.'
+      - '`with`, verilen özellikleri değiştirerek yeni bir kopya oluşturur: `price with { Amount = 8m }`.'

@@ -30,7 +30,9 @@ public sealed class CSharpExecutor
 
     public async Task<RawExecution> ExecuteAsync(ExecutionRequest request, SandboxLease? lease, CancellationToken cancellationToken)
     {
-        var compiled = _compiler.Compile(request.Code, request.Mode, _options.EnforceCSharpApiRestrictions);
+        var compiled = request.Mode == ExecutionMode.Exercise
+            ? _compiler.CompileExercise(request.Code, request.Checks, request.Setup, _options.EnforceCSharpApiRestrictions)
+            : _compiler.Compile(request.Code, request.Mode, _options.EnforceCSharpApiRestrictions);
         if (!compiled.Success)
         {
             return RawExecution.CompileError(compiled.Diagnostics);
@@ -48,6 +50,14 @@ public sealed class CSharpExecutor
             // Nonce komut satırında değil stdin'deki yükte taşınır: /proc/<pid>/cmdline herkese açıktır.
             var nonce = Guid.NewGuid().ToString("N");
             var startInfo = _sandbox.Wrap(CreateStartInfo(directory), lease, _options.Isolation.ProcessMemoryMb);
+
+            if (request.Mode == ExecutionMode.Exercise)
+            {
+                var exerciseOutcome = await ProcessRunner.RunAsync(
+                    startInfo, nonce + "\n", TimeSpan.FromSeconds(_options.TestsTimeoutSeconds), _options.MaxOutputBytes, cancellationToken);
+
+                return ExerciseResult(exerciseOutcome, nonce, compiled.CheckErrors);
+            }
 
             if (request.Mode == ExecutionMode.Script)
             {
@@ -82,6 +92,46 @@ public sealed class CSharpExecutor
         {
             _workDirectory.Delete(directory);
         }
+    }
+
+    private static RawExecution ExerciseResult(ProcessOutcome outcome, string nonce, IReadOnlyDictionary<int, string> checkErrors)
+    {
+        // Koşucunun ilk işaretinden öncesi kullanıcı kodunun çıktısıdır; işaret her zaman yeni bir satırda başlar.
+        var stdout = outcome.Stdout.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var marker = stdout.IndexOf(nonce, StringComparison.Ordinal);
+        var userOutput = marker < 0 ? stdout : stdout[..marker];
+        if (marker >= 0 && userOutput.EndsWith('\n'))
+        {
+            userOutput = userOutput[..^1];
+        }
+
+        var parsed = marker < 0 ? null : HarnessOutput.Parse(stdout[marker..], nonce);
+        var done = parsed?.Done == true;
+
+        var tests = (parsed?.Tests ?? []).ToList();
+        tests.AddRange(checkErrors.Select(pair => new RawTestResult
+        {
+            Id = pair.Key,
+            Error = RunnerText.T("Denetim derlenemedi: ", "The check could not be compiled: ") + pair.Value,
+        }));
+
+        return new RawExecution
+        {
+            Status = outcome switch
+            {
+                { OutputLimitExceeded: true } => ExecutionStatus.OutputLimit,
+                { TimedOut: true } => ExecutionStatus.Timeout,
+                _ when !done => ExecutionStatus.RuntimeError,
+                _ => ExecutionStatus.Completed,
+            },
+            Message = done ? null : parsed?.Crash?.Message ?? DescribeCrash(outcome),
+            ErrorLine = done ? null : parsed?.Crash?.Line,
+            ChecksStarted = parsed?.ChecksStarted == true,
+            Tests = tests,
+            Stdout = userOutput,
+            Stderr = done ? null : Truncate(outcome.Stderr, 2000),
+            DurationMs = outcome.Duration.TotalMilliseconds,
+        };
     }
 
     private RawExecution ScriptResult(ProcessOutcome outcome)

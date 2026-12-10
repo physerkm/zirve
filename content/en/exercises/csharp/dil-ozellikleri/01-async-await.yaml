@@ -1,0 +1,28 @@
+exercises:
+  - title: Request the prices at the same time
+    instructions: |
+      `TotalAsync` gets the price of each product with `PriceApi.GetPriceAsync` and adds them up. But it sends each request only after the previous one has finished: ten products take ten times as long.
+
+      The requests are independent. Change `TotalAsync` so that it **starts every request at once** and waits for all of them to finish. The result must stay the same.
+
+      `PriceApi` is provided: `GetPriceAsync(product)` waits 50 ms and returns ten times the number of letters in the product name.
+    checks:
+      - The total is correct
+      - An empty list totals 0
+      - All four requests run at the same time
+    hints:
+      - Start all the tasks first (don't `await` them yet), then wait for them together.
+      - '`products.Select(product => PriceApi.GetPriceAsync(product))` starts the tasks; `await Task.WhenAll(...)` gives you all their results as an array.'
+
+  - title: A sum that honours cancellation
+    instructions: |
+      `SumPricesAsync` takes a token (`cancellationToken`) but never passes it on: even when cancellation is requested, it keeps fetching every price in turn.
+
+      Pass the token to `PriceApi.GetPriceAsync` and check whether cancellation was requested before each product. If it was cancelled, the method should throw `OperationCanceledException`.
+    checks:
+      - Without cancellation the total is correct
+      - With an already cancelled token no request is sent
+      - It stops when cancelled midway
+    hints:
+      - Cancellation is cooperative; you have to pass the token to every asynchronous call below you yourself.
+      - '`cancellationToken.ThrowIfCancellationRequested();` at the top of the loop, and `PriceApi.GetPriceAsync(product, cancellationToken)` in the call.'

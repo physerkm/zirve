@@ -1,0 +1,44 @@
+exercises:
+  - title: From daily requests to QPS
+    question: |
+      A service receives **20 million** requests a day. Roughly what is the average request rate?
+    options:
+      - ~20 requests/second
+      - ~200 requests/second
+      - ~2,000 requests/second
+      - ~20,000 requests/second
+    why: |
+      A day is ≈ 10⁵ seconds: 2 × 10⁷ / 10⁵ = 2 × 10² = **~200 QPS** (about 231 if you calculate exactly). Shortcut: 1 million requests a day ≈ 12 QPS, so 20 million ≈ 240 QPS. Don't forget to multiply by 2–10 for the peak.
+
+  - title: Service calls made one after another
+    question: |
+      Before it responds, an API request calls **40** internal services in the same data centre **one after another**. Roughly how much time do the network round trips alone add to the request?
+    options:
+      - ~0.02 ms
+      - ~2 ms
+      - ~20 ms
+      - ~2 seconds
+    why: |
+      A round trip within the same data centre is ~0.5 ms: 40 × 0.5 ms = **~20 ms**. That is added before any of the actual work is counted. The fix is to run independent calls in parallel or to make fewer calls (batch endpoints, fetching data together).
+
+  - title: Do we need sharding?
+    question: |
+      You are designing a system with an average of **500 reads/second**, **50 writes/second** and **200 GB** of data in total. What is the most reasonable first proposal for the database?
+    options:
+      - Split the data into 16 shards by user ID from the start
+      - A single well-indexed relational database plus one replica for availability
+      - A separate database server for every table
+      - Keep all the data in Redis only
+    why: |
+      A single well-configured PostgreSQL/MySQL node handles tens of thousands of indexed reads and thousands of writes per second, and 200 GB fits comfortably on one machine. At this load sharding is needless complexity and tells the interviewer you don't know the numbers. One replica is enough to take over if the primary fails and to share the reads.
+
+  - title: Two independent replicas
+    question: |
+      You have two independent replicas, each **99%** available on its own, and it is enough for at least one of them to be up. Roughly how available is the system?
+    options:
+      - '98%'
+      - '99%'
+      - '99.5%'
+      - '99.99%'
+    why: |
+      With parallel redundancy the **failure probabilities** multiply: the chance that both fail at once is 0.01 × 0.01 = 0.0001. Availability is 1 − 0.0001 = **99.99%**. This assumes the replicas really are independent; replicas on the same rack, the same power supply or the same buggy release fail together.

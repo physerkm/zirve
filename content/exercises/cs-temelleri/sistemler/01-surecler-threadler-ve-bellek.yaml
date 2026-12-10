@@ -1,0 +1,57 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: Süreç ve thread
+    type: choice
+    title: Sekme başına süreç
+    question: |
+      Modern tarayıcılar her sekmeyi aynı sürecin bir thread'i olarak değil, **ayrı bir süreçte** çalıştırır. Bunun temel nedeni nedir?
+    options:
+      - Süreç oluşturmak thread oluşturmaktan daha ucuzdur.
+      - Süreçlerin adres alanları ayrıdır; bir sayfa çöktüğünde ya da saldırıya uğradığında diğer sekmeler etkilenmez.
+      - Thread'ler aynı anda yalnızca tek çekirdekte çalışabilir.
+      - Süreçler arasında haberleşme, paylaşılan bellekten daha hızlıdır.
+    answer: 2
+    why: |
+      Her sürecin kendi sanal adres alanı vardır; bir süreç diğerinin belleğini doğrudan okuyamaz ve biri çöktüğünde diğerleri yaşamaya devam eder. Tarayıcılar bu **yalıtımı** güvenlik ve dayanıklılık için satın alır. Bedeli daha yüksek oluşturma maliyeti ve daha pahalı haberleşmedir; diğer seçenekler bu yüzden yanlıştır.
+
+  - section: Zamanlama ve bağlam değiştirme
+    type: choice
+    title: Bekleyen web sunucusu
+    question: |
+      Bir web sunucusu her istek için bir thread ayırıyor ve isteklerin çoğu zamanı veritabanı yanıtını **bekleyerek** geçiyor. Binlerce eşzamanlı isteğe çıkmak için en doğru yaklaşım hangisi?
+    options:
+      - Thread sayısını çekirdek sayısının yüz katına çıkarmak
+      - İşlemciyi daha hızlısıyla değiştirmek
+      - Asenkron G/Ç kullanmak; bekleyen istek bir thread tutmasın
+      - Her isteği ayrı bir süreçte çalıştırmak
+    answer: 3
+    why: |
+      İş **G/Ç'ye bağlıdır**: darboğaz işlemci değil, bekleme süresidir. Her thread megabaytlarla ölçülen bir yığın ayırır ve binlerce thread'i zamanlamak bağlam değiştirme yükü getirir. Asenkron G/Ç'de beklenen işlem bir thread'i bloke etmez; az sayıda thread çok sayıda bekleyen isteği taşır. Daha hızlı işlemci beklemeyi kısaltmaz; süreç başına istek ise daha da pahalıdır.
+
+  - section: Bellek hiyerarşisi
+    type: choice
+    title: Dizi mi, bağlı liste mi?
+    question: |
+      Bir milyon tamsayıyı toplamak gerekiyor. Aynı sayıları tutan bir **dizi** ile bir **bağlı liste** üzerinde aynı döngü çalıştırıldığında dizi belirgin biçimde daha hızlı çıkıyor. Neden?
+    options:
+      - Bağlı listede toplama O(n²) sürer.
+      - Dizi elemanları bellekte ardışıktır; işlemci 64 baytlık önbellek satırlarıyla birçok elemanı birden getirir.
+      - Diziler her zaman yığında (stack), listeler öbekte (heap) durur.
+      - Derleyici dizilerde döngüyü tamamen kaldırır.
+    answer: 2
+    why: |
+      İki yapıda da toplama O(n)'dir; fark **yerellikten** gelir. İşlemci bellekten tek tek bayt değil, 64 baytlık önbellek satırları getirir. Dizide bir satır ardışık birçok elemanı taşır ve sonraki erişimler önbellekten (~1–4 ns) karşılanır. Bağlı listenin düğümleri belleğe dağılmıştır; her düğüm ayrı bir ana bellek erişimi (~100 ns) gerektirebilir.
+
+  - section: Deadlock
+    type: choice
+    title: Karşılıklı transfer
+    question: |
+      `Transfer(from, to)` önce `from` hesabını, sonra `to` hesabını kilitliyor. Aynı anda A→B ve B→A transferleri başlayınca sistem bazen sonsuza dek takılıyor. En yaygın kalıcı çözüm hangisi?
+    options:
+      - Kilitleri her zaman aynı sırayla almak (ör. önce kimliği küçük olan hesap)
+      - Kilitleri almadan önce rastgele bir süre beklemek
+      - Thread havuzunu büyütmek
+      - Kilitleri volatile alanlarla değiştirmek
+    answer: 1
+    why: |
+      Bu bir **deadlock**: her thread diğerinin tuttuğu kilidi bekliyor. Deadlock için dört Coffman koşulunun hepsi gerekir; kilitleri her zaman aynı sırayla almak **döngüsel beklemeyi** kırar ve deadlock'u imkânsız kılar. Rastgele beklemek olasılığı azaltır ama ortadan kaldırmaz; daha çok thread ise yalnızca daha çok kilitlenen thread demektir.

@@ -1,0 +1,14 @@
+exercises:
+  - title: Lost increments
+    instructions: |
+      `CountVisits(n)` counts `n` visits in parallel. But `visits++` is not atomic: when two threads read the same value and write the same result, increments are lost and the result comes out smaller than `n`.
+
+      Make the increment **atomic**. The result must be exactly `n` on every run. Keep the parallel loop.
+    checks:
+      - Every visit is counted on every run
+      - The increment is atomic (Interlocked or lock)
+      - Counting is still parallel
+      - The output is 100000
+    hints:
+      - '`visits++` is three steps: read, add one, write. No other thread should be able to get in between them.'
+      - '`Interlocked.Increment(ref visits)` does those three steps as a single, indivisible operation.'

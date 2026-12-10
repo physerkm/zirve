@@ -50,6 +50,21 @@ public sealed class ExerciseContentTests : IDisposable
     }
 
     [Fact]
+    public void Choice_questions_have_a_valid_answer_and_translated_options()
+    {
+        var questions = AllExercises().Where(item => item.Exercise.Type == ExerciseTypes.Choice).ToList();
+
+        Assert.NotEmpty(questions);
+        Assert.All(questions, item =>
+        {
+            var choice = item.Exercise.Choice!;
+            Assert.InRange(choice.Answer, 0, choice.Options.Count - 1);
+            Assert.Equal(choice.Options.Count, item.Exercise.English!.Options!.Count);
+            Assert.False(string.IsNullOrWhiteSpace(item.Exercise.English.Explanation), $"{item.Lesson} › {item.Exercise.Title}: İngilizce açıklama yok.");
+        });
+    }
+
+    [Fact]
     public void Section_headings_ignore_code_fences()
     {
         const string markdown = "Giriş\n\n## Bir\n```bash\n## yorum\n```\n### Alt\n## İki\n";
@@ -115,13 +130,30 @@ public sealed class ExerciseContentTests : IDisposable
                 checks:
                   - name: Sıra belirtilmemiş
                     result: sırasız
+              - section: Birinci bölüm
+                type: choice
+                title: Bozuk soru
+                question: Hangisi?
+                options: [Tek seçenek]
+                answer: 1
+                solution: x
+              - section: Birinci bölüm
+                type: choice
+                title: Cevabı olmayan soru
+                question: Hangisi?
+                options: [A, B]
+                answer: 3
+                why: Çünkü.
+              - section: Birinci bölüm
+                type: quiz
+                title: Bilinmeyen tür
             """);
         Write("exercises/yol/bolum/02-olmayan.yaml", "exercises: []");
 
         var error = Assert.Throws<ContentException>(() => ContentLoader.Load(_root));
 
         Assert.Contains(error.Errors, e => e.Contains("'## Olmayan bölüm' başlığı yok", StringComparison.Ordinal));
-        Assert.Contains(error.Errors, e => e.Contains("language javascript, typescript, html, sql değerlerinden biri olmalı", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("language javascript, typescript, html, sql, csharp değerlerinden biri olmalı", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında setup kullanılmaz", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında 'output' denetimi kullanılamaz", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("result 'ordered' (sıra önemli) ya da 'unordered' olmalı", StringComparison.Ordinal));
@@ -129,6 +161,11 @@ public sealed class ExerciseContentTests : IDisposable
         Assert.Contains(error.Errors, e => e.Contains("geçerli bir düzenli ifade değil", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("alıştırma 2: en az bir denetim", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("02-olmayan.yaml: Türkçe karşılığı olan bir ders yok", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 5: 2 ile 6 arasında, boş olmayan seçenek", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 5: 'why' alanı zorunlu", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 5: sorularda yalnızca section, title", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 6: answer 1 ile 2 arasında", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 7: type 'code'", StringComparison.Ordinal));
     }
 
     [Fact]
