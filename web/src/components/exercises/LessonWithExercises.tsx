@@ -43,8 +43,11 @@ interface LessonWithExercisesProps {
   content: string;
   exercises: LessonExercise[];
   breadcrumb: ReactNode;
-  /** Ders başlığını çizer; verilen öğe başlığın bilgi satırının sağ ucuna konur. */
-  renderHeader: (aside: ReactNode) => ReactNode;
+  /**
+   * Ders başlığını çizer; verilen öğe başlığın bilgi satırının sağ ucuna konur. compact: iki sütunlu
+   * düzende başlık, metinle birlikte küçük ölçeğe iner.
+   */
+  renderHeader: (aside: ReactNode, compact: boolean) => ReactNode;
   footer: ReactNode;
 }
 
@@ -161,11 +164,18 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
 
       <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-8">
         <article className="mx-auto w-full max-w-3xl min-w-0 lg:mx-0 lg:max-w-none">
-          {renderHeader(indicator)}
+          {renderHeader(indicator, split)}
 
+          {/* İki sütunlu düzende ders metni, yanındaki alıştırmayla aynı (küçük) ölçekte yazılır; sütun dar olduğu
+              için satır başına düşen sözcük sayısı da okunur aralıkta kalır. Tek sütunda tam okuma ölçeği korunur. */}
           {step.chunks.map((chunk, index) =>
             chunks[chunk] ? (
-              <Markdown key={`${current}-${chunk}`} playground className={index === 0 ? 'mt-8' : 'mt-12'}>
+              <Markdown
+                key={`${current}-${chunk}`}
+                playground
+                size={split ? 'sm' : 'base'}
+                className={index === 0 ? (split ? 'mt-6' : 'mt-8') : split ? 'mt-10' : 'mt-12'}
+              >
                 {chunks[chunk]}
               </Markdown>
             ) : null,

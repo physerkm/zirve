@@ -87,8 +87,9 @@ export default function LessonPage() {
   );
 
   // aside: bilgi satırının sağ ucuna konan ek öğe (alıştırmalı derslerde adım göstergesi).
-  const renderHeader = (aside?: ReactNode) => (
-    <header className="border-b border-border pb-6">
+  // compact: alıştırmalı dersin iki sütunlu düzeninde başlık, küçük ölçekli metinle orantılı kalır.
+  const renderHeader = (aside?: ReactNode, compact = false) => (
+    <header className={cn('border-b border-border', compact ? 'pb-5' : 'pb-6')}>
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <LevelBadge level={data.level} />
         <span>{t.lessonPosition(data.position, data.total)}</span>
@@ -100,8 +101,8 @@ export default function LessonPage() {
         )}
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
-      <h1 className="mt-3 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{data.title}</h1>
-      <p className="mt-3 text-lg text-muted text-pretty">{data.summary}</p>
+      <h1 className={cn('mt-3 font-bold tracking-tight text-balance', compact ? 'text-2xl' : 'text-3xl sm:text-4xl')}>{data.title}</h1>
+      <p className={cn('text-muted text-pretty', compact ? 'mt-2 text-base' : 'mt-3 text-lg')}>{data.summary}</p>
     </header>
   );
 
