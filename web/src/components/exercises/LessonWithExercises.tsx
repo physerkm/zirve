@@ -1,9 +1,10 @@
-import { CircleCheck, SquareTerminal } from 'lucide-react';
-import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Check, SquareTerminal } from 'lucide-react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
-import { splitSections } from '@/lib/exercises/sections';
+import { buildSteps, splitSections } from '@/lib/exercises/sections';
 import { cn } from '@/lib/format';
 import { useMediaQuery } from '@/lib/hooks';
 import { readStorage, writeStorage } from '@/lib/storage';
@@ -14,25 +15,30 @@ const ExercisePanel = lazy(() => import('./ExercisePanel'));
 
 const messages = defineMessages({
   tr: {
-    exercise: (n: number) => `Alıştırma ${n}`,
-    solved: 'Çözüldü',
-    openRight: 'Sağda aç',
-    openNow: 'Şu an açık',
-    start: 'Başla',
+    steps: 'Dersin adımları',
+    step: (n: number, total: number) => `Adım ${n} / ${total}`,
+    goToStep: (n: number, title: string) => `Adım ${n}: ${title}`,
+    solved: 'çözüldü',
     progress: (solved: number, total: number) => `${solved} / ${total} alıştırma çözüldü`,
+    previousStep: 'Önceki adım',
+    nextStep: 'Sonraki adım',
   },
   en: {
-    exercise: (n: number) => `Exercise ${n}`,
-    solved: 'Solved',
-    openRight: 'Open on the right',
-    openNow: 'Currently open',
-    start: 'Start',
+    steps: 'Lesson steps',
+    step: (n: number, total: number) => `Step ${n} of ${total}`,
+    goToStep: (n: number, title: string) => `Step ${n}: ${title}`,
+    solved: 'solved',
     progress: (solved: number, total: number) => `${solved} of ${total} exercises solved`,
+    previousStep: 'Previous step',
+    nextStep: 'Next step',
   },
 });
 
 /** Ekranı ikiye bölmek için gereken en küçük genişlik (Tailwind lg). */
 const SPLIT_QUERY = '(min-width: 1024px)';
+
+/** Açık adımı tutan adres parametresi (1 tabanlı); yenilemede ve geri tuşunda adım korunur. */
+const STEP_PARAM = 'adim';
 
 interface LessonWithExercisesProps {
   /** Alıştırma kodlarının ve çözüldü bilgisinin saklandığı anahtarın öneki, ör. "javascript/kapsam". */
@@ -54,54 +60,67 @@ function readSolved(key: string): number[] {
 }
 
 /**
- * Alıştırması olan dersin düzeni. Geniş ekranda ders metni solda, seçili alıştırma sağda sabit bir panelde
- * durur; dar ekranda her alıştırma ilgili bölümün sonunda, açılıp kapanan bir kart olarak gösterilir.
+ * Alıştırması olan dersin düzeni: ders, alıştırma başına bir adıma bölünür. Her adımda solda dersin o
+ * alıştırmaya ait bölümü, sağda alıştırmanın kendisi durur; dar ekranda alıştırma metnin altına gelir.
+ * Ders tamamlama ve dersler arası gezinme son adımdadır.
  */
 export default function LessonWithExercises({ lessonKey, content, exercises, breadcrumb, header, footer }: LessonWithExercisesProps) {
   const t = useMessages(messages);
   const split = useMediaQuery(SPLIT_QUERY);
-  const sections = splitSections(content);
+  const [params, setParams] = useSearchParams();
   const solvedKey = `exercise:${lessonKey}:solved`;
   const [solved, setSolved] = useState(() => readSolved(solvedKey));
-  const [active, setActive] = useState(() => Math.max(0, exercises.findIndex((_, index) => !solved.includes(index))));
-  // Dar ekranda alıştırmalar kullanıcı açana kadar kapalı durur.
-  const [inlineOpen, setInlineOpen] = useState(false);
+
+  const chunks = splitSections(content);
+  const steps = buildSteps(
+    chunks.length,
+    exercises.map((exercise) => exercise.section),
+  );
+  const requested = Number.parseInt(params.get(STEP_PARAM) ?? '1', 10);
+  const current = Number.isNaN(requested) ? 0 : Math.min(Math.max(requested, 1), steps.length) - 1;
+  const step = steps[current];
+  const isLast = current === steps.length - 1;
+
+  const goTo = (index: number) => {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (index === 0) next.delete(STEP_PARAM);
+        else next.set(STEP_PARAM, String(index + 1));
+        return next;
+      },
+      { preventScrollReset: true },
+    );
+    window.scrollTo({ top: 0 });
+  };
 
   const markSolved = (index: number) => {
-    setSolved((current) => {
-      if (current.includes(index)) return current;
-      const next = [...current, index].sort((a, b) => a - b);
+    setSolved((list) => {
+      if (list.includes(index)) return list;
+      const next = [...list, index].sort((a, b) => a - b);
       writeStorage(solvedKey, JSON.stringify(next));
       return next;
     });
   };
 
-  const scrollToSection = (index: number) => {
-    document.getElementById(`ders-bolum-${exercises[index].section + 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const previous = current > 0 ? () => goTo(current - 1) : undefined;
+  const next = isLast ? undefined : () => goTo(current + 1);
 
-  const open = (index: number, scroll: 'section' | 'card' | 'none') => {
-    setActive(index);
-    setInlineOpen(true);
-    if (scroll === 'section') scrollToSection(index);
-    // Kart yeni açıldığında düzen değişir; kaydırma bir sonraki karede yapılır.
-    if (scroll === 'card') requestAnimationFrame(() => document.getElementById(`alistirma-${index + 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
-
-  const panel = (index: number, variant: 'side' | 'inline') => (
-    <ExercisePanel
-      key={`${lessonKey}/${index}`}
-      exercise={exercises[index]}
-      storageKey={`exercise:${lessonKey}/${index}`}
-      number={index + 1}
-      total={exercises.length}
-      solved={solved.includes(index)}
-      onSolved={() => markSolved(index)}
-      variant={variant}
-      onPrevious={index > 0 ? () => open(index - 1, variant === 'side' ? 'section' : 'card') : undefined}
-      onNext={index < exercises.length - 1 ? () => open(index + 1, variant === 'side' ? 'section' : 'card') : undefined}
-      onShowInLesson={variant === 'side' ? () => scrollToSection(index) : undefined}
-    />
+  const panel = (variant: 'side' | 'inline') => (
+    <Suspense fallback={<div className={cn('animate-pulse rounded-xl bg-surface-2', variant === 'side' ? 'h-full' : 'h-96')} />}>
+      <ExercisePanel
+        key={`${lessonKey}/${step.exercise}`}
+        exercise={exercises[step.exercise]}
+        storageKey={`exercise:${lessonKey}/${step.exercise}`}
+        number={current + 1}
+        total={steps.length}
+        solved={solved.includes(step.exercise)}
+        onSolved={() => markSolved(step.exercise)}
+        variant={variant}
+        onPrevious={previous}
+        onNext={next}
+      />
+    </Suspense>
   );
 
   return (
@@ -112,75 +131,77 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
         <article className="mx-auto w-full max-w-3xl min-w-0 lg:mx-0 lg:max-w-none">
           {header}
 
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted">
-            <SquareTerminal className="size-4" aria-hidden />
-            {t.progress(solved.length, exercises.length)}
-          </p>
-
-          {sections.map((chunk, sectionIndex) => (
-            <Fragment key={sectionIndex}>
-              <div id={`ders-bolum-${sectionIndex}`} className="scroll-mt-24">
-                {chunk && (
-                  <Markdown playground className={sectionIndex === 0 ? 'mt-8' : 'mt-12'}>
-                    {chunk}
-                  </Markdown>
-                )}
-              </div>
-
-              {exercises.map((exercise, index) => {
-                if (exercise.section + 1 !== sectionIndex) return null;
-                const isSolved = solved.includes(index);
-                const isActive = active === index;
-
-                if (!split && inlineOpen && isActive) {
-                  return (
-                    <div key={index} id={`alistirma-${index + 1}`} className="mt-6 scroll-mt-20">
-                      <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-surface-2" />}>{panel(index, 'inline')}</Suspense>
-                    </div>
-                  );
-                }
-
+          <nav aria-label={t.steps} className="mt-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="font-medium tabular-nums">{t.step(current + 1, steps.length)}</span>
+              <span className="flex items-center gap-1.5 text-muted">
+                <SquareTerminal className="size-4" aria-hidden />
+                {t.progress(solved.length, exercises.length)}
+              </span>
+            </div>
+            <ol className="mt-3 flex gap-1.5">
+              {steps.map((item, index) => {
+                const done = solved.includes(item.exercise);
+                const active = index === current;
+                const title = exercises[item.exercise].title;
                 return (
-                  <div
-                    key={index}
-                    id={`alistirma-${index + 1}`}
-                    className={cn(
-                      'mt-6 flex scroll-mt-20 items-center gap-3 rounded-xl border px-4 py-3 transition-colors',
-                      split && isActive ? 'border-primary/60 bg-primary/5' : 'border-border bg-surface',
-                    )}
-                  >
-                    {isSolved ? (
-                      <CircleCheck className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label={t.solved} />
-                    ) : (
-                      <SquareTerminal className="size-5 shrink-0 text-primary-text" aria-hidden />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-muted">{t.exercise(index + 1)}</p>
-                      <p className="font-medium text-pretty">{exercise.title}</p>
-                    </div>
-                    {split ? (
-                      <Button size="sm" variant={isActive ? 'secondary' : 'primary'} disabled={isActive} onClick={() => open(index, 'none')} className="shrink-0">
-                        {isActive ? t.openNow : t.openRight}
-                      </Button>
-                    ) : (
-                      <Button size="sm" onClick={() => open(index, 'card')} className="shrink-0">
-                        {t.start}
-                      </Button>
-                    )}
-                  </div>
+                  <li key={index} className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => goTo(index)}
+                      aria-current={active ? 'step' : undefined}
+                      aria-label={`${t.goToStep(index + 1, title)}${done ? ` (${t.solved})` : ''}`}
+                      title={title}
+                      className={cn(
+                        'flex h-8 w-full items-center justify-center rounded-md border text-xs font-medium tabular-nums transition-colors',
+                        active
+                          ? 'border-primary bg-primary text-primary-fg'
+                          : done
+                            ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-700 hover:bg-emerald-600/15 dark:text-emerald-400'
+                            : 'border-border bg-surface text-muted hover:border-border-strong hover:text-fg',
+                      )}
+                    >
+                      {done && !active ? <Check className="size-3.5" aria-hidden /> : index + 1}
+                    </button>
+                  </li>
                 );
               })}
-            </Fragment>
-          ))}
+            </ol>
+          </nav>
 
-          {footer}
+          {step.chunks.map((chunk, index) =>
+            chunks[chunk] ? (
+              <Markdown key={`${current}-${chunk}`} playground className={index === 0 ? 'mt-8' : 'mt-12'}>
+                {chunks[chunk]}
+              </Markdown>
+            ) : null,
+          )}
+
+          {!split && <div className="mt-8">{panel('inline')}</div>}
+
+          <div className="mt-10 flex items-center justify-between gap-3">
+            {previous ? (
+              <Button variant="secondary" onClick={previous}>
+                <ArrowLeft className="size-4" aria-hidden />
+                {t.previousStep}
+              </Button>
+            ) : (
+              <span />
+            )}
+            {next && (
+              <Button onClick={next}>
+                {t.nextStep}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            )}
+          </div>
+
+          {isLast && footer}
         </article>
 
         {split && (
           <aside className="min-w-0">
-            <div className="sticky top-20 h-[calc(100dvh-6rem)]">
-              <Suspense fallback={<div className="h-full animate-pulse rounded-xl bg-surface-2" />}>{panel(active, 'side')}</Suspense>
-            </div>
+            <div className="sticky top-20 h-[calc(100dvh-6rem)]">{panel('side')}</div>
           </aside>
         )}
       </div>
