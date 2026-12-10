@@ -1,10 +1,10 @@
-import { ChevronRight, Circle, CircleCheck, Clock, ListChecks, Timer } from 'lucide-react';
+import { ChevronRight, Circle, CircleCheck, ListChecks, Timer } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { TrackIcon } from '@/components/TrackIcon';
 import { ButtonLink, Card, LevelBadge, PageError, PageLoading, ProgressBar } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { accentBarClass } from '@/lib/accents';
-import { formatMinutes, percent } from '@/lib/format';
+import { percent } from '@/lib/format';
 import { useTrack } from '@/lib/queries';
 
 const messages = defineMessages({
@@ -59,7 +59,6 @@ export default function TrackPage() {
   const { data } = track;
   const lessons = data.modules.flatMap((module) => module.lessons);
   const completed = lessons.filter((lesson) => lesson.completed).length;
-  const totalMinutes = lessons.reduce((total, lesson) => total + lesson.minutes, 0);
   const nextLesson = lessons.find((lesson) => !lesson.completed) ?? lessons[0];
   const lessonNumbers = new Map(lessons.map((lesson, index) => [lesson.slug, index + 1]));
 
@@ -83,7 +82,6 @@ export default function TrackPage() {
             <p className="mt-2 max-w-2xl text-muted text-pretty">{data.description}</p>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
               <span>{t.lessons(lessons.length)}</span>
-              <span>{formatMinutes(totalMinutes)}</span>
               {data.quizzes.length > 0 && <span>{t.quizzes(data.quizzes.length)}</span>}
             </div>
           </div>
@@ -143,10 +141,6 @@ export default function TrackPage() {
                         </div>
                         <div className="hidden shrink-0 items-center gap-3 sm:flex">
                           <LevelBadge level={lesson.level} />
-                          <span className="inline-flex w-14 items-center justify-end gap-1 text-xs text-muted tabular-nums">
-                            <Clock className="size-3.5" aria-hidden />
-                            {t.minutes(lesson.minutes)}
-                          </span>
                         </div>
                       </Link>
                     </li>
