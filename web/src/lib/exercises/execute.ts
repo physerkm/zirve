@@ -36,10 +36,18 @@ export interface CheckResult {
   skipped?: boolean;
   /** Denetim ifadesinin fırlattığı hata. */
   error?: string;
-  /** "output" denetiminde beklenen çıktı. */
+  /** "output" ve "result" denetimlerinde beklenen çıktı. */
   expected?: string;
-  /** "output" denetiminde kodun gerçek çıktısı. */
+  /** "output" ve "result" denetimlerinde kodun gerçek çıktısı. */
   actual?: string;
+}
+
+/** SQL alıştırmalarında bir komutun sonucu; değerler gösterim için metne çevrilmiştir (NULL dahil). */
+export interface SqlTable {
+  command: string;
+  fields: string[];
+  rows: string[][];
+  affectedRows: number;
 }
 
 export interface ExerciseRunResult {
@@ -49,6 +57,8 @@ export interface ExerciseRunResult {
   checks: CheckResult[] | null;
   /** Kod süre sınırında bitmedi (sonsuz döngü ya da durdurulmayan zamanlayıcı). */
   timedOut?: boolean;
+  /** SQL alıştırmalarında her komutun sonucu, sırasıyla. */
+  tables?: SqlTable[];
 }
 
 export interface ExecuteOptions {

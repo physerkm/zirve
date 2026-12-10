@@ -1,0 +1,43 @@
+exercises:
+  - title: Don't leave money in mid-air
+    instructions: |
+      Transfer **100** from account 1 to account 2. Both updates must be applied together or not at all: do
+      them in a single transaction.
+
+      The starter code is a half-finished transfer; if you run it, part of the money disappears.
+    checks:
+      - The balances are 400 and 400
+      - The total amount of money didn't change
+      - The updates are in a single transaction
+    hints:
+      - "A transaction started with `BEGIN` isn't committed until `COMMIT`; if anything fails in between, none of the changes persist."
+      - Adding to the receiving account belongs in the same transaction as taking from the sending one.
+
+  - title: Let the database do the math
+    instructions: |
+      The application read the stock of product 7 as **10**, sold one and writes the stock as `9`. Meanwhile
+      another request sold **2** of the same product; the stock in the table is now 8.
+
+      The starting update erases those two sales (a lost update). Instead, write an **atomic** update that
+      doesn't depend on the value that was read: the stock goes down by one and never below zero.
+    checks:
+      - The other request's sale wasn't lost (stock 7)
+      - The stock can't go below zero
+    hints:
+      - "`SET stock = stock - 1` reads the value from the table when the statement runs; reading and writing happen in one step."
+      - "`WHERE ... AND stock > 0` updates no rows when the product is out of stock; the affected row count is 0."
+
+  - title: Optimistic check with a version column
+    instructions: |
+      When an admin opened the product form, they read stock `10` and version `3`, and they want to set the
+      stock to `9`. While the form was open someone else updated the product; the version in the table is now 4.
+
+      Write the update with optimistic concurrency: apply it only if the row **hasn't changed since it was
+      read**, and if it is applied, increment the version. In this case the update should change no rows.
+    checks:
+      - The change made in between wasn't overwritten
+      - The update requires the version that was read
+      - The update increments the version
+    hints:
+      - The version that was read goes into the `WHERE` condition; if the row changed in between, the condition fails and 0 rows are affected.
+      - When the application sees that 0 rows were affected, it re-reads the row or tells the user.

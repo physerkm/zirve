@@ -1,15 +1,26 @@
 import { ChevronLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, Eye, EyeOff, Lightbulb, Play, RotateCcw, SquareCheckBig, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CodeEditor from '@/components/CodeEditor';
 import { Markdown } from '@/components/Markdown';
 import { Button, Spinner } from '@/components/ui';
+import { useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { emitJavaScript, typeErrors } from '@/lib/exercises/emit';
-import type { CheckResult, ExerciseRunResult } from '@/lib/exercises/execute';
+import type { CheckResult, ExerciseRunResult, SqlTable } from '@/lib/exercises/execute';
+import type { FrameController } from '@/lib/exercises/htmlFrame';
 import { runExercise } from '@/lib/exercises/runner';
+import { runSql, warmUpSql } from '@/lib/exercises/sqlRunner';
 import { cn } from '@/lib/format';
 import { readStorage, writeStorage } from '@/lib/storage';
-import type { LessonExercise } from '@/lib/types';
+import type { ExerciseLanguage, LessonExercise } from '@/lib/types';
+import { HtmlPreview } from './HtmlPreview';
+
+const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescript: 'ts', html: 'html', sql: 'sql' };
+
+/** SQL sonuç tablolarında gösterilen en fazla satır. */
+const MAX_TABLE_ROWS = 100;
+/** Etkilenen satır sayısının anlamlı olduğu komutlar; diğerleri (CREATE, BEGIN…) psql'deki gibi yalnızca adıyla gösterilir. */
+const ROW_COMMANDS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'COPY']);
 
 const messages = defineMessages({
   tr: {
@@ -38,6 +49,8 @@ const messages = defineMessages({
     skipped: 'Kod hata verdiği ya da bitmediği için denetlenemedi.',
     expected: 'Beklenen çıktı',
     actual: 'Senin çıktın',
+    expectedResult: 'Beklenen sonuç',
+    actualResult: 'Senin sonucun',
     emptyOutput: '(boş)',
     error: 'Hata',
     errorAtLine: (line: number) => `Hata (satır ${line})`,
@@ -47,6 +60,16 @@ const messages = defineMessages({
     ranOk: 'Kod çalıştı. Doğru olup olmadığını görmek için "Kontrol et"e bas.',
     noTypeErrors: 'Tip hatası yok',
     line: (line: number) => `Satır ${line}`,
+    emptyHtml: 'Önizleme sen yazdıkça güncellenir; ',
+    preview: 'Önizleme',
+    previewTitle: (title: string) => `${title}: önizleme`,
+    previewUnavailable: 'Önizleme henüz hazır değil; birkaç saniye sonra yeniden dene.',
+    result: 'Sonuç',
+    noResult: 'Sorgu çalıştı; tablo döndüren bir komut yok.',
+    affected: (command: string, count: number) => `${command}: ${count} satır`,
+    moreRows: (shown: number, total: number) => `İlk ${shown} satır gösteriliyor (toplam ${total}).`,
+    noRows: '(satır yok)',
+    sqlTimedOut: 'Sorgu zamanında bitmedi. Sonu gelmeyen bir özyinelemeli sorgu (WITH RECURSIVE) olabilir.',
   },
   en: {
     exercise: (n: number, total: number) => `Exercise ${n} of ${total}`,
@@ -74,6 +97,8 @@ const messages = defineMessages({
     skipped: 'Not checked because the code threw an error or did not finish.',
     expected: 'Expected output',
     actual: 'Your output',
+    expectedResult: 'Expected result',
+    actualResult: 'Your result',
     emptyOutput: '(empty)',
     error: 'Error',
     errorAtLine: (line: number) => `Error (line ${line})`,
@@ -83,6 +108,16 @@ const messages = defineMessages({
     ranOk: 'Your code ran. Press "Check" to see whether it is correct.',
     noTypeErrors: 'No type errors',
     line: (line: number) => `Line ${line}`,
+    emptyHtml: 'The preview updates as you type; press ',
+    preview: 'Preview',
+    previewTitle: (title: string) => `${title}: preview`,
+    previewUnavailable: 'The preview is not ready yet; try again in a few seconds.',
+    result: 'Result',
+    noResult: 'The query ran; no statement returned a table.',
+    affected: (command: string, count: number) => `${command}: ${count} ${count === 1 ? 'row' : 'rows'}`,
+    moreRows: (shown: number, total: number) => `Showing the first ${shown} rows (${total} in total).`,
+    noRows: '(no rows)',
+    sqlTimedOut: 'The query did not finish in time. There may be a recursive query (WITH RECURSIVE) that never ends.',
   },
 });
 
@@ -124,14 +159,62 @@ export default function ExercisePanel({
   const [result, setResult] = useState<(ExerciseRunResult & { mode: Mode }) | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [solutionShown, setSolutionShown] = useState(false);
+  const locale = useLocale();
+  const frame = useRef<FrameController | null>(null);
 
-  const extension = exercise.language === 'typescript' ? 'ts' : 'js';
-  const path = `file:///exercises/${storageKey.replace(/[^a-z0-9]+/gi, '-')}.${extension}`;
+  const { language } = exercise;
+  const path = `file:///exercises/${storageKey.replace(/[^a-z0-9]+/gi, '-')}.${EXTENSIONS[language]}`;
   const side = variant === 'side';
+  const html = language === 'html';
+
+  // Veritabanı motoru ilk açılışta yaklaşık bir saniyede yüklenir; kullanıcı kodunu yazarken hazırlanır.
+  useEffect(() => {
+    if (language === 'sql') warmUpSql();
+  }, [language]);
 
   const updateCode = (next: string) => {
     setCode(next);
     writeStorage(codeKey, next);
+  };
+
+  /** HTML'de "çalıştırmak" önizlemeyi yenilemektir; denetimler önizleme sayfasında, DOM üzerinde çalışır. */
+  const runHtml = async (mode: Mode): Promise<ExerciseRunResult> => {
+    const controller = frame.current;
+    if (!controller) return { logs: [], error: { message: t.previewUnavailable }, checks: null };
+    if (mode === 'run') {
+      await controller.render(code);
+      return { logs: [], error: null, checks: null };
+    }
+
+    const tests = exercise.checks.filter((check) => check.kind === 'test');
+    const outcomes = await controller.check(code, tests.map((check) => check.value), locale);
+    const checks = exercise.checks.map((check): CheckResult => {
+      if (check.kind === 'pattern') return { name: check.name, kind: check.kind, passed: new RegExp(check.value).test(code) };
+      const outcome = outcomes[tests.indexOf(check)] ?? { passed: false };
+      return { name: check.name, kind: check.kind, ...outcome };
+    });
+    return { logs: [], error: null, checks };
+  };
+
+  const execute = async (mode: Mode): Promise<ExerciseRunResult> => {
+    const checks = mode === 'check' ? exercise.checks : undefined;
+    if (language === 'html') return runHtml(mode);
+    if (language === 'sql') return runSql({ code, setup: exercise.setup, solution: mode === 'check' ? exercise.solution : undefined, checks });
+
+    const typescript = language === 'typescript';
+    const outcome = await runExercise({ code: typescript ? await emitJavaScript(path) : code, source: code, setup: exercise.setup, checks });
+
+    // TypeScript alıştırmalarında tip hatası olmaması da bir denetimdir: kod çalışsa bile tipler doğru olmalı.
+    if (typescript && mode === 'check' && outcome.checks) {
+      const errors = await typeErrors(path);
+      outcome.checks.push({
+        name: t.noTypeErrors,
+        kind: 'test',
+        passed: errors.length === 0,
+        error: errors.length > 0 ? `${t.line(errors[0].line)}: ${errors[0].message}` : undefined,
+      });
+    }
+    return outcome;
   };
 
   const run = async (mode: Mode) => {
@@ -139,26 +222,7 @@ export default function ExercisePanel({
     setRunning(mode);
 
     try {
-      const typescript = exercise.language === 'typescript';
-      const javascript = typescript ? await emitJavaScript(path) : code;
-      const outcome = await runExercise({
-        code: javascript,
-        source: code,
-        setup: exercise.setup,
-        checks: mode === 'check' ? exercise.checks : undefined,
-      });
-
-      // TypeScript alıştırmalarında tip hatası olmaması da bir denetimdir: kod çalışsa bile tipler doğru olmalı.
-      if (typescript && mode === 'check' && outcome.checks) {
-        const errors = await typeErrors(path);
-        outcome.checks.push({
-          name: t.noTypeErrors,
-          kind: 'test',
-          passed: errors.length === 0,
-          error: errors.length > 0 ? `${t.line(errors[0].line)}: ${errors[0].message}` : undefined,
-        });
-      }
-
+      const outcome = await execute(mode);
       setResult({ ...outcome, mode });
       if (mode === 'check' && !outcome.error && !outcome.timedOut && outcome.checks?.every((check) => check.passed)) {
         onSolved();
@@ -250,10 +314,10 @@ export default function ExercisePanel({
       <div className={cn('border-y border-border', side ? 'min-h-40 flex-1' : 'h-72')}>
         <CodeEditor
           path={path}
-          language={exercise.language}
+          language={language}
           value={code}
           onChange={updateCode}
-          errorLine={exercise.language === 'javascript' ? result?.error?.line : undefined}
+          errorLine={language === 'javascript' || language === 'sql' ? result?.error?.line : undefined}
           onRun={() => void run('run')}
           onSubmit={() => void run('check')}
           ariaLabel={t.editorLabel(exercise.title)}
@@ -261,10 +325,13 @@ export default function ExercisePanel({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <Button size="sm" variant="secondary" onClick={() => void run('run')} loading={running === 'run'} disabled={running !== null}>
-          {running !== 'run' && <Play className="size-3.5" aria-hidden />}
-          {t.run}
-        </Button>
+        {/* HTML'de önizleme yazarken kendiliğinden güncellenir; ayrı bir "Çalıştır" gerekmez. */}
+        {!html && (
+          <Button size="sm" variant="secondary" onClick={() => void run('run')} loading={running === 'run'} disabled={running !== null}>
+            {running !== 'run' && <Play className="size-3.5" aria-hidden />}
+            {t.run}
+          </Button>
+        )}
         <Button size="sm" onClick={() => void run('check')} loading={running === 'check'} disabled={running !== null}>
           {running !== 'check' && <SquareCheckBig className="size-3.5" aria-hidden />}
           {t.check}
@@ -292,22 +359,34 @@ export default function ExercisePanel({
         </div>
       </div>
 
-      <div
-        aria-live="polite"
-        className={cn('border-t border-border px-4 py-3 text-sm', side && 'scrollbar-thin max-h-[35%] min-h-24 shrink-0 overflow-y-auto')}
-      >
-        {running ? (
-          <Spinner label={t.running} />
-        ) : result ? (
-          <Result result={result} onNext={onNext} />
-        ) : (
-          <p className="text-muted">
-            {t.emptyBefore}
-            <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
-            {t.emptyRun}
-            <Kbd>Ctrl</Kbd> + <Kbd>Shift</Kbd> + <Kbd>Enter</Kbd>
-            {t.emptyCheck}
-          </p>
+      <div className={cn('flex flex-col border-t border-border', side && (html ? 'min-h-72 flex-1' : 'max-h-[35%] min-h-24 shrink-0'))}>
+        <div aria-live="polite" className={cn('scrollbar-thin overflow-y-auto px-4 py-3 text-sm', html ? 'max-h-36 shrink-0' : 'min-h-0 flex-1')}>
+          {running ? (
+            <Spinner label={t.running} />
+          ) : result ? (
+            <Result result={result} language={language} onNext={onNext} />
+          ) : (
+            <p className="text-muted">
+              {html ? (
+                t.emptyHtml
+              ) : (
+                <>
+                  {t.emptyBefore}
+                  <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
+                  {t.emptyRun}
+                </>
+              )}
+              <Kbd>Ctrl</Kbd> + <Kbd>Shift</Kbd> + <Kbd>Enter</Kbd>
+              {t.emptyCheck}
+            </p>
+          )}
+        </div>
+
+        {html && (
+          <div className={cn('flex flex-col border-t border-border', side ? 'min-h-0 flex-1' : 'h-72')}>
+            <p className="px-4 pt-2 pb-1 text-xs font-medium text-muted">{t.preview}</p>
+            <HtmlPreview html={code} controllerRef={frame} title={t.previewTitle(exercise.title)} className="min-h-0 w-full flex-1 bg-white" />
+          </div>
         )}
       </div>
     </section>
@@ -318,8 +397,9 @@ function Kbd({ children }: { children: string }) {
   return <kbd className="rounded border border-border px-1.5 font-mono text-xs">{children}</kbd>;
 }
 
-function Result({ result, onNext }: { result: ExerciseRunResult & { mode: Mode }; onNext?: () => void }) {
+function Result({ result, language, onNext }: { result: ExerciseRunResult & { mode: Mode }; language: ExerciseLanguage; onNext?: () => void }) {
   const t = useMessages(messages);
+  const script = language === 'javascript' || language === 'typescript';
   const checks = result.checks ?? [];
   const passed = checks.filter((check) => check.passed).length;
   const allPassed = result.mode === 'check' && !result.error && !result.timedOut && checks.length > 0 && passed === checks.length;
@@ -354,42 +434,103 @@ function Result({ result, onNext }: { result: ExerciseRunResult & { mode: Mode }
       {result.timedOut && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {t.timedOut}
+          {language === 'sql' ? t.sqlTimedOut : t.timedOut}
         </p>
       )}
 
       {result.mode === 'check' && checks.length > 0 && (
         <ul aria-label={t.checks} className="space-y-1.5">
           {checks.map((check, index) => (
-            <CheckRow key={index} check={check} />
+            <CheckRow key={index} check={check} sql={language === 'sql'} />
           ))}
         </ul>
       )}
 
-      {result.mode === 'run' && !result.error && !result.timedOut && <p className="text-muted">{t.ranOk}</p>}
+      {result.mode === 'run' && script && !result.error && !result.timedOut && <p className="text-muted">{t.ranOk}</p>}
 
-      <div>
-        <p className="mb-1 text-xs font-medium text-muted">{t.console}</p>
-        {result.logs.length > 0 ? (
-          <pre className="scrollbar-thin overflow-x-auto rounded-lg bg-surface-2 px-3 py-2 font-mono text-[13px] leading-relaxed">
-            {result.logs.map((entry, index) => (
-              <div
-                key={index}
-                className={cn(entry.level === 'error' && 'text-rose-700 dark:text-rose-400', entry.level === 'warn' && 'text-amber-700 dark:text-amber-400')}
-              >
-                {entry.text || ' '}
-              </div>
-            ))}
-          </pre>
-        ) : (
-          <p className="text-muted">{t.noOutput}</p>
-        )}
-      </div>
+      {language === 'sql' && !result.error && !result.timedOut && <SqlResult tables={result.tables ?? []} />}
+
+      {script && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-muted">{t.console}</p>
+          {result.logs.length > 0 ? (
+            <pre className="scrollbar-thin overflow-x-auto rounded-lg bg-surface-2 px-3 py-2 font-mono text-[13px] leading-relaxed">
+              {result.logs.map((entry, index) => (
+                <div
+                  key={index}
+                  className={cn(entry.level === 'error' && 'text-rose-700 dark:text-rose-400', entry.level === 'warn' && 'text-amber-700 dark:text-amber-400')}
+                >
+                  {entry.text || ' '}
+                </div>
+              ))}
+            </pre>
+          ) : (
+            <p className="text-muted">{t.noOutput}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function CheckRow({ check }: { check: CheckResult }) {
+/** SQL komutlarının sonuçları: satır döndürenler tablo, diğerleri (INSERT, UPDATE…) etkilenen satır sayısı. */
+function SqlResult({ tables }: { tables: SqlTable[] }) {
+  const t = useMessages(messages);
+  const withRows = tables.filter((table) => table.fields.length > 0);
+  const others = tables.filter((table) => table.fields.length === 0 && table.command);
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-muted">{t.result}</p>
+      {others.length > 0 && (
+        <ul className="font-mono text-xs text-muted">
+          {others.map((table, index) => (
+            <li key={index}>{ROW_COMMANDS.has(table.command) ? t.affected(table.command, table.affectedRows) : table.command}</li>
+          ))}
+        </ul>
+      )}
+      {withRows.length === 0 && <p className="text-muted">{t.noResult}</p>}
+      {withRows.map((table, index) => (
+        <div key={index}>
+          <div className="scrollbar-thin overflow-x-auto rounded-lg border border-border">
+            <table className="w-full font-mono text-[13px]">
+              <thead className="bg-surface-2 text-left">
+                <tr>
+                  {table.fields.map((field, column) => (
+                    <th key={column} scope="col" className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
+                      {field}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.slice(0, MAX_TABLE_ROWS).map((row, rowIndex) => (
+                  <tr key={rowIndex} className="border-t border-border">
+                    {row.map((cell, column) => (
+                      <td key={column} className={cn('px-2.5 py-1 whitespace-nowrap', cell === 'NULL' && 'text-subtle italic')}>
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {table.rows.length === 0 && (
+                  <tr className="border-t border-border">
+                    <td colSpan={table.fields.length} className="px-2.5 py-1 text-muted">
+                      {t.noRows}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {table.rows.length > MAX_TABLE_ROWS && <p className="mt-1 text-xs text-muted">{t.moreRows(MAX_TABLE_ROWS, table.rows.length)}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CheckRow({ check, sql }: { check: CheckResult; sql: boolean }) {
   const t = useMessages(messages);
   const Icon = check.passed ? CircleCheck : check.skipped ? CircleMinus : CircleX;
 
@@ -408,8 +549,8 @@ function CheckRow({ check }: { check: CheckResult }) {
         {check.error && <p className="mt-0.5 font-mono text-xs break-words text-rose-700 dark:text-rose-400">{check.error}</p>}
         {!check.passed && check.actual !== undefined && (
           <div className="mt-1 grid gap-2 text-xs sm:grid-cols-2">
-            <OutputBlock label={t.expected} text={check.expected ?? ''} />
-            <OutputBlock label={t.actual} text={check.actual} />
+            <OutputBlock label={sql ? t.expectedResult : t.expected} text={check.expected ?? ''} />
+            <OutputBlock label={sql ? t.actualResult : t.actual} text={check.actual} />
           </div>
         )}
       </div>

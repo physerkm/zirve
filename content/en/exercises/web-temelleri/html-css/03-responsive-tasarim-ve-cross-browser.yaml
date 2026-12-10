@@ -1,0 +1,153 @@
+exercises:
+  - title: Phone first
+    instructions: |
+      The product list has two columns on every screen; on phones the cards get squeezed.
+
+      Write it mobile-first: the base style is a **single column**; with `min-width` media queries, **two**
+      columns from **40em** (640px) and **four** from **64em** (1024px). Don't use `max-width`.
+    checks:
+      - One column on a phone (400px)
+      - Two columns on a tablet (800px)
+      - Four columns on a desktop (1200px)
+      - Only min-width media queries
+    hints:
+      - Rules outside a media query apply on every screen; the base style is for the narrowest screen.
+      - "Without `grid-template-columns`, a grid has a single column; add `@media (min-width: 40em) { … }` for wider screens."
+    starter: |
+      <style>
+        .products {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 1rem;
+        }
+        .product {
+          padding: 1rem;
+          background: #eef2ff;
+        }
+      </style>
+
+      <div class="products">
+        <div class="product">Pen</div>
+        <div class="product">Notebook</div>
+        <div class="product">Eraser</div>
+        <div class="product">Ruler</div>
+      </div>
+    solution: |
+      <style>
+        .products {
+          display: grid;
+          gap: 1rem;
+        }
+        .product {
+          padding: 1rem;
+          background: #eef2ff;
+        }
+
+        @media (min-width: 40em) {
+          .products { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (min-width: 64em) {
+          .products { grid-template-columns: repeat(4, 1fr); }
+        }
+      </style>
+
+      <div class="products">
+        <div class="product">Pen</div>
+        <div class="product">Notebook</div>
+        <div class="product">Eraser</div>
+        <div class="product">Ruler</div>
+      </div>
+
+  - title: A heading that grows without media queries
+    instructions: |
+      Make the heading size **fluid** with the screen: at least **24px** (1.5rem), at most **48px** (3rem),
+      growing with the screen width in between. No media queries, a single `font-size` declaration.
+    checks:
+      - 24px on a narrow screen (320px)
+      - 48px on a very wide screen (1600px)
+      - It grows with the screen in between
+      - No media query is used
+    hints:
+      - "`clamp(minimum, preferred, maximum)` keeps a value between two bounds."
+      - "Add `vw` to the preferred value so it grows with the screen, plus a `rem` part so the text grows when the user zooms: `clamp(1.5rem, 1rem + 2vw, 3rem)`."
+    starter: |
+      <style>
+        h1 {
+          font-size: 2rem;
+          margin: 0;
+        }
+      </style>
+
+      <h1>Welcome to Zirve</h1>
+    solution: |
+      <style>
+        h1 {
+          font-size: clamp(1.5rem, 1rem + 2vw, 3rem);
+          margin: 0;
+        }
+      </style>
+
+      <h1>Welcome to Zirve</h1>
+
+  - title: Let the card look at its own space
+    instructions: |
+      The same card is used both in a narrow sidebar and in the wide main content. The image should sit **to
+      the left** of the text when there is room and **above** it when there isn't. Right now this depends on the
+      screen width, so the card in the sidebar is laid out side by side too and gets squeezed.
+
+      Make it depend on the width of the card's **container**: side by side when `.slot` is **400px** or wider,
+      stacked otherwise.
+    checks:
+      - In the main content, the image is on the left
+      - In the sidebar, the image is on top
+      - The result doesn't change when the screen gets narrower
+    hints:
+      - "First make the container queryable: `.slot { container-type: inline-size; }`."
+      - "Then write `@container (min-width: 400px) { … }` instead of `@media`; the condition looks at the nearest container's width."
+    starter: |
+      <style>
+        .layout { display: flex; gap: 16px; width: 840px; }
+        .sidebar { width: 240px; }
+        .content { width: 584px; }
+
+        .card { display: grid; gap: 8px; }
+        .thumb { height: 80px; background: #c7d2fe; }
+
+        @media (min-width: 400px) {
+          .card { grid-template-columns: 120px 1fr; }
+        }
+      </style>
+
+      <div class="layout">
+        <aside class="sidebar slot">
+          <div class="card"><div class="thumb"></div><p class="body">The card in the sidebar</p></div>
+        </aside>
+        <main class="content slot">
+          <div class="card"><div class="thumb"></div><p class="body">The card in the main content</p></div>
+        </main>
+      </div>
+    solution: |
+      <style>
+        .layout { display: flex; gap: 16px; width: 840px; }
+        .sidebar { width: 240px; }
+        .content { width: 584px; }
+
+        .slot { container-type: inline-size; }
+
+        .card { display: grid; gap: 8px; }
+        .thumb { height: 80px; background: #c7d2fe; }
+
+        @container (min-width: 400px) {
+          .card { grid-template-columns: 120px 1fr; }
+        }
+      </style>
+
+      <div class="layout">
+        <aside class="sidebar slot">
+          <div class="card"><div class="thumb"></div><p class="body">The card in the sidebar</p></div>
+        </aside>
+        <main class="content slot">
+          <div class="card"><div class="thumb"></div><p class="body">The card in the main content</p></div>
+        </main>
+      </div>

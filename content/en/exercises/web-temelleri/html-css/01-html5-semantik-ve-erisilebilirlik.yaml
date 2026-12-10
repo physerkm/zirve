@@ -1,0 +1,151 @@
+exercises:
+  - title: From div soup to a semantic skeleton
+    instructions: |
+      The page structure is built only with `div`s and class names; screen readers and search engines can't
+      tell the parts apart.
+
+      Build the structure the class names describe with semantic elements: the page header is a `header`, the
+      navigation links are in a `nav` inside it, the main content is a **single** `main`, the post is an
+      `article` and the page footer is a `footer`.
+    checks:
+      - The links are in a nav inside the header
+      - There is a single main on the page
+      - The post is an article inside main
+      - The page footer is in a footer
+    hints:
+      - "`header`, `nav`, `main`, `article` and `footer` behave like a `div`; the look doesn't change, meaning is added."
+      - "`main` is used once per page and doesn't contain the `header`/`footer`."
+    starter: |
+      <div class="header">
+        <div class="logo">Zirve Blog</div>
+        <div class="nav">
+          <a href="#">Posts</a>
+          <a href="#">About</a>
+        </div>
+      </div>
+      <div class="main">
+        <div class="article">
+          <h1>Why does semantic HTML matter?</h1>
+          <p>The right element carries meaning without any extra attributes.</p>
+        </div>
+      </div>
+      <div class="footer">© 2026 Zirve</div>
+    solution: |
+      <header>
+        <div class="logo">Zirve Blog</div>
+        <nav>
+          <a href="#">Posts</a>
+          <a href="#">About</a>
+        </nav>
+      </header>
+      <main>
+        <article>
+          <h1>Why does semantic HTML matter?</h1>
+          <p>The right element carries meaning without any extra attributes.</p>
+        </article>
+      </main>
+      <footer>© 2026 Zirve</footer>
+
+  - title: Skipped heading levels
+    instructions: |
+      The headings were chosen for their looks: there are two `h1`s on the page and some levels are skipped.
+      Screen reader users navigate a page by its headings; this outline is confusing for them.
+
+      Fix the headings: the page has a **single `h1`** and no heading goes more than one level deeper than the
+      one before it (an `h4` can't follow an `h2`). Don't change the texts.
+    checks:
+      - There is a single h1 and it is the first heading
+      - No level is skipped
+      - All headings are still there
+    hints:
+      - A heading level describes the outline of the document, not its look; CSS decides the size.
+      - "\"Choosing beans\" is the page's second main section: it belongs on the same level as \"Brewing methods\"."
+    starter: |
+      <h1>Coffee Guide</h1>
+      <h3>Brewing methods</h3>
+      <h5>French press</h5>
+      <p>Coarse grind, four minutes of steeping.</p>
+      <h5>V60</h5>
+      <p>Medium grind, circular pour.</p>
+      <h1>Choosing beans</h1>
+      <p>The roast date should be less than two weeks ago.</p>
+    solution: |
+      <h1>Coffee Guide</h1>
+      <h2>Brewing methods</h2>
+      <h3>French press</h3>
+      <p>Coarse grind, four minutes of steeping.</p>
+      <h3>V60</h3>
+      <p>Medium grind, circular pour.</p>
+      <h2>Choosing beans</h2>
+      <p>The roast date should be less than two weeks ago.</p>
+
+  - title: Let the browser validate
+    instructions: |
+      The newsletter form has no validation, and the field labels only exist visually: a screen reader can't
+      announce what a field is.
+
+      - **Associate** each field with its own `label` (`for` + `id`, or by putting the field inside the `label`).
+      - The email field is required and the browser checks the address format.
+      - The age field only accepts whole numbers **from 18 to 120**.
+
+      Without JavaScript, using HTML attributes only.
+    checks:
+      - Every field has a label
+      - The email is required and its format is checked
+      - The age is limited to whole numbers from 18 to 120
+    hints:
+      - "`<input type=\"email\" required>` stops empty and malformed values before the form is submitted."
+      - "Use `min` and `max` with `type=\"number\"`; `step` defaults to 1, so decimals are already invalid."
+    starter: |
+      <form>
+        <p>Email</p>
+        <input name="email">
+
+        <p>Age</p>
+        <input name="age">
+
+        <button>Subscribe</button>
+      </form>
+    solution: |
+      <form>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required>
+
+        <label for="age">Age</label>
+        <input id="age" name="age" type="number" min="18" max="120" step="1">
+
+        <button>Subscribe</button>
+      </form>
+
+  - title: Buttons that work with the keyboard too
+    instructions: |
+      "Save" in the toolbar is a `div`: it can't be focused with the keyboard and screen readers don't announce
+      it as a button. The icon-only "Delete" button has no accessible name.
+
+      - Make Save a real `button` (keep its class).
+      - Give the Delete button a name that screen readers will read out.
+    checks:
+      - Save is a real button
+      - Save can be focused with the keyboard
+      - The Delete button has an accessible name
+    hints:
+      - "A `button` comes with focus, activation with Enter/Space and the right role; on a `div` you would have to add each of them."
+      - An icon-only button gets an invisible name with `aria-label`.
+    starter: |
+      <div class="toolbar">
+        <div class="save">Save</div>
+        <button class="delete">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 4h10M6 4V2h4v2M5 4l1 10h4l1-10" stroke="currentColor" fill="none" />
+          </svg>
+        </button>
+      </div>
+    solution: |
+      <div class="toolbar">
+        <button class="save">Save</button>
+        <button class="delete" aria-label="Delete">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 4h10M6 4V2h4v2M5 4l1 10h4l1-10" stroke="currentColor" fill="none" />
+          </svg>
+        </button>
+      </div>

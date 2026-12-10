@@ -1,0 +1,196 @@
+exercises:
+  - section: "Kaskad: hangi kural kazanır?"
+    title: Etkin bağlantı neden kırmızı değil?
+    language: html
+    instructions: |
+      Etkin sayfanın bağlantısı (`.active`) kırmızı (`#dc2626`) görünmeli ama gri kalıyor.
+
+      Nedenini bul ve düzelt; `!important` **kullanmadan** ve HTML'i değiştirmeden. Diğer bağlantılar gri
+      kalmalı.
+    starter: |
+      <style>
+        #menu a { color: #6b7280; }
+        .active { color: #dc2626; }
+      </style>
+
+      <nav id="menu">
+        <a href="#">Ana sayfa</a>
+        <a href="#" class="active">Dersler</a>
+        <a href="#">Hakkında</a>
+      </nav>
+    solution: |
+      <style>
+        #menu a { color: #6b7280; }
+        #menu a.active { color: #dc2626; }
+      </style>
+
+      <nav id="menu">
+        <a href="#">Ana sayfa</a>
+        <a href="#" class="active">Dersler</a>
+        <a href="#">Hakkında</a>
+      </nav>
+    checks:
+      - name: Etkin bağlantı kırmızı
+        test: style('a.active', 'color') === 'rgb(220, 38, 38)'
+      - name: Diğer bağlantılar gri
+        test: $$('#menu a:not(.active)').every((link) => style(link, 'color') === 'rgb(107, 114, 128)')
+      - name: "!important kullanılmadı"
+        test: $$('style').every((sheet) => !sheet.textContent.includes('!important')) && !doc.body.innerHTML.includes('!important')
+    hints:
+      - "Özgüllük (specificity) sırasıyla id, sınıf, öğe sayılarıyla karşılaştırılır: `#menu a` (1, 0, 1), `.active` ise (0, 1, 0)."
+      - Etkin bağlantının seçicisine id'yi de ekle; böylece özgüllüğü diğer kuralı geçer.
+
+  - section: Kutu modeli
+    title: Kart taşıyor
+    language: html
+    instructions: |
+      Kartın genişliği **300px** olarak verilmiş ama dolgu (padding) ve kenarlıkla birlikte ekranda daha geniş
+      görünüyor.
+
+      Kartın toplam genişliği, dolgu ve kenarlık dahil tam 300px olsun. `width`, `padding` ve `border`
+      değerlerini değiştirme.
+    starter: |
+      <style>
+        .card {
+          width: 300px;
+          padding: 20px;
+          border: 2px solid #4f46e5;
+        }
+      </style>
+
+      <div class="card">Bu kartın genişliği 300px mi?</div>
+    solution: |
+      <style>
+        .card {
+          box-sizing: border-box;
+          width: 300px;
+          padding: 20px;
+          border: 2px solid #4f46e5;
+        }
+      </style>
+
+      <div class="card">Bu kartın genişliği 300px mi?</div>
+    checks:
+      - name: Kartın ekrandaki genişliği 300px
+        test: rect('.card').width === 300
+      - name: Dolgu ve kenarlık korunmuş
+        test: style('.card', 'padding-left') === '20px' && style('.card', 'border-left-width') === '2px'
+    hints:
+      - "Varsayılan `box-sizing: content-box`'ta `width` yalnızca içeriğin genişliğidir: 300 + 2·20 + 2·2 = 344px."
+      - "`box-sizing: border-box` dolguyu ve kenarlığı `width`'in içine alır."
+
+  - section: Flexbox
+    title: Ortaya hizala
+    language: html
+    instructions: |
+      `.box` kutusunu `.hero` alanının tam ortasına (hem yatayda hem dikeyde) yerleştir. Kenar boşluklarını
+      (`margin`) elle hesaplamadan, Flexbox ile.
+    starter: |
+      <style>
+        .hero {
+          height: 240px;
+          background: #eef2ff;
+        }
+        .box {
+          width: 120px;
+          height: 80px;
+          background: #4f46e5;
+        }
+      </style>
+
+      <section class="hero">
+        <div class="box"></div>
+      </section>
+    solution: |
+      <style>
+        .hero {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          height: 240px;
+          background: #eef2ff;
+        }
+        .box {
+          width: 120px;
+          height: 80px;
+          background: #4f46e5;
+        }
+      </style>
+
+      <section class="hero">
+        <div class="box"></div>
+      </section>
+    checks:
+      - name: Kutu yatayda ortada
+        test: Math.abs(rect('.box').left + rect('.box').width / 2 - (rect('.hero').left + rect('.hero').width / 2)) < 1
+      - name: Kutu dikeyde ortada
+        test: Math.abs(rect('.box').top + rect('.box').height / 2 - (rect('.hero').top + rect('.hero').height / 2)) < 1
+      - name: Flexbox kullanılıyor
+        test: style('.hero', 'display') === 'flex'
+    hints:
+      - Hizalama özellikleri kapsayıcıya yazılır.
+      - "`justify-content` ana eksende (satırda yatay), `align-items` çapraz eksende hizalar."
+
+  - section: Grid
+    title: Üç sütunlu kart ızgarası
+    language: html
+    instructions: |
+      Altı kartı **eşit genişlikte üç sütuna** diz; kartlar arasında yatayda ve dikeyde **16px** boşluk olsun.
+      Kartlara genişlik ya da kenar boşluğu verme: düzeni kapsayıcı (`.grid`) belirlesin.
+    starter: |
+      <style>
+        .grid {
+          width: 600px;
+        }
+        .card {
+          padding: 12px;
+          background: #eef2ff;
+          border-radius: 8px;
+        }
+      </style>
+
+      <div class="grid">
+        <div class="card">1</div>
+        <div class="card">2</div>
+        <div class="card">3</div>
+        <div class="card">4</div>
+        <div class="card">5</div>
+        <div class="card">6</div>
+      </div>
+    solution: |
+      <style>
+        .grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 16px;
+          width: 600px;
+        }
+        .card {
+          padding: 12px;
+          background: #eef2ff;
+          border-radius: 8px;
+        }
+      </style>
+
+      <div class="grid">
+        <div class="card">1</div>
+        <div class="card">2</div>
+        <div class="card">3</div>
+        <div class="card">4</div>
+        <div class="card">5</div>
+        <div class="card">6</div>
+      </div>
+    checks:
+      - name: Kartlar iki satırda üçer üçer
+        test: new Set($$('.card').map((card) => Math.round(rect(card).top))).size === 2 && new Set($$('.card').map((card) => Math.round(rect(card).left))).size === 3
+      - name: Sütunlar eşit genişlikte
+        test: $$('.card').every((card) => Math.abs(rect(card).width - rect('.card').width) < 1)
+      - name: Kartlar arasında 16px boşluk
+        test: |
+          (() => {
+            const [first, second, , fourth] = $$('.card').map(rect);
+            return Math.round(second.left - first.right) === 16 && Math.round(fourth.top - first.bottom) === 16;
+          })()
+    hints:
+      - "`grid-template-columns: repeat(3, 1fr)` kalan alanı üç eşit parçaya böler."
+      - "`gap` hem satırlar hem sütunlar arasındaki boşluğu tek özellikle verir."

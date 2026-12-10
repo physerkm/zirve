@@ -1,12 +1,14 @@
 import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+import CssWorker from 'monaco-editor/language/css/css.worker.js?worker';
+import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
 import { useEffect, useRef, useState } from 'react';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { SANDBOX_GLOBALS } from '@/lib/sandboxGlobals';
 import { useTheme } from '@/lib/theme';
-import type { CompileDiagnostic, Language } from '@/lib/types';
+import type { CompileDiagnostic, ExerciseLanguage, Language } from '@/lib/types';
 
 const messages = defineMessages({
   tr: {
@@ -26,7 +28,11 @@ const messages = defineMessages({
 
 self.MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
-    return label === 'typescript' || label === 'javascript' ? new TsWorker() : new EditorWorker();
+    if (label === 'typescript' || label === 'javascript') return new TsWorker();
+    // HTML alıştırmalarında etiket ve CSS özelliği tamamlama; HTML içindeki <style> da CSS worker'ını kullanır.
+    if (label === 'html') return new HtmlWorker();
+    if (label === 'css') return new CssWorker();
+    return new EditorWorker();
   },
 };
 
@@ -110,7 +116,8 @@ function addActions(
 interface CodeEditorProps {
   /** Modelin benzersiz yolu. Her (içerik, dil) çifti için farklı olmalıdır. */
   path: string;
-  language: Language;
+  /** Problemlerin dilleri ve ders alıştırmalarının dilleri (HTML, SQL). */
+  language: Language | ExerciseLanguage;
   value: string;
   onChange: (value: string) => void;
   /** Derleme hataları; editörde ilgili satırların altı çizilir. */

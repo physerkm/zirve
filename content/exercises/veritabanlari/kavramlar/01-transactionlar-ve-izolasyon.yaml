@@ -1,0 +1,118 @@
+# Tarayıcıdaki veritabanının tek bir bağlantısı var; eşzamanlı istekler hazırlık verisiyle canlandırılır.
+exercises:
+  - section: Transaction
+    title: Para havada kalmasın
+    language: sql
+    instructions: |
+      1 numaralı hesaptan 2 numaralı hesaba **100** lira aktar. İki güncelleme ya birlikte uygulanmalı ya da
+      hiç uygulanmamalı: ikisini tek bir transaction'da yap.
+
+      Başlangıç kodu yarım kalmış bir aktarım; çalıştırırsan paranın bir kısmı kaybolur.
+    setup: |
+      CREATE TABLE accounts (
+          id      bigint PRIMARY KEY,
+          owner   text NOT NULL,
+          balance numeric(12, 2) NOT NULL CHECK (balance >= 0)
+      );
+      INSERT INTO accounts VALUES (1, 'Ayşe', 500), (2, 'Mehmet', 300);
+    starter: |
+      UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+
+      SELECT * FROM accounts ORDER BY id;
+    solution: |
+      BEGIN;
+      UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+      UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+      COMMIT;
+
+      SELECT * FROM accounts ORDER BY id;
+    checks:
+      - name: Bakiyeler 400 ve 400
+        test: SELECT array_agg(balance ORDER BY id) = ARRAY[400, 400]::numeric[] FROM accounts
+      - name: Toplam para değişmedi
+        test: SELECT SUM(balance) = 800 FROM accounts
+      - name: Güncellemeler tek bir transaction'da
+        pattern: \b(BEGIN|START\s+TRANSACTION)\b[\s\S]*\bUPDATE\b[\s\S]*\bUPDATE\b[\s\S]*\bCOMMIT\b
+    hints:
+      - "`BEGIN` ile başlayan transaction, `COMMIT` gelene kadar onaylanmaz; arada hata olursa değişikliklerin hiçbiri kalıcı olmaz."
+      - Alan hesaptan düşmek kadar, veren hesaba eklemek de aynı transaction'ın içinde olmalı.
+
+  - section: Kayıp güncellemeye karşı üç çözüm
+    title: Hesabı veritabanı yapsın
+    language: sql
+    instructions: |
+      Uygulama 7 numaralı ürünün stokunu **10** olarak okudu, bir adet sattı ve stoku `9` olarak yazıyor. Ama bu
+      arada başka bir istek aynı üründen **2** adet sattı; tablodaki stok artık 8.
+
+      Başlangıçtaki güncelleme o iki satışı siler (kayıp güncelleme). Bunun yerine okunan değere bağlı olmayan,
+      **atomik** bir güncelleme yaz: stok bir azalsın ve hiçbir zaman sıfırın altına inmesin.
+    setup: |
+      CREATE TABLE products (
+          id      bigint PRIMARY KEY,
+          name    text NOT NULL,
+          stock   int NOT NULL,
+          version int NOT NULL
+      );
+      INSERT INTO products VALUES (7, 'Termos', 10, 3);
+      -- Uygulama okuduktan sonra başka bir istek 2 adet sattı:
+      UPDATE products SET stock = stock - 2, version = version + 1 WHERE id = 7;
+    starter: |
+      UPDATE products SET stock = 9 WHERE id = 7;
+
+      SELECT * FROM products;
+    solution: |
+      UPDATE products
+      SET stock = stock - 1
+      WHERE id = 7 AND stock > 0;
+
+      SELECT * FROM products;
+    checks:
+      - name: Diğer isteğin satışı kaybolmadı (stok 7)
+        test: SELECT stock = 7 FROM products WHERE id = 7
+      - name: Stok sıfırın altına inemiyor
+        pattern: \bstock\s*>\s*0\b|\bstock\s*>=\s*1\b
+    hints:
+      - "`SET stock = stock - 1` değeri komut çalışırken tablodan okur; okuma ile yazma tek adımda olur."
+      - "`WHERE ... AND stock > 0` stok bittiğinde hiçbir satırı güncellemez; etkilenen satır sayısı 0 olur."
+
+  - section: Kayıp güncellemeye karşı üç çözüm
+    title: Sürüm sütunuyla iyimser kontrol
+    language: sql
+    instructions: |
+      Bir yönetici ürün formunu açtığında stoku `10`, sürümü (`version`) `3` olarak okudu ve stoku `9` yapmak
+      istiyor. Form açıkken başka biri ürünü güncelledi; tablodaki sürüm artık 4.
+
+      Güncellemeyi iyimser eşzamanlılıkla yaz: yalnızca satır **okunduğundan beri değişmediyse** uygulansın ve
+      uygulanırsa sürümü bir artırsın. Bu durumda güncelleme hiçbir satırı değiştirmemeli.
+    setup: |
+      CREATE TABLE products (
+          id      bigint PRIMARY KEY,
+          name    text NOT NULL,
+          stock   int NOT NULL,
+          version int NOT NULL
+      );
+      INSERT INTO products VALUES (7, 'Termos', 10, 3);
+      -- Form açıkken başka bir güncelleme:
+      UPDATE products SET stock = 8, version = version + 1 WHERE id = 7;
+    starter: |
+      UPDATE products
+      SET stock = 9
+      WHERE id = 7;
+
+      SELECT * FROM products;
+    solution: |
+      UPDATE products
+      SET stock = 9, version = version + 1
+      WHERE id = 7 AND version = 3;
+
+      SELECT * FROM products;
+    checks:
+      - name: Araya giren değişiklik ezilmedi
+        test: SELECT stock = 8 AND version = 4 FROM products WHERE id = 7
+      - name: Güncelleme okunan sürümü şart koşuyor
+        pattern: \bversion\s*=\s*3\b
+      - name: Güncelleme sürümü artırıyor
+        pattern: \bversion\s*=\s*version\s*\+\s*1\b
+    hints:
+      - Okunan sürüm `WHERE` koşuluna yazılır; satır o arada değiştiyse koşul tutmaz ve 0 satır etkilenir.
+      - "Uygulama 0 satır etkilendiğini görünce satırı yeniden okur ya da kullanıcıya bildirir."

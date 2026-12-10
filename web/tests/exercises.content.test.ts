@@ -1,57 +1,20 @@
 // @vitest-environment node
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
-import { executeExercise } from '@/lib/exercises/execute';
+import { afterAll, describe, expect, it } from 'vitest';
+import { executeExercise, type ExerciseRunResult } from '@/lib/exercises/execute';
+import { executeSql, type SqlDatabase } from '@/lib/exercises/sql';
 import { SANDBOX_GLOBALS } from '@/lib/sandboxGlobals';
-import type { ExerciseCheck } from '@/lib/types';
+import { exerciseCases, type ExerciseCase } from './exerciseCases';
 
 /**
- * Depodaki gerçek alıştırmaları doğrular: her örnek çözüm bütün denetimleri geçmeli, başlangıç kodu ise en
- * az bir denetimde kalmalı (aksi halde alıştırma hiçbir şey yapmadan çözülmüş olur). İngilizce dosyalarda
- * kod verilmişse aynı kurallar o kod için de geçerlidir. Biçim doğrulaması sunucudaki ContentLoader'dadır.
+ * Depodaki gerçek JavaScript, TypeScript ve SQL alıştırmalarını doğrular: her örnek çözüm bütün denetimleri
+ * geçmeli, başlangıç kodu ise en az bir denetimde kalmalı (aksi halde alıştırma hiçbir şey yapmadan çözülmüş
+ * olur). İngilizce dosyalarda kod verilmişse aynı kurallar o kod için de geçerlidir. SQL, tarayıcıdakiyle aynı
+ * PostgreSQL (PGlite) ile çalışır. HTML alıştırmaları gerçek bir tarayıcı gerektirir: exercises.html.test.ts.
  */
 
-const contentRoot = join(import.meta.dirname, '../../content');
-
-interface CheckYaml {
-  name: string;
-  test?: string;
-  output?: string;
-  pattern?: string;
-}
-
-interface ExerciseYaml {
-  title: string;
-  language?: 'javascript' | 'typescript';
-  starter?: string;
-  solution: string;
-  setup?: string;
-  checks: CheckYaml[];
-}
-
-function yamlFiles(directory: string): string[] {
-  try {
-    return readdirSync(directory).flatMap((name) => {
-      const path = join(directory, name);
-      return statSync(path).isDirectory() ? yamlFiles(path) : name.endsWith('.yaml') ? [path] : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
-function toChecks(checks: CheckYaml[]): ExerciseCheck[] {
-  return checks.map((check) => {
-    if (check.test !== undefined) return { name: check.name, kind: 'test', value: check.test.trim() };
-    if (check.output !== undefined) return { name: check.name, kind: 'output', value: check.output.trim() };
-    return { name: check.name, kind: 'pattern', value: (check.pattern ?? '').trim() };
-  });
-}
-
-function compile(code: string, language: ExerciseYaml['language']): string {
+function compile(code: string, language: ExerciseCase['language']): string {
   if (language !== 'typescript') return code;
   return ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ESNext, strict: true } }).outputText;
 }
@@ -79,28 +42,30 @@ function typeErrors(code: string): string[] {
   return ts.getPreEmitDiagnostics(program).map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
 }
 
-async function run(exercise: ExerciseYaml, code: string) {
+// Tarayıcıdaki worker gibi: motor bir kez açılır, her çalıştırma onun temiz bir kopyasında yapılır.
+let database: Promise<PGlite> | null = null;
+const openDatabase = async (): Promise<SqlDatabase> => {
+  database ??= PGlite.create();
+  return (await (await database).clone()) as unknown as SqlDatabase;
+};
+
+afterAll(async () => {
+  await (await database)?.close();
+});
+
+async function run(exercise: ExerciseCase, code: string): Promise<ExerciseRunResult> {
+  if (exercise.language === 'sql') {
+    return executeSql({ code, setup: exercise.setup, solution: exercise.solution, checks: exercise.checks }, openDatabase);
+  }
   return executeExercise(
-    { code: compile(code, exercise.language), source: code, setup: exercise.setup?.trim() || null, checks: toChecks(exercise.checks) },
+    { code: compile(code, exercise.language), source: code, setup: exercise.setup, checks: exercise.checks },
     { settleTimeoutMs: 2000 },
   );
 }
 
-const cases = ['exercises', 'en/exercises'].flatMap((folder) =>
-  yamlFiles(join(contentRoot, folder)).flatMap((file) => {
-    const turkish = folder === 'exercises' ? null : join(contentRoot, 'exercises', relative(join(contentRoot, folder), file));
-    const exercises = (parse(readFileSync(file, 'utf8')) as { exercises: Partial<ExerciseYaml>[] }).exercises;
-    const base = turkish ? (parse(readFileSync(turkish, 'utf8')) as { exercises: ExerciseYaml[] }).exercises : null;
+const cases = exerciseCases().filter((exercise) => exercise.language !== 'html');
 
-    return exercises.map((exercise, index) => {
-      // İngilizce dosya yalnızca metin ve isteğe bağlı kod taşır; denetimler Türkçe dosyadan gelir.
-      const merged: ExerciseYaml = base ? { ...base[index], starter: exercise.starter ?? base[index].starter, solution: exercise.solution ?? base[index].solution } : (exercise as ExerciseYaml);
-      return { label: `${relative(contentRoot, file).replace(/\\/g, '/')} › ${index + 1}. ${merged.title}`, exercise: merged };
-    });
-  }),
-);
-
-describe('lesson exercises', { timeout: 20_000 }, () => {
+describe('lesson exercises', { timeout: 30_000 }, () => {
   it('exist', () => {
     expect(cases.length).toBeGreaterThan(0);
   });
@@ -111,18 +76,17 @@ describe('lesson exercises', { timeout: 20_000 }, () => {
     expect(typeErrors('console.log(1); setTimeout(() => {}, 0);')).toEqual([]);
   });
 
-  it.each(cases)('$label: the solution passes every check', async ({ exercise }) => {
+  it.each(cases)('$label: the solution passes every check', async (exercise) => {
     const result = await run(exercise, exercise.solution);
     expect(result.error).toBeNull();
-    expect(result.timedOut).toBe(false);
+    expect(result.timedOut ?? false).toBe(false);
     expect(result.checks?.filter((check) => !check.passed)).toEqual([]);
     if (exercise.language === 'typescript') expect(typeErrors(exercise.solution)).toEqual([]);
   });
 
-  it.each(cases)('$label: the starter code fails at least one check', async ({ exercise }) => {
-    const starter = exercise.starter ?? '';
-    const result = await run(exercise, starter);
-    const typeCheckFails = exercise.language === 'typescript' && typeErrors(starter).length > 0;
+  it.each(cases)('$label: the starter code fails at least one check', async (exercise) => {
+    const result = await run(exercise, exercise.starter);
+    const typeCheckFails = exercise.language === 'typescript' && typeErrors(exercise.starter).length > 0;
     expect(result.checks?.some((check) => !check.passed) || typeCheckFails).toBe(true);
   });
 });

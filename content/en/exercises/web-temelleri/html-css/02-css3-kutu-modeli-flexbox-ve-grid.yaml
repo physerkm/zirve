@@ -1,0 +1,94 @@
+exercises:
+  - title: Why isn't the active link red?
+    instructions: |
+      The link to the current page (`.active`) should be red (`#dc2626`) but stays gray.
+
+      Find out why and fix it **without** `!important` and without changing the HTML. The other links must
+      stay gray.
+    checks:
+      - The active link is red
+      - The other links are gray
+      - "!important is not used"
+    hints:
+      - "Specificity compares the number of ids, classes and elements in that order: `#menu a` is (1, 0, 1), `.active` is (0, 1, 0)."
+      - Add the id to the active link's selector so that its specificity beats the other rule.
+    starter: |
+      <style>
+        #menu a { color: #6b7280; }
+        .active { color: #dc2626; }
+      </style>
+
+      <nav id="menu">
+        <a href="#">Home</a>
+        <a href="#" class="active">Lessons</a>
+        <a href="#">About</a>
+      </nav>
+    solution: |
+      <style>
+        #menu a { color: #6b7280; }
+        #menu a.active { color: #dc2626; }
+      </style>
+
+      <nav id="menu">
+        <a href="#">Home</a>
+        <a href="#" class="active">Lessons</a>
+        <a href="#">About</a>
+      </nav>
+
+  - title: The card overflows
+    instructions: |
+      The card's width is set to **300px**, but with its padding and border it looks wider on screen.
+
+      Make the card's total width exactly 300px, including padding and border. Don't change the `width`,
+      `padding` and `border` values.
+    checks:
+      - The card is 300px wide on screen
+      - The padding and border are kept
+    hints:
+      - "With the default `box-sizing: content-box`, `width` is only the content's width: 300 + 2·20 + 2·2 = 344px."
+      - "`box-sizing: border-box` includes the padding and border in `width`."
+    starter: |
+      <style>
+        .card {
+          width: 300px;
+          padding: 20px;
+          border: 2px solid #4f46e5;
+        }
+      </style>
+
+      <div class="card">Is this card 300px wide?</div>
+    solution: |
+      <style>
+        .card {
+          box-sizing: border-box;
+          width: 300px;
+          padding: 20px;
+          border: 2px solid #4f46e5;
+        }
+      </style>
+
+      <div class="card">Is this card 300px wide?</div>
+
+  - title: Center it
+    instructions: |
+      Put the `.box` exactly in the middle of the `.hero` area, both horizontally and vertically. Use Flexbox,
+      without computing margins by hand.
+    checks:
+      - The box is centered horizontally
+      - The box is centered vertically
+      - Flexbox is used
+    hints:
+      - Alignment properties go on the container.
+      - "`justify-content` aligns along the main axis (horizontal in a row), `align-items` along the cross axis."
+
+  - title: A three-column card grid
+    instructions: |
+      Lay out the six cards in **three equal columns** with a **16px** gap between them, horizontally and
+      vertically. Don't give the cards a width or margins: let the container (`.grid`) define the layout.
+    checks:
+      - The cards are in two rows of three
+      - The columns are equally wide
+      - There is a 16px gap between the cards
+    hints:
+      - "`grid-template-columns: repeat(3, 1fr)` splits the available space into three equal parts."
+      - "`gap` sets the space between both rows and columns with a single property."

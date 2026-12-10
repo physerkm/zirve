@@ -1,0 +1,193 @@
+# HTML alıştırmalarında denetimler önizlemedeki sayfa üzerinde çalışan JavaScript ifadeleridir:
+# $ / $$ (querySelector / querySelectorAll), style, rect, text, viewport, doc, win (bkz. README).
+exercises:
+  - section: Semantik öğeler
+    title: div çorbasından semantik iskelete
+    language: html
+    instructions: |
+      Sayfanın yapısı yalnızca `div`'lerle ve sınıf adlarıyla kurulmuş; ekran okuyucular ve arama motorları
+      bölümleri ayırt edemiyor.
+
+      Sınıf adlarının anlattığı yapıyı semantik öğelerle kur: üst bilgi `header`, gezinme bağlantıları onun
+      içinde bir `nav`, ana içerik **tek** bir `main`, yazı bir `article` ve alt bilgi `footer` olsun.
+    starter: |
+      <div class="header">
+        <div class="logo">Zirve Blog</div>
+        <div class="nav">
+          <a href="#">Yazılar</a>
+          <a href="#">Hakkında</a>
+        </div>
+      </div>
+      <div class="main">
+        <div class="article">
+          <h1>Semantik HTML neden önemli?</h1>
+          <p>Doğru öğe, ekstra bir öznitelik gerektirmeden anlam taşır.</p>
+        </div>
+      </div>
+      <div class="footer">© 2026 Zirve</div>
+    solution: |
+      <header>
+        <div class="logo">Zirve Blog</div>
+        <nav>
+          <a href="#">Yazılar</a>
+          <a href="#">Hakkında</a>
+        </nav>
+      </header>
+      <main>
+        <article>
+          <h1>Semantik HTML neden önemli?</h1>
+          <p>Doğru öğe, ekstra bir öznitelik gerektirmeden anlam taşır.</p>
+        </article>
+      </main>
+      <footer>© 2026 Zirve</footer>
+    checks:
+      - name: Bağlantılar header içindeki bir nav'da
+        test: $$('header nav a').length === 2
+      - name: Sayfada tek bir main var
+        test: $$('main').length === 1
+      - name: Yazı main içindeki bir article
+        test: $('main article h1') !== null
+      - name: Alt bilgi footer'da
+        test: $('footer') !== null && $('main footer') === null
+    hints:
+      - "`header`, `nav`, `main`, `article` ve `footer` birer `div` gibi davranır; görünüm değişmez, anlam eklenir."
+      - "`main` sayfada bir kez kullanılır ve `header`/`footer`'ı kapsamaz."
+
+  - section: Başlık hiyerarşisi
+    title: Atlanan başlık seviyeleri
+    language: html
+    instructions: |
+      Başlıklar görünüşlerine göre seçilmiş: sayfada iki `h1` var ve bazı seviyeler atlanmış. Ekran okuyucu
+      kullanıcıları sayfada başlıklar arasında gezinir; bu düzen onlar için kafa karıştırıcıdır.
+
+      Başlıkları düzelt: sayfada **tek bir `h1`** olsun ve hiçbir başlık bir öncekinden birden fazla seviye
+      derine inmesin (`h2`'den sonra `h4` gelemez). Metinleri değiştirme.
+    starter: |
+      <h1>Kahve Rehberi</h1>
+      <h3>Demleme yöntemleri</h3>
+      <h5>French press</h5>
+      <p>Kaba çekilmiş kahve, dört dakika demleme.</p>
+      <h5>V60</h5>
+      <p>Orta incelikte çekim, dairesel döküm.</p>
+      <h1>Çekirdek seçimi</h1>
+      <p>Kavrulma tarihi iki haftadan eski olmasın.</p>
+    solution: |
+      <h1>Kahve Rehberi</h1>
+      <h2>Demleme yöntemleri</h2>
+      <h3>French press</h3>
+      <p>Kaba çekilmiş kahve, dört dakika demleme.</p>
+      <h3>V60</h3>
+      <p>Orta incelikte çekim, dairesel döküm.</p>
+      <h2>Çekirdek seçimi</h2>
+      <p>Kavrulma tarihi iki haftadan eski olmasın.</p>
+    checks:
+      - name: Sayfada tek bir h1 var ve ilk başlık o
+        test: $$('h1').length === 1 && $$('h1, h2, h3, h4, h5, h6')[0].tagName === 'H1'
+      - name: Hiçbir seviye atlanmıyor
+        test: |
+          $$('h1, h2, h3, h4, h5, h6')
+            .map((heading) => Number(heading.tagName[1]))
+            .every((level, index, levels) => index === 0 || level <= levels[index - 1] + 1)
+      - name: Bütün başlıklar yerinde
+        test: $$('h1, h2, h3, h4, h5, h6').length === 5
+    hints:
+      - Başlık seviyesi görünümü değil belgenin ana hatlarını anlatır; boyutu CSS belirler.
+      - "\"Çekirdek seçimi\" sayfanın ikinci ana bölümüdür: \"Demleme yöntemleri\" ile aynı seviyede olmalı."
+
+  - section: Formlar ve yerleşik doğrulama
+    title: Tarayıcı doğrulasın
+    language: html
+    instructions: |
+      Bülten formunda doğrulama yok ve alanların etiketleri yalnızca görünüşte var: ekran okuyucu alanın ne
+      olduğunu okuyamıyor.
+
+      - Her alanı kendi `label`'ı ile **ilişkilendir** (`for` + `id` ya da alanı `label`'ın içine alarak).
+      - E-posta alanı zorunlu olsun ve tarayıcı adresin biçimini denetlesin.
+      - Yaş alanı yalnızca **18 ile 120** arasındaki tam sayıları kabul etsin.
+
+      JavaScript kullanmadan, yalnızca HTML öznitelikleriyle.
+    starter: |
+      <form>
+        <p>E-posta</p>
+        <input name="email">
+
+        <p>Yaş</p>
+        <input name="age">
+
+        <button>Abone ol</button>
+      </form>
+    solution: |
+      <form>
+        <label for="email">E-posta</label>
+        <input id="email" name="email" type="email" required>
+
+        <label for="age">Yaş</label>
+        <input id="age" name="age" type="number" min="18" max="120" step="1">
+
+        <button>Abone ol</button>
+      </form>
+    checks:
+      - name: Her alanın bir etiketi var
+        test: $$('input').length === 2 && $$('input').every((input) => input.labels.length === 1)
+      - name: E-posta zorunlu ve biçimi denetleniyor
+        test: |
+          (() => {
+            const email = $('input[name=email]');
+            email.value = '';
+            const empty = email.validity.valueMissing;
+            email.value = 'zirve';
+            return empty && email.validity.typeMismatch;
+          })()
+      - name: Yaş 18–120 arasındaki tam sayılarla sınırlı
+        test: |
+          (() => {
+            const age = $('input[name=age]');
+            const accepts = (value) => { age.value = value; return age.checkValidity(); };
+            return age.type === 'number' && accepts('18') && accepts('120') && !accepts('17') && !accepts('121') && !accepts('30.5');
+          })()
+    hints:
+      - "`<input type=\"email\" required>` boş ve biçimsiz değerleri gönderimden önce durdurur."
+      - "`type=\"number\"` ile `min`, `max` kullanılır; `step` varsayılan olarak 1'dir, yani ondalık değer zaten geçersizdir."
+
+  - section: Erişilebilirlik
+    title: Klavyeyle de kullanılabilen düğmeler
+    language: html
+    instructions: |
+      Araç çubuğundaki "Kaydet" bir `div`: klavyeyle odaklanılamıyor ve ekran okuyucu onu düğme olarak
+      tanıtmıyor. Yalnızca simgeden oluşan "Sil" düğmesinin ise erişilebilir bir adı yok.
+
+      - Kaydet'i gerçek bir `button` yap (sınıfı kalsın).
+      - Sil düğmesine, ekran okuyucunun okuyacağı bir ad ver.
+    starter: |
+      <div class="toolbar">
+        <div class="save">Kaydet</div>
+        <button class="delete">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 4h10M6 4V2h4v2M5 4l1 10h4l1-10" stroke="currentColor" fill="none" />
+          </svg>
+        </button>
+      </div>
+    solution: |
+      <div class="toolbar">
+        <button class="save">Kaydet</button>
+        <button class="delete" aria-label="Sil">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 4h10M6 4V2h4v2M5 4l1 10h4l1-10" stroke="currentColor" fill="none" />
+          </svg>
+        </button>
+      </div>
+    checks:
+      - name: Kaydet gerçek bir düğme
+        test: $('.save')?.tagName === 'BUTTON'
+      - name: Kaydet klavyeyle odaklanabiliyor
+        test: $('.save').tabIndex >= 0  # Tab tuşuyla ulaşılabilen öğelerin tabIndex'i 0 ya da daha büyüktür
+      - name: Sil düğmesinin erişilebilir bir adı var
+        test: |
+          (() => {
+            const button = $('button.delete');
+            const label = button.getAttribute('aria-label') ?? button.getAttribute('title') ?? '';
+            return label.trim().length > 0 || text(button).length > 0;
+          })()
+    hints:
+      - "`button` odaklanma, Enter/Boşluk ile tetiklenme ve doğru rolü kendiliğinden getirir; `div`'e bunları tek tek eklemek gerekir."
+      - Yalnızca simgeden oluşan düğmeye `aria-label` ile görünmeyen bir ad verilir.
