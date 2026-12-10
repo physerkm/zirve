@@ -1,0 +1,177 @@
+# viewport(genişlik) önizlemenin genişliğini değiştirir; media query'ler ve vw birimleri ona göre hesaplanır.
+exercises:
+  - section: Mobile-first ve media query'ler
+    title: Önce telefon
+    language: html
+    instructions: |
+      Ürün listesi her ekranda iki sütun; telefonda kartlar sıkışıyor.
+
+      Mobile-first yaz: temel stil **tek sütun** olsun; `min-width` media query'leriyle **40em**'den (640px)
+      itibaren **iki**, **64em**'den (1024px) itibaren **dört** sütun. `max-width` kullanma.
+    starter: |
+      <style>
+        .products {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 1rem;
+        }
+        .product {
+          padding: 1rem;
+          background: #eef2ff;
+        }
+      </style>
+
+      <div class="products">
+        <div class="product">Kalem</div>
+        <div class="product">Defter</div>
+        <div class="product">Silgi</div>
+        <div class="product">Cetvel</div>
+      </div>
+    solution: |
+      <style>
+        .products {
+          display: grid;
+          gap: 1rem;
+        }
+        .product {
+          padding: 1rem;
+          background: #eef2ff;
+        }
+
+        @media (min-width: 40em) {
+          .products { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (min-width: 64em) {
+          .products { grid-template-columns: repeat(4, 1fr); }
+        }
+      </style>
+
+      <div class="products">
+        <div class="product">Kalem</div>
+        <div class="product">Defter</div>
+        <div class="product">Silgi</div>
+        <div class="product">Cetvel</div>
+      </div>
+    checks:
+      - name: Telefonda (400px) tek sütun
+        test: (await viewport(400), new Set($$('.product').map((product) => Math.round(rect(product).left))).size === 1)
+      - name: Tablette (800px) iki sütun
+        test: (await viewport(800), new Set($$('.product').map((product) => Math.round(rect(product).left))).size === 2)
+      - name: Masaüstünde (1200px) dört sütun
+        test: (await viewport(1200), new Set($$('.product').map((product) => Math.round(rect(product).left))).size === 4)
+      - name: Yalnızca min-width media query'leri
+        test: $$('style').every((sheet) => !/max-width/.test(sheet.textContent)) && $$('style').some((sheet) => /@media[^{]*min-width/.test(sheet.textContent))
+    hints:
+      - Media query'nin dışındaki kurallar her ekranda geçerlidir; temel stil en dar ekran içindir.
+      - "Grid'de `grid-template-columns` verilmezse tek sütun oluşur; genişleyen ekranlar için `@media (min-width: 40em) { … }` ekle."
+
+  - section: Akışkan tipografi ve boyutlar
+    title: Media query'siz büyüyen başlık
+    language: html
+    instructions: |
+      Başlığın boyutu ekranla birlikte **akışkan** olarak büyüsün: en az **24px** (1.5rem), en fazla **48px**
+      (3rem); arada ekran genişledikçe büyüsün. Media query kullanmadan, tek bir `font-size` bildirimiyle.
+    starter: |
+      <style>
+        h1 {
+          font-size: 2rem;
+          margin: 0;
+        }
+      </style>
+
+      <h1>Zirve'ye hoş geldin</h1>
+    solution: |
+      <style>
+        h1 {
+          font-size: clamp(1.5rem, 1rem + 2vw, 3rem);
+          margin: 0;
+        }
+      </style>
+
+      <h1>Zirve'ye hoş geldin</h1>
+    checks:
+      - name: Dar ekranda (320px) 24px
+        test: (await viewport(320), style('h1', 'font-size') === '24px')
+      - name: Çok geniş ekranda (1600px) 48px
+        test: (await viewport(1600), style('h1', 'font-size') === '48px')
+      - name: Arada ekranla büyüyor
+        test: |
+          (async () => {
+            await viewport(600);
+            const narrow = parseFloat(style('h1', 'font-size'));
+            await viewport(1000);
+            return parseFloat(style('h1', 'font-size')) > narrow;
+          })()
+      - name: Media query kullanılmadı
+        test: $$('style').every((sheet) => !sheet.textContent.includes('@media'))
+    hints:
+      - "`clamp(en az, tercih edilen, en fazla)` değeri iki sınır arasında tutar."
+      - "Tercih edilen değere `vw` ekle ki ekranla büyüsün; bir `rem` parçası da ekle ki kullanıcı yakınlaştırınca yazı büyüsün: `clamp(1.5rem, 1rem + 2vw, 3rem)`."
+
+  - section: Container query'ler
+    title: Kart kendi yerine baksın
+    language: html
+    instructions: |
+      Aynı kart hem dar kenar çubuğunda hem geniş ana içerikte kullanılıyor. Görsel, yer olduğunda metnin
+      **solunda**, yer olmadığında **üstünde** durmalı. Şu an bu karar ekran genişliğine göre veriliyor; bu yüzden
+      kenar çubuğundaki kart da yan yana diziliyor ve sıkışıyor.
+
+      Kararı kartın **kapsayıcısının** genişliğine bağla: `.slot` genişliği **400px** ve üstündeyse yan yana,
+      değilse alt alta.
+    starter: |
+      <style>
+        .layout { display: flex; gap: 16px; width: 840px; }
+        .sidebar { width: 240px; }
+        .content { width: 584px; }
+
+        .card { display: grid; gap: 8px; }
+        .thumb { height: 80px; background: #c7d2fe; }
+
+        @media (min-width: 400px) {
+          .card { grid-template-columns: 120px 1fr; }
+        }
+      </style>
+
+      <div class="layout">
+        <aside class="sidebar slot">
+          <div class="card"><div class="thumb"></div><p class="body">Kenar çubuğundaki kart</p></div>
+        </aside>
+        <main class="content slot">
+          <div class="card"><div class="thumb"></div><p class="body">Ana içerikteki kart</p></div>
+        </main>
+      </div>
+    solution: |
+      <style>
+        .layout { display: flex; gap: 16px; width: 840px; }
+        .sidebar { width: 240px; }
+        .content { width: 584px; }
+
+        .slot { container-type: inline-size; }
+
+        .card { display: grid; gap: 8px; }
+        .thumb { height: 80px; background: #c7d2fe; }
+
+        @container (min-width: 400px) {
+          .card { grid-template-columns: 120px 1fr; }
+        }
+      </style>
+
+      <div class="layout">
+        <aside class="sidebar slot">
+          <div class="card"><div class="thumb"></div><p class="body">Kenar çubuğundaki kart</p></div>
+        </aside>
+        <main class="content slot">
+          <div class="card"><div class="thumb"></div><p class="body">Ana içerikteki kart</p></div>
+        </main>
+      </div>
+    checks:
+      - name: Ana içerikteki kartta görsel solda
+        test: (await viewport(1000), rect('.content .body').left >= rect('.content .thumb').right)
+      - name: Kenar çubuğundaki kartta görsel üstte
+        test: (await viewport(1000), rect('.sidebar .body').top >= rect('.sidebar .thumb').bottom)
+      - name: Ekran daralsa da karar değişmiyor
+        test: (await viewport(360), rect('.content .body').left >= rect('.content .thumb').right && rect('.sidebar .body').top >= rect('.sidebar .thumb').bottom)
+    hints:
+      - "Önce kapsayıcıyı sorgulanabilir yap: `.slot { container-type: inline-size; }`."
+      - "Sonra `@media` yerine `@container (min-width: 400px) { … }` yaz; koşul en yakın kapsayıcının genişliğine bakar."

@@ -1,0 +1,202 @@
+# Bütün alıştırmalar dersteki customers ve orders tablolarını aynı örnek veriyle kullanır.
+# Siparişi olmayan müşteriler: Can ve Burak. Şehri bilinmeyen müşteri: Can.
+exercises:
+  - section: Sorgu hangi sırayla çalışır
+    title: Takma ad WHERE'de neden yok?
+    language: sql
+    instructions: |
+      Sorgu, KDV'li tutarı (`total * 1.2`) `with_tax` adıyla hesaplayıp 300'ü geçen siparişleri en yükseğinden
+      başlayarak listelemek istiyor ama hata veriyor.
+
+      Hatayı oku ve düzelt. Sonuçta `id` ve `with_tax` sütunları olsun.
+    setup: &setup |
+      CREATE TABLE customers (
+          id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          name  text NOT NULL,
+          city  text
+      );
+      CREATE TABLE orders (
+          id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          customer_id bigint NOT NULL REFERENCES customers (id),
+          total       numeric(12, 2) NOT NULL,
+          status      text NOT NULL,
+          created_at  timestamptz NOT NULL
+      );
+      INSERT INTO customers (name, city) VALUES
+          ('Ayşe', 'İstanbul'), ('Mehmet', 'Ankara'), ('Zeynep', 'İzmir'),
+          ('Can', NULL), ('Elif', 'İstanbul'), ('Burak', 'Ankara');
+      INSERT INTO orders (customer_id, total, status, created_at) VALUES
+          (1, 250.00, 'delivered', '2026-01-05 10:00+00'),
+          (1, 120.00, 'cancelled', '2026-01-20 12:00+00'),
+          (2, 980.00, 'delivered', '2026-02-02 09:30+00'),
+          (2,  40.00, 'delivered', '2026-02-10 15:00+00'),
+          (3, 310.00, 'shipped',   '2026-02-11 11:00+00'),
+          (5,  75.50, 'delivered', '2026-03-01 08:00+00'),
+          (5, 640.00, 'delivered', '2026-03-03 17:45+00'),
+          (5,  90.00, 'pending',   '2026-03-04 10:15+00');
+    starter: |
+      SELECT id, total * 1.2 AS with_tax
+      FROM orders
+      WHERE with_tax > 300
+      ORDER BY with_tax DESC;
+    solution: |
+      SELECT id, total * 1.2 AS with_tax
+      FROM orders
+      WHERE total * 1.2 > 300
+      ORDER BY with_tax DESC;
+    checks:
+      - name: Sorgu doğru siparişleri doğru sırayla döndürüyor
+        result: ordered
+    hints:
+      - "`WHERE`, `SELECT`'ten önce değerlendirilir: o anda `with_tax` diye bir sütun henüz yoktur."
+      - "`ORDER BY` ise `SELECT`'ten sonra çalışır; takma adı orada kullanmaya devam edebilirsin."
+
+  - section: Join türleri
+    title: Hiç siparişi olmayanlar da sayılsın
+    language: sql
+    instructions: |
+      Her müşterinin adını ve sipariş sayısını (`order_count`) listele. Hiç siparişi olmayan müşteriler de
+      **0** ile görünmeli.
+
+      Başlangıç sorgusu siparişi olmayan müşterileri listeliyor ama sayılarını yanlış veriyor. Neden?
+    setup: *setup
+    starter: |
+      SELECT c.name, COUNT(*) AS order_count
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id
+      GROUP BY c.id, c.name;
+    solution: |
+      SELECT c.name, COUNT(o.id) AS order_count
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id
+      GROUP BY c.id, c.name;
+    checks:
+      - name: Her müşteri doğru sayıyla listeleniyor
+        result: unordered
+    hints:
+      - "`LEFT JOIN`, eşleşmeyen müşteri için sipariş sütunları `NULL` olan bir satır üretir."
+      - "`COUNT(*)` satırları sayar; `COUNT(sütun)` yalnızca `NULL` olmayan değerleri sayar."
+
+  - section: NULL ve üç değerli mantık
+    title: Şehri bilinmeyenler kaybolmasın
+    language: sql
+    instructions: |
+      İstanbul'da **olmayan** bütün müşterilerin adlarını (`name`) listele. Şehri bilinmeyen (`city` değeri
+      `NULL`) müşteriler de İstanbul'da olmadıkları için listede olmalı.
+    setup: *setup
+    starter: |
+      SELECT name
+      FROM customers
+      WHERE city <> 'İstanbul';
+    solution: |
+      SELECT name
+      FROM customers
+      WHERE city IS DISTINCT FROM 'İstanbul';
+    checks:
+      - name: Şehri bilinmeyen müşteri dahil doğru liste
+        result: unordered
+    hints:
+      - "`NULL <> 'İstanbul'` ifadesinin sonucu `TRUE` değil `UNKNOWN`'dır; `WHERE` yalnızca `TRUE` olan satırları geçirir."
+      - "`IS DISTINCT FROM` iki değeri `NULL`'ları da sıradan bir değer gibi karşılaştırır."
+
+  - section: Gruplama
+    title: Grupları süzmek için HAVING
+    language: sql
+    instructions: |
+      Teslim edilmiş (`status = 'delivered'`) siparişlerinin toplamı **500'den fazla** olan müşterileri,
+      toplamı en yüksek olandan başlayarak listele. Sütunlar: `name` ve `delivered_total`.
+    setup: *setup
+    starter: |
+      SELECT c.name, SUM(o.total) AS delivered_total
+      FROM orders o
+      JOIN customers c ON c.id = o.customer_id
+      WHERE o.status = 'delivered' AND SUM(o.total) > 500
+      GROUP BY c.id, c.name
+      ORDER BY delivered_total DESC;
+    solution: |
+      SELECT c.name, SUM(o.total) AS delivered_total
+      FROM orders o
+      JOIN customers c ON c.id = o.customer_id
+      WHERE o.status = 'delivered'
+      GROUP BY c.id, c.name
+      HAVING SUM(o.total) > 500
+      ORDER BY delivered_total DESC;
+    checks:
+      - name: Doğru müşteriler doğru sırayla
+        result: ordered
+      - name: Grup koşulu HAVING ile yazılmış
+        pattern: \bHAVING\b
+    hints:
+      - "`WHERE` satırları gruplamadan **önce** süzer; o anda henüz bir toplam yoktur."
+      - "Grupların toplamı üzerindeki koşul `GROUP BY`'dan sonra `HAVING` ile yazılır."
+
+  - section: Alt sorgular ve CTE
+    title: Ortalamanın üstündeki müşteriler
+    language: sql
+    instructions: |
+      `customer_totals` CTE'si, iptal edilmemiş siparişlerin müşteri başına toplamını hesaplıyor. Sorguyu,
+      yalnızca toplamı **bütün müşterilerin ortalamasından yüksek** olanları döndürecek şekilde tamamla.
+
+      Sonuç toplamı en yüksek olandan başlasın; sütunlar `name` ve `total`.
+    setup: *setup
+    starter: |
+      WITH customer_totals AS (
+          SELECT customer_id, SUM(total) AS total
+          FROM orders
+          WHERE status <> 'cancelled'
+          GROUP BY customer_id
+      )
+      SELECT c.name, t.total
+      FROM customer_totals t
+      JOIN customers c ON c.id = t.customer_id;
+    solution: |
+      WITH customer_totals AS (
+          SELECT customer_id, SUM(total) AS total
+          FROM orders
+          WHERE status <> 'cancelled'
+          GROUP BY customer_id
+      )
+      SELECT c.name, t.total
+      FROM customer_totals t
+      JOIN customers c ON c.id = t.customer_id
+      WHERE t.total > (SELECT AVG(total) FROM customer_totals)
+      ORDER BY t.total DESC;
+    checks:
+      - name: Ortalamanın üstündeki müşteriler doğru sırayla
+        result: ordered
+      - name: CTE kullanılıyor
+        pattern: \bWITH\b
+    hints:
+      - Ortalama, CTE'nin kendisi üzerinden bir alt sorguyla hesaplanabilir.
+      - "`WHERE t.total > (SELECT AVG(total) FROM customer_totals)`"
+
+  - section: Pencere fonksiyonları
+    title: Her müşterinin en büyük siparişi
+    language: sql
+    instructions: |
+      Her müşterinin **en yüksek tutarlı** siparişini bul: sütunlar `name` ve `total`. Siparişi olmayan
+      müşteriler sonuçta yer almasın.
+
+      Bunu bir pencere fonksiyonuyla (`ROW_NUMBER`, `RANK` ya da `DENSE_RANK`) çöz.
+    setup: *setup
+    starter: |
+      SELECT c.name, o.total
+      FROM orders o
+      JOIN customers c ON c.id = o.customer_id;
+    solution: |
+      SELECT name, total
+      FROM (
+          SELECT c.name, o.total,
+                 ROW_NUMBER() OVER (PARTITION BY o.customer_id ORDER BY o.total DESC) AS rn
+          FROM orders o
+          JOIN customers c ON c.id = o.customer_id
+      ) ranked
+      WHERE rn = 1;
+    checks:
+      - name: Her müşteri için en büyük sipariş
+        result: unordered
+      - name: Pencere fonksiyonu kullanılıyor
+        pattern: \bOVER\s*\(
+    hints:
+      - "`PARTITION BY o.customer_id ORDER BY o.total DESC` her müşterinin siparişlerini büyükten küçüğe numaralar."
+      - Pencere fonksiyonları `WHERE`'den sonra hesaplanır; numarayı süzmek için sorguyu bir alt sorguya sar.

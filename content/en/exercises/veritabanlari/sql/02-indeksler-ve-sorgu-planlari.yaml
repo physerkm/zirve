@@ -1,0 +1,50 @@
+exercises:
+  - title: Column order matters
+    instructions: |
+      The customer page shows a customer's last ten orders with this query:
+
+      ```sql
+      SELECT id, total FROM orders
+      WHERE customer_id = 42
+      ORDER BY created_at DESC
+      LIMIT 10;
+      ```
+
+      The starting index contains both columns, but the query can't use it efficiently: it scans the whole
+      index backwards and filters `customer_id` on every row. Create the right index for this query.
+    checks:
+      - The result is read from the index without a separate sort
+      - The index is ordered by customer_id first, then created_at
+    hints:
+      - "A composite index is sorted by the first column, then by the second one for equal values; searches can only use the leftmost prefix."
+      - The column compared with equality comes first, the sorted column second.
+
+  - title: Case-insensitive lookup
+    instructions: |
+      The sign-in screen looks users up by email address, ignoring case:
+
+      ```sql
+      SELECT id FROM users WHERE lower(email) = 'kullanici42@ornek.com';
+      ```
+
+      There is an index on `email`, yet the plan is still a `Seq Scan`. Without changing the query, create an
+      index this query can use. To see the plan, put `EXPLAIN` in front of the query and run it.
+    checks:
+      - The query is answered with an index
+    hints:
+      - "The index on `email` is sorted by `email` values; it doesn't contain `lower(email)` values."
+      - "PostgreSQL can index an expression: `CREATE INDEX ... ON users (lower(email));`"
+
+  - title: Continue where you left off
+    instructions: |
+      The event feed is shown five at a time, ordered by `created_at DESC, id DESC`. The last row of the first
+      page was `created_at = '2026-03-01 09:10+00'`, `id = 6`.
+
+      Fetch the second page (the next five rows: `id` and `title`) **without OFFSET**, continuing from that last
+      row. The starter query skips some rows; why?
+    checks:
+      - The second page is complete and in the right order
+      - OFFSET is not used
+    hints:
+      - "There are three events at 09:10; a condition on `created_at` alone also drops the rows at that time that haven't been shown yet."
+      - "A row comparison looks at both columns: `(created_at, id) < ('2026-03-01 09:10+00', 6)`."

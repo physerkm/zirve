@@ -1,0 +1,71 @@
+exercises:
+  - title: Why is the alias missing in WHERE?
+    instructions: |
+      The query wants to compute the amount including VAT (`total * 1.2`) as `with_tax` and list the orders
+      above 300, highest first, but it fails.
+
+      Read the error and fix it. The result should have the columns `id` and `with_tax`.
+    checks:
+      - The query returns the right orders in the right order
+    hints:
+      - "`WHERE` is evaluated before `SELECT`: at that point there is no `with_tax` column yet."
+      - "`ORDER BY` runs after `SELECT`, so you can keep using the alias there."
+
+  - title: Count customers without orders too
+    instructions: |
+      List each customer's name and number of orders (`order_count`). Customers without any orders must
+      also appear, with **0**.
+
+      The starter query lists customers without orders but gets their counts wrong. Why?
+    checks:
+      - Every customer is listed with the right count
+    hints:
+      - "`LEFT JOIN` produces one row for an unmatched customer, with `NULL` in the order columns."
+      - "`COUNT(*)` counts rows; `COUNT(column)` counts only the values that are not `NULL`."
+
+  - title: Don't lose customers with an unknown city
+    instructions: |
+      List the names (`name`) of all customers who are **not** in İstanbul. Customers whose city is unknown
+      (`city` is `NULL`) are not in İstanbul either, so they must be in the list.
+    checks:
+      - The right list, including the customer with an unknown city
+    hints:
+      - "`NULL <> 'İstanbul'` is not `TRUE` but `UNKNOWN`; `WHERE` only keeps rows that are `TRUE`."
+      - "`IS DISTINCT FROM` compares two values treating `NULL` like an ordinary value."
+
+  - title: HAVING filters groups
+    instructions: |
+      List the customers whose delivered orders (`status = 'delivered'`) add up to **more than 500**, highest
+      total first. Columns: `name` and `delivered_total`.
+    checks:
+      - The right customers in the right order
+      - The group condition is written with HAVING
+    hints:
+      - "`WHERE` filters rows **before** grouping; there is no total yet at that point."
+      - "A condition on the groups' totals goes after `GROUP BY`, in `HAVING`."
+
+  - title: Customers above the average
+    instructions: |
+      The `customer_totals` CTE computes, per customer, the total of orders that were not cancelled. Complete
+      the query so that it returns only the customers whose total is **above the average of all customers**.
+
+      Highest total first; columns `name` and `total`.
+    checks:
+      - The customers above the average, in the right order
+      - A CTE is used
+    hints:
+      - The average can be computed with a subquery over the CTE itself.
+      - "`WHERE t.total > (SELECT AVG(total) FROM customer_totals)`"
+
+  - title: Each customer's largest order
+    instructions: |
+      Find each customer's order with the **highest amount**: columns `name` and `total`. Customers without
+      orders should not appear.
+
+      Solve it with a window function (`ROW_NUMBER`, `RANK` or `DENSE_RANK`).
+    checks:
+      - The largest order of each customer
+      - A window function is used
+    hints:
+      - "`PARTITION BY o.customer_id ORDER BY o.total DESC` numbers each customer's orders from largest to smallest."
+      - Window functions are computed after `WHERE`; wrap the query in a subquery to filter on the number.

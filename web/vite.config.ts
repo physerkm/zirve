@@ -19,6 +19,14 @@ export default defineConfig({
       '/health': { target: apiTarget, changeOrigin: false },
     },
   },
+  // PGlite, WebAssembly ve veri dosyalarını kendi konumuna göre (import.meta.url) yükler; önceden
+  // paketlenirse bu yollar bozulur (SQL alıştırmaları, bkz. src/lib/exercises/sql.worker.ts).
+  optimizeDeps: {
+    exclude: ['@electric-sql/pglite'],
+  },
+  worker: {
+    format: 'es',
+  },
   build: {
     target: 'es2022',
     // Monaco editörü ayrı ve tembel yüklenen büyük bir parçadır; uyarı eşiğini buna göre ayarlıyoruz.

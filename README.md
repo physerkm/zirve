@@ -96,7 +96,7 @@ questions:
     why: Neden doğru olduğunun açıklaması.
 ```
 
-**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Kod tarayıcıda, ağ erişimi kapalı bir Web Worker'da çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Yalnızca `javascript` ve `typescript` desteklenir.
+**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Kod tarayıcıda çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Diller: `javascript` ve `typescript` (ağ erişimi kapalı bir Web Worker'da), `html` (betiksiz bir önizleme çerçevesinde) ve `sql` (WebAssembly'ye derlenmiş PostgreSQL, [PGlite](https://pglite.dev), ayrı bir Worker'da).
 
 ```yaml
 exercises:
@@ -122,6 +122,18 @@ exercises:
 ```
 
 Kod katı kipte (`'use strict'`) çalışır ve bekleyen zamanlayıcılar bitene kadar beklenir; denetimler ondan sonra çalışır. Kodu ve denetimleri içeren ifadeler YAML'da `: ` içeriyorsa tırnak ya da `|-` bloğu kullanın. `npm --prefix web test`, her çözümün bütün denetimlerden geçtiğini ve her başlangıç kodunun en az birinde kaldığını doğrular.
+
+Dile göre kullanılabilen denetimler:
+
+| Dil | Denetimler |
+| --- | --- |
+| `javascript`, `typescript` | `test`, `output`, `pattern` |
+| `html` | `test`: önizlemedeki sayfa üzerinde çalışan JS ifadesi; `pattern` |
+| `sql` | `test`: ilk değeri `true` olması gereken sorgu; `result`: son sorgunun sonucu örnek çözümünkiyle aynı mı (`ordered` ya da `unordered`); `fails`: hata vermesi gereken komut (ör. kısıtı çiğneyen `INSERT`); `pattern` (büyük/küçük harfe duyarsız) |
+
+**HTML/CSS alıştırmaları** (`exercises/web-temelleri/html-css/`): kullanıcının yazdığı belge, yazdıkça güncellenen bir önizlemede gösterilir (`web/public/exercise-frame/`). Önizlemede betik çalışmaz, form gönderilmez ve sayfanın güvenlik politikası dışarıya her türlü isteği engeller. `test` ifadeleri şu yardımcıları kullanabilir: `$` / `$$` (querySelector / querySelectorAll), `style(seçici ya da öğe, 'özellik')` (hesaplanmış stil), `rect(...)` (getBoundingClientRect), `text(...)`, `await viewport(genişlik)` (önizlemenin genişliğini değiştirir; media query denetimleri için, denetimden sonra geri alınır), `doc`, `win`. Örnek: `test: style('.hero', 'display') === 'flex'`. `setup` kullanılmaz. Bu alıştırmalar testlerde başsız Chrome ya da Edge ile doğrulanır (`web/tests/exercises.html.test.ts`; tarayıcı yolu `CHROME_PATH` ile verilebilir, bulunamazsa yerelde atlanır).
+
+**SQL alıştırmaları** (`exercises/veritabanlari/`): `setup` tabloları kurup veriyi ekler; her çalıştırma temiz bir veritabanında yapılır. Kullanıcının bütün komutları sırayla çalışır, son tabloyu döndüren sorgunun sonucu gösterilir. `result` denetimi örnek çözümü ayrı bir veritabanında çalıştırıp sonuçları karşılaştırır; `fails` denetimleri en son, her biri geri alınan bir transaction içinde çalışır. Aynı hazırlığı paylaşan alıştırmalar için YAML çapası kullanılabilir (`setup: &setup |` ve sonrakilerde `setup: *setup`).
 
 **Problem** (`problems/001-iki-sayinin-toplami.md`): ön bilgide imza (`function`, `params`, `returns`) ve karşılaştırma kipi (`exact`, `unordered`, `unordered-nested`) tanımlanır; başlangıç kodları her dil için bu imzadan üretilir. Gövdede `## İpuçları`, `## Çözüm` (içinde ` ```csharp solution ` ve ` ```typescript solution ` blokları) ve `## Testler` (JSON) bölümleri bulunur. Sınıf tasarımı problemleri için `kind: class` kullanılır; örnek: `problems/014-min-yigin.md`.
 
@@ -155,7 +167,7 @@ content/en/
 - **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri.
 - **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
 - **API entegrasyon testleri:** uygulama bellekte, gerçek PostgreSQL'e karşı ayağa kalkar (her test sınıfı için tek kullanımlık veritabanı). Sunucu adresi `ZIRVE_TEST_DB` ortam değişkeniyle verilir; yoksa yerel geliştirme veritabanı kullanılır, ona da ulaşılamazsa bu testler atlanır.
-- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcısı ve bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`).
+- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcıları ve bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`, HTML için gerçek tarayıcıyla `web/tests/exercises.html.test.ts`).
 
 CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştırır.
 

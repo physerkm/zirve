@@ -98,13 +98,33 @@ public sealed class ExerciseContentTests : IDisposable
                 title: Denetimsiz
                 instructions: Yap.
                 solution: x
+              - section: Birinci bölüm
+                title: Dile uymayan denetimler
+                language: html
+                instructions: Yap.
+                solution: <p>x</p>
+                setup: gizli
+                checks:
+                  - name: HTML'de çıktı olmaz
+                    output: x
+              - section: Birinci bölüm
+                title: Bozuk SQL sonucu
+                language: sql
+                instructions: Yap.
+                solution: SELECT 1;
+                checks:
+                  - name: Sıra belirtilmemiş
+                    result: sırasız
             """);
         Write("exercises/yol/bolum/02-olmayan.yaml", "exercises: []");
 
         var error = Assert.Throws<ContentException>(() => ContentLoader.Load(_root));
 
         Assert.Contains(error.Errors, e => e.Contains("'## Olmayan bölüm' başlığı yok", StringComparison.Ordinal));
-        Assert.Contains(error.Errors, e => e.Contains("language javascript ya da typescript", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("language javascript, typescript, html, sql değerlerinden biri olmalı", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında setup kullanılmaz", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında 'output' denetimi kullanılamaz", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("result 'ordered' (sıra önemli) ya da 'unordered' olmalı", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("yalnızca biri dolu olmalı", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("geçerli bir düzenli ifade değil", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("alıştırma 2: en az bir denetim", StringComparison.Ordinal));

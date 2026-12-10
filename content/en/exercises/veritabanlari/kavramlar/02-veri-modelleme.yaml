@@ -1,0 +1,55 @@
+exercises:
+  - title: A join table for many-to-many
+    instructions: |
+      A student can take many courses, and a course can have many students. The `students` and `courses`
+      tables are ready.
+
+      Create the `enrollments` table that stores the enrollments:
+
+      - `student_id` and `course_id` are required and must point to an existing student/course.
+      - The same student can't enroll in the same course twice.
+      - When a student is deleted, their enrollments are deleted too.
+    checks:
+      - Valid enrollments can be added
+      - The same enrollment can't be added twice
+      - A missing student can't be enrolled
+      - Nobody can enroll in a missing course
+      - A student can't be enrolled without a course
+      - Deleting a student deletes their enrollments too
+    hints:
+      - "A composite primary key `PRIMARY KEY (student_id, course_id)` makes both columns required and the pair unique."
+      - "`REFERENCES students (id) ON DELETE CASCADE` deletes the dependent rows when the student is deleted."
+
+  - title: Put the rules in the table
+    instructions: |
+      For now the rules of the product table are only checked in application code. Rewrite the table so that
+      it enforces the rules itself:
+
+      - `sku` and `name` are required; `sku` is unique.
+      - `price` is required and greater than zero.
+      - `stock` defaults to 0 and is never negative.
+    checks:
+      - A valid product can be added; stock defaults to 0
+      - The same sku can't be added twice
+      - A product without a name can't be added
+      - A product without a price can't be added
+      - The price can't be zero
+      - The stock can't be negative
+    hints:
+      - "Column constraints go at the end of the definition: `NOT NULL`, `UNIQUE`, `DEFAULT 0`, `CHECK (price > 0)`."
+      - "A `CHECK` doesn't fail on `NULL`, so required columns also need `NOT NULL`."
+
+  - title: The right type for money
+    instructions: |
+      Invoice amounts are stored in a `real` column and the totals are off by fractions of a cent: 0.10 + 0.20
+      doesn't add up to 0.30.
+
+      Change the type of the `amount` column so that it stores amounts **exactly** (with two decimal places).
+      Then return the sum of the amounts as `total`.
+    checks:
+      - The column has a decimal (numeric) type
+      - The total is exactly 2000.29
+      - The query returns the right total
+    hints:
+      - "`real` and `double precision` are binary floating point; they can't represent decimals like 0.1 exactly."
+      - "`ALTER TABLE invoices ALTER COLUMN amount TYPE numeric(12, 2);` converts the existing values to the new type."

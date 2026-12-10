@@ -1,0 +1,150 @@
+# Planlayıcının indeks seçmesi için tablolar binlerce satırla doldurulur. plan_of(sorgu), sorgunun EXPLAIN
+# çıktısını metin olarak döndürür; denetimler planı onunla okur.
+exercises:
+  - section: Bileşik indeks ve sütun sırası
+    title: Sütun sırası önemli
+    language: sql
+    instructions: |
+      Müşteri sayfası şu sorguyla bir müşterinin son on siparişini gösteriyor:
+
+      ```sql
+      SELECT id, total FROM orders
+      WHERE customer_id = 42
+      ORDER BY created_at DESC
+      LIMIT 10;
+      ```
+
+      Başlangıçtaki indeks iki sütunu da içeriyor ama sorgu onu verimli kullanamıyor: indeksin tamamını
+      geriye doğru tarayıp her satırda `customer_id`'yi süzüyor. Bu sorguya uygun indeksi oluştur.
+    setup: &setup |
+      CREATE FUNCTION plan_of(query text) RETURNS text LANGUAGE plpgsql AS $f$
+      DECLARE
+          line text;
+          plan text := '';
+      BEGIN
+          FOR line IN EXECUTE 'EXPLAIN ' || query LOOP
+              plan := plan || line || E'\n';
+          END LOOP;
+          RETURN plan;
+      END
+      $f$;
+
+      CREATE TABLE orders (
+          id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          customer_id bigint NOT NULL,
+          total       numeric(12, 2) NOT NULL,
+          created_at  timestamptz NOT NULL
+      );
+      INSERT INTO orders (customer_id, total, created_at)
+      SELECT 1 + (g * 7919) % 200, 10 + g % 500, timestamptz '2026-01-01 00:00+00' + g * interval '7 minutes'
+      FROM generate_series(1, 20000) AS g;
+
+      CREATE TABLE users (
+          id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          email text NOT NULL
+      );
+      INSERT INTO users (email)
+      SELECT 'Kullanici' || g || '@Ornek.com' FROM generate_series(1, 20000) AS g;
+
+      CREATE TABLE events (
+          id         bigint PRIMARY KEY,
+          title      text NOT NULL,
+          created_at timestamptz NOT NULL
+      );
+      INSERT INTO events VALUES
+          (1, 'Kayıt', '2026-03-01 09:00+00'),
+          (2, 'Giriş', '2026-03-01 09:05+00'),
+          (3, 'Arama', '2026-03-01 09:05+00'),
+          (4, 'Sepete ekleme', '2026-03-01 09:10+00'),
+          (5, 'Sepete ekleme', '2026-03-01 09:10+00'),
+          (6, 'Kupon', '2026-03-01 09:10+00'),
+          (7, 'Ödeme', '2026-03-01 09:20+00'),
+          (8, 'Fatura', '2026-03-01 09:30+00'),
+          (9, 'E-posta', '2026-03-01 09:30+00'),
+          (10, 'Çıkış', '2026-03-01 09:45+00');
+
+      ANALYZE;
+    starter: |
+      CREATE INDEX orders_created_customer_idx ON orders (created_at, customer_id);
+    solution: |
+      CREATE INDEX orders_customer_created_idx ON orders (customer_id, created_at);
+    checks:
+      - name: Sonuç ayrıca sıralanmıyor, indeksten okunuyor
+        test: |
+          SELECT plan LIKE '%Index Scan%' AND plan NOT LIKE '%Sort%'
+          FROM plan_of($$
+              SELECT id, total FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10
+          $$) AS plan
+      - name: İndeks önce customer_id'ye, sonra created_at'e göre sıralı
+        test: |
+          SELECT EXISTS (
+              SELECT 1
+              FROM pg_index i
+              JOIN pg_attribute lead_col ON lead_col.attrelid = i.indrelid AND lead_col.attnum = i.indkey[0]
+              JOIN pg_attribute next_col ON next_col.attrelid = i.indrelid AND next_col.attnum = i.indkey[1]
+              WHERE i.indrelid = 'orders'::regclass
+                AND lead_col.attname = 'customer_id'
+                AND next_col.attname = 'created_at'
+          )
+    hints:
+      - "Bileşik indeks önce ilk sütuna, eşitlikte ikinci sütuna göre sıralanır; arama yalnızca soldaki önekle yapılabilir."
+      - Eşitlikle sorgulanan sütun önce, sıralanan sütun sonra gelir.
+
+  - section: İndeks neden kullanılmıyor
+    title: Büyük/küçük harfe duyarsız arama
+    language: sql
+    instructions: |
+      Giriş ekranı kullanıcıyı e-posta adresiyle, büyük/küçük harfe bakmadan arıyor:
+
+      ```sql
+      SELECT id FROM users WHERE lower(email) = 'kullanici42@ornek.com';
+      ```
+
+      `email` sütununda indeks var ama plan yine `Seq Scan`. Sorguyu değiştirmeden, bu sorgunun kullanabileceği
+      bir indeks oluştur. Planı görmek için sorgunun başına `EXPLAIN` yazıp çalıştırabilirsin.
+    setup: *setup
+    starter: |
+      CREATE INDEX users_email_idx ON users (email);
+    solution: |
+      CREATE INDEX users_email_lower_idx ON users (lower(email));
+    checks:
+      - name: Sorgu indeksle yanıtlanıyor
+        test: |
+          SELECT plan LIKE '%Index%' AND plan NOT LIKE '%Seq Scan%'
+          FROM plan_of($$
+              SELECT id FROM users WHERE lower(email) = 'kullanici42@ornek.com'
+          $$) AS plan
+    hints:
+      - "`email` üzerindeki indeks `email` değerlerine göre sıralıdır; `lower(email)` değerleri onda yoktur."
+      - "PostgreSQL ifade üzerine indeks kurabilir: `CREATE INDEX ... ON users (lower(email));`"
+
+  - section: "Sayfalama: OFFSET tuzağı"
+    title: Kaldığın yerden devam et
+    language: sql
+    instructions: |
+      Etkinlik akışı `created_at DESC, id DESC` sırasıyla, beşer beşer gösteriliyor. İlk sayfanın son satırı
+      `created_at = '2026-03-01 09:10+00'`, `id = 6` idi.
+
+      İkinci sayfayı (sonraki beş satırı: `id` ve `title`) **OFFSET kullanmadan**, bu son satırdan devam ederek
+      getir. Başlangıç sorgusu bazı satırları atlıyor; neden?
+    setup: *setup
+    starter: |
+      SELECT id, title
+      FROM events
+      WHERE created_at < '2026-03-01 09:10+00'
+      ORDER BY created_at DESC, id DESC
+      LIMIT 5;
+    solution: |
+      SELECT id, title
+      FROM events
+      WHERE (created_at, id) < ('2026-03-01 09:10+00', 6)
+      ORDER BY created_at DESC, id DESC
+      LIMIT 5;
+    checks:
+      - name: İkinci sayfa eksiksiz ve doğru sırada
+        result: ordered
+      - name: OFFSET kullanılmadı
+        pattern: ^(?![\s\S]*\bOFFSET\b)
+    hints:
+      - "09:10'da üç etkinlik var; yalnızca `created_at`'e bakan koşul, aynı zamandaki ama henüz gösterilmemiş satırları da atar."
+      - "Satır karşılaştırması iki sütuna birden bakar: `(created_at, id) < ('2026-03-01 09:10+00', 6)`."

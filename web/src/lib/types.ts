@@ -105,12 +105,20 @@ export interface LessonDetail {
   exercises?: LessonExercise[];
 }
 
-export type ExerciseLanguage = 'javascript' | 'typescript';
+export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql';
 
-/** test: doğru olması gereken ifade; output: beklenen konsol çıktısı; pattern: kodda aranan düzenli ifade. */
+/**
+ * Denetim türleri; anlamı alıştırmanın diline göre değişir:
+ * - test: JavaScript/TypeScript'te doğru olması gereken ifade; HTML'de önizleme üzerinde çalışan ifade
+ *   (doc, $, $$, style, rect, viewport yardımcılarıyla); SQL'de ilk değeri true olan sorgu.
+ * - output: beklenen konsol çıktısı (JavaScript/TypeScript).
+ * - pattern: kodda aranan düzenli ifade (bütün diller; SQL'de büyük/küçük harfe duyarsız).
+ * - result: SQL'de son sorgunun sonucu örnek çözümünkiyle aynı olmalı; değer "ordered" ya da "unordered".
+ * - fails: SQL'de hata vermesi gereken komut (ör. kısıtı çiğneyen INSERT); etkisi geri alınır.
+ */
 export interface ExerciseCheck {
   name: string;
-  kind: 'test' | 'output' | 'pattern';
+  kind: 'test' | 'output' | 'pattern' | 'result' | 'fails';
   value: string;
 }
 

@@ -1,0 +1,136 @@
+# fails denetimleri, hatalı veriyi eklemeye çalışan komutların gerçekten reddedildiğine bakar.
+exercises:
+  - section: İlişki türleri
+    title: Çoka-çok için ara tablo
+    language: sql
+    instructions: |
+      Bir öğrenci birden çok kursa, bir kurs birden çok öğrenciye sahip olabilir. `students` ve `courses`
+      tabloları hazır.
+
+      Kayıtları tutan `enrollments` tablosunu kur:
+
+      - `student_id` ve `course_id` zorunlu ve var olan bir öğrenciyi/kursu göstermeli.
+      - Aynı öğrenci aynı kursa iki kez kaydolamamalı.
+      - Bir öğrenci silinirse kayıtları da silinsin.
+    setup: |
+      CREATE TABLE students (id bigint PRIMARY KEY, name text NOT NULL);
+      CREATE TABLE courses (id bigint PRIMARY KEY, title text NOT NULL);
+      INSERT INTO students VALUES (1, 'Ayşe'), (2, 'Mehmet');
+      INSERT INTO courses VALUES (10, 'SQL'), (20, 'TypeScript');
+    starter: |
+      CREATE TABLE enrollments (
+          student_id bigint,
+          course_id  bigint
+      );
+    solution: |
+      CREATE TABLE enrollments (
+          student_id bigint NOT NULL REFERENCES students (id) ON DELETE CASCADE,
+          course_id  bigint NOT NULL REFERENCES courses (id),
+          PRIMARY KEY (student_id, course_id)
+      );
+    checks:
+      - name: Geçerli kayıtlar eklenebiliyor
+        test: |
+          WITH added AS (
+              INSERT INTO enrollments (student_id, course_id) VALUES (1, 10), (1, 20), (2, 10)
+              RETURNING 1
+          )
+          SELECT count(*) = 3 FROM added
+      - name: Aynı kayıt iki kez eklenemiyor
+        fails: INSERT INTO enrollments (student_id, course_id) VALUES (2, 20), (2, 20)
+      - name: Olmayan öğrenciye kayıt yapılamıyor
+        fails: INSERT INTO enrollments (student_id, course_id) VALUES (99, 10)
+      - name: Olmayan kursa kayıt yapılamıyor
+        fails: INSERT INTO enrollments (student_id, course_id) VALUES (2, 99)
+      - name: Öğrenci kursuz kaydedilemiyor
+        fails: INSERT INTO enrollments (student_id, course_id) VALUES (2, NULL)
+      - name: Öğrenci silinince kayıtları da siliniyor
+        test: |
+          WITH removed AS (DELETE FROM students WHERE id = 1 RETURNING id)
+          SELECT count(*) = 1 FROM removed
+    hints:
+      - "Bileşik birincil anahtar `PRIMARY KEY (student_id, course_id)` hem iki sütunu zorunlu kılar hem de çifti benzersiz yapar."
+      - "`REFERENCES students (id) ON DELETE CASCADE` öğrenci silinince ona bağlı satırları da siler."
+
+  - section: "Kısıtlar: kuralları veritabanı korusun"
+    title: Kuralları tabloya yaz
+    language: sql
+    instructions: |
+      Ürün tablosundaki kurallar şimdilik yalnızca uygulama kodunda denetleniyor. Tabloyu kuralları kendisi
+      koruyacak şekilde yeniden yaz:
+
+      - `sku` ve `name` zorunlu; `sku` benzersiz.
+      - `price` zorunlu ve sıfırdan büyük.
+      - `stock` verilmezse 0 olsun ve hiçbir zaman negatif olmasın.
+    starter: |
+      CREATE TABLE products (
+          id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          sku   text,
+          name  text,
+          price numeric(12, 2),
+          stock int
+      );
+    solution: |
+      CREATE TABLE products (
+          id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          sku   text NOT NULL UNIQUE,
+          name  text NOT NULL,
+          price numeric(12, 2) NOT NULL CHECK (price > 0),
+          stock int NOT NULL DEFAULT 0 CHECK (stock >= 0)
+      );
+    checks:
+      - name: Geçerli bir ürün eklenebiliyor; stok varsayılan olarak 0
+        test: |
+          WITH added AS (
+              INSERT INTO products (sku, name, price) VALUES ('KLM-01', 'Kalem', 12.50)
+              RETURNING stock
+          )
+          SELECT stock = 0 FROM added
+      - name: Aynı sku ikinci kez eklenemiyor
+        fails: INSERT INTO products (sku, name, price) VALUES ('DFT-01', 'Defter', 40), ('DFT-01', 'Defter', 40)
+      - name: Adsız ürün eklenemiyor
+        fails: INSERT INTO products (sku, price) VALUES ('SLG-01', 5)
+      - name: Fiyatsız ürün eklenemiyor
+        fails: INSERT INTO products (sku, name) VALUES ('SLG-02', 'Silgi')
+      - name: Fiyat sıfır olamıyor
+        fails: INSERT INTO products (sku, name, price) VALUES ('SLG-03', 'Silgi', 0)
+      - name: Stok negatif olamıyor
+        fails: INSERT INTO products (sku, name, price, stock) VALUES ('SLG-04', 'Silgi', 5, -1)
+    hints:
+      - "Sütun kısıtları tanımın sonuna eklenir: `NOT NULL`, `UNIQUE`, `DEFAULT 0`, `CHECK (price > 0)`."
+      - "`CHECK` koşulu `NULL` için hata vermez; bu yüzden zorunlu sütunlarda `NOT NULL` da gerekir."
+
+  - section: Doğru veri tipi
+    title: Para için doğru tip
+    language: sql
+    instructions: |
+      Faturalardaki tutarlar `real` sütununda tutuluyor ve toplamlar kuruşu kuruşuna tutmuyor: 0,10 + 0,20
+      toplamı 0,30 çıkmıyor.
+
+      `amount` sütununun tipini, tutarları **tam olarak** (iki ondalık basamakla) saklayacak şekilde değiştir.
+      Sonra tutarların toplamını `total` adıyla döndür.
+    setup: |
+      CREATE TABLE invoices (
+          id     bigint PRIMARY KEY,
+          amount real NOT NULL
+      );
+      INSERT INTO invoices VALUES (1, 0.10), (2, 0.20), (3, 1999.99);
+    starter: |
+      SELECT SUM(amount) AS total FROM invoices;
+    solution: |
+      ALTER TABLE invoices ALTER COLUMN amount TYPE numeric(12, 2);
+
+      SELECT SUM(amount) AS total FROM invoices;
+    checks:
+      - name: Sütun ondalık (numeric) tipte
+        test: |
+          SELECT data_type = 'numeric' AND numeric_scale = 2
+          FROM information_schema.columns
+          WHERE table_name = 'invoices' AND column_name = 'amount'
+      - name: Toplam tam olarak 2000.29
+        test: SELECT SUM(amount) = 2000.29 FROM invoices
+      - name: Sorgu doğru toplamı döndürüyor
+        result: ordered
+    hints:
+      - "`real` ve `double precision` ikili kayan noktalıdır; 0,1 gibi ondalık değerleri tam olarak gösteremez."
+      - "`ALTER TABLE invoices ALTER COLUMN amount TYPE numeric(12, 2);` mevcut değerleri yeni tipe dönüştürür."

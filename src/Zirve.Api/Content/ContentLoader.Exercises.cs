@@ -9,12 +9,20 @@ namespace Zirve.Api.Content;
 ///   exercises/{yol}/{bölüm}/NN-slug.yaml      dersle aynı yol ve dosya adı; exercises: [...]
 ///   en/exercises/{yol}/{bölüm}/NN-slug.yaml   İngilizce metinler (aynı sırayla); kod verilmezse Türkçesi kullanılır
 /// </code>
-/// Alıştırmalar tarayıcıda çalışır; bu yüzden yalnızca JavaScript ve TypeScript desteklenir. Her alıştırma
-/// dersteki bir "## " başlığına bağlanır ve arayüzde o bölümün yanında gösterilir.
+/// Alıştırmalar tarayıcıda çalışır: JavaScript ve TypeScript bir Web Worker'da, HTML/CSS betiksiz bir önizleme
+/// çerçevesinde, SQL ise WebAssembly'ye derlenmiş PostgreSQL'de (PGlite). Her alıştırma dersteki bir "## "
+/// başlığına bağlanır ve arayüzde o bölümle birlikte gösterilir.
 /// </summary>
 public static partial class ContentLoader
 {
-    private static readonly string[] ExerciseLanguages = ["javascript", "typescript"];
+    /// <summary>Her dilde kullanılabilen denetim türleri; anlamları web/src/lib/types.ts'teki ExerciseCheck'te.</summary>
+    private static readonly Dictionary<string, string[]> ExerciseCheckKinds = new()
+    {
+        ["javascript"] = ["test", "output", "pattern"],
+        ["typescript"] = ["test", "output", "pattern"],
+        ["html"] = ["test", "pattern"],
+        ["sql"] = ["test", "pattern", "result", "fails"],
+    };
 
     private static List<TrackContent> AttachExercises(string root, List<TrackContent> tracks, List<string> errors)
     {
@@ -100,9 +108,16 @@ public static partial class ContentLoader
             errors.Add($"{where}: derste '## {exercise.Section.Trim()}' başlığı yok.");
         }
 
-        if (!ExerciseLanguages.Contains(exercise.Language))
+        var allowedKinds = ExerciseCheckKinds.GetValueOrDefault(exercise.Language);
+        if (allowedKinds is null)
         {
-            errors.Add($"{where}: language {string.Join(" ya da ", ExerciseLanguages)} olmalı.");
+            errors.Add($"{where}: language {string.Join(", ", ExerciseCheckKinds.Keys)} değerlerinden biri olmalı.");
+        }
+
+        // HTML önizlemesinde çalışan gizli bir kod yoktur; hazırlık yalnızca betik ve SQL alıştırmalarında anlamlı.
+        if (exercise.Language == "html" && !string.IsNullOrWhiteSpace(exercise.Setup))
+        {
+            errors.Add($"{where}: html alıştırmalarında setup kullanılmaz.");
         }
 
         if (exercise.Checks.Count == 0)
@@ -117,17 +132,31 @@ public static partial class ContentLoader
             var label = $"{where} › denetim {index + 1}";
             Require(check.Name, label, "name", errors);
 
-            var kinds = new (string Kind, string? Value)[] { ("test", check.Test), ("output", check.Output), ("pattern", check.Pattern) }
+            var kinds = new (string Kind, string? Value)[]
+                {
+                    ("test", check.Test), ("output", check.Output), ("pattern", check.Pattern), ("result", check.Result), ("fails", check.Fails),
+                }
                 .Where(pair => pair.Value is not null)
                 .ToList();
 
             if (kinds.Count != 1 || string.IsNullOrWhiteSpace(kinds[0].Value))
             {
-                errors.Add($"{label}: test, output ve pattern alanlarından yalnızca biri dolu olmalı.");
+                errors.Add($"{label}: test, output, pattern, result ve fails alanlarından yalnızca biri dolu olmalı.");
                 continue;
             }
 
             var (kind, value) = kinds[0];
+
+            if (allowedKinds is not null && !allowedKinds.Contains(kind))
+            {
+                errors.Add($"{label}: {exercise.Language} alıştırmalarında '{kind}' denetimi kullanılamaz ({string.Join(", ", allowedKinds)}).");
+                continue;
+            }
+
+            if (kind == "result" && value!.Trim() is not ("ordered" or "unordered"))
+            {
+                errors.Add($"{label}: result 'ordered' (sıra önemli) ya da 'unordered' olmalı.");
+            }
 
             if (kind == "pattern")
             {
@@ -324,6 +353,12 @@ public static partial class ContentLoader
         public string? Output { get; set; }
 
         public string? Pattern { get; set; }
+
+        /// <summary>SQL: son sorgunun sonucu örnek çözümünkiyle aynı olmalı ("ordered" ya da "unordered").</summary>
+        public string? Result { get; set; }
+
+        /// <summary>SQL: hata vermesi gereken komut (ör. kısıtı çiğneyen INSERT).</summary>
+        public string? Fails { get; set; }
     }
 
     private sealed class ExerciseTextFileYaml
