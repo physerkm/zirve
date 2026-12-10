@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, SquareTerminal } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Markdown } from '@/components/Markdown';
@@ -15,18 +15,14 @@ const ExercisePanel = lazy(() => import('./ExercisePanel'));
 
 const messages = defineMessages({
   tr: {
-    steps: 'Dersin adımları',
-    step: (n: number, total: number) => `Adım ${n} / ${total}`,
-    goToStep: (n: number, title: string) => `Adım ${n}: ${title}`,
+    step: 'Adım',
     solved: 'çözüldü',
     progress: (solved: number, total: number) => `${solved} / ${total} alıştırma çözüldü`,
     previousStep: 'Önceki adım',
     nextStep: 'Sonraki adım',
   },
   en: {
-    steps: 'Lesson steps',
-    step: (n: number, total: number) => `Step ${n} of ${total}`,
-    goToStep: (n: number, title: string) => `Step ${n}: ${title}`,
+    step: 'Step',
     solved: 'solved',
     progress: (solved: number, total: number) => `${solved} of ${total} exercises solved`,
     previousStep: 'Previous step',
@@ -46,7 +42,8 @@ interface LessonWithExercisesProps {
   content: string;
   exercises: LessonExercise[];
   breadcrumb: ReactNode;
-  header: ReactNode;
+  /** Ders başlığını çizer; verilen öğe başlığın bilgi satırının sağ ucuna konur. */
+  renderHeader: (aside: ReactNode) => ReactNode;
   footer: ReactNode;
 }
 
@@ -62,9 +59,10 @@ function readSolved(key: string): number[] {
 /**
  * Alıştırması olan dersin düzeni: ders, alıştırma başına bir adıma bölünür. Her adımda solda dersin o
  * alıştırmaya ait bölümü, sağda alıştırmanın kendisi durur; dar ekranda alıştırma metnin altına gelir.
- * Ders tamamlama ve dersler arası gezinme son adımdadır.
+ * Adım göstergesi başlıkta; adımlar arasında altındaki düğmelerle ve paneldeki oklarla gezilir. Ders tamamlama
+ * ve dersler arası gezinme son adımdadır.
  */
-export default function LessonWithExercises({ lessonKey, content, exercises, breadcrumb, header, footer }: LessonWithExercisesProps) {
+export default function LessonWithExercises({ lessonKey, content, exercises, breadcrumb, renderHeader, footer }: LessonWithExercisesProps) {
   const t = useMessages(messages);
   const split = useMediaQuery(SPLIT_QUERY);
   const [params, setParams] = useSearchParams();
@@ -105,6 +103,27 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
 
   const previous = current > 0 ? () => goTo(current - 1) : undefined;
   const next = isLast ? undefined : () => goTo(current + 1);
+  const stepSolved = solved.includes(step.exercise);
+
+  // Başlığın bilgi satırının sağ ucundaki küçük adım göstergesi; adımın alıştırması çözüldüyse sayı yeşil yuvarlak içindedir.
+  const indicator = (
+    <p className="flex items-center gap-1 text-sm text-muted tabular-nums" title={t.progress(solved.length, exercises.length)}>
+      {t.step}
+      <span
+        className={cn(
+          'inline-flex size-6 items-center justify-center rounded-full font-semibold',
+          stepSolved ? 'bg-emerald-700 text-white' : 'border border-border-strong text-fg',
+        )}
+      >
+        {current + 1}
+      </span>
+      / {steps.length}
+      <span className="sr-only">
+        {stepSolved && `(${t.solved}) `}
+        {t.progress(solved.length, exercises.length)}
+      </span>
+    </p>
+  );
 
   const panel = (variant: 'side' | 'inline') => (
     <Suspense fallback={<div className={cn('animate-pulse rounded-xl bg-surface-2', variant === 'side' ? 'h-full' : 'h-96')} />}>
@@ -129,45 +148,7 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
 
       <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-8">
         <article className="mx-auto w-full max-w-3xl min-w-0 lg:mx-0 lg:max-w-none">
-          {header}
-
-          <nav aria-label={t.steps} className="mt-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-              <span className="font-medium tabular-nums">{t.step(current + 1, steps.length)}</span>
-              <span className="flex items-center gap-1.5 text-muted">
-                <SquareTerminal className="size-4" aria-hidden />
-                {t.progress(solved.length, exercises.length)}
-              </span>
-            </div>
-            <ol className="mt-3 flex gap-1.5">
-              {steps.map((item, index) => {
-                const done = solved.includes(item.exercise);
-                const active = index === current;
-                const title = exercises[item.exercise].title;
-                return (
-                  <li key={index} className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => goTo(index)}
-                      aria-current={active ? 'step' : undefined}
-                      aria-label={`${t.goToStep(index + 1, title)}${done ? ` (${t.solved})` : ''}`}
-                      title={title}
-                      className={cn(
-                        'flex h-8 w-full items-center justify-center rounded-md border text-xs font-medium tabular-nums transition-colors',
-                        active
-                          ? 'border-primary bg-primary text-primary-fg'
-                          : done
-                            ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-700 hover:bg-emerald-600/15 dark:text-emerald-400'
-                            : 'border-border bg-surface text-muted hover:border-border-strong hover:text-fg',
-                      )}
-                    >
-                      {done && !active ? <Check className="size-3.5" aria-hidden /> : index + 1}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
+          {renderHeader(indicator)}
 
           {step.chunks.map((chunk, index) =>
             chunks[chunk] ? (

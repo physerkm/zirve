@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronRight, CircleCheck } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import LessonWithExercises from '@/components/exercises/LessonWithExercises';
 import { Markdown } from '@/components/Markdown';
@@ -86,7 +86,8 @@ export default function LessonPage() {
     </nav>
   );
 
-  const header = (
+  // aside: bilgi satırının sağ ucuna konan ek öğe (alıştırmalı derslerde adım göstergesi).
+  const renderHeader = (aside?: ReactNode) => (
     <header className="border-b border-border pb-6">
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <LevelBadge level={data.level} />
@@ -97,6 +98,7 @@ export default function LessonPage() {
             {t.completed}
           </span>
         )}
+        {aside && <div className="ml-auto">{aside}</div>}
       </div>
       <h1 className="mt-3 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{data.title}</h1>
       <p className="mt-3 text-lg text-muted text-pretty">{data.summary}</p>
@@ -184,7 +186,7 @@ export default function LessonPage() {
           content={data.content}
           exercises={exercises}
           breadcrumb={breadcrumb}
-          header={header}
+          renderHeader={renderHeader}
           footer={footer}
         />
       </>
@@ -198,7 +200,7 @@ export default function LessonPage() {
 
       <div className="mt-6 grid gap-12 xl:grid-cols-[minmax(0,1fr)_16rem]">
         <article className="mx-auto w-full max-w-3xl min-w-0 xl:mx-0">
-          {header}
+          {renderHeader()}
 
           <Markdown playground className="mt-8">
             {data.content}
