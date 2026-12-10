@@ -1,0 +1,100 @@
+exercises:
+  - title: Your own timer$ Observable
+    instructions: |
+      Without a library, write `timer$(ms, value)`. The returned object has a `subscribe(observer)` method:
+
+      - On subscription, after `ms` milliseconds it calls `observer.next(value)` and then `observer.complete()`.
+      - `subscribe` returns `{ unsubscribe() }`; if `unsubscribe()` is called before the time is up, nothing is emitted.
+      - It is **lazy**: it starts when someone subscribes, not when `timer$` is called, and every subscriber gets its own timer.
+    checks:
+      - It emits the value and completes
+      - No value arrives after unsubscribe
+      - Every subscriber gets its own value
+    hints:
+      - 'Inside `subscribe`, set `const id = setTimeout(...)`; in the callback call `next` first, then `complete`.'
+      - 'Cleanup: `return { unsubscribe: () => clearTimeout(id) };`'
+    starter: |
+      function timer$(ms, value) {
+        return {
+          subscribe(observer) {
+            // Set the timer here and return a way to clean it up.
+          },
+        };
+      }
+
+      timer$(100, 'hello').subscribe({
+        next: (v) => console.log('value', v),
+        complete: () => console.log('completed'),
+      });
+    solution: |
+      function timer$(ms, value) {
+        return {
+          subscribe(observer) {
+            const id = setTimeout(() => {
+              observer.next?.(value);
+              observer.complete?.();
+            }, ms);
+            return { unsubscribe: () => clearTimeout(id) };
+          },
+        };
+      }
+
+      timer$(100, 'hello').subscribe({
+        next: (v) => console.log('value', v),
+        complete: () => console.log('completed'),
+      });
+
+  - title: map and filter operators
+    instructions: |
+      An operator is a function that takes an Observable and returns a **new** Observable. Write two operators that work with the provided `of$` and `pipe$`:
+
+      - `map$(fn)`: transforms every value with `fn(value)`.
+      - `filter$(predicate)`: passes only the values for which `predicate(value)` is true.
+
+      Both must have the shape `(source$) => ({ subscribe(observer) { ... } })` and pass `complete` downstream.
+      `collect$(source$)` returns a Promise that resolves with all the values as an array once the source completes.
+    checks:
+      - map$ transforms the values
+      - filter$ filters the values
+      - The operators combine with pipe$
+      - The source is unchanged; every operator returns a new Observable
+    hints:
+      - 'When the new Observable is subscribed to, it subscribes to the source and puts its own `next` in between.'
+      - 'Pass completion downstream with `complete: () => observer.complete?.()`; otherwise `collect$` never finishes.'
+
+  - title: The essence of debounceTime
+    instructions: |
+      In a search box, `debounceTime(300)` emits **only the latest** value once the user has stopped typing for 300 ms.
+      Write the same idea as a plain function: `debounce(fn, ms)` returns a new function; if that function is called repeatedly,
+      it calls `fn` once, `ms` milliseconds after the last call, **with the last arguments**.
+    checks:
+      - On rapid calls fn runs once, with the last value
+      - It does not run before the time is up
+      - Calls spaced apart each run
+    hints:
+      - 'Keep the timer id in a closure: `let timer;`'
+      - 'On every call, first `clearTimeout(timer)`, then set a new `setTimeout`.'
+    starter: |
+      function debounce(fn, ms) {
+        return (...args) => fn(...args);
+      }
+
+      const search = debounce((term) => console.log('searching:', term), 50);
+      search('j');
+      search('ja');
+      search('jav');
+      search('java');
+    solution: |
+      function debounce(fn, ms) {
+        let timer;
+        return (...args) => {
+          clearTimeout(timer);
+          timer = setTimeout(() => fn(...args), ms);
+        };
+      }
+
+      const search = debounce((term) => console.log('searching:', term), 50);
+      search('j');
+      search('ja');
+      search('jav');
+      search('java');

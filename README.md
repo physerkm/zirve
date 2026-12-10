@@ -64,6 +64,7 @@ content/
   tracks.yaml                        yollar ve bölümler (sıra = dosyadaki sıra)
   lessons/{yol}/{bölüm}/NN-slug.md    ders: YAML ön bilgi + Markdown
   quizzes/{yol}/NN-slug.yaml          test
+  exercises/{yol}/{bölüm}/NN-slug.yaml derse bağlı alıştırmalar (dersle aynı ad)
   problems/NNN-slug.md                problem: ön bilgi + tanım + İpuçları + Çözüm + Testler
 ```
 
@@ -96,6 +97,33 @@ questions:
     why: Neden doğru olduğunun açıklaması.
 ```
 
+**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Geniş ekranda ders metni solda, alıştırma sağda durur; dar ekranda bölümün sonunda açılan bir kart olur. Kod tarayıcıda, ağ erişimi kapalı bir Web Worker'da çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. Yalnızca `javascript` ve `typescript` desteklenir.
+
+```yaml
+exercises:
+  - section: Closure                 # dersteki "## Closure" başlığı
+    title: Sayaç fabrikası
+    language: javascript             # varsayılan; typescript'te "Tip hatası yok" denetimi kendiliğinden eklenir
+    instructions: |                  # Markdown
+      `createCounter` fonksiyonunu yaz...
+    starter: |                       # başlangıç kodu; en az bir denetimde kalmalı
+      function createCounter(start = 0) {}
+    solution: |                      # örnek çözüm; bütün denetimlerden geçmeli
+      ...
+    setup: |                         # isteğe bağlı, görünmeyen hazırlık kodu (ör. sahte fetch)
+      ...
+    checks:                          # her denetimde test, output ya da pattern'dan yalnızca biri
+      - name: increment yeni değeri döndürüyor
+        test: createCounter().increment() === 1     # kullanıcının kapsamında çalışan JS ifadesi (await kullanılabilir)
+      - name: Çıktı doğru
+        output: '[ 0, 1, 2 ]'                       # konsol çıktısı (Node.js biçiminde)
+      - name: var kullanılmıyor
+        pattern: '^(?![\s\S]*\bvar\b)'              # kodda aranan düzenli ifade
+    hints: [İlk ipucu, İkinci ipucu]
+```
+
+Kod katı kipte (`'use strict'`) çalışır ve bekleyen zamanlayıcılar bitene kadar beklenir; denetimler ondan sonra çalışır. Kodu ve denetimleri içeren ifadeler YAML'da `: ` içeriyorsa tırnak ya da `|-` bloğu kullanın. `npm --prefix web test`, her çözümün bütün denetimlerden geçtiğini ve her başlangıç kodunun en az birinde kaldığını doğrular.
+
 **Problem** (`problems/001-iki-sayinin-toplami.md`): ön bilgide imza (`function`, `params`, `returns`) ve karşılaştırma kipi (`exact`, `unordered`, `unordered-nested`) tanımlanır; başlangıç kodları her dil için bu imzadan üretilir. Gövdede `## İpuçları`, `## Çözüm` (içinde ` ```csharp solution ` ve ` ```typescript solution ` blokları) ve `## Testler` (JSON) bölümleri bulunur. Sınıf tasarımı problemleri için `kind: class` kullanılır; örnek: `problems/014-min-yigin.md`.
 
 Desteklenen tipler: `int`, `long`, `double`, `bool`, `string`, `char`, `T[]`, `List<T>`, `ListNode`, `TreeNode`.
@@ -111,8 +139,11 @@ content/en/
   tracks.yaml                        yolların ve bölümlerin İngilizce başlık ve açıklamaları (slug ile eşleşir)
   lessons/{yol}/{bölüm}/NN-slug.md    ön bilgide yalnızca title ve summary + Markdown
   quizzes/{yol}/NN-slug.yaml          title, description, questions: [{ q, options, why }] (sıra ve şık sayısı aynı)
+  exercises/{yol}/{bölüm}/NN-slug.yaml exercises: [{ title, instructions, checks: [ad], hints, starter?, solution? }] (sıra aynı)
   problems/NNN-slug.md                ön bilgide yalnızca title + tanım + "## Hints" + "## Solution" (Testler yok)
 ```
+
+- Alıştırma çevirisinde kod verilmezse Türkçe kod kullanılır; verilirse (yorum ve metinleri çevrilmiş) o kod da aynı denetimlerle sınanır. Alıştırması olan bir dersin İngilizcesinde `## ` başlık sayısı Türkçesiyle aynı olmalıdır.
 
 - Problem çevirisindeki ` ```csharp solution ` ve ` ```typescript solution ` bloklarında yalnızca yorumlar çevrilir; testler kodun yorumlar dışında Türkçe çözümle aynı kaldığını doğrular.
 - Karşılığı olmayan ya da yapısı tutmayan (soru/şık/ipucu sayısı farklı) bir çeviri dosyası içerik hatasıdır. Çevirisi olmayan içerik İngilizce sitede Türkçe görünür; ancak test paketi her içeriğin çevrilmiş olmasını bekler, bu yüzden yeni bir ders, test ya da problem eklerken İngilizcesini de ekleyin.
@@ -125,7 +156,7 @@ content/en/
 - **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri.
 - **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
 - **API entegrasyon testleri:** uygulama bellekte, gerçek PostgreSQL'e karşı ayağa kalkar (her test sınıfı için tek kullanımlık veritabanı). Sunucu adresi `ZIRVE_TEST_DB` ortam değişkeniyle verilir; yoksa yerel geliştirme veritabanı kullanılır, ona da ulaşılamazsa bu testler atlanır.
-- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar.
+- **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcısı ve bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`).
 
 CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştırır.
 

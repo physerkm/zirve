@@ -18,6 +18,7 @@ namespace Zirve.Api.Content;
 ///   tracks.yaml                         yollar ve bölümler (sıra = dosyadaki sıra)
 ///   lessons/{yol}/{bölüm}/NN-slug.md     ön bilgi (YAML) + Markdown
 ///   quizzes/{yol}/NN-slug.yaml           test soruları
+///   exercises/{yol}/{bölüm}/NN-slug.yaml derse bağlı alıştırmalar (bkz. ContentLoader.Exercises.cs)
 ///   problems/NNN-slug.md                 ön bilgi + tanım + İpuçları + Çözüm + Testler
 ///   en/                                  İngilizce çeviriler (bkz. ContentLoader.English.cs)
 /// </code>
@@ -52,6 +53,7 @@ public static partial class ContentLoader
         var quizzes = LoadQuizzes(root, tracks, errors);
         var problems = LoadProblems(root, errors);
         (tracks, quizzes, problems) = ApplyEnglish(root, tracks, quizzes, problems, errors);
+        tracks = AttachExercises(root, tracks, errors);
 
         if (errors.Count > 0)
         {

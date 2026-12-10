@@ -1,0 +1,180 @@
+exercises:
+  - section: Parçalar
+    title: Çıktıyı tahmin et
+    instructions: |
+      Aşağıdaki kodu **çalıştırmadan** çıktının sırasını tahmin et ve `prediction` dizisine yaz. Sonra "Kontrol et"e bas.
+
+      ```javascript
+      console.log('1');
+      setTimeout(() => console.log('2'), 0);
+      queueMicrotask(() => console.log('3'));
+      Promise.resolve()
+        .then(() => console.log('4'))
+        .then(() => console.log('5'));
+      (async () => {
+        console.log('6');
+        await null;
+        console.log('7');
+      })();
+      console.log('8');
+      ```
+
+      Yöntem: önce eşzamanlı satırlar, sonra mikro görevler (eklenme sırasıyla, zincirleri izleyerek), en son makro görevler.
+    starter: |
+      // Her çıktıyı sırasıyla yaz, ör. ['1', '2', ...]
+      const prediction = [];
+    solution: |
+      const prediction = ['1', '6', '8', '3', '4', '7', '5', '2'];
+    checks:
+      - name: Sekiz çıktının hepsi yazılmış
+        test: prediction.length === 8
+      - name: Eşzamanlı satırlar önce (1, 6, 8)
+        test: prediction.slice(0, 3).map(String).join(' ') === '1 6 8'
+      - name: Makro görev en sonda (2)
+        test: String(prediction.at(-1)) === '2'
+      - name: Sıra tamamen doğru
+        test: prediction.map(String).join(' ') === '1 6 8 3 4 7 5 2'
+    hints:
+      - 'Async fonksiyon, ilk `await`''e kadar eşzamanlı çalışır: `6`, `8`''den önce yazılır.'
+      - 'Mikro görev kuyruğu başta `3`, `4` ve `await` sonrası (`7`) ile dolar. `5`, ancak `4` çalıştıktan sonra kuyruğa girer.'
+
+  - section: Promise
+    title: wait fonksiyonu
+    instructions: |
+      `wait(ms, value)` fonksiyonunu yaz: `ms` milisaniye sonra `value` ile yerine getirilen bir **Promise** döndürsün.
+      `value` verilmezse Promise `undefined` ile tamamlansın.
+    starter: |
+      function wait(ms, value) {
+        // new Promise ve setTimeout kullan.
+      }
+
+      wait(100, 'hazır').then((result) => console.log(result));
+    solution: |
+      function wait(ms, value) {
+        return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+      }
+
+      wait(100, 'hazır').then((result) => console.log(result));
+    checks:
+      - name: Promise döndürüyor
+        test: wait(1) instanceof Promise
+      - name: Verilen değerle tamamlanıyor
+        test: (await wait(10, 'tamam')) === 'tamam'
+      - name: Belirtilen süre kadar bekliyor
+        test: await (async () => { const start = Date.now(); await wait(50); return Date.now() - start >= 45; })()
+    hints:
+      - '`new Promise((resolve) => { ... })` içinde `setTimeout` kur ve süre dolunca `resolve(value)` çağır.'
+
+  - section: Promise
+    title: Promise.all'ı kendin yaz
+    instructions: |
+      Mülakat klasiği: `Promise.all` kullanmadan `all(items)` fonksiyonunu yaz.
+
+      - Bütün öğeler tamamlanınca sonuçları **girdi sırasıyla** içeren bir diziyle tamamlansın (tamamlanma sırasıyla değil).
+      - Öğelerden biri reddedilirse hemen o hatayla reddedilsin.
+      - Promise olmayan değerler de kabul edilsin; boş dizide hemen `[]` dönsün.
+    starter: |
+      function all(items) {
+        return new Promise((resolve, reject) => {
+          // Sonuçları indeksle sakla, tamamlananları say.
+        });
+      }
+    solution: |
+      function all(items) {
+        return new Promise((resolve, reject) => {
+          const results = new Array(items.length);
+          let remaining = items.length;
+          if (remaining === 0) return resolve(results);
+
+          items.forEach((item, index) => {
+            Promise.resolve(item).then((value) => {
+              results[index] = value;
+              remaining -= 1;
+              if (remaining === 0) resolve(results);
+            }, reject);
+          });
+        });
+      }
+    checks:
+      - name: Sonuçlar girdi sırasıyla geliyor
+        test: (await all([wait(30, 'yavaş'), Promise.resolve('hızlı'), 3])).join(',') === 'yavaş,hızlı,3'
+      - name: Boş dizi hemen [] ile tamamlanıyor
+        test: (await all([])).length === 0
+      - name: İlk ret ile reddediliyor
+        test: await all([wait(50, 1), failing]).then(() => false, (error) => error.message === 'hata')
+      - name: Promise.all kullanılmamış
+        pattern: '^(?![\s\S]*Promise\.all\b)'
+    setup: |
+      const wait = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+      // Reddedilen bir Promise gibi davranır; ama yalnızca biri then ile dinlediğinde reddeder.
+      const failing = { then: (resolve, reject) => setTimeout(() => reject(new Error('hata')), 10) };
+    hints:
+      - 'Her öğeyi `Promise.resolve(item)` ile Promise''e çevir; böylece düz değerler de çalışır.'
+      - 'Sonucu `results[index] = value` ile yaz ve kalan sayısını azalt; sıfıra inince `resolve(results)`.'
+      - 'Her `then` çağrısına ikinci argüman olarak `reject` ver.'
+
+  - section: async / await
+    title: forEach içinde await
+    instructions: |
+      `saveAll` her öğeyi kaydedip `'bitti'` döndürmeli; ama `forEach` dönen Promise'leri beklemediği için kayıtlar bitmeden dönüyor.
+      Fonksiyonu, **bütün kayıtlar bittikten sonra** dönecek şekilde düzelt. `save(item)` hazır verilmiştir ve kaydedilenler `saved` dizisine eklenir.
+    setup: |
+      const saved = [];
+      const save = (item) => new Promise((resolve) => setTimeout(() => { saved.push(item); resolve(); }, 10));
+    starter: |
+      async function saveAll(items) {
+        items.forEach(async (item) => {
+          await save(item);
+        });
+        return 'bitti';
+      }
+
+      saveAll(['a', 'b', 'c']).then((result) => console.log(result, saved));
+    solution: |
+      async function saveAll(items) {
+        for (const item of items) {
+          await save(item);
+        }
+        return 'bitti';
+      }
+
+      saveAll(['a', 'b', 'c']).then((result) => console.log(result, saved));
+    checks:
+      - name: Döndüğünde bütün öğeler kaydedilmiş
+        test: await (async () => { saved.length = 0; await saveAll(['a', 'b', 'c']); return saved.length === 3; })()
+      - name: Öğeler sırayla kaydediliyor
+        test: await (async () => { saved.length = 0; await saveAll(['x', 'y', 'z']); return saved.join('') === 'xyz'; })()
+    hints:
+      - '`for (const item of items) { await save(item); }` sırayla bekler.'
+      - 'Eşzamanlı istersen: `await Promise.all(items.map((item) => save(item)));`'
+
+  - section: async / await
+    title: Zaman aşımı
+    instructions: |
+      `withTimeout(promise, ms)` fonksiyonunu yaz: `promise` `ms` milisaniye içinde sonuçlanırsa onun sonucunu döndürsün,
+      sonuçlanmazsa `Error('Zaman aşımı')` ile reddedilsin. İpucu: dersteki birleştiriciler tablosuna bak.
+    setup: |
+      const wait = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+    starter: |
+      function withTimeout(promise, ms) {
+        return promise;
+      }
+
+      withTimeout(wait(500, 'yavaş'), 100).then(console.log, (error) => console.log(error.message));
+    solution: |
+      function withTimeout(promise, ms) {
+        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Zaman aşımı')), ms));
+        return Promise.race([promise, timeout]);
+      }
+
+      withTimeout(wait(500, 'yavaş'), 100).then(console.log, (error) => console.log(error.message));
+    checks:
+      - name: Zamanında biten Promise'in sonucu dönüyor
+        test: (await withTimeout(wait(10, 'hızlı'), 100)) === 'hızlı'
+      - name: Geç kalan Promise zaman aşımıyla reddediliyor
+        test: await withTimeout(wait(300, 'yavaş'), 30).then(() => false, (error) => error instanceof Error)
+      - name: Zaman aşımı beklenenden önce oluşmuyor
+        test: await (async () => { const start = Date.now(); await withTimeout(wait(300), 60).catch(() => {}); return Date.now() - start >= 55 && Date.now() - start < 250; })()
+    hints:
+      - '`Promise.race`, ilk sonuçlanan Promise''in sonucunu alır.'
+      - 'İkinci yarışmacı, `ms` sonra reddedilen bir Promise olsun.'

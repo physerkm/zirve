@@ -104,6 +104,30 @@ export interface LessonDetail {
   position: number;
   total: number;
   completed: boolean;
+  /** Eski statik dışa aktarımlarda bulunmayabilir. */
+  exercises?: LessonExercise[];
+}
+
+export type ExerciseLanguage = 'javascript' | 'typescript';
+
+/** test: doğru olması gereken ifade; output: beklenen konsol çıktısı; pattern: kodda aranan düzenli ifade. */
+export interface ExerciseCheck {
+  name: string;
+  kind: 'test' | 'output' | 'pattern';
+  value: string;
+}
+
+export interface LessonExercise {
+  /** Dersteki "## " başlıklarının 0 tabanlı sırası. */
+  section: number;
+  title: string;
+  language: ExerciseLanguage;
+  instructions: string;
+  starter: string;
+  solution: string;
+  setup?: string | null;
+  checks: ExerciseCheck[];
+  hints: string[];
 }
 
 // ------------------------------------------------------------------ testler (quiz)

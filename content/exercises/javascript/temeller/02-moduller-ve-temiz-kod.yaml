@@ -1,0 +1,186 @@
+exercises:
+  - section: Modüler tasarım
+    title: Bağımlılığı dışarıdan al
+    instructions: |
+      `placeOrder` global bir `http` nesnesine ve sistem saatine kilitli; test etmek için gerçek ağa istek atmak gerekiyor.
+      Yerine `createOrderService({ http, now })` adında bir fabrika fonksiyonu yaz:
+
+      - `http` ve `now` parametre olarak gelsin; `now` verilmezse `() => new Date()` kullanılsın.
+      - Dönen nesnenin `placeOrder(order)` metodu `http.post('/orders', ...)` çağırsın ve onun sonucunu döndürsün.
+      - Gönderilen gövde, siparişin alanlarına ek olarak `createdAt: now().toISOString()` içersin.
+    starter: |
+      const http = {
+        post: () => {
+          throw new Error('Gerçek ağ isteği! Testte bundan kaçınmak istiyoruz.');
+        },
+      };
+
+      function placeOrder(order) {
+        return http.post('/orders', { ...order, createdAt: new Date().toISOString() });
+      }
+    solution: |
+      function createOrderService({ http, now = () => new Date() }) {
+        return {
+          placeOrder: (order) => http.post('/orders', { ...order, createdAt: now().toISOString() }),
+        };
+      }
+
+      const fakeHttp = { post: (url, body) => ({ url, body }) };
+      const service = createOrderService({ http: fakeHttp, now: () => new Date('2026-01-01T00:00:00Z') });
+      console.log(service.placeOrder({ id: 7 }));
+    checks:
+      - name: placeOrder verilen http istemcisiyle /orders adresine gönderiyor
+        test: |
+          (() => {
+            const calls = [];
+            const http = { post: (url, body) => { calls.push({ url, body }); return 'tamam'; } };
+            const result = createOrderService({ http, now: () => new Date() }).placeOrder({ id: 7 });
+            return result === 'tamam' && calls.length === 1 && calls[0].url === '/orders' && calls[0].body.id === 7;
+          })()
+      - name: createdAt verilen saatten geliyor
+        test: |
+          (() => {
+            let body;
+            const http = { post: (url, sent) => { body = sent; } };
+            createOrderService({ http, now: () => new Date('2026-01-01T00:00:00Z') }).placeOrder({ id: 1 });
+            return body.createdAt === '2026-01-01T00:00:00.000Z';
+          })()
+      - name: now verilmezse sistem saati kullanılıyor
+        test: |
+          (() => {
+            let body;
+            createOrderService({ http: { post: (url, sent) => { body = sent; } } }).placeOrder({});
+            return Math.abs(new Date(body.createdAt) - Date.now()) < 5000;
+          })()
+    hints:
+      - 'Parametreyi yapı bozma ile al ve varsayılan değer ver: `function createOrderService({ http, now = () => new Date() })`.'
+      - 'Fonksiyon `{ placeOrder: (order) => ... }` biçiminde bir nesne döndürmeli.'
+
+  - section: Yeniden kullanılabilir kod
+    title: pipe ile kompozisyon
+    instructions: |
+      `pipe(...fns)` fonksiyonunu yaz: aldığı fonksiyonları soldan sağa sırayla uygulayan **yeni bir fonksiyon** döndürsün.
+      `pipe(f, g)(x)`, `g(f(x))` ile aynı sonucu vermeli; hiç fonksiyon verilmezse değeri olduğu gibi döndürmeli.
+
+      Sonra `slugify`'ı `pipe` kullanarak tanımla: baştaki ve sondaki boşlukları at, küçük harfe çevir, boşlukları `-` yap.
+    starter: |
+      function pipe(...fns) {
+        // fns'i sırayla uygulayan bir fonksiyon döndür.
+      }
+
+      function slugify(text) {
+        let result = text.trim();
+        result = result.toLowerCase();
+        result = result.replace(/\s+/g, '-');
+        return result;
+      }
+
+      console.log(slugify('  Merhaba Dünya  '));
+    solution: |
+      const pipe = (...fns) => (x) => fns.reduce((acc, fn) => fn(acc), x);
+
+      const slugify = pipe(
+        (s) => s.trim(),
+        (s) => s.toLowerCase(),
+        (s) => s.replace(/\s+/g, '-'),
+      );
+
+      console.log(slugify('  Merhaba Dünya  '));
+    checks:
+      - name: pipe fonksiyonları soldan sağa uyguluyor
+        test: pipe((x) => x + 1, (x) => x * 2)(3) === 8
+      - name: Fonksiyon verilmezse değer olduğu gibi dönüyor
+        test: pipe()(5) === 5
+      - name: slugify doğru çalışıyor
+        test: slugify('  Merhaba Dünya  ') === 'merhaba-dünya'
+      - name: slugify pipe ile kurulmuş
+        pattern: 'slugify\s*=\s*pipe\('
+    hints:
+      - '`Array.prototype.reduce` tam bu iş için: başlangıç değeri `x`, her adımda `fn(acc)`.'
+      - '`const slugify = pipe(adım1, adım2, adım3);` biçiminde tanımla.'
+
+  - section: Okunabilirlik
+    title: Girdiyi değiştirmeden sırala
+    instructions: |
+      `sortedCopy(scores)` puanları küçükten büyüğe sıralanmış olarak döndürmeli. Şu anki kodda iki hata var:
+
+      1. `sort()` diziyi **yerinde** değiştiriyor; çağıranın dizisi bozuluyor.
+      2. Karşılaştırma fonksiyonu olmadan `sort()` sayıları metin gibi sıralıyor (`10`, `9`'dan önce gelir).
+
+      İkisini de düzelt.
+    starter: |
+      function sortedCopy(scores) {
+        return scores.sort();
+      }
+
+      const scores = [10, 9, 1, 25];
+      console.log(sortedCopy(scores), scores);
+    solution: |
+      function sortedCopy(scores) {
+        return [...scores].sort((a, b) => a - b);
+      }
+
+      const scores = [10, 9, 1, 25];
+      console.log(sortedCopy(scores), scores);
+    checks:
+      - name: Sayılar sayısal olarak sıralanıyor
+        test: sortedCopy([10, 9, 1, 25]).join(',') === '1,9,10,25'
+      - name: Girdi dizisi değişmiyor
+        test: (() => { const input = [3, 1, 2]; sortedCopy(input); return input.join(',') === '3,1,2'; })()
+      - name: Yeni bir dizi döndürülüyor
+        test: (() => { const input = [2, 1]; return sortedCopy(input) !== input; })()
+    hints:
+      - 'Sayısal karşılaştırma: `(a, b) => a - b`.'
+      - 'Önce kopyala (`[...scores]`) ya da ES2023 `toSorted` metodunu kullan.'
+
+  - section: Kod kokuları ve refaktör
+    title: Refaktör, davranış aynı kalsın
+    instructions: |
+      Okunması zor `calc(o, t)` fonksiyonunu, **aynı davranışla** `orderTotal(order, { isMember })` olarak yeniden yaz:
+
+      - Üye indirimi %10; ara toplam 500'ün altındaysa 39,9 kargo eklenir.
+      - Sipariş yoksa ya da ürünü yoksa sonuç 0.
+      - Sihirli sayılar yerine adlandırılmış sabitler, iç içe `if`'ler yerine erken dönüş kullan.
+    starter: |
+      function calc(o, t) {
+        let r = 0;
+        if (o) {
+          if (o.items.length > 0) {
+            for (let i = 0; i < o.items.length; i++) r += o.items[i].price * o.items[i].quantity;
+            if (t === 1) r = r * 0.9;
+            if (r < 500) r += 39.9;
+          }
+        }
+        return r;
+      }
+
+      console.log(calc({ items: [{ price: 100, quantity: 3 }] }, 1));
+    solution: |
+      const MEMBER_DISCOUNT = 0.1;
+      const FREE_SHIPPING_THRESHOLD = 500;
+      const SHIPPING_FEE = 39.9;
+
+      const subtotal = (items) => items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+      function orderTotal(order, { isMember = false } = {}) {
+        if (!order?.items.length) return 0;
+        const total = subtotal(order.items) * (isMember ? 1 - MEMBER_DISCOUNT : 1);
+        return total < FREE_SHIPPING_THRESHOLD ? total + SHIPPING_FEE : total;
+      }
+
+      console.log(orderTotal({ items: [{ price: 100, quantity: 3 }] }, { isMember: true }));
+    checks:
+      - name: Üyeye indirim ve kargo uygulanıyor
+        test: 'Math.abs(orderTotal({ items: [{ price: 100, quantity: 3 }] }, { isMember: true }) - 309.9) < 1e-9'
+      - name: Üye olmayan indirim almıyor
+        test: 'Math.abs(orderTotal({ items: [{ price: 100, quantity: 3 }] }) - 339.9) < 1e-9'
+      - name: 500 ve üzerinde kargo yok
+        test: 'orderTotal({ items: [{ price: 200, quantity: 3 }] }) === 600'
+      - name: Boş sipariş ve sipariş yokken 0
+        test: 'orderTotal({ items: [] }) === 0 && orderTotal(null) === 0'
+      - name: Sihirli sayılar adlandırılmış sabitlere taşındı
+        pattern: 'const\s+[A-Z_]+\s*=\s*500'
+    hints:
+      - 'İlk satırda geçersiz durumu ele: `if (!order?.items.length) return 0;`'
+      - 'Ara toplamı `reduce` ile ayrı, saf bir fonksiyonda hesapla.'
+      - 'Sabit örneği: `const FREE_SHIPPING_THRESHOLD = 500;`'

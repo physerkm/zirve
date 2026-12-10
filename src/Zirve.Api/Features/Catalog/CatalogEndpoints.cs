@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Zirve.Api.Data;
@@ -55,7 +56,26 @@ public sealed record LessonDetail(
     LessonLink? Next,
     int Position,
     int Total,
-    bool Completed);
+    bool Completed,
+    IReadOnlyList<LessonExercise> Exercises);
+
+/// <summary>
+/// Dersin bir bölümüne bağlı alıştırma; tarayıcıda çalıştırılır ve denetlenir. Section, dersteki "## " başlıklarının
+/// 0 tabanlı sırasıdır.
+/// </summary>
+public sealed record LessonExercise(
+    int Section,
+    string Title,
+    string Language,
+    string Instructions,
+    string Starter,
+    string Solution,
+    string? Setup,
+    IReadOnlyList<LessonExerciseCheck> Checks,
+    IReadOnlyList<string> Hints);
+
+/// <summary>Kind: test (doğru olması gereken ifade), output (beklenen çıktı) ya da pattern (kodda aranan düzenli ifade).</summary>
+public sealed record LessonExerciseCheck(string Name, string Kind, string Value);
 
 public sealed record LessonProgressRequest(bool Completed);
 
@@ -234,7 +254,8 @@ public static class CatalogEndpoints
                 l.Minutes,
                 l.Level,
                 Content = en ? l.ContentEn : l.Content,
-                Track = new LessonLink(l.Track.Slug, en ? l.Track.TitleEn : l.Track.Title),
+                Exercises = en ? l.ExercisesEn : l.Exercises,
+                Track =new LessonLink(l.Track.Slug, en ? l.Track.TitleEn : l.Track.Title),
                 Module = new LessonLink(l.Module.Slug, en ? l.Module.TitleEn : l.Module.Title),
             })
             .FirstAsync(cancellationToken);
@@ -248,7 +269,8 @@ public static class CatalogEndpoints
             lesson.Track, lesson.Module,
             index > 0 ? new LessonLink(outline[index - 1].Slug, outline[index - 1].Title) : null,
             index < outline.Count - 1 ? new LessonLink(outline[index + 1].Slug, outline[index + 1].Title) : null,
-            index + 1, outline.Count, completed));
+            index + 1, outline.Count, completed,
+            JsonSerializer.Deserialize<List<LessonExercise>>(lesson.Exercises, JsonSerializerOptions.Web) ?? []));
     }
 
     private static async Task<Results<NoContent, NotFound>> SetLessonProgressAsync(

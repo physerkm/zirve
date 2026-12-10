@@ -1,0 +1,132 @@
+exercises:
+  - title: Predict the output
+    instructions: |
+      Predict the order of the output **without running** the code below, and write it into the `prediction` array. Then press "Check".
+
+      ```javascript
+      console.log('1');
+      setTimeout(() => console.log('2'), 0);
+      queueMicrotask(() => console.log('3'));
+      Promise.resolve()
+        .then(() => console.log('4'))
+        .then(() => console.log('5'));
+      (async () => {
+        console.log('6');
+        await null;
+        console.log('7');
+      })();
+      console.log('8');
+      ```
+
+      Method: synchronous lines first, then microtasks (in the order they were queued, following the chains), then macrotasks last.
+    checks:
+      - All eight outputs are written
+      - Synchronous lines come first (1, 6, 8)
+      - The macrotask comes last (2)
+      - The whole order is right
+    hints:
+      - 'An async function runs synchronously until its first `await`: `6` is printed before `8`.'
+      - 'The microtask queue starts with `3`, `4` and the code after `await` (`7`). `5` is queued only after `4` has run.'
+    starter: |
+      // Write each output in order, e.g. ['1', '2', ...]
+      const prediction = [];
+
+  - title: A wait function
+    instructions: |
+      Write `wait(ms, value)`: it returns a **Promise** that is fulfilled with `value` after `ms` milliseconds.
+      Without `value`, the Promise is fulfilled with `undefined`.
+    checks:
+      - It returns a Promise
+      - It is fulfilled with the given value
+      - It waits for the given time
+    hints:
+      - 'Inside `new Promise((resolve) => { ... })`, set a `setTimeout` and call `resolve(value)` when it fires.'
+    starter: |
+      function wait(ms, value) {
+        // Use new Promise and setTimeout.
+      }
+
+      wait(100, 'ready').then((result) => console.log(result));
+    solution: |
+      function wait(ms, value) {
+        return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+      }
+
+      wait(100, 'ready').then((result) => console.log(result));
+
+  - title: Write Promise.all yourself
+    instructions: |
+      An interview classic: write `all(items)` without using `Promise.all`.
+
+      - When every item is fulfilled, it is fulfilled with an array of results **in input order** (not completion order).
+      - If any item is rejected, it is rejected right away with that error.
+      - Values that are not Promises are accepted too; for an empty array it returns `[]` immediately.
+    checks:
+      - Results come back in input order
+      - An empty array is fulfilled with [] right away
+      - It is rejected on the first rejection
+      - Promise.all is not used
+    hints:
+      - 'Turn each item into a Promise with `Promise.resolve(item)` so plain values work too.'
+      - 'Store each result with `results[index] = value` and count down; at zero, `resolve(results)`.'
+      - 'Pass `reject` as the second argument to every `then` call.'
+    starter: |
+      function all(items) {
+        return new Promise((resolve, reject) => {
+          // Store the results by index and count the finished ones.
+        });
+      }
+
+  - title: await inside forEach
+    instructions: |
+      `saveAll` should save every item and return `'done'`, but `forEach` does not wait for the Promises it gets back, so the function returns before the saves finish.
+      Fix it so it returns **after every save has finished**. `save(item)` is provided, and saved items are pushed to the `saved` array.
+    checks:
+      - Every item is saved by the time it returns
+      - Items are saved in order
+    hints:
+      - '`for (const item of items) { await save(item); }` waits for each in turn.'
+      - 'If you want them concurrently: `await Promise.all(items.map((item) => save(item)));`'
+    starter: |
+      async function saveAll(items) {
+        items.forEach(async (item) => {
+          await save(item);
+        });
+        return 'done';
+      }
+
+      saveAll(['a', 'b', 'c']).then((result) => console.log(result, saved));
+    solution: |
+      async function saveAll(items) {
+        for (const item of items) {
+          await save(item);
+        }
+        return 'done';
+      }
+
+      saveAll(['a', 'b', 'c']).then((result) => console.log(result, saved));
+
+  - title: Timeout
+    instructions: |
+      Write `withTimeout(promise, ms)`: if `promise` settles within `ms` milliseconds it returns that result;
+      otherwise it is rejected with `Error('Timed out')`. Hint: look at the combinators table in the lesson.
+    checks:
+      - A Promise that finishes in time returns its result
+      - A late Promise is rejected with a timeout
+      - The timeout does not fire early
+    hints:
+      - '`Promise.race` takes the result of whichever Promise settles first.'
+      - 'Make the second contestant a Promise that is rejected after `ms`.'
+    starter: |
+      function withTimeout(promise, ms) {
+        return promise;
+      }
+
+      withTimeout(wait(500, 'slow'), 100).then(console.log, (error) => console.log(error.message));
+    solution: |
+      function withTimeout(promise, ms) {
+        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), ms));
+        return Promise.race([promise, timeout]);
+      }
+
+      withTimeout(wait(500, 'slow'), 100).then(console.log, (error) => console.log(error.message));
