@@ -88,6 +88,12 @@ public sealed class Lesson
     /// <summary><see cref="Content"/> alanının İngilizce karşılığı; çevirisi yoksa Türkçe metin yazılır.</summary>
     public string ContentEn { get; set; } = string.Empty;
 
+    /// <summary>Derse bağlı alıştırmalar; API'nin döndürdüğü biçimde JSON dizisi.</summary>
+    public string Exercises { get; set; } = "[]";
+
+    /// <summary><see cref="Exercises"/> alanının İngilizce karşılığı; çevirisi olmayan metinler Türkçe kalır.</summary>
+    public string ExercisesEn { get; set; } = "[]";
+
     public int Minutes { get; set; }
 
     public ContentLevel Level { get; set; }

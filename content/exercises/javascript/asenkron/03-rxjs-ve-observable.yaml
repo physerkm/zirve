@@ -1,0 +1,197 @@
+exercises:
+  - section: Observable nedir?
+    title: Kendi timer$ Observable'ın
+    instructions: |
+      Kütüphane kullanmadan `timer$(ms, value)` yaz. Dönen nesnenin `subscribe(observer)` metodu olsun:
+
+      - Abone olunca `ms` milisaniye sonra `observer.next(value)`, ardından `observer.complete()` çağrılsın.
+      - `subscribe`, `{ unsubscribe() }` döndürsün; süre dolmadan `unsubscribe()` çağrılırsa hiçbir şey yayılmasın.
+      - **Tembel** olsun: `timer$` çağrılınca değil, abone olununca başlasın; her abone kendi zamanlayıcısını alsın.
+    starter: |
+      function timer$(ms, value) {
+        return {
+          subscribe(observer) {
+            // Zamanlayıcıyı burada kur ve temizleme yolu döndür.
+          },
+        };
+      }
+
+      timer$(100, 'merhaba').subscribe({
+        next: (v) => console.log('değer', v),
+        complete: () => console.log('tamamlandı'),
+      });
+    solution: |
+      function timer$(ms, value) {
+        return {
+          subscribe(observer) {
+            const id = setTimeout(() => {
+              observer.next?.(value);
+              observer.complete?.();
+            }, ms);
+            return { unsubscribe: () => clearTimeout(id) };
+          },
+        };
+      }
+
+      timer$(100, 'merhaba').subscribe({
+        next: (v) => console.log('değer', v),
+        complete: () => console.log('tamamlandı'),
+      });
+    checks:
+      - name: Değeri yayıp tamamlanıyor
+        test: |-
+          await new Promise((resolve) => {
+            const values = [];
+            timer$(10, 'a').subscribe({ next: (v) => values.push(v), complete: () => resolve(values.join() === 'a') });
+            setTimeout(() => resolve(false), 200);
+          })
+      - name: unsubscribe sonrası değer gelmiyor
+        test: |-
+          await (async () => {
+            let received = false;
+            const subscription = timer$(20, 'x').subscribe({ next: () => { received = true; } });
+            subscription.unsubscribe();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            return received === false;
+          })()
+      - name: Her abone kendi değerini alıyor
+        test: |-
+          await (async () => {
+            const source$ = timer$(10, 'y');
+            const values = [];
+            source$.subscribe({ next: (v) => values.push(v) });
+            source$.subscribe({ next: (v) => values.push(v) });
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            return values.length === 2;
+          })()
+    hints:
+      - '`subscribe` içinde `const id = setTimeout(...)` kur; geri çağrıda önce `next`, sonra `complete`.'
+      - 'Temizleme: `return { unsubscribe: () => clearTimeout(id) };`'
+
+  - section: pipe ve operatörler
+    title: map ve filter operatörleri
+    instructions: |
+      Operatör, bir Observable alıp **yeni** bir Observable döndüren fonksiyondur. Hazır verilen `of$` ve `pipe$` ile çalışan iki operatör yaz:
+
+      - `map$(fn)`: her değeri `fn(value)` ile dönüştürür.
+      - `filter$(predicate)`: yalnızca `predicate(value)` doğru olan değerleri geçirir.
+
+      İkisi de `(source$) => ({ subscribe(observer) { ... } })` biçiminde olmalı ve `complete`'i aşağı iletmeli.
+      `collect$(source$)`, tamamlanınca bütün değerleri dizi olarak veren bir Promise döndürür.
+    setup: |
+      const of$ = (...values) => ({
+        subscribe(observer) {
+          for (const value of values) observer.next?.(value);
+          observer.complete?.();
+          return { unsubscribe() {} };
+        },
+      });
+      const pipe$ = (source$, ...operators) => operators.reduce((acc, operator) => operator(acc), source$);
+      const collect$ = (source$) =>
+        new Promise((resolve) => {
+          const values = [];
+          source$.subscribe({ next: (value) => values.push(value), complete: () => resolve(values) });
+        });
+    starter: |
+      const map$ = (fn) => (source$) => source$;
+
+      const filter$ = (predicate) => (source$) => source$;
+
+      collect$(pipe$(of$(1, 2, 3, 4), filter$((n) => n % 2 === 0), map$((n) => n * 10))).then(console.log);
+    solution: |
+      const map$ = (fn) => (source$) => ({
+        subscribe: (observer) =>
+          source$.subscribe({
+            next: (value) => observer.next?.(fn(value)),
+            complete: () => observer.complete?.(),
+          }),
+      });
+
+      const filter$ = (predicate) => (source$) => ({
+        subscribe: (observer) =>
+          source$.subscribe({
+            next: (value) => {
+              if (predicate(value)) observer.next?.(value);
+            },
+            complete: () => observer.complete?.(),
+          }),
+      });
+
+      collect$(pipe$(of$(1, 2, 3, 4), filter$((n) => n % 2 === 0), map$((n) => n * 10))).then(console.log);
+    checks:
+      - name: map$ değerleri dönüştürüyor
+        test: (await collect$(pipe$(of$(1, 2, 3), map$((n) => n * 2)))).join(',') === '2,4,6'
+      - name: filter$ değerleri süzüyor
+        test: (await collect$(pipe$(of$(1, 2, 3, 4), filter$((n) => n > 2)))).join(',') === '3,4'
+      - name: Operatörler pipe$ ile birleşiyor
+        test: (await collect$(pipe$(of$(1, 2, 3, 4), filter$((n) => n % 2 === 0), map$((n) => n * 10)))).join(',') === '20,40'
+      - name: Kaynak değişmiyor, her operatör yeni bir Observable döndürüyor
+        test: (() => { const source$ = of$(1); return map$((n) => n)(source$) !== source$; })()
+    hints:
+      - 'Yeni Observable abone olunduğunda kaynağa abone olur ve araya kendi `next` fonksiyonunu koyar.'
+      - '`complete: () => observer.complete?.()` ile tamamlanmayı aşağıya ilet; yoksa `collect$` hiç bitmez.'
+
+  - section: 'Klasik örnek: arama kutusu'
+    title: debounceTime'ın özü
+    instructions: |
+      Arama kutusundaki `debounceTime(300)`, kullanıcı yazmayı bırakıp 300 ms geçince **yalnızca son** değeri yayar.
+      Aynı fikri düz bir fonksiyonla yaz: `debounce(fn, ms)` yeni bir fonksiyon döndürsün; bu fonksiyon art arda çağrılırsa
+      yalnızca son çağrıdan `ms` milisaniye sonra, **son argümanlarla** `fn`'i bir kez çağırsın.
+    starter: |
+      function debounce(fn, ms) {
+        return (...args) => fn(...args);
+      }
+
+      const search = debounce((term) => console.log('aranıyor:', term), 50);
+      search('j');
+      search('ja');
+      search('jav');
+      search('java');
+    solution: |
+      function debounce(fn, ms) {
+        let timer;
+        return (...args) => {
+          clearTimeout(timer);
+          timer = setTimeout(() => fn(...args), ms);
+        };
+      }
+
+      const search = debounce((term) => console.log('aranıyor:', term), 50);
+      search('j');
+      search('ja');
+      search('jav');
+      search('java');
+    checks:
+      - name: Art arda çağrılarda fn yalnızca bir kez, son değerle çalışıyor
+        test: |-
+          await (async () => {
+            const calls = [];
+            const debounced = debounce((term) => calls.push(term), 20);
+            debounced('j');
+            debounced('ja');
+            debounced('java');
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            return calls.join() === 'java';
+          })()
+      - name: Süre dolmadan çağrılmıyor
+        test: |-
+          await (async () => {
+            const calls = [];
+            debounce(() => calls.push(1), 40)();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return calls.length === 0;
+          })()
+      - name: Aralıklı çağrıların her biri çalışıyor
+        test: |-
+          await (async () => {
+            const calls = [];
+            const debounced = debounce((term) => calls.push(term), 10);
+            debounced('a');
+            await new Promise((resolve) => setTimeout(resolve, 40));
+            debounced('b');
+            await new Promise((resolve) => setTimeout(resolve, 40));
+            return calls.join() === 'a,b';
+          })()
+    hints:
+      - 'Zamanlayıcı kimliğini closure içinde tut: `let timer;`'
+      - 'Her çağrıda önce `clearTimeout(timer)`, sonra yeni bir `setTimeout` kur.'

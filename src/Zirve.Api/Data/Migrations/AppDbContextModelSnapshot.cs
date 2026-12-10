@@ -238,6 +238,20 @@ namespace Zirve.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content_en");
 
+                    b.Property<string>("Exercises")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("exercises")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("ExercisesEn")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("exercises_en")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("Level")
                         .IsRequired()
                         .HasMaxLength(20)

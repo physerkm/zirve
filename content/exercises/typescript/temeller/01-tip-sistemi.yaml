@@ -1,0 +1,205 @@
+# TypeScript alıştırmalarında arayüz, denetimlere kendiliğinden "Tip hatası yok" denetimini ekler.
+exercises:
+  - section: Birleşim tipleri ve daraltma
+    title: Ayrımcı birleşimle alan hesabı
+    language: typescript
+    instructions: |
+      `area(shape)` fonksiyonunu tamamla. `shape.kind` üzerinden `switch` ile daralt; her durumda TypeScript doğru alanları tanıyacak.
+      `default` dalında kapsamlılık denetimi yap: `const unreachable: never = shape;`. Böylece birleşime yeni bir şekil eklenip burada unutulursa derleyici uyarır.
+    starter: |
+      type Shape =
+        | { kind: 'circle'; radius: number }
+        | { kind: 'square'; side: number }
+        | { kind: 'rectangle'; width: number; height: number };
+
+      function area(shape: Shape): number {
+        // switch (shape.kind) ile her şekli ele al.
+        return 0;
+      }
+
+      console.log(area({ kind: 'rectangle', width: 2, height: 5 }));
+    solution: |
+      type Shape =
+        | { kind: 'circle'; radius: number }
+        | { kind: 'square'; side: number }
+        | { kind: 'rectangle'; width: number; height: number };
+
+      function area(shape: Shape): number {
+        switch (shape.kind) {
+          case 'circle':
+            return Math.PI * shape.radius ** 2;
+          case 'square':
+            return shape.side ** 2;
+          case 'rectangle':
+            return shape.width * shape.height;
+          default: {
+            const unreachable: never = shape;
+            throw new Error(`Bilinmeyen şekil: ${JSON.stringify(unreachable)}`);
+          }
+        }
+      }
+
+      console.log(area({ kind: 'rectangle', width: 2, height: 5 }));
+    checks:
+      - name: Dairenin alanı
+        test: "Math.abs(area({ kind: 'circle', radius: 1 }) - Math.PI) < 1e-9"
+      - name: Karenin alanı
+        test: "area({ kind: 'square', side: 3 }) === 9"
+      - name: Dikdörtgenin alanı
+        test: "area({ kind: 'rectangle', width: 2, height: 5 }) === 10"
+      - name: Kapsamlılık denetimi için never kullanıldı
+        pattern: ':\s*never\b'
+    hints:
+      - '`case ''circle'':` dalında `shape.radius` kullanılabilir; TypeScript tipi orada daraltmıştır.'
+      - 'Daire alanı: `Math.PI * shape.radius ** 2`.'
+
+  - section: any, unknown, never
+    title: unknown ile güvenli dönüşüm
+    language: typescript
+    instructions: |
+      `toNumber(value: unknown)` dışarıdan gelen bir değeri sayıya çevirmeli. `unknown` olduğu için TypeScript, değeri **daraltmadan** kullanmana izin vermez (editördeki hataya bak).
+
+      - Sonlu bir sayıysa olduğu gibi döndür.
+      - Boş olmayan ve sayıya çevrilebilen bir metinse (`' 3.5 '`) sayıya çevir.
+      - Diğer her durumda (`'abc'`, `''`, `null`, `NaN`, nesneler) `TypeError` fırlat.
+    starter: |
+      function toNumber(value: unknown): number {
+        return value * 1;
+      }
+
+      console.log(toNumber(' 3.5 '));
+    solution: |
+      function toNumber(value: unknown): number {
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value === 'string' && value.trim() !== '') {
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        throw new TypeError(`Sayıya çevrilemiyor: ${String(value)}`);
+      }
+
+      console.log(toNumber(' 3.5 '));
+    checks:
+      - name: Sayılar olduğu gibi dönüyor
+        test: toNumber(42) === 42
+      - name: Sayısal metin çevriliyor
+        test: toNumber(' 3.5 ') === 3.5
+      - name: Geçersiz değerler TypeError fırlatıyor
+        test: "['abc', '', null, NaN, {}].every((value) => { try { toNumber(value); return false; } catch (error) { return error instanceof TypeError; } })"
+    hints:
+      - '`typeof value === ''number''` denetiminden sonra TypeScript `value`''yu `number` olarak görür.'
+      - '`Number('''')` 0 verir; boş metni ayrıca ele al.'
+      - '`Number.isFinite`, `NaN` ve `Infinity` için yanlış döner.'
+
+  - section: Generics
+    title: any yerine generic
+    language: typescript
+    instructions: |
+      `first` ve `groupBy` şu an `any` kullanıyor: derleyici yanlış kullanımı yakalayamıyor. İkisini de generic yap:
+
+      - `first<T>(items: T[]): T | undefined`
+      - `groupBy<T>(items: T[], key: (item: T) => string): Record<string, T[]>`: öğeleri `key(item)` değerine göre gruplar.
+
+      Alttaki tip testleri değişmesin: `@ts-expect-error` satırı, `first`'in dönüş tipi doğru olunca beklenen hatayı bulur.
+    starter: |
+      function first(items: any[]): any {
+        return items[0];
+      }
+
+      function groupBy(items: any[], key: (item: any) => string): any {
+        // Öğeleri key(item) değerine göre grupla.
+      }
+
+      // Tip testleri: değiştirme.
+      const firstNumber: number | undefined = first([1, 2, 3]);
+      // @ts-expect-error first([1, 2, 3]) bir string döndürmez.
+      const wrongType: string | undefined = first([1, 2, 3]);
+
+      console.log(groupBy(['elma', 'armut', 'erik'], (fruit) => fruit[0]));
+    solution: |
+      function first<T>(items: T[]): T | undefined {
+        return items[0];
+      }
+
+      function groupBy<T>(items: T[], key: (item: T) => string): Record<string, T[]> {
+        const groups: Record<string, T[]> = {};
+        for (const item of items) {
+          (groups[key(item)] ??= []).push(item);
+        }
+        return groups;
+      }
+
+      // Tip testleri: değiştirme.
+      const firstNumber: number | undefined = first([1, 2, 3]);
+      // @ts-expect-error first([1, 2, 3]) bir string döndürmez.
+      const wrongType: string | undefined = first([1, 2, 3]);
+
+      console.log(groupBy(['elma', 'armut', 'erik'], (fruit) => fruit[0]));
+    checks:
+      - name: first ilk öğeyi döndürüyor
+        test: first([5, 6]) === 5 && first([]) === undefined
+      - name: groupBy öğeleri grupluyor
+        test: "JSON.stringify(groupBy(['elma', 'armut', 'erik'], (fruit) => fruit[0])) === JSON.stringify({ e: ['elma', 'erik'], a: ['armut'] })"
+      - name: first generic
+        pattern: 'function\s+first\s*<'
+      - name: Kodda any kalmadı
+        pattern: '^(?![\s\S]*\bany\b)'
+    hints:
+      - 'Tip parametresi fonksiyon adından sonra gelir: `function first<T>(items: T[])`.'
+      - 'Grup dizisi yoksa oluşturmak için: `(groups[k] ??= []).push(item)`.'
+
+  - section: Yardımcı tipler
+    title: Partial ve Omit ile güncelleme
+    language: typescript
+    instructions: |
+      `updateUser(user, changes)` bir kullanıcıyı güncellemeli, ama şu an hem `any` alıyor hem de gelen nesneyi **değiştiriyor**.
+
+      - `changes` parametresinin tipini, `id` dışındaki alanlardan **istediği kadarını** içerebilecek şekilde yardımcı tiplerle yaz: `Partial<Omit<User, 'id'>>`.
+      - Gelen kullanıcıyı değiştirme; güncellenmiş **yeni** bir nesne döndür.
+
+      `@ts-expect-error` satırı, `id` değiştirilmeye çalışıldığında derleyicinin hata vermesini bekler.
+    starter: |
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        role: 'admin' | 'member';
+      }
+
+      function updateUser(user: User, changes: any): User {
+        user.name = changes.name;
+        return user;
+      }
+
+      const ada: User = { id: 1, name: 'Ada', email: 'ada@example.com', role: 'member' };
+      console.log(updateUser(ada, { role: 'admin' }));
+
+      // @ts-expect-error id değiştirilemez.
+      updateUser(ada, { id: 2 });
+    solution: |
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        role: 'admin' | 'member';
+      }
+
+      function updateUser(user: User, changes: Partial<Omit<User, 'id'>>): User {
+        return { ...user, ...changes };
+      }
+
+      const ada: User = { id: 1, name: 'Ada', email: 'ada@example.com', role: 'member' };
+      console.log(updateUser(ada, { role: 'admin' }));
+
+      // @ts-expect-error id değiştirilemez.
+      updateUser(ada, { id: 2 });
+    checks:
+      - name: Yalnızca verilen alanlar güncelleniyor
+        test: "(() => { const u = updateUser({ id: 1, name: 'Ada', email: 'a@b.c', role: 'member' }, { role: 'admin' }); return u.role === 'admin' && u.name === 'Ada' && u.id === 1; })()"
+      - name: Gelen kullanıcı değişmiyor ve yeni nesne dönüyor
+        test: "(() => { const original = { id: 1, name: 'Ada', email: 'a@b.c', role: 'member' }; const u = updateUser(original, { name: 'Grace' }); return u !== original && original.name === 'Ada' && u.name === 'Grace'; })()"
+      - name: changes tipi Partial ve Omit ile yazılmış
+        pattern: "Partial<\\s*Omit<\\s*User\\s*,\\s*'id'\\s*>\\s*>"
+    hints:
+      - '`Omit<User, ''id''>`, `id` dışındaki alanları; `Partial<...>` hepsini isteğe bağlı yapar.'
+      - 'Yeni nesne: `return { ...user, ...changes };`'

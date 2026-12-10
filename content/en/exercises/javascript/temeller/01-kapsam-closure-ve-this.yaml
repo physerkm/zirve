@@ -1,0 +1,122 @@
+exercises:
+  - title: let and const instead of var
+    instructions: |
+      `cartTotal` adds up the items in a cart, but it uses `var` everywhere.
+      Remove every `var` without changing the behaviour: use `let` for variables that are reassigned and `const` for the rest.
+    checks:
+      - The total is correct
+      - An empty cart totals 0
+      - No var is left in the code
+      - const is used for a value that is never reassigned
+    hints:
+      - '`total` and the loop counter `i` change, so they need `let`.'
+      - '`item` is declared again on every iteration but never changes inside it, so it can be `const`.'
+
+  - title: Counter factory
+    instructions: |
+      Write `createCounter(start)`. The object it returns has:
+
+      - `increment()`: adds 1 and returns the new value.
+      - `decrement()`: subtracts 1 and returns the new value.
+      - `value`: a getter for the current value (`get value() { ... }`).
+
+      Without `start`, the counter begins at 0. The count itself must not be readable or writable from outside; hide it with a closure.
+    checks:
+      - increment and decrement return the new value
+      - value shows the current count
+      - The start value is used
+      - Each counter is independent
+      - The count cannot be changed from outside
+    hints:
+      - 'Declare `let count = start;` inside `createCounter`; the functions you return capture it.'
+      - 'Getter syntax: `get value() { return count; }`. An arrow function cannot be a getter.'
+    starter: |
+      function createCounter(start = 0) {
+        // Keep the count in a closure and return increment, decrement and value.
+      }
+
+      const counter = createCounter();
+      counter.increment();
+      counter.increment();
+      console.log(counter.value);
+
+  - title: The loop and setTimeout
+    instructions: |
+      This code is meant to fill `results` with `[0, 1, 2]`, but it produces `[3, 3, 3]`.
+      Fix it with one small change to the loop. Then try to explain to yourself, in one sentence, why the fix works.
+    checks:
+      - results becomes [0, 1, 2]
+      - The output is [ 0, 1, 2 ]
+    hints:
+      - '`var` is function-scoped: all three callbacks share the same `i`.'
+      - 'With `let`, every iteration gets its own `i`.'
+
+  - title: A method torn off its object
+    instructions: |
+      `greet` has been torn off the `user.greet` method. When it is called, `this` is no longer `user` and the code throws.
+      Fix the `greet` variable so it is a function whose `this` is permanently bound to `user`. Do not change the `user` object.
+    checks:
+      - greet() runs without an error
+      - greet() greets Ada
+      - The bound function still uses user when called from another object
+    hints:
+      - '`fn.bind(obj)` returns a new function whose `this` is permanently `obj`.'
+      - 'Wrapping it in an arrow function also works: `() => user.greet()`.'
+    starter: |
+      const user = {
+        name: 'Ada',
+        greet() {
+          return `Hello, ${this.name}`;
+        },
+      };
+
+      const greet = user.greet;
+
+      console.log(greet());
+    solution: |
+      const user = {
+        name: 'Ada',
+        greet() {
+          return `Hello, ${this.name}`;
+        },
+      };
+
+      const greet = user.greet.bind(user);
+
+      console.log(greet());
+
+  - title: Keep the method on the prototype
+    instructions: |
+      This `Animal` class copies `speak` onto every instance; a thousand animals means a thousand separate functions.
+      Write `speak` as a class method so it lives once on `Animal.prototype` and every instance shares it.
+    checks:
+      - speak uses the animal's name
+      - speak is not an own property of the instance
+      - Every instance shares the same function
+    hints:
+      - 'Methods written as `speak() { ... }` in the class body go on the prototype.'
+    starter: |
+      class Animal {
+        constructor(name) {
+          this.name = name;
+          this.speak = function () {
+            return `${this.name} makes a sound`;
+          };
+        }
+      }
+
+      const cat = new Animal('Pamuk');
+      console.log(cat.speak());
+    solution: |
+      class Animal {
+        constructor(name) {
+          this.name = name;
+        }
+
+        speak() {
+          return `${this.name} makes a sound`;
+        }
+      }
+
+      const cat = new Animal('Pamuk');
+      console.log(cat.speak());

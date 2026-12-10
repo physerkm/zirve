@@ -51,7 +51,36 @@ public sealed record LessonContent(
     ContentLevel Level,
     int Order,
     string Markdown,
-    LessonText? English = null);
+    LessonText? English = null,
+    IReadOnlyList<ExerciseContent>? Exercises = null);
+
+/// <summary>
+/// Dersin bir bölümüne bağlı, tarayıcıda çalışan alıştırma. <see cref="Section"/>, Türkçe dersteki "## " başlıklarının
+/// 0 tabanlı sırasıdır; İngilizce derste de aynı sıradaki başlığa denk gelir.
+/// </summary>
+public sealed record ExerciseContent(
+    int Section,
+    string Title,
+    string Language,
+    string Instructions,
+    string Starter,
+    string Solution,
+    string? Setup,
+    IReadOnlyList<ExerciseCheck> Checks,
+    IReadOnlyList<string> Hints,
+    ExerciseText? English = null);
+
+/// <summary>Alıştırmanın bir denetimi. <see cref="Kind"/>: test (doğru olması gereken ifade), output (beklenen çıktı) ya da pattern (kodda geçmesi gereken düzenli ifade).</summary>
+public sealed record ExerciseCheck(string Name, string Kind, string Value);
+
+/// <summary>Alıştırmanın İngilizce metinleri; kod verilmezse Türkçe dosyadaki kod kullanılır.</summary>
+public sealed record ExerciseText(
+    string Title,
+    string Instructions,
+    IReadOnlyList<string> CheckNames,
+    IReadOnlyList<string> Hints,
+    string? Starter,
+    string? Solution);
 
 public sealed record QuizContent(
     string Slug,

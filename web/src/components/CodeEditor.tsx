@@ -4,6 +4,7 @@ import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
 import { useEffect, useRef, useState } from 'react';
 import { defineMessages, useMessages } from '@/i18n/messages';
+import { SANDBOX_GLOBALS } from '@/lib/sandboxGlobals';
 import { useTheme } from '@/lib/theme';
 import type { CompileDiagnostic, Language } from '@/lib/types';
 
@@ -59,52 +60,19 @@ monaco.editor.defineTheme('zirve-light', {
   },
 });
 
-// Kod, tarayıcıda değil sunucudaki yalıtılmış ortamda çalışır; DOM yoktur. Editörün tip denetimi
-// de buna uysun diye DOM kitaplığı yerine yalnızca ortamda gerçekten bulunan globaller tanıtılır.
-const SANDBOX_GLOBALS = `
-declare class ListNode {
-  val: number;
-  next: ListNode | null;
-  constructor(val?: number, next?: ListNode | null);
-}
-
-declare class TreeNode {
-  val: number;
-  left: TreeNode | null;
-  right: TreeNode | null;
-  constructor(val?: number, left?: TreeNode | null, right?: TreeNode | null);
-}
-
-declare const console: {
-  log(...data: unknown[]): void;
-  info(...data: unknown[]): void;
-  warn(...data: unknown[]): void;
-  error(...data: unknown[]): void;
-  debug(...data: unknown[]): void;
-  table(...data: unknown[]): void;
-  dir(value: unknown): void;
-  assert(condition?: unknown, ...data: unknown[]): void;
-};
-
-declare function setTimeout(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number;
-declare function setInterval(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number;
-declare function clearTimeout(id?: number): void;
-declare function clearInterval(id?: number): void;
-declare function queueMicrotask(callback: () => void): void;
-`;
-
 const typescript = monaco.typescript;
 
 const compilerOptions = {
   target: typescript.ScriptTarget.ESNext,
   lib: ['esnext'],
   strict: true,
-  noEmit: true,
   allowNonTsExtensions: true,
 };
 
-typescript.typescriptDefaults.setCompilerOptions(compilerOptions);
-typescript.javascriptDefaults.setCompilerOptions({ ...compilerOptions, strict: false, allowJs: true, checkJs: false });
+// TypeScript dosyalarında çıktı üretimi açıktır: ders alıştırmaları tarayıcıda çalıştığı için kod önce
+// bu worker'da JavaScript'e çevrilir (bkz. lib/exercises/emit.ts). Çıktı yalnızca istendiğinde üretilir.
+typescript.typescriptDefaults.setCompilerOptions({ ...compilerOptions, noEmit: false });
+typescript.javascriptDefaults.setCompilerOptions({ ...compilerOptions, noEmit: true, strict: false, allowJs: true, checkJs: false });
 typescript.typescriptDefaults.addExtraLib(SANDBOX_GLOBALS, 'file:///zirve/sandbox-globals.d.ts');
 typescript.javascriptDefaults.addExtraLib(SANDBOX_GLOBALS, 'file:///zirve/sandbox-globals.d.ts');
 

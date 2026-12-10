@@ -1,0 +1,176 @@
+exercises:
+  - title: Area with a discriminated union
+    instructions: |
+      Complete `area(shape)`. Narrow with a `switch` on `shape.kind`; in each case TypeScript will know the right fields.
+      In the `default` branch, add an exhaustiveness check: `const unreachable: never = shape;`. That way, if a new shape is added to the union and forgotten here, the compiler complains.
+    checks:
+      - Area of a circle
+      - Area of a square
+      - Area of a rectangle
+      - never is used for the exhaustiveness check
+    hints:
+      - 'In the `case ''circle'':` branch you can use `shape.radius`; TypeScript has narrowed the type there.'
+      - 'Area of a circle: `Math.PI * shape.radius ** 2`.'
+    starter: |
+      type Shape =
+        | { kind: 'circle'; radius: number }
+        | { kind: 'square'; side: number }
+        | { kind: 'rectangle'; width: number; height: number };
+
+      function area(shape: Shape): number {
+        // Handle every shape with switch (shape.kind).
+        return 0;
+      }
+
+      console.log(area({ kind: 'rectangle', width: 2, height: 5 }));
+    solution: |
+      type Shape =
+        | { kind: 'circle'; radius: number }
+        | { kind: 'square'; side: number }
+        | { kind: 'rectangle'; width: number; height: number };
+
+      function area(shape: Shape): number {
+        switch (shape.kind) {
+          case 'circle':
+            return Math.PI * shape.radius ** 2;
+          case 'square':
+            return shape.side ** 2;
+          case 'rectangle':
+            return shape.width * shape.height;
+          default: {
+            const unreachable: never = shape;
+            throw new Error(`Unknown shape: ${JSON.stringify(unreachable)}`);
+          }
+        }
+      }
+
+      console.log(area({ kind: 'rectangle', width: 2, height: 5 }));
+
+  - title: Safe conversion with unknown
+    instructions: |
+      `toNumber(value: unknown)` should convert a value from the outside world to a number. Because it is `unknown`, TypeScript will not let you use it **without narrowing** first (see the error in the editor).
+
+      - If it is a finite number, return it as is.
+      - If it is a non-empty string that converts to a number (`' 3.5 '`), convert it.
+      - In every other case (`'abc'`, `''`, `null`, `NaN`, objects) throw a `TypeError`.
+    checks:
+      - Numbers come back unchanged
+      - A numeric string is converted
+      - Invalid values throw a TypeError
+    hints:
+      - 'After a `typeof value === ''number''` check, TypeScript sees `value` as a `number`.'
+      - '`Number('''')` gives 0; handle the empty string separately.'
+      - '`Number.isFinite` is false for `NaN` and `Infinity`.'
+    solution: |
+      function toNumber(value: unknown): number {
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value === 'string' && value.trim() !== '') {
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        throw new TypeError(`Cannot convert to a number: ${String(value)}`);
+      }
+
+      console.log(toNumber(' 3.5 '));
+
+  - title: Generics instead of any
+    instructions: |
+      `first` and `groupBy` use `any` right now, so the compiler cannot catch misuse. Make both generic:
+
+      - `first<T>(items: T[]): T | undefined`
+      - `groupBy<T>(items: T[], key: (item: T) => string): Record<string, T[]>`: groups the items by `key(item)`.
+
+      Leave the type tests at the bottom alone: the `@ts-expect-error` line finds the error it expects once `first` has the right return type.
+    checks:
+      - first returns the first item
+      - groupBy groups the items
+      - first is generic
+      - No any is left in the code
+    hints:
+      - 'The type parameter comes after the function name: `function first<T>(items: T[])`.'
+      - 'To create the group array when it is missing: `(groups[k] ??= []).push(item)`.'
+    starter: |
+      function first(items: any[]): any {
+        return items[0];
+      }
+
+      function groupBy(items: any[], key: (item: any) => string): any {
+        // Group the items by key(item).
+      }
+
+      // Type tests: do not change.
+      const firstNumber: number | undefined = first([1, 2, 3]);
+      // @ts-expect-error first([1, 2, 3]) does not return a string.
+      const wrongType: string | undefined = first([1, 2, 3]);
+
+      console.log(groupBy(['apple', 'avocado', 'banana'], (fruit) => fruit[0]));
+    solution: |
+      function first<T>(items: T[]): T | undefined {
+        return items[0];
+      }
+
+      function groupBy<T>(items: T[], key: (item: T) => string): Record<string, T[]> {
+        const groups: Record<string, T[]> = {};
+        for (const item of items) {
+          (groups[key(item)] ??= []).push(item);
+        }
+        return groups;
+      }
+
+      // Type tests: do not change.
+      const firstNumber: number | undefined = first([1, 2, 3]);
+      // @ts-expect-error first([1, 2, 3]) does not return a string.
+      const wrongType: string | undefined = first([1, 2, 3]);
+
+      console.log(groupBy(['apple', 'avocado', 'banana'], (fruit) => fruit[0]));
+
+  - title: Updating with Partial and Omit
+    instructions: |
+      `updateUser(user, changes)` should update a user, but right now it takes `any` and also **changes** the object it receives.
+
+      - Type the `changes` parameter with utility types so it can hold **any subset** of the fields except `id`: `Partial<Omit<User, 'id'>>`.
+      - Do not change the user you receive; return a **new**, updated object.
+
+      The `@ts-expect-error` line expects the compiler to report an error when someone tries to change `id`.
+    checks:
+      - Only the given fields are updated
+      - The input user is unchanged and a new object is returned
+      - The changes type uses Partial and Omit
+    hints:
+      - '`Omit<User, ''id''>` keeps every field except `id`; `Partial<...>` makes them all optional.'
+      - 'A new object: `return { ...user, ...changes };`'
+    starter: |
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        role: 'admin' | 'member';
+      }
+
+      function updateUser(user: User, changes: any): User {
+        user.name = changes.name;
+        return user;
+      }
+
+      const ada: User = { id: 1, name: 'Ada', email: 'ada@example.com', role: 'member' };
+      console.log(updateUser(ada, { role: 'admin' }));
+
+      // @ts-expect-error id cannot be changed.
+      updateUser(ada, { id: 2 });
+    solution: |
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        role: 'admin' | 'member';
+      }
+
+      function updateUser(user: User, changes: Partial<Omit<User, 'id'>>): User {
+        return { ...user, ...changes };
+      }
+
+      const ada: User = { id: 1, name: 'Ada', email: 'ada@example.com', role: 'member' };
+      console.log(updateUser(ada, { role: 'admin' }));
+
+      // @ts-expect-error id cannot be changed.
+      updateUser(ada, { id: 2 });

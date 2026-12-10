@@ -1,0 +1,258 @@
+exercises:
+  - section: fetch ayrıntıları
+    title: 404 sessizce geçmesin
+    instructions: |
+      `getJson(url)`, isteği atıp JSON gövdesini döndürüyor; ama `fetch` 404 ya da 500 yanıtında **reddetmediği** için hatalar sessizce geçiyor.
+      Yanıt başarılı değilse (`response.ok` yanlışsa) `Error('HTTP <durum kodu>')` fırlat, ör. `HTTP 404`.
+
+      Bu alıştırmada `fetch` sahte bir sunucuya bağlıdır: `/api/users/42` 200 döner, diğer adresler 404.
+    setup: |
+      const fetch = async (url) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const found = url === '/api/users/42';
+        return { ok: found, status: found ? 200 : 404, json: async () => (found ? { id: 42, name: 'Ada' } : { title: 'Bulunamadı' }) };
+      };
+    starter: |
+      async function getJson(url) {
+        const response = await fetch(url);
+        return response.json();
+      }
+
+      getJson('/api/users/42').then(console.log);
+      getJson('/api/yok').then(console.log, (error) => console.log('Hata:', error.message));
+    solution: |
+      async function getJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json();
+      }
+
+      getJson('/api/users/42').then(console.log);
+      getJson('/api/yok').then(console.log, (error) => console.log('Hata:', error.message));
+    checks:
+      - name: Başarılı yanıtın gövdesi dönüyor
+        test: (await getJson('/api/users/42')).name === 'Ada'
+      - name: 404 yanıtı "HTTP 404" hatasıyla reddediliyor
+        test: await getJson('/api/yok').then(() => false, (error) => error.message === 'HTTP 404')
+    hints:
+      - '`response.ok`, durum kodu 200–299 arasındaysa doğrudur.'
+
+  - section: fetch ayrıntıları
+    title: JSON gövde gönder
+    instructions: |
+      `postJson(url, data)` fonksiyonunu yaz: `data`'yı JSON olarak `POST` etsin ve yanıtın JSON gövdesini döndürsün.
+
+      - `method: 'POST'`
+      - `Content-Type: application/json` başlığı
+      - Gövde `JSON.stringify(data)` olmalı; `fetch` nesneyi kendisi çevirmez.
+
+      Sahte sunucu gelen gövdeyi `{ received: ... }` olarak geri gönderir; son istek `requests` dizisinde durur.
+    setup: |
+      const requests = [];
+      const fetch = async (url, options = {}) => {
+        requests.push({ url, ...options });
+        let received;
+        try { received = JSON.parse(options.body); } catch { received = String(options.body); }
+        return { ok: true, status: 201, json: async () => ({ received }) };
+      };
+    starter: |
+      async function postJson(url, data) {
+        const response = await fetch(url, { body: data });
+        return response.json();
+      }
+
+      postJson('/api/orders', { product: 'çay', quantity: 2 }).then(console.log);
+    solution: |
+      async function postJson(url, data) {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        return response.json();
+      }
+
+      postJson('/api/orders', { product: 'çay', quantity: 2 }).then(console.log);
+    checks:
+      - name: Yöntem POST
+        test: (await postJson('/api/orders', {}), requests.at(-1).method === 'POST')
+      - name: Content-Type başlığı application/json
+        test: (await postJson('/api/orders', {}), requests.at(-1).headers?.['Content-Type'] === 'application/json')
+      - name: Gövde JSON metni olarak gidiyor
+        test: |-
+          (await postJson('/api/orders', { product: 'çay', quantity: 2 })).received.quantity === 2
+    hints:
+      - '`body: data` yazarsan sunucuya `"[object Object]"` gider.'
+      - 'Seçenekler: `{ method, headers: { ''Content-Type'': ''application/json'' }, body: JSON.stringify(data) }`.'
+
+  - section: Yeniden deneme ve üstel geri çekilme
+    title: Üstel geri çekilmeyle yeniden dene
+    instructions: |
+      `fetchWithRetry(url, { retries, baseDelay })` fonksiyonunu yaz (yalnızca `GET` istekleri için):
+
+      - Yanıt **geçici** bir hataysa (`408`, `429`, `500`, `502`, `503`, `504`) ya da `fetch` ağ hatasıyla reddederse yeniden dene.
+      - En fazla `retries` kez yeniden dene (varsayılan 3); sonra son yanıtı döndür ya da son hatayı fırlat.
+      - Denemeler arasında `baseDelay * 2 ** deneme` ms bekle (varsayılan `baseDelay` 10): 10, 20, 40...
+      - `404` gibi kalıcı hatalar hemen döndürülsün; tekrar denemek onları düzeltmez.
+
+      Sahte sunucu: `/api/kararsiz*` ilk iki istekte 503, sonra 200 döner; `/api/bozuk` hep 503; `/api/kopuk` ilk istekte ağ hatası verir; diğer adresler 404. Her adrese kaç istek atıldığı `attempts` nesnesinde durur.
+    setup: |
+      const attempts = {};
+      const fetch = async (url) => {
+        attempts[url] = (attempts[url] ?? 0) + 1;
+        const n = attempts[url];
+        const reply = (status) => ({ ok: status >= 200 && status < 300, status, json: async () => ({}) });
+        if (url.startsWith('/api/kararsiz')) return reply(n <= 2 ? 503 : 200);
+        if (url === '/api/bozuk') return reply(503);
+        if (url === '/api/kopuk') {
+          if (n === 1) throw new TypeError('Failed to fetch');
+          return reply(200);
+        }
+        return reply(404);
+      };
+    starter: |
+      const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      async function fetchWithRetry(url, { retries = 3, baseDelay = 10 } = {}) {
+        return fetch(url);
+      }
+
+      fetchWithRetry('/api/kararsiz').then((response) => console.log(response.status, attempts));
+    solution: |
+      const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      async function fetchWithRetry(url, { retries = 3, baseDelay = 10 } = {}) {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const response = await fetch(url);
+            if (!RETRYABLE.has(response.status) || attempt >= retries) return response;
+          } catch (error) {
+            if (attempt >= retries) throw error;
+          }
+          await wait(baseDelay * 2 ** attempt);
+        }
+      }
+
+      fetchWithRetry('/api/kararsiz').then((response) => console.log(response.status, attempts));
+    checks:
+      - name: Geçici hatadan sonra başarılı yanıta ulaşıyor
+        test: (await fetchWithRetry('/api/kararsiz-1')).status === 200 && attempts['/api/kararsiz-1'] === 3
+      - name: 404 yeniden denenmiyor
+        test: (await fetchWithRetry('/api/yok')).status === 404 && attempts['/api/yok'] === 1
+      - name: retries sınırında vazgeçiyor
+        test: |-
+          (await fetchWithRetry('/api/bozuk', { retries: 2 })).status === 503 && attempts['/api/bozuk'] === 3
+      - name: Ağ hatasında da yeniden deniyor
+        test: (await fetchWithRetry('/api/kopuk')).status === 200 && attempts['/api/kopuk'] === 2
+      - name: Bekleme süresi her denemede katlanıyor
+        test: |-
+          await (async () => {
+            const start = Date.now();
+            await fetchWithRetry('/api/kararsiz-2', { baseDelay: 20 });
+            return Date.now() - start >= 55;
+          })()
+    hints:
+      - 'Sonsuz bir `for (let attempt = 0; ; attempt++)` döngüsü kur; başarılı ya da kalıcı yanıtta `return`.'
+      - 'Ağ hatası için `fetch` çağrısını `try/catch` içine al.'
+      - 'Döngünün sonunda `await wait(baseDelay * 2 ** attempt);`'
+
+  - section: Eşzamanlı istekler
+    title: Sınırlı eşzamanlılık
+    instructions: |
+      `mapWithLimit(items, limit, task)` fonksiyonunu yaz: her öğe için `task(item)` çalıştırsın, ama aynı anda **en fazla `limit`** iş çalışsın.
+      Sonuçlar girdi sırasıyla dönsün. Şu anki kod işleri tek tek çalıştırıyor; bu doğru ama yavaş.
+    starter: |
+      async function mapWithLimit(items, limit, task) {
+        const results = [];
+        for (const item of items) {
+          results.push(await task(item));
+        }
+        return results;
+      }
+    solution: |
+      async function mapWithLimit(items, limit, task) {
+        const results = new Array(items.length);
+        let next = 0;
+
+        async function worker() {
+          while (next < items.length) {
+            const index = next++;
+            results[index] = await task(items[index]);
+          }
+        }
+
+        await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+        return results;
+      }
+    setup: |
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const measure = async (items, limit) => {
+        let active = 0;
+        let peak = 0;
+        const results = await mapWithLimit(items, limit, async (item) => {
+          active++;
+          peak = Math.max(peak, active);
+          await wait(item % 2 ? 25 : 5);
+          active--;
+          return item * 10;
+        });
+        return { results, peak };
+      };
+    checks:
+      - name: Sonuçlar girdi sırasıyla dönüyor
+        test: (await measure([1, 2, 3, 4, 5, 6, 7], 3)).results.join(',') === '10,20,30,40,50,60,70'
+      - name: Aynı anda hiçbir zaman limitten fazla iş yok
+        test: (await measure([1, 2, 3, 4, 5, 6, 7], 3)).peak <= 3
+      - name: İşler gerçekten eşzamanlı çalışıyor
+        test: (await measure([1, 2, 3, 4, 5, 6, 7], 3)).peak === 3
+      - name: Boş liste
+        test: (await mapWithLimit([], 3, async (x) => x)).length === 0
+    hints:
+      - '`limit` tane "işçi" başlat; her işçi sıradaki indeksi alıp işler, liste bitene kadar döner.'
+      - 'Tek thread olduğu için `const index = next++;` iki işçiye aynı indeksi vermez.'
+      - 'Sonucu `results[index]` ile yaz ki sıra korunsun; işçilerin hepsini `Promise.all` ile bekle.'
+
+  - section: Yarış durumları
+    title: Yalnızca son yanıt kazansın
+    instructions: |
+      Kullanıcı önce "ja", sonra "java" arıyor. "ja" yanıtı daha geç gelince **eski yanıt yenisini eziyor**.
+      `search(term, ms)` fonksiyonunu, yalnızca **en son başlatılan** aramanın sonucu `shown` değişkenine yazılacak şekilde düzelt.
+      `fakeFetch(term, ms)`, `ms` milisaniye sonra `term` ile tamamlanır.
+    setup: |
+      const fakeFetch = (term, ms) => new Promise((resolve) => setTimeout(() => resolve(term), ms));
+      let shown = '';
+    starter: |
+      async function search(term, ms) {
+        const result = await fakeFetch(term, ms);
+        shown = result;
+      }
+
+      search('ja', 60);
+      search('java', 10);
+      setTimeout(() => console.log('ekranda:', shown), 100);
+    solution: |
+      let latest = 0;
+
+      async function search(term, ms) {
+        const id = ++latest;
+        const result = await fakeFetch(term, ms);
+        if (id === latest) shown = result;
+      }
+
+      search('ja', 60);
+      search('java', 10);
+      setTimeout(() => console.log('ekranda:', shown), 100);
+    checks:
+      - name: Geç gelen eski yanıt yenisini ezmiyor
+        test: await (async () => { shown = ''; await Promise.all([search('ja', 60), search('java', 10)]); return shown === 'java'; })()
+      - name: Tek arama yine çalışıyor
+        test: await (async () => { shown = ''; await search('react', 5); return shown === 'react'; })()
+      - name: Sırayla gelen yanıtlarda da son arama gösteriliyor
+        test: await (async () => { shown = ''; await Promise.all([search('a', 5), search('ab', 30)]); return shown === 'ab'; })()
+    hints:
+      - 'Her aramaya artan bir numara ver ve en son numarayı bir değişkende tut.'
+      - 'Yanıt geldiğinde numara hâlâ en sonuncuysa ekrana yaz; değilse yok say.'

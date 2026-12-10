@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Zirve.Api.Data;
 using Zirve.Api.Data.Entities;
+using Zirve.Api.Features.Catalog;
 using Zirve.Shared;
 
 namespace Zirve.Api.Content;
@@ -130,6 +131,8 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
                     lesson.TitleEn = lessonContent.English?.Title ?? lessonContent.Title;
                     lesson.SummaryEn = lessonContent.English?.Summary ?? lessonContent.Summary;
                     lesson.ContentEn = lessonContent.English?.Markdown ?? lessonContent.Markdown;
+                    lesson.Exercises = SerializeExercises(lessonContent.Exercises, english: false);
+                    lesson.ExercisesEn = SerializeExercises(lessonContent.Exercises, english: true);
                     lesson.Minutes = lessonContent.Minutes;
                     lesson.Level = lessonContent.Level;
                     lesson.Order = lessonContent.Order;
@@ -272,4 +275,27 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
     }
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    /// <summary>Alıştırmaları API'nin döndürdüğü biçimde yazar; İngilizce metni olmayan alanlarda Türkçesi kalır.</summary>
+    private static string SerializeExercises(IReadOnlyList<ExerciseContent>? exercises, bool english)
+    {
+        var items = (exercises ?? []).Select(exercise =>
+        {
+            var text = english ? exercise.English : null;
+
+            return new LessonExercise(
+                exercise.Section,
+                text?.Title ?? exercise.Title,
+                exercise.Language,
+                text?.Instructions ?? exercise.Instructions,
+                text?.Starter ?? exercise.Starter,
+                text?.Solution ?? exercise.Solution,
+                exercise.Setup,
+                [.. exercise.Checks.Select((check, index) =>
+                    new LessonExerciseCheck(text?.CheckNames[index] ?? check.Name, check.Kind, check.Value))],
+                text?.Hints ?? exercise.Hints);
+        });
+
+        return JsonSerializer.Serialize(items, JsonSerializerOptions.Web);
+    }
 }

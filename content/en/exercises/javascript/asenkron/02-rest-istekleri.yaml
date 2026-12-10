@@ -1,0 +1,135 @@
+exercises:
+  - title: Don't let a 404 slip through
+    instructions: |
+      `getJson(url)` sends a request and returns the JSON body, but because `fetch` does **not reject** on a 404 or 500 response, errors slip through silently.
+      If the response is not successful (`response.ok` is false), throw `Error('HTTP <status code>')`, e.g. `HTTP 404`.
+
+      In this exercise `fetch` talks to a fake server: `/api/users/42` returns 200, every other address returns 404.
+    checks:
+      - A successful response returns its body
+      - A 404 response is rejected with "HTTP 404"
+    hints:
+      - '`response.ok` is true when the status is between 200 and 299.'
+    starter: |
+      async function getJson(url) {
+        const response = await fetch(url);
+        return response.json();
+      }
+
+      getJson('/api/users/42').then(console.log);
+      getJson('/api/missing').then(console.log, (error) => console.log('Error:', error.message));
+    solution: |
+      async function getJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json();
+      }
+
+      getJson('/api/users/42').then(console.log);
+      getJson('/api/missing').then(console.log, (error) => console.log('Error:', error.message));
+
+  - title: Send a JSON body
+    instructions: |
+      Write `postJson(url, data)`: it sends `data` as JSON with `POST` and returns the response's JSON body.
+
+      - `method: 'POST'`
+      - A `Content-Type: application/json` header
+      - The body must be `JSON.stringify(data)`; `fetch` does not convert the object for you.
+
+      The fake server echoes the body back as `{ received: ... }`; the latest request is in the `requests` array.
+    checks:
+      - The method is POST
+      - The Content-Type header is application/json
+      - The body is sent as JSON text
+    hints:
+      - 'If you write `body: data`, the server receives `"[object Object]"`.'
+      - 'Options: `{ method, headers: { ''Content-Type'': ''application/json'' }, body: JSON.stringify(data) }`.'
+    starter: |
+      async function postJson(url, data) {
+        const response = await fetch(url, { body: data });
+        return response.json();
+      }
+
+      postJson('/api/orders', { product: 'tea', quantity: 2 }).then(console.log);
+    solution: |
+      async function postJson(url, data) {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        return response.json();
+      }
+
+      postJson('/api/orders', { product: 'tea', quantity: 2 }).then(console.log);
+
+  - title: Retry with exponential backoff
+    instructions: |
+      Write `fetchWithRetry(url, { retries, baseDelay })` (for `GET` requests only):
+
+      - Retry if the response is a **transient** error (`408`, `429`, `500`, `502`, `503`, `504`) or if `fetch` rejects with a network error.
+      - Retry at most `retries` times (default 3); then return the last response or throw the last error.
+      - Wait `baseDelay * 2 ** attempt` ms between attempts (default `baseDelay` 10): 10, 20, 40...
+      - Return permanent errors such as `404` right away; retrying will not fix them.
+
+      Fake server: `/api/kararsiz*` returns 503 for the first two requests, then 200; `/api/bozuk` always returns 503; `/api/kopuk` fails with a network error on the first request; every other address returns 404. The `attempts` object counts the requests sent to each address.
+    checks:
+      - It reaches a successful response after transient errors
+      - A 404 is not retried
+      - It gives up at the retries limit
+      - It also retries after a network error
+      - The wait doubles on every attempt
+    hints:
+      - 'Use an endless `for (let attempt = 0; ; attempt++)` loop and `return` on a success or a permanent error.'
+      - 'Wrap the `fetch` call in `try/catch` for network errors.'
+      - 'At the end of the loop: `await wait(baseDelay * 2 ** attempt);`'
+
+  - title: Limited concurrency
+    instructions: |
+      Write `mapWithLimit(items, limit, task)`: it runs `task(item)` for every item, but **at most `limit`** tasks run at the same time.
+      Results come back in input order. The current code runs the tasks one by one; that is correct but slow.
+    checks:
+      - Results come back in input order
+      - Never more than limit tasks at once
+      - Tasks really run concurrently
+      - Empty list
+    hints:
+      - 'Start `limit` "workers"; each takes the next index and processes it, looping until the list is done.'
+      - 'JavaScript is single-threaded, so `const index = next++;` never hands two workers the same index.'
+      - 'Write each result with `results[index]` to keep the order; wait for all the workers with `Promise.all`.'
+
+  - title: Only the latest response wins
+    instructions: |
+      The user searches for "ja" and then "java". The "ja" response arrives later, so **the old response overwrites the new one**.
+      Fix `search(term, ms)` so that only the **most recently started** search writes its result to `shown`.
+      `fakeFetch(term, ms)` is fulfilled with `term` after `ms` milliseconds.
+    checks:
+      - A late, older response does not overwrite the newer one
+      - A single search still works
+      - When responses arrive in order, the latest search is shown
+    hints:
+      - 'Give every search an increasing number and keep the latest number in a variable.'
+      - 'When a response arrives, show it only if its number is still the latest; otherwise ignore it.'
+    starter: |
+      async function search(term, ms) {
+        const result = await fakeFetch(term, ms);
+        shown = result;
+      }
+
+      search('ja', 60);
+      search('java', 10);
+      setTimeout(() => console.log('on screen:', shown), 100);
+    solution: |
+      let latest = 0;
+
+      async function search(term, ms) {
+        const id = ++latest;
+        const result = await fakeFetch(term, ms);
+        if (id === latest) shown = result;
+      }
+
+      search('ja', 60);
+      search('java', 10);
+      setTimeout(() => console.log('on screen:', shown), 100);

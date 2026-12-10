@@ -1,0 +1,199 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Kapsam: var, let, const'
+    title: var yerine let ve const
+    instructions: |
+      `cartTotal`, sepetteki ürünlerin toplam tutarını hesaplıyor ama her yerde `var` kullanıyor.
+      Davranışı değiştirmeden `var`'ları kaldır: yeniden atanan değişkenler için `let`, atanmayanlar için `const` kullan.
+    starter: |
+      function cartTotal(items) {
+        var total = 0;
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          total += item.price * item.quantity;
+        }
+        return total;
+      }
+
+      console.log(cartTotal([{ price: 10, quantity: 2 }, { price: 5, quantity: 1 }]));
+    solution: |
+      function cartTotal(items) {
+        let total = 0;
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          total += item.price * item.quantity;
+        }
+        return total;
+      }
+
+      console.log(cartTotal([{ price: 10, quantity: 2 }, { price: 5, quantity: 1 }]));
+    checks:
+      - name: Toplam doğru hesaplanıyor
+        test: 'cartTotal([{ price: 10, quantity: 2 }, { price: 5, quantity: 1 }]) === 25'
+      - name: Boş sepetin toplamı 0
+        test: cartTotal([]) === 0
+      - name: Kodda var kalmadı
+        pattern: '^(?![\s\S]*\bvar\b)'
+      - name: Yeniden atanmayan değer için const kullanıldı
+        pattern: '\bconst\b'
+    hints:
+      - '`total` ve döngü sayacı `i` değişiyor; bunlar `let` olmalı.'
+      - '`item` her turda yeniden tanımlanıyor ama tur içinde değişmiyor; `const` olabilir.'
+
+  - section: Closure
+    title: Sayaç fabrikası
+    instructions: |
+      `createCounter(start)` fonksiyonunu yaz. Dönen nesnede şunlar olsun:
+
+      - `increment()`: sayacı 1 artırır ve yeni değeri döndürür.
+      - `decrement()`: sayacı 1 azaltır ve yeni değeri döndürür.
+      - `value`: güncel değeri veren bir getter (`get value() { ... }`).
+
+      `start` verilmezse sayaç 0'dan başlar. Sayaç değişkeni dışarıdan okunamamalı ya da değiştirilememeli; closure ile gizle.
+    starter: |
+      function createCounter(start = 0) {
+        // Sayacı closure içinde tut ve increment, decrement ile value'yu döndür.
+      }
+
+      const counter = createCounter();
+      counter.increment();
+      counter.increment();
+      console.log(counter.value);
+    solution: |
+      function createCounter(start = 0) {
+        let count = start;
+        return {
+          increment: () => ++count,
+          decrement: () => --count,
+          get value() {
+            return count;
+          },
+        };
+      }
+
+      const counter = createCounter();
+      counter.increment();
+      counter.increment();
+      console.log(counter.value);
+    checks:
+      - name: increment ve decrement yeni değeri döndürüyor
+        test: (() => { const c = createCounter(); return c.increment() === 1 && c.increment() === 2 && c.decrement() === 1; })()
+      - name: value güncel değeri gösteriyor
+        test: (() => { const c = createCounter(); c.increment(); c.increment(); c.decrement(); return c.value === 1; })()
+      - name: Başlangıç değeri kullanılıyor
+        test: createCounter(10).increment() === 11
+      - name: Her sayaç birbirinden bağımsız
+        test: (() => { const a = createCounter(); const b = createCounter(); a.increment(); a.increment(); b.increment(); return a.value === 2 && b.value === 1; })()
+      - name: Sayaç dışarıdan değiştirilemiyor
+        test: (() => { const c = createCounter(); try { c.value = 99; c.count = 99; } catch {} return c.value === 0; })()
+    hints:
+      - '`createCounter` içinde `let count = start;` tanımla; döndürdüğün fonksiyonlar bu değişkeni yakalar.'
+      - 'Getter sözdizimi: `get value() { return count; }`. Ok fonksiyonu getter olamaz.'
+
+  - section: Closure
+    title: Döngü ve setTimeout
+    instructions: |
+      Aşağıdaki kod `results` dizisini `[0, 1, 2]` yapmak istiyor ama `[3, 3, 3]` üretiyor.
+      Döngüye yalnızca küçük bir değişiklik yaparak düzelt. Neden düzeldiğini kendine bir cümleyle açıklamayı da dene.
+    starter: |
+      const results = [];
+
+      for (var i = 0; i < 3; i++) {
+        setTimeout(() => results.push(i), 0);
+      }
+
+      setTimeout(() => console.log(results), 10);
+    solution: |
+      const results = [];
+
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => results.push(i), 0);
+      }
+
+      setTimeout(() => console.log(results), 10);
+    checks:
+      - name: results [0, 1, 2] oluyor
+        test: results.join(',') === '0,1,2'
+      - name: Çıktı [ 0, 1, 2 ]
+        output: '[ 0, 1, 2 ]'
+    hints:
+      - '`var` fonksiyon kapsamlıdır: üç geri çağrı da aynı `i` değişkenini paylaşır.'
+      - '`let` ile her tur kendi `i` değişkenini alır.'
+
+  - section: this
+    title: Metodundan kopan fonksiyon
+    instructions: |
+      `greet`, `user.greet` metodundan koparılmış. Çağrıldığında `this` artık `user` değil ve kod hata veriyor.
+      `greet` değişkenini, `this` değeri kalıcı olarak `user`'a bağlı bir fonksiyon olacak şekilde düzelt. `user` nesnesini değiştirme.
+    starter: |
+      const user = {
+        name: 'Ada',
+        greet() {
+          return `Merhaba, ${this.name}`;
+        },
+      };
+
+      const greet = user.greet;
+
+      console.log(greet());
+    solution: |
+      const user = {
+        name: 'Ada',
+        greet() {
+          return `Merhaba, ${this.name}`;
+        },
+      };
+
+      const greet = user.greet.bind(user);
+
+      console.log(greet());
+    checks:
+      - name: greet() hata vermeden çalışıyor
+        test: typeof greet() === 'string'
+      - name: greet() Ada'yı selamlıyor
+        test: greet() === user.greet()
+      - name: Bağlı fonksiyon başka nesneden çağrılınca da user'ı gösteriyor
+        test: '({ name: "Başka", greet }).greet() === user.greet()'
+    hints:
+      - '`fn.bind(obj)`, `this` değeri kalıcı olarak `obj` olan yeni bir fonksiyon döndürür.'
+      - 'Ok fonksiyonuyla sarmak da işe yarar: `() => user.greet()`.'
+
+  - section: Prototipler
+    title: Metot prototipte dursun
+    instructions: |
+      Bu `Animal` sınıfı `speak` metodunu her örneğe ayrı ayrı kopyalıyor; bin hayvan bin ayrı fonksiyon demek.
+      `speak`'i sınıfın metodu olarak yaz ki `Animal.prototype` üzerinde bir kez dursun ve bütün örnekler onu paylaşsın.
+    starter: |
+      class Animal {
+        constructor(name) {
+          this.name = name;
+          this.speak = function () {
+            return `${this.name} ses çıkarıyor`;
+          };
+        }
+      }
+
+      const cat = new Animal('Pamuk');
+      console.log(cat.speak());
+    solution: |
+      class Animal {
+        constructor(name) {
+          this.name = name;
+        }
+
+        speak() {
+          return `${this.name} ses çıkarıyor`;
+        }
+      }
+
+      const cat = new Animal('Pamuk');
+      console.log(cat.speak());
+    checks:
+      - name: speak hayvanın adını kullanıyor
+        test: new Animal('Pamuk').speak().includes('Pamuk')
+      - name: speak örneğin kendi özelliği değil
+        test: '!Object.hasOwn(new Animal("Tekir"), "speak")'
+      - name: Bütün örnekler aynı fonksiyonu paylaşıyor
+        test: new Animal('a').speak === new Animal('b').speak
+    hints:
+      - 'Sınıf gövdesinde `speak() { ... }` biçiminde tanımlanan metotlar prototipe yazılır.'

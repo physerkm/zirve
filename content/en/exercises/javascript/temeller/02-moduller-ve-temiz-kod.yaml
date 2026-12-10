@@ -1,0 +1,88 @@
+exercises:
+  - title: Take dependencies from outside
+    instructions: |
+      `placeOrder` is locked to a global `http` object and to the system clock; testing it means sending a real network request.
+      Replace it with a factory function called `createOrderService({ http, now })`:
+
+      - `http` and `now` come in as parameters; if `now` is missing, use `() => new Date()`.
+      - The returned object's `placeOrder(order)` calls `http.post('/orders', ...)` and returns its result.
+      - The body it sends contains the order's fields plus `createdAt: now().toISOString()`.
+    checks:
+      - placeOrder posts to /orders with the given http client
+      - createdAt comes from the given clock
+      - Without now, the system clock is used
+    hints:
+      - 'Destructure the parameter and give it a default: `function createOrderService({ http, now = () => new Date() })`.'
+      - 'The function should return an object shaped like `{ placeOrder: (order) => ... }`.'
+    starter: |
+      const http = {
+        post: () => {
+          throw new Error('A real network request! We want to avoid this in tests.');
+        },
+      };
+
+      function placeOrder(order) {
+        return http.post('/orders', { ...order, createdAt: new Date().toISOString() });
+      }
+
+  - title: Composition with pipe
+    instructions: |
+      Write `pipe(...fns)`: it returns a **new function** that applies the given functions from left to right.
+      `pipe(f, g)(x)` must give the same result as `g(f(x))`; with no functions, it returns the value unchanged.
+
+      Then define `slugify` with `pipe`: trim the surrounding spaces, lower-case it, and turn spaces into `-`.
+    checks:
+      - pipe applies the functions from left to right
+      - With no functions the value comes back unchanged
+      - slugify works
+      - slugify is built with pipe
+    hints:
+      - '`Array.prototype.reduce` is made for this: the initial value is `x`, and each step is `fn(acc)`.'
+      - 'Define it as `const slugify = pipe(step1, step2, step3);`.'
+    starter: |
+      function pipe(...fns) {
+        // Return a function that applies fns in order.
+      }
+
+      function slugify(text) {
+        let result = text.trim();
+        result = result.toLowerCase();
+        result = result.replace(/\s+/g, '-');
+        return result;
+      }
+
+      console.log(slugify('  Merhaba Dünya  '));
+
+  - title: Sort without changing the input
+    instructions: |
+      `sortedCopy(scores)` should return the scores in ascending order. The current code has two bugs:
+
+      1. `sort()` changes the array **in place**, so the caller's array is ruined.
+      2. Without a compare function, `sort()` orders numbers as text (`10` comes before `9`).
+
+      Fix both.
+    checks:
+      - Numbers are sorted numerically
+      - The input array is unchanged
+      - A new array is returned
+    hints:
+      - 'Numeric comparison: `(a, b) => a - b`.'
+      - 'Copy first (`[...scores]`) or use the ES2023 `toSorted` method.'
+
+  - title: Refactor, keep the behaviour
+    instructions: |
+      Rewrite the hard-to-read `calc(o, t)` as `orderTotal(order, { isMember })` with **the same behaviour**:
+
+      - Members get a 10% discount; if the subtotal is below 500, 39.9 shipping is added.
+      - With no order or no items, the result is 0.
+      - Use named constants instead of magic numbers, and early returns instead of nested `if`s.
+    checks:
+      - A member gets the discount and pays shipping
+      - A non-member gets no discount
+      - No shipping from 500 upwards
+      - An empty order and a missing order give 0
+      - Magic numbers moved to named constants
+    hints:
+      - 'Handle the invalid case on the first line: `if (!order?.items.length) return 0;`'
+      - 'Compute the subtotal in a separate, pure function with `reduce`.'
+      - 'A constant, for example: `const FREE_SHIPPING_THRESHOLD = 500;`'
