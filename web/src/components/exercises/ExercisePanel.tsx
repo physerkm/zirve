@@ -1,21 +1,25 @@
 import { ChevronLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, Eye, EyeOff, Lightbulb, Play, RotateCcw, SquareCheckBig, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import CodeEditor from '@/components/CodeEditor';
 import { Markdown } from '@/components/Markdown';
 import { Button, Spinner } from '@/components/ui';
 import { useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
+import { api, ApiError } from '@/lib/api';
 import { emitJavaScript, typeErrors } from '@/lib/exercises/emit';
 import type { CheckResult, ExerciseRunResult, SqlTable } from '@/lib/exercises/execute';
 import type { FrameController } from '@/lib/exercises/htmlFrame';
 import { runExercise } from '@/lib/exercises/runner';
 import { runSql, warmUpSql } from '@/lib/exercises/sqlRunner';
 import { cn } from '@/lib/format';
+import { useUser } from '@/lib/queries';
+import { isStaticSite } from '@/lib/staticSite';
 import { readStorage, writeStorage } from '@/lib/storage';
 import type { ExerciseLanguage, LessonExercise } from '@/lib/types';
 import { HtmlPreview } from './HtmlPreview';
 
-const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescript: 'ts', html: 'html', sql: 'sql' };
+const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescript: 'ts', html: 'html', sql: 'sql', csharp: 'cs' };
 
 /** SQL sonuç tablolarında gösterilen en fazla satır. */
 const MAX_TABLE_ROWS = 100;
@@ -70,6 +74,11 @@ const messages = defineMessages({
     moreRows: (shown: number, total: number) => `İlk ${shown} satır gösteriliyor (toplam ${total}).`,
     noRows: '(satır yok)',
     sqlTimedOut: 'Sorgu zamanında bitmedi. Sonu gelmeyen bir özyinelemeli sorgu (WITH RECURSIVE) olabilir.',
+    csharpTimedOut: 'Kod zamanında bitmedi. Sonsuz bir döngü ya da hiç tamamlanmayan bir Task olabilir.',
+    serverBefore: 'C# alıştırmaları sunucuda derlenip çalışır; çalıştırmak için ',
+    serverLink: 'giriş yap',
+    serverAfter: '. Yazdığın kod bu tarayıcıda saklanır.',
+    serverStatic: 'C# alıştırmaları sunucuda çalıştığı için okuma sürümünde çalıştırılamaz; görevi, ipuçlarını ve örnek çözümü yine de inceleyebilirsin.',
   },
   en: {
     exercise: (n: number, total: number) => `Exercise ${n} of ${total}`,
@@ -118,6 +127,11 @@ const messages = defineMessages({
     moreRows: (shown: number, total: number) => `Showing the first ${shown} rows (${total} in total).`,
     noRows: '(no rows)',
     sqlTimedOut: 'The query did not finish in time. There may be a recursive query (WITH RECURSIVE) that never ends.',
+    csharpTimedOut: 'The code did not finish in time. There may be an infinite loop or a Task that never completes.',
+    serverBefore: 'C# exercises are compiled and run on the server; ',
+    serverLink: 'sign in',
+    serverAfter: ' to run them. The code you write is saved in this browser.',
+    serverStatic: 'C# exercises run on the server, so they cannot be run in the reading version; you can still read the task, the hints and the sample solution.',
   },
 });
 
@@ -135,11 +149,13 @@ interface ExercisePanelProps {
   variant: 'side' | 'inline';
   onPrevious?: () => void;
   onNext?: () => void;
+  /** Sunucuda çalışan (C#) alıştırmanın API adresi. */
+  runPath: string;
 }
 
 /**
- * Bir ders alıştırması: görev, kod editörü, çalıştırma ve denetim sonuçları. Kod tarayıcıda, ayrı bir
- * worker'da çalışır; giriş ya da sunucu gerektirmez. Yazılan kod tarayıcıda saklanır.
+ * Bir ders alıştırması: görev, kod editörü, çalıştırma ve denetim sonuçları. JavaScript, TypeScript, HTML ve SQL
+ * tarayıcıda çalışır, giriş gerektirmez; C# sunucudaki Runner'da çalışır ve giriş ister. Yazılan kod tarayıcıda saklanır.
  */
 export default function ExercisePanel({
   exercise,
@@ -151,6 +167,7 @@ export default function ExercisePanel({
   variant,
   onPrevious,
   onNext,
+  runPath,
 }: ExercisePanelProps) {
   const t = useMessages(messages);
   const codeKey = `${storageKey}:code`;
@@ -166,6 +183,11 @@ export default function ExercisePanel({
   const path = `file:///exercises/${storageKey.replace(/[^a-z0-9]+/gi, '-')}.${EXTENSIONS[language]}`;
   const side = variant === 'side';
   const html = language === 'html';
+  const { user } = useUser();
+  const location = useLocation();
+  // C# sunucuda çalışır: okuma sürümünde hiç, tam sürümde yalnızca giriş yapınca çalıştırılabilir.
+  const server = language === 'csharp';
+  const canRun = !server || (!isStaticSite && Boolean(user));
 
   // Veritabanı motoru ilk açılışta yaklaşık bir saniyede yüklenir; kullanıcı kodunu yazarken hazırlanır.
   useEffect(() => {
@@ -200,6 +222,13 @@ export default function ExercisePanel({
     const checks = mode === 'check' ? exercise.checks : undefined;
     if (language === 'html') return runHtml(mode);
     if (language === 'sql') return runSql({ code, setup: exercise.setup, solution: mode === 'check' ? exercise.solution : undefined, checks });
+    if (server) {
+      try {
+        return await api.post<ExerciseRunResult>(runPath, { code, check: mode === 'check' });
+      } catch (caught) {
+        return { logs: [], error: { message: caught instanceof ApiError ? caught.message : String(caught) }, checks: null };
+      }
+    }
 
     const typescript = language === 'typescript';
     const outcome = await runExercise({ code: typescript ? await emitJavaScript(path) : code, source: code, setup: exercise.setup, checks });
@@ -218,7 +247,7 @@ export default function ExercisePanel({
   };
 
   const run = async (mode: Mode) => {
-    if (running) return;
+    if (running || !canRun) return;
     setRunning(mode);
 
     try {
@@ -311,13 +340,29 @@ export default function ExercisePanel({
         )}
       </div>
 
+      {!canRun && (
+        <p className="border-t border-border bg-primary-soft px-4 py-2 text-sm">
+          {isStaticSite ? (
+            t.serverStatic
+          ) : (
+            <>
+              {t.serverBefore}
+              <Link to="/login" state={{ from: location.pathname + location.search }} className="font-medium text-primary-text underline underline-offset-2">
+                {t.serverLink}
+              </Link>
+              {t.serverAfter}
+            </>
+          )}
+        </p>
+      )}
+
       <div className={cn('border-y border-border', side ? 'min-h-40 flex-1' : 'h-72')}>
         <CodeEditor
           path={path}
           language={language}
           value={code}
           onChange={updateCode}
-          errorLine={language === 'javascript' || language === 'sql' ? result?.error?.line : undefined}
+          errorLine={language === 'javascript' || language === 'sql' || server ? result?.error?.line : undefined}
           onRun={() => void run('run')}
           onSubmit={() => void run('check')}
           ariaLabel={t.editorLabel(exercise.title)}
@@ -327,12 +372,12 @@ export default function ExercisePanel({
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         {/* HTML'de önizleme yazarken kendiliğinden güncellenir; ayrı bir "Çalıştır" gerekmez. */}
         {!html && (
-          <Button size="sm" variant="secondary" onClick={() => void run('run')} loading={running === 'run'} disabled={running !== null}>
+          <Button size="sm" variant="secondary" onClick={() => void run('run')} loading={running === 'run'} disabled={running !== null || !canRun}>
             {running !== 'run' && <Play className="size-3.5" aria-hidden />}
             {t.run}
           </Button>
         )}
-        <Button size="sm" onClick={() => void run('check')} loading={running === 'check'} disabled={running !== null}>
+        <Button size="sm" onClick={() => void run('check')} loading={running === 'check'} disabled={running !== null || !canRun}>
           {running !== 'check' && <SquareCheckBig className="size-3.5" aria-hidden />}
           {t.check}
         </Button>
@@ -399,7 +444,7 @@ function Kbd({ children }: { children: string }) {
 
 function Result({ result, language, onNext }: { result: ExerciseRunResult & { mode: Mode }; language: ExerciseLanguage; onNext?: () => void }) {
   const t = useMessages(messages);
-  const script = language === 'javascript' || language === 'typescript';
+  const script = language === 'javascript' || language === 'typescript' || language === 'csharp';
   const checks = result.checks ?? [];
   const passed = checks.filter((check) => check.passed).length;
   const allPassed = result.mode === 'check' && !result.error && !result.timedOut && checks.length > 0 && passed === checks.length;
@@ -434,7 +479,7 @@ function Result({ result, language, onNext }: { result: ExerciseRunResult & { mo
       {result.timedOut && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {language === 'sql' ? t.sqlTimedOut : t.timedOut}
+          {language === 'sql' ? t.sqlTimedOut : language === 'csharp' ? t.csharpTimedOut : t.timedOut}
         </p>
       )}
 

@@ -3,8 +3,10 @@ using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
+using Zirve.Runner.Execution;
 using Zirve.Shared.Execution;
 
 namespace Zirve.Runner.CSharp;
@@ -12,6 +14,9 @@ namespace Zirve.Runner.CSharp;
 public sealed record CSharpCompileResult(byte[]? Assembly, IReadOnlyList<CompileDiagnostic> Diagnostics)
 {
     public bool Success => Assembly is not null;
+
+    /// <summary>Alıştırma kipinde derlenemediği için programdan çıkarılan denetimler (sıra → derleyici iletisi).</summary>
+    public IReadOnlyDictionary<int, string> CheckErrors { get; init; } = new Dictionary<int, string>();
 }
 
 /// <summary>
@@ -82,13 +87,15 @@ public sealed class CSharpCompiler
     private readonly ImmutableArray<MetadataReference> _references;
     private readonly SyntaxTree _globalUsingsTree;
     private readonly SyntaxTree _harnessTree;
+    private readonly SyntaxTree _exerciseHarnessTree;
     private readonly SyntaxTree _scriptInitializerTree;
 
     public CSharpCompiler()
     {
         _references = LoadReferences();
         _globalUsingsTree = Parse(GlobalUsings, "GlobalUsings.cs");
-        _harnessTree = Parse(LoadHarnessSource(), "Harness.cs");
+        _harnessTree = Parse(LoadEmbeddedSource("Zirve.Runner.TestHarness.cs"), "Harness.cs");
+        _exerciseHarnessTree = Parse(LoadEmbeddedSource("Zirve.Runner.ExerciseHarness.cs"), "ExerciseHarness.cs");
         _scriptInitializerTree = Parse(ScriptInitializer, "ScriptInitializer.cs");
     }
 
@@ -100,31 +107,14 @@ public sealed class CSharpCompiler
             ? [userTree, _globalUsingsTree, _harnessTree]
             : [userTree, _globalUsingsTree, _scriptInitializerTree];
 
-        var options = new CSharpCompilationOptions(
-            OutputKind.ConsoleApplication,
-            mainTypeName: mode == ExecutionMode.Tests ? "ZirveHarness.Program" : null,
-            optimizationLevel: OptimizationLevel.Release,
-            allowUnsafe: false,
-            nullableContextOptions: NullableContextOptions.Disable,
-            concurrentBuild: false,
-            deterministic: true);
-
-        var compilation = CSharpCompilation.Create("run", trees, _references, options);
+        var compilation = CreateCompilation(trees, mode == ExecutionMode.Tests ? "ZirveHarness.Program" : null);
 
         using var assembly = new MemoryStream();
-        var emitResult = compilation.Emit(assembly, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded));
-
-        var diagnostics = emitResult.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .OrderBy(d => d.Location.SourceTree == userTree ? 0 : 1)
-            .ThenBy(d => d.Location.SourceSpan.Start)
-            .Take(MaxDiagnostics)
-            .Select(d => ToDiagnostic(d, userTree))
-            .ToList();
+        var emitResult = compilation.Emit(assembly, options: EmitOptions);
 
         if (!emitResult.Success)
         {
-            return new CSharpCompileResult(null, diagnostics);
+            return new CSharpCompileResult(null, Errors(emitResult.Diagnostics, userTree, inserted: null));
         }
 
         if (enforceRestrictions)
@@ -139,7 +129,129 @@ public sealed class CSharpCompiler
         return new CSharpCompileResult(assembly.ToArray(), []);
     }
 
-    private static CompileDiagnostic ToDiagnostic(Diagnostic diagnostic, SyntaxTree userTree)
+    /// <summary>
+    /// Ders alıştırmasını derler: <paramref name="checks"/> ifadeleri kullanıcının son üst düzey deyiminin arkasına (hiç
+    /// yoksa ilk tip bildiriminin önüne) eklenir ve ExerciseHarness tarafından sırayla değerlendirilir. Eklenen satırlar
+    /// <c>#line</c> yönergeleriyle gizlenir; kullanıcının satır numaraları değişmez. Kullanıcı kodu derlenip yalnızca bazı
+    /// denetimler derlenemiyorsa (ör. beklenen metot silinmiş) o denetimler çıkarılır ve hataları
+    /// <see cref="CSharpCompileResult.CheckErrors"/> içinde döner.
+    /// </summary>
+    public CSharpCompileResult CompileExercise(string code, IReadOnlyList<string> checks, string? setup, bool enforceRestrictions)
+    {
+        var failed = new Dictionary<int, string>();
+        var setupTree = string.IsNullOrWhiteSpace(setup) ? null : Parse(setup, "Setup.cs");
+
+        while (true)
+        {
+            var (source, inserted, checkSpans) = BuildExerciseSource(code, checks, failed);
+            var userTree = Parse(source, UserFileName);
+
+            SyntaxTree[] trees = setupTree is null
+                ? [userTree, _globalUsingsTree, _exerciseHarnessTree]
+                : [userTree, _globalUsingsTree, _exerciseHarnessTree, setupTree];
+
+            // Hata satırları doğru çıksın diye iyileştirmesiz derlenir: Release, üst düzey deyimlerin satır bilgisini bozar.
+            var compilation = CreateCompilation(trees, mainTypeName: null, OptimizationLevel.Debug);
+
+            using var assembly = new MemoryStream();
+            var emitResult = compilation.Emit(assembly, options: EmitOptions);
+
+            if (!emitResult.Success)
+            {
+                var errors = emitResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+                // Bütün hatalar belirli denetimlerin içindeyse o denetimler çıkarılıp yeniden derlenir.
+                var blamed = errors
+                    .Select(error => (Error: error, Check: error.Location.SourceTree == userTree
+                        ? Array.FindIndex(checkSpans, span => span.Contains(error.Location.SourceSpan))
+                        : -1))
+                    .ToList();
+
+                if (blamed.Count > 0 && blamed.All(item => item.Check >= 0))
+                {
+                    foreach (var (error, check) in blamed)
+                    {
+                        failed.TryAdd(check, $"{error.Id}: {error.GetMessage(CultureInfo.InvariantCulture)}");
+                    }
+
+                    continue;
+                }
+
+                return new CSharpCompileResult(null, Errors(errors, userTree, inserted));
+            }
+
+            if (enforceRestrictions)
+            {
+                var violations = ApiRestrictionAnalyzer.Analyze(compilation, userTree, inserted);
+                if (violations.Count > 0)
+                {
+                    return new CSharpCompileResult(null, violations);
+                }
+            }
+
+            return new CSharpCompileResult(assembly.ToArray(), []) { CheckErrors = failed };
+        }
+    }
+
+    private static (string Source, TextSpan Inserted, TextSpan[] Checks) BuildExerciseSource(
+        string code, IReadOnlyList<string> checks, IReadOnlyDictionary<int, string> skipped)
+    {
+        var text = SourceText.From(code);
+        var root = (CompilationUnitSyntax)CSharpSyntaxTree.ParseText(text, ParseOptions).GetRoot();
+        var position = root.Members.OfType<GlobalStatementSyntax>().LastOrDefault()?.Span.End
+                       ?? root.Members.FirstOrDefault()?.SpanStart
+                       ?? code.Length;
+        var line = text.Lines.GetLinePosition(position).Line + 1;
+
+        var builder = new StringBuilder();
+        builder.Append("\n#line hidden\nawait global::ZirveExercise.Harness.RunAsync(new global::System.Func<global::System.Threading.Tasks.Task<bool>>[]\n{\n");
+
+        var spans = new TextSpan[checks.Count];
+        for (var index = 0; index < checks.Count; index++)
+        {
+            if (skipped.ContainsKey(index))
+            {
+                builder.Append("null,\n");
+                continue;
+            }
+
+            var start = position + builder.Length;
+            builder.Append("async () => (\n").Append(checks[index]).Append("\n),\n");
+            spans[index] = TextSpan.FromBounds(start, position + builder.Length);
+        }
+
+        // Eklenen satırlardan sonra gelen metin, kullanıcının kodundaki satır numarasıyla devam eder.
+        builder.Append("});\n#line ").Append(line.ToString(CultureInfo.InvariantCulture)).Append('\n');
+
+        return (code.Insert(position, builder.ToString()), new TextSpan(position, builder.Length), spans);
+    }
+
+    private CSharpCompilation CreateCompilation(SyntaxTree[] trees, string? mainTypeName, OptimizationLevel optimization = OptimizationLevel.Release)
+    {
+        var options = new CSharpCompilationOptions(
+            OutputKind.ConsoleApplication,
+            mainTypeName: mainTypeName,
+            optimizationLevel: optimization,
+            allowUnsafe: false,
+            nullableContextOptions: NullableContextOptions.Disable,
+            concurrentBuild: false,
+            deterministic: true);
+
+        return CSharpCompilation.Create("run", trees, _references, options);
+    }
+
+    private static readonly EmitOptions EmitOptions = new(debugInformationFormat: DebugInformationFormat.Embedded);
+
+    private static List<CompileDiagnostic> Errors(IEnumerable<Diagnostic> diagnostics, SyntaxTree userTree, TextSpan? inserted) =>
+        diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .OrderBy(d => d.Location.SourceTree == userTree ? 0 : 1)
+            .ThenBy(d => d.Location.SourceSpan.Start)
+            .Take(MaxDiagnostics)
+            .Select(d => ToDiagnostic(d, userTree, inserted))
+            .ToList();
+
+    private static CompileDiagnostic ToDiagnostic(Diagnostic diagnostic, SyntaxTree userTree, TextSpan? inserted)
     {
         var message = $"{diagnostic.Id}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}";
 
@@ -148,7 +260,15 @@ public sealed class CSharpCompiler
             return new CompileDiagnostic(0, 0, message);
         }
 
-        var position = diagnostic.Location.GetLineSpan().StartLinePosition;
+        // Alıştırma denetimlerinin eklendiği satırlar kullanıcının kodunda yok. Eklemenin tam başlangıcındaki hata
+        // (ör. son deyimin sonunda eksik ';') kullanıcınındır: eklenen metin bir satır sonuyla başlar.
+        var start = diagnostic.Location.SourceSpan.Start;
+        if (inserted is { } span && start > span.Start && start < span.End)
+        {
+            return new CompileDiagnostic(0, 0, RunnerText.T("Denetimler derlenemedi: ", "The checks could not be compiled: ") + message);
+        }
+
+        var position = diagnostic.Location.GetMappedLineSpan().StartLinePosition;
         return new CompileDiagnostic(position.Line + 1, position.Character + 1, message);
     }
 
@@ -178,10 +298,10 @@ public sealed class CSharpCompiler
         return references;
     }
 
-    private static string LoadHarnessSource()
+    private static string LoadEmbeddedSource(string name)
     {
-        using var stream = typeof(CSharpCompiler).Assembly.GetManifestResourceStream("Zirve.Runner.TestHarness.cs")
-                           ?? throw new InvalidOperationException("Gömülü test koşucusu kaynağı bulunamadı.");
+        using var stream = typeof(CSharpCompiler).Assembly.GetManifestResourceStream(name)
+                           ?? throw new InvalidOperationException($"Gömülü kaynak bulunamadı: {name}.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }

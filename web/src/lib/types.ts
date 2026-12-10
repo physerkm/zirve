@@ -105,13 +105,14 @@ export interface LessonDetail {
   exercises?: LessonExercise[];
 }
 
-export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql';
+export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql' | 'csharp';
 
 /**
  * Denetim türleri; anlamı alıştırmanın diline göre değişir:
- * - test: JavaScript/TypeScript'te doğru olması gereken ifade; HTML'de önizleme üzerinde çalışan ifade
- *   (doc, $, $$, style, rect, viewport yardımcılarıyla); SQL'de ilk değeri true olan sorgu.
- * - output: beklenen konsol çıktısı (JavaScript/TypeScript).
+ * - test: JavaScript/TypeScript'te doğru olması gereken ifade; C#'ta kullanıcının kodundan sonra çalışan bool ifade;
+ *   HTML'de önizleme üzerinde çalışan ifade (doc, $, $$, style, rect, viewport yardımcılarıyla); SQL'de ilk değeri
+ *   true olan sorgu.
+ * - output: beklenen konsol çıktısı (JavaScript/TypeScript/C#).
  * - pattern: kodda aranan düzenli ifade (bütün diller; SQL'de büyük/küçük harfe duyarsız).
  * - result: SQL'de son sorgunun sonucu örnek çözümünkiyle aynı olmalı; değer "ordered" ya da "unordered".
  * - fails: SQL'de hata vermesi gereken komut (ör. kısıtı çiğneyen INSERT); etkisi geri alınır.
@@ -122,10 +123,15 @@ export interface ExerciseCheck {
   value: string;
 }
 
+/**
+ * Dersin bir adımı: kod alıştırması (type "code"; eski statik dışa aktarımlarda type yoktur) ya da çoktan seçmeli soru
+ * (type "choice": soru metni instructions'ta, kod alanları boş).
+ */
 export interface LessonExercise {
   /** Dersteki "## " başlıklarının 0 tabanlı sırası. */
   section: number;
   title: string;
+  type?: 'code' | 'choice';
   language: ExerciseLanguage;
   instructions: string;
   starter: string;
@@ -133,6 +139,12 @@ export interface LessonExercise {
   setup?: string | null;
   checks: ExerciseCheck[];
   hints: string[];
+  /** Yalnızca sorularda: seçenekler (Markdown). */
+  options?: string[] | null;
+  /** Yalnızca sorularda: doğru seçeneğin 0 tabanlı sırası. */
+  answer?: number | null;
+  /** Yalnızca sorularda: yanıttan sonra gösterilen açıklama. */
+  explanation?: string | null;
 }
 
 // ------------------------------------------------------------------ testler (quiz)

@@ -8,6 +8,7 @@ using Zirve.Api.Data;
 using Zirve.Api.Features.Auth;
 using Zirve.Api.Features.Catalog;
 using Zirve.Api.Features.Dashboard;
+using Zirve.Api.Features.Exercises;
 using Zirve.Api.Features.Playground;
 using Zirve.Api.Features.Problems;
 using Zirve.Api.Features.Quizzes;
@@ -110,6 +111,7 @@ api.MapCatalogEndpoints();
 api.MapQuizEndpoints();
 api.MapProblemEndpoints();
 api.MapPlaygroundEndpoints();
+api.MapExerciseEndpoints();
 api.MapDashboardEndpoints();
 api.MapSearchEndpoints();
 

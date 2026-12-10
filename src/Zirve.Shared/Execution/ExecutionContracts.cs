@@ -10,6 +10,12 @@ public enum ExecutionMode
 
     /// <summary>Kod olduğu gibi çalıştırılır ve standart çıktısı döndürülür (deneme alanı).</summary>
     Script,
+
+    /// <summary>
+    /// Ders alıştırması (yalnızca C#): kod çalıştırılır, ardından <see cref="ExecutionRequest.Checks"/> ifadeleri aynı
+    /// programda, kullanıcının tanımladığı tip ve değişkenleri görerek tek tek değerlendirilir.
+    /// </summary>
+    Exercise,
 }
 
 public enum ExecutionStatus
@@ -56,6 +62,12 @@ public sealed record ExecutionRequest
 
     public IReadOnlyList<TestCaseInput> Tests { get; init; } = [];
 
+    /// <summary>Alıştırma kipinde: doğru (true) olması gereken C# ifadeleri; sonuçların Id'si buradaki sırasıdır.</summary>
+    public IReadOnlyList<string> Checks { get; init; } = [];
+
+    /// <summary>Alıştırma kipinde: kullanıcının kodundan ayrı derlenen, görünmeyen yardımcı tipler.</summary>
+    public string? Setup { get; init; }
+
     /// <summary>Kullanıcıya dönen iletilerin dili: "tr" (varsayılan) ya da "en".</summary>
     public string Locale { get; init; } = "tr";
 }
@@ -84,6 +96,9 @@ public sealed record ExecutionResult
     public ExecutionStatus Status { get; init; }
 
     public string? Message { get; init; }
+
+    /// <summary>Alıştırma kipinde kullanıcının kodu hata verdiyse hatanın kullanıcı kodundaki satırı.</summary>
+    public int? ErrorLine { get; init; }
 
     public IReadOnlyList<CompileDiagnostic> Diagnostics { get; init; } = [];
 

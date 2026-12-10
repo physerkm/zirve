@@ -1,0 +1,42 @@
+exercises:
+  - title: A counter whose copy is independent
+    instructions: |
+      `Counter` is a class, so the line `var copy = original;` only copies the **reference**; both variables point to the same object and `copy.Increment()` also increments the original counter.
+
+      Change `Counter` so that assignment copies the data itself. The program should print `original: 0, copy: 1`.
+    checks:
+      - 'The output is "original: 0, copy: 1"'
+      - Counter is a value type
+    hints:
+      - For which types does assignment copy the data itself? Look at the first column of the table in the lesson.
+      - Changing the word `class` to `struct` is enough.
+
+  - title: A Swap that really swaps
+    instructions: |
+      `Swap` swaps **copies** of the values it receives; the caller's `x` and `y` variables stay as they are.
+
+      Fix `Swap` so that it changes the caller's variables, and update the call to match. The program should print `x = 2, y = 1`.
+    checks:
+      - 'The output is "x = 2, y = 1"'
+      - Swap takes the variables with ref
+    hints:
+      - Which keyword passes the variable itself (not a copy) so it can be both read and written?
+      - '`ref` goes both on the method''s parameters and at the call: `Swap(ref x, ref y)`.'
+
+  - title: Make Money a record
+    instructions: |
+      `Money` is a value object: two `Money` values with the same amount and currency should be equal. Right now it is a class, so `==` compares identity and the program prints `False`. `WithAmount` is also a hand-written copy method.
+
+      - Turn `Money` into a positional `record` with `Amount` and `Currency` properties.
+      - Delete `WithAmount`; produce the discounted price with a `with` expression.
+
+      The program should print `True` and then `10 → 8`.
+    checks:
+      - Two Money values with the same content are equal
+      - Equal objects also have the same hash code
+      - ToString uses the record format
+      - The discounted price is produced with with
+      - 'The output is "True" and "10 → 8"'
+    hints:
+      - 'A positional record is one line: `public record Money(decimal Amount, string Currency);`. The compiler generates the constructor, the properties, `Equals`, `GetHashCode` and `ToString`.'
+      - '`with` creates a new copy with the given properties changed: `price with { Amount = 8m }`.'

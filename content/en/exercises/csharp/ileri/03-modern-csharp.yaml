@@ -1,0 +1,82 @@
+exercises:
+  - title: A switch expression for shipping costs
+    instructions: |
+      `Shipping` works, but it is written with nested `if`s. Rewrite the same rules as a single **switch expression** with property patterns (such as `{ Total: >= 500m }`):
+
+      | Condition | Cost |
+      | --- | --- |
+      | Total of 500 or more | 0 |
+      | Turkey, at most 2 items | 29.90 |
+      | Turkey | 49.90 |
+      | Other countries | 149 |
+      | No country (`null`) | `ArgumentException` |
+
+      The behaviour must not change, and no `if` should be left in the code.
+    checks:
+      - The rules are applied correctly
+      - ArgumentException when there is no country
+      - A switch expression is used
+      - No if is left in the code
+    hints:
+      - 'The arms are tried from top to bottom and the first match wins, so the 500 rule goes first and the no-country case (`_`) goes last.'
+      - 'You can test two properties in the same pattern: `{ Country: "TR", ItemCount: <= 2 } => 29.90m`. The error arm: `_ => throw new ArgumentException(...)`.'
+    starter: |
+      Console.WriteLine(Shipping(new Order(120m, 1, "TR")));
+
+      static decimal Shipping(Order order)
+      {
+          if (order.Total >= 500m)
+          {
+              return 0m;
+          }
+
+          if (order.Country == "TR")
+          {
+              if (order.ItemCount <= 2)
+              {
+                  return 29.90m;
+              }
+
+              return 49.90m;
+          }
+
+          if (order.Country != null)
+          {
+              return 149m;
+          }
+
+          throw new ArgumentException("Country is missing", nameof(order));
+      }
+
+      public record Order(decimal Total, int ItemCount, string Country);
+    solution: |
+      Console.WriteLine(Shipping(new Order(120m, 1, "TR")));
+
+      static decimal Shipping(Order order) => order switch
+      {
+          { Total: >= 500m } => 0m,
+          { Country: "TR", ItemCount: <= 2 } => 29.90m,
+          { Country: "TR" } => 49.90m,
+          { Country: not null } => 149m,
+          _ => throw new ArgumentException("Country is missing", nameof(order)),
+      };
+
+      public record Order(decimal Total, int ItemCount, string Country);
+
+  - title: A null-safe greeting
+    instructions: |
+      `Greeting` throws a `NullReferenceException` when there is no user or the name is missing. Fix it according to this rule:
+
+      - use the nickname (`Nickname`) if there is one,
+      - otherwise the name (`Name`),
+      - and the word `misafir` ("guest") if the user is `null` or has neither.
+
+      The text is always `Merhaba, {name}!` ("Hello"). It can be written on one line with the `?.` and `??` operators.
+    checks:
+      - The nickname comes first
+      - Without a nickname the name is used
+      - Without a user or a name it says misafir
+      - The output is two lines
+    hints:
+      - '`user?.Nickname` produces `null` instead of throwing when `user` is null.'
+      - '`??` falls back to the right-hand value when the left one is null, and it can be chained: `user?.Nickname ?? user?.Name ?? "misafir"`.'

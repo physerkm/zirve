@@ -1,0 +1,44 @@
+exercises:
+  - title: One process per tab
+    question: |
+      Modern browsers run each tab in a **separate process** rather than as a thread of one process. What is the main reason?
+    options:
+      - Creating a process is cheaper than creating a thread.
+      - Processes have separate address spaces; when one page crashes or is attacked, the other tabs are not affected.
+      - Threads can only run on one core at a time.
+      - Communicating between processes is faster than shared memory.
+    why: |
+      Every process has its own virtual address space; one process cannot read another's memory directly, and when one crashes the others keep running. Browsers pay for this **isolation** to get security and resilience. The price is a higher creation cost and more expensive communication, which is why the other options are wrong.
+
+  - title: A web server that waits
+    question: |
+      A web server dedicates a thread to every request, and most requests spend their time **waiting** for the database to respond. What is the best way to reach thousands of concurrent requests?
+    options:
+      - Raise the number of threads to a hundred times the number of cores
+      - Replace the CPU with a faster one
+      - Use asynchronous I/O so that a waiting request does not hold a thread
+      - Run every request in its own process
+    why: |
+      The work is **I/O-bound**: the bottleneck is waiting time, not the CPU. Every thread reserves a stack measured in megabytes, and scheduling thousands of threads adds context-switching overhead. With asynchronous I/O, a pending operation does not block a thread; a few threads carry many waiting requests. A faster CPU doesn't shorten the wait, and a process per request is even more expensive.
+
+  - title: Array or linked list?
+    question: |
+      You need to add up a million integers. Running the same loop over an **array** and a **linked list** holding the same numbers, the array is clearly faster. Why?
+    options:
+      - Summing a linked list takes O(n²).
+      - Array elements are contiguous in memory; the CPU fetches many elements at once in 64-byte cache lines.
+      - Arrays always live on the stack and lists on the heap.
+      - The compiler removes the loop entirely for arrays.
+    why: |
+      Summing is O(n) for both; the difference comes from **locality**. The CPU doesn't fetch single bytes from memory but 64-byte cache lines. In an array, one line carries many consecutive elements and the following accesses are served from cache (~1–4 ns). The nodes of a linked list are scattered across memory; each node may need its own main-memory access (~100 ns).
+
+  - title: Transfers in both directions
+    question: |
+      `Transfer(from, to)` locks the `from` account first and then the `to` account. When A→B and B→A transfers start at the same time, the system sometimes hangs forever. What is the most common lasting fix?
+    options:
+      - Always take the locks in the same order (e.g. the account with the smaller ID first)
+      - Wait a random amount of time before taking the locks
+      - Make the thread pool bigger
+      - Replace the locks with volatile fields
+    why: |
+      This is a **deadlock**: each thread is waiting for the lock the other one holds. A deadlock needs all four Coffman conditions; always taking locks in the same order breaks **circular wait** and makes the deadlock impossible. Random waits make it less likely but don't remove it, and more threads just means more threads stuck.

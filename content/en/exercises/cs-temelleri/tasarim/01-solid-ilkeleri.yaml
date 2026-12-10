@@ -1,0 +1,42 @@
+exercises:
+  - title: Three reasons to change
+    question: |
+      ```csharp
+      public class ReportService
+      {
+          public Report Build(DateOnly month) { /* computes with the sales rules */ }
+          public byte[] ToPdf(Report report) { /* draws the PDF layout */ }
+          public Task EmailAsync(Report report, string to) { /* sends via SMTP */ }
+      }
+      ```
+
+      Which assessment of this class is most accurate?
+    options:
+      - It's fine; all three methods are about reports, so it is a single responsibility.
+      - 'It violates the single responsibility principle: the sales rules, the PDF layout and the email infrastructure change for different reasons.'
+      - It violates the open-closed principle because the class is not sealed.
+      - It violates the Liskov principle because it doesn't implement an interface.
+    why: |
+      Single responsibility doesn't mean "one job"; it means **one reason to change**. The sales rules change at the request of the business, the PDF layout because of design, the email because of infrastructure; every change risks breaking the others, and the calculation can't be tested without SMTP. The calculator, formatter and sender should be split into separate types.
+
+  - title: A repository that can't save
+    question: |
+      The `Repository<T>` class has a `Save` method. For a read-only archive, the team wrote `ArchiveRepository<T> : Repository<T>`, whose `Save` throws `NotSupportedException`. What is wrong with this design?
+    options:
+      - Nothing; the exception warns the caller.
+      - It follows the interface segregation principle, since the archive doesn't save.
+      - 'It violates the Liskov principle: code that expects a Repository<T> breaks unexpectedly when given the subtype.'
+      - It violates the dependency inversion principle because it inherits from a concrete class.
+    why: |
+      A subtype must be usable in place of its base type **without breaking the program's correctness**. Code that takes a `Repository<T>` relies on `Save` working; a subclass that throws `NotSupportedException` breaks that contract. The fix is to split the read and write capabilities into separate interfaces (e.g. `IReadRepository<T>` and `IWriteRepository<T>`) and have the archive implement only reading; `IReadOnlyList<T>` in .NET is an example of the same idea.
+
+  - title: Who owns the interface?
+    question: |
+      `OrderService` (the business layer) creates a `StripeClient` directly with `new` to take payments. According to the dependency inversion principle, what is the right arrangement?
+    options:
+      - 'The `IPaymentGateway` interface is defined in the business layer; `StripePaymentGateway` in the infrastructure layer implements it and is passed in to `OrderService`.'
+      - 'The `IPaymentGateway` interface is defined inside the Stripe library; the business layer depends on it.'
+      - '`OrderService` inherits from `StripeClient`.'
+      - Using a dependency injection container satisfies the principle on its own; where the interface lives doesn't matter.
+    why: |
+      The principle asks that the high-level module (business rules) not depend on the low-level detail (Stripe), and that both depend on an abstraction. The "inversion" is that **the business layer that uses the abstraction owns it**; the infrastructure implements it, and the dependency arrow points from infrastructure to the business layer. A DI container is only a technique; if the interface lives in the infrastructure library, the business layer is still locked to the infrastructure.

@@ -292,7 +292,11 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
                 exercise.Setup,
                 [.. exercise.Checks.Select((check, index) =>
                     new LessonExerciseCheck(text?.CheckNames[index] ?? check.Name, check.Kind, check.Value))],
-                text?.Hints ?? exercise.Hints);
+                text?.Hints ?? exercise.Hints,
+                exercise.Type,
+                exercise.Choice is null ? null : text?.Options ?? exercise.Choice.Options,
+                exercise.Choice?.Answer,
+                exercise.Choice is null ? null : text?.Explanation ?? exercise.Choice.Explanation);
         });
 
         return JsonSerializer.Serialize(items, JsonSerializerOptions.Web);

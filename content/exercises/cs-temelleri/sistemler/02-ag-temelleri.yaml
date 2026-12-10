@@ -1,0 +1,57 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: TCP ve UDP
+    type: choice
+    title: Görüntülü görüşme neden UDP?
+    question: |
+      Görüntülü görüşme uygulamaları ses ve görüntüyü çoğunlukla TCP yerine UDP üzerinden taşır. Bunun en iyi açıklaması hangisi?
+    options:
+      - UDP paketleri şifreler, TCP şifrelemez.
+      - Gecikmiş bir ses paketini yeniden göndermenin anlamı yoktur; düşük gecikme, her paketin ulaşmasından daha değerlidir.
+      - UDP, paketlerin sırasını TCP'den daha iyi korur.
+      - TCP aynı anda yalnızca tek bir bağlantıya izin verir.
+    answer: 2
+    why: |
+      TCP kaybolan paketi yeniden gönderir ve sırayı korur; bir paket kaybolursa arkasındakiler de onu bekler (sıra başı tıkanması). Canlı görüşmede geç gelen ses artık işe yaramaz: o an geçmiştir. UDP bu garantileri vermez ama gecikmeyi düşük tutar. Şifreleme ise TLS ya da DTLS gibi ayrı bir katmanın işidir.
+
+  - section: DNS
+    type: choice
+    title: Planlı taşıma ve TTL
+    question: |
+      Gelecek hafta sitenizi yeni bir sunucuya taşıyacaksınız. Alan adının `A` kaydının TTL'i **2 gün**. Taşıma anında kullanıcıların çoğunun yeni adrese hızla geçmesi için ne yapmalısınız?
+    options:
+      - Taşıma anında kaydı değiştirmek yeterli; DNS değişiklikleri anında yayılır.
+      - TTL'i birkaç gün önceden kısa bir değere (ör. birkaç dakika) düşürmek, taşımadan sonra yeniden artırmak
+      - Kaydı CNAME'e çevirmek; CNAME önbelleğe alınmaz.
+      - Kullanıcılardan tarayıcı önbelleğini temizlemelerini istemek
+    answer: 2
+    why: |
+      Yanıt, kayıttaki **TTL** süresince çözümleyicilerde ve istemcilerde önbellekte kalır; 2 günlük TTL, eski adresin taşımadan sonra iki güne kadar kullanılabileceği demektir. TTL'i en az eski TTL kadar önceden düşürürseniz taşıma anında önbellekler kısa sürede yenilenir. CNAME kayıtları da TTL'le önbelleğe alınır.
+
+  - section: TLS
+    type: choice
+    title: İki tür şifreleme
+    question: |
+      TLS neden hem asimetrik (açık/özel anahtar) hem de simetrik şifreleme kullanır?
+    options:
+      - Asimetrik şifreleme güvenli olmayan kanalda anahtar üzerinde anlaşmayı ve kimlik doğrulamayı sağlar ama yavaştır; veri hızlı simetrik şifrelemeyle şifrelenir.
+      - Simetrik şifreleme kimlik doğrulama için, asimetrik şifreleme veri için kullanılır.
+      - İki katmanlı şifreleme, biri kırılırsa diğerinin korumasıdır.
+      - Tarayıcılar yalnızca simetrik, sunucular yalnızca asimetrik şifrelemeyi destekler.
+    answer: 1
+    why: |
+      Asimetrik kriptografi, önceden ortak bir sırrı olmayan iki tarafın açık bir kanalda **oturum anahtarı** türetmesini ve sunucunun sertifikasıyla kimliğini kanıtlamasını sağlar; ama veri şifrelemek için yavaştır. El sıkışmadan sonra bütün veri, bu ortak anahtarla hızlı **simetrik** bir algoritmayla (AES-GCM, ChaCha20) şifrelenir.
+
+  - section: HTTP
+    type: choice
+    title: İkinci DELETE 404 döndürüyor
+    question: |
+      `DELETE /orders/5` ilk çağrıda `204`, aynı isteğin ikinci çağrısında `404` döndürüyor. Bu durumda `DELETE` için ne söylenebilir?
+    options:
+      - Idempotent değildir, çünkü iki yanıt farklıdır.
+      - Idempotenttir, çünkü sunucudaki son durum aynıdır; sipariş her iki durumda da silinmiştir.
+      - Güvenlidir (safe), çünkü ikinci çağrı hiçbir şey değiştirmez.
+      - Yalnızca gövde içerdiğinde idempotenttir.
+    answer: 2
+    why: |
+      Idempotentlik yanıtla değil, sunucudaki **son durumla** ilgilidir: istek bir kez de on kez de gönderilse sonuç aynıdır. Yanıt kodunun değişmesi bunu bozmaz. `DELETE` güvenli değildir, çünkü ilk çağrı durumu değiştirir. Ağ hatasında güvenle yeniden denenebilen istekler idempotent olanlardır.

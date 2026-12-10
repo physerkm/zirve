@@ -1,0 +1,64 @@
+exercises:
+  - title: Composing functions
+    instructions: |
+      `Compose(first, second)` should return a **new function** that applies `first` and then applies `second` to its result. Right now it returns a function that gives back its input unchanged.
+
+      Complete `Compose`. The program should print `8`: `3 + 1 = 4`, then `4 * 2 = 8`.
+    checks:
+      - The first function is applied first
+      - Swapping the order changes the result
+      - The output is 8
+    hints:
+      - The returned lambda takes `x`; it computes `first(x)` and then passes that result to `second`.
+      - '`return x => second(first(x));`'
+    starter: |
+      Func<int, int> addOne = x => x + 1;
+      Func<int, int> twice = x => x * 2;
+
+      var addThenDouble = Compose(addOne, twice);
+      Console.WriteLine(addThenDouble(3));
+
+      // Return a function that applies first, then second.
+      static Func<int, int> Compose(Func<int, int> first, Func<int, int> second)
+      {
+          return x => x;
+      }
+    solution: |
+      Func<int, int> addOne = x => x + 1;
+      Func<int, int> twice = x => x * 2;
+
+      var addThenDouble = Compose(addOne, twice);
+      Console.WriteLine(addThenDouble(3));
+
+      // Return a function that applies first, then second.
+      static Func<int, int> Compose(Func<int, int> first, Func<int, int> second)
+      {
+          return x => second(first(x));
+      }
+
+  - title: The loop variable trap
+    instructions: |
+      `MakeGetters(count)` should produce `count` functions, each returning its own position (`0`, `1`, `2`…). But every lambda captures the same `i` variable, and when the loop ends `i` equals `count`; the program prints `3, 3, 3`.
+
+      Make each lambda capture its own value. The program should print `0, 1, 2`.
+    checks:
+      - 'The output is "0, 1, 2"'
+      - Each function returns its own position
+      - With count 0 the list is empty
+    hints:
+      - What is captured is the variable itself, not its value. You need a **new** variable on every iteration.
+      - 'Write `var index = i;` inside the loop and use `index` in the lambda.'
+
+  - title: Top spending customers
+    instructions: |
+      `TopCustomers(orders, count)` should group the orders by customer, sort the customers by **total spend** from highest to lowest and return the names of the first `count`. Customers with equal totals are sorted by name (alphabetically).
+
+      Write the function with LINQ. With the sample data the program should print `zeynep` (200) and then `mehmet` (170).
+    checks:
+      - The first two customers in the sample data are correct
+      - All customers are sorted by total spend
+      - Equal totals are sorted by name
+      - Orders are grouped by customer
+    hints:
+      - '`GroupBy(order => order.Customer)` gives one group per customer; the group''s `Key` is the customer''s name.'
+      - 'In order: `GroupBy`, a `Select` that computes the total, `OrderByDescending`, `ThenBy` for ties, then `Take(count)` and a `Select` that picks the names.'

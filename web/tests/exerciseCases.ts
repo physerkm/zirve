@@ -30,6 +30,7 @@ export interface ExerciseCase {
 
 interface ExerciseYaml {
   title: string;
+  type?: 'code' | 'choice';
   language?: ExerciseLanguage;
   starter?: string;
   solution: string;
@@ -64,16 +65,18 @@ export function exerciseCases(): ExerciseCase[] {
       const exercises = (parse(readFileSync(file, 'utf8')) as { exercises: Partial<ExerciseYaml>[] }).exercises;
       const base = turkish ? (parse(readFileSync(turkish, 'utf8')) as { exercises: ExerciseYaml[] }).exercises : null;
 
-      return exercises.map((exercise, index): ExerciseCase => {
+      // Çoktan seçmeli sorularda çalıştırılacak kod yok; onları sunucudaki ContentLoader doğrular.
+      return exercises.flatMap((exercise, index): ExerciseCase[] => {
         const source = (base ? base[index] : exercise) as ExerciseYaml;
-        return {
+        if (source.type === 'choice') return [];
+        return [{
           label: `${relative(contentRoot, file).replace(/\\/g, '/')} › ${index + 1}. ${exercise.title}`,
           language: source.language ?? 'javascript',
           starter: trimCode(exercise.starter ?? source.starter),
           solution: trimCode(exercise.solution ?? source.solution),
           setup: source.setup?.trim() ? trimCode(source.setup) : null,
           checks: source.checks.map(toCheck),
-        };
+        }];
       });
     }),
   );

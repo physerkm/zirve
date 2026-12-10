@@ -58,8 +58,9 @@ public sealed record LessonDetail(
     IReadOnlyList<LessonExercise> Exercises);
 
 /// <summary>
-/// Dersin bir bölümüne bağlı alıştırma; tarayıcıda çalıştırılır ve denetlenir. Section, dersteki "## " başlıklarının
-/// 0 tabanlı sırasıdır.
+/// Dersin bir bölümüne bağlı alıştırma ya da soru. Section, dersteki "## " başlıklarının 0 tabanlı sırasıdır. Type
+/// "code" (kod alıştırması: C# sunucuda, diğer diller tarayıcıda çalışır) ya da "choice" (çoktan seçmeli soru: soru
+/// metni Instructions'ta; Options, 0 tabanlı Answer ve Explanation dolu, kod alanları boş) olur.
 /// </summary>
 public sealed record LessonExercise(
     int Section,
@@ -70,7 +71,11 @@ public sealed record LessonExercise(
     string Solution,
     string? Setup,
     IReadOnlyList<LessonExerciseCheck> Checks,
-    IReadOnlyList<string> Hints);
+    IReadOnlyList<string> Hints,
+    string Type = "code",
+    IReadOnlyList<string>? Options = null,
+    int? Answer = null,
+    string? Explanation = null);
 
 /// <summary>Kind: test (doğru olması gereken ifade), output (beklenen çıktı) ya da pattern (kodda aranan düzenli ifade).</summary>
 public sealed record LessonExerciseCheck(string Name, string Kind, string Value);

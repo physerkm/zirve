@@ -1,0 +1,33 @@
+exercises:
+  - title: Where does most of the time go?
+    question: |
+      In a three-minute STAR answer, which part should get the **largest** share of the time?
+    options:
+      - Situation
+      - Task
+      - Action
+      - Result
+    why: |
+      What the interviewer wants to assess is what **you** did and why; that is why more than half of the time (~55%) goes to the action. The most common mistake is describing the context at length and leaving no time for the action. Keep the situation and task short, and close the result with a measurable impact and the lesson learned.
+
+  - title: Which sentence is stronger?
+    question: |
+      Which answer to "Tell me about a time you fixed a performance problem" is the strongest in a behavioural interview?
+    options:
+      - '"As a team we rewrote the system and everything got much faster."'
+      - '"I improved performance significantly and everyone was happy."'
+      - '"I found the slow query by profiling; I added the missing index rather than a cache, because the data changed often. p95 latency went from 800 ms to 200 ms."'
+      - '"I don''t usually run into problems like that, because I design things properly from the start."'
+    why: |
+      A strong answer uses **"I" language**, gives the **reasoning** behind the decision (which alternative you ruled out and why) and a **measurable** result. "We" hides your personal contribution, "improved significantly" can't be verified, and the last option doesn't answer the question.
+
+  - title: The failure question
+    question: |
+      When asked "Tell me about a project that failed", what is the interviewer really looking at?
+    options:
+      - Whether the candidate has never made a serious mistake
+      - Whether they take responsibility for a real failure, what they learned and how their behaviour changed
+      - Whether they can prove the mistake was caused by others or by circumstances
+      - Whether they choose a flattering weakness such as "I'm too much of a perfectionist"
+    why: |
+      These questions look for **maturity**, not perfection. Pick a real failure, take responsibility and put the weight on what came after: what did you learn, and what did you do differently next time? Veiled boasts and blaming others don't convince the interviewer.

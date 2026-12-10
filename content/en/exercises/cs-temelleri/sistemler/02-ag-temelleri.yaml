@@ -1,0 +1,44 @@
+exercises:
+  - title: Why does video calling use UDP?
+    question: |
+      Video calling apps usually carry audio and video over UDP rather than TCP. What is the best explanation?
+    options:
+      - UDP encrypts packets; TCP doesn't.
+      - There is no point in resending a late audio packet; low latency matters more than every packet arriving.
+      - UDP preserves packet order better than TCP.
+      - TCP only allows one connection at a time.
+    why: |
+      TCP resends lost packets and keeps them in order; if a packet is lost, the ones behind it wait for it too (head-of-line blocking). In a live call, audio that arrives late is useless: that moment has passed. UDP gives none of these guarantees but keeps latency low. Encryption is the job of a separate layer such as TLS or DTLS.
+
+  - title: A planned move and TTL
+    question: |
+      Next week you will move your site to a new server. The TTL of the domain's `A` record is **2 days**. What should you do so that most users switch to the new address quickly at the moment of the move?
+    options:
+      - Changing the record at the moment of the move is enough; DNS changes propagate instantly.
+      - Lower the TTL to a short value (e.g. a few minutes) a few days in advance, and raise it again after the move
+      - Turn the record into a CNAME; CNAMEs are not cached.
+      - Ask users to clear their browser cache
+    why: |
+      An answer stays cached in resolvers and clients for the record's **TTL**; a 2-day TTL means the old address may be used for up to two days after the move. If you lower the TTL at least one old TTL in advance, caches refresh quickly at the moment of the move. CNAME records are cached with a TTL too.
+
+  - title: Two kinds of encryption
+    question: |
+      Why does TLS use both asymmetric (public/private key) and symmetric encryption?
+    options:
+      - Asymmetric encryption makes it possible to agree on a key and authenticate over an insecure channel but is slow; the data is encrypted with fast symmetric encryption.
+      - Symmetric encryption is used for authentication and asymmetric encryption for the data.
+      - Two layers of encryption protect you if one is broken.
+      - Browsers only support symmetric encryption and servers only asymmetric.
+    why: |
+      Asymmetric cryptography lets two parties with no shared secret derive a **session key** over an open channel, and lets the server prove its identity with its certificate; but it is slow for encrypting data. After the handshake, all data is encrypted with that shared key using a fast **symmetric** algorithm (AES-GCM, ChaCha20).
+
+  - title: The second DELETE returns 404
+    question: |
+      `DELETE /orders/5` returns `204` on the first call and `404` when the same request is sent a second time. What can be said about `DELETE` here?
+    options:
+      - It is not idempotent, because the two responses differ.
+      - It is idempotent, because the final state on the server is the same; the order is deleted either way.
+      - It is safe, because the second call changes nothing.
+      - It is only idempotent when it has a body.
+    why: |
+      Idempotency is about the **final state** on the server, not the response: sending the request once or ten times has the same result. A different status code doesn't break that. `DELETE` is not safe, because the first call changes state. Idempotent requests are the ones that can be safely retried after a network error.

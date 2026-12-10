@@ -63,7 +63,8 @@ async function run(exercise: ExerciseCase, code: string): Promise<ExerciseRunRes
   );
 }
 
-const cases = exerciseCases().filter((exercise) => exercise.language !== 'html');
+// HTML tarayıcıda (exercises.html.test.ts), C# sunucuda (Zirve.Tests: CSharpExerciseContentTests) sınanır.
+const cases = exerciseCases().filter((exercise) => exercise.language !== 'html' && exercise.language !== 'csharp');
 
 describe('lesson exercises', { timeout: 30_000 }, () => {
   it('exist', () => {

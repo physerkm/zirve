@@ -187,6 +187,39 @@ public sealed class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task CSharp_lesson_exercises_run_on_the_server_and_questions_are_served()
+    {
+        var api = await factory.CreateSessionAsync();
+        const string lessonPath = "/api/tracks/csharp/lessons/deger-ve-referans-tipleri";
+        var exercise = (await api.GetAsync(lessonPath)).GetProperty("exercises")[0];
+        Assert.Equal("csharp", exercise.GetProperty("language").GetString());
+
+        using var anonymous = await api.SendAsync(HttpMethod.Post, $"{lessonPath}/exercises/0/run", new { code = "x", check = true });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        await api.RegisterAsync();
+
+        // Denetimler istemciden değil içerikten gelir; örnek çözüm hepsini geçer.
+        var result = await api.PostAsync($"{lessonPath}/exercises/0/run", new { code = exercise.GetProperty("solution").GetString(), check = true });
+        Assert.Equal("original: 0, copy: 1", result.GetProperty("logs")[0].GetProperty("text").GetString());
+        Assert.All(result.GetProperty("checks").EnumerateArray(), check => Assert.True(check.GetProperty("passed").GetBoolean()));
+
+        var run = await api.PostAsync($"{lessonPath}/exercises/0/run", new { code = "Console.WriteLine(1)", check = false });
+        Assert.Equal(JsonValueKind.Object, run.GetProperty("error").ValueKind);
+        Assert.Equal(1, run.GetProperty("error").GetProperty("line").GetInt32());
+
+        // Tarayıcıda çalışan ya da soru olan adımlar sunucuda çalıştırılmaz.
+        const string questionsPath = "/api/tracks/sistem-tasarimi/lessons/olcekleme-temelleri";
+        using var question = await api.SendAsync(HttpMethod.Post, $"{questionsPath}/exercises/0/run", new { code = "x", check = true });
+        Assert.Equal(HttpStatusCode.NotFound, question.StatusCode);
+
+        var first = (await api.GetAsync(questionsPath)).GetProperty("exercises")[0];
+        Assert.Equal("choice", first.GetProperty("type").GetString());
+        Assert.Equal(1, first.GetProperty("answer").GetInt32());
+        Assert.Equal(4, first.GetProperty("options").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Submitting_the_reference_solution_is_accepted_and_recorded()
     {
         var api = await factory.CreateSessionAsync();

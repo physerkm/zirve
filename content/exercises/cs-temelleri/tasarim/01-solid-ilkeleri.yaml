@@ -1,0 +1,52 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: 'S: Tek sorumluluk ilkesi'
+    type: choice
+    title: Üç değişim sebebi
+    question: |
+      ```csharp
+      public class ReportService
+      {
+          public Report Build(DateOnly month) { /* satış kurallarıyla hesaplar */ }
+          public byte[] ToPdf(Report report) { /* PDF düzenini çizer */ }
+          public Task EmailAsync(Report report, string to) { /* SMTP ile gönderir */ }
+      }
+      ```
+
+      Bu sınıfla ilgili en doğru değerlendirme hangisi?
+    options:
+      - Sorun yok; üç metot da raporla ilgili olduğu için tek sorumluluktur.
+      - 'Tek sorumluluk ilkesini çiğniyor: satış kuralları, PDF düzeni ve e-posta altyapısı ayrı sebeplerle değişir.'
+      - Açık-kapalı ilkesini çiğniyor, çünkü sınıf sealed değil.
+      - Liskov ilkesini çiğniyor, çünkü bir arayüz uygulamıyor.
+    answer: 2
+    why: |
+      Tek sorumluluk "tek iş" değil, **tek değişim sebebi** demektir. Satış kuralları iş biriminden, PDF düzeni tasarımdan, e-posta altyapıdan gelen isteklerle değişir; her değişiklik diğerlerini bozma riski taşır ve hesaplama, SMTP olmadan test edilemez. Hesaplayıcı, biçimlendirici ve gönderici ayrı tiplere bölünmelidir.
+
+  - section: 'L: Liskov yerine geçme ilkesi'
+    type: choice
+    title: Kaydedemeyen depo
+    question: |
+      `Repository<T>` sınıfının `Save` metodu var. Ekip, salt okunur bir arşiv için `ArchiveRepository<T> : Repository<T>` yazmış; `Save` çağrılınca `NotSupportedException` fırlatıyor. Bu tasarımın sorunu nedir?
+    options:
+      - Sorun yok; istisna kullanıcıyı uyarıyor.
+      - Arayüz ayrımı ilkesine uyuyor, çünkü arşiv kaydetmiyor.
+      - 'Liskov ilkesini çiğniyor: Repository<T> bekleyen kod, alt tip verilince beklenmedik biçimde bozuluyor.'
+      - Bağımlılığın tersine çevrilmesi ilkesini çiğniyor, çünkü somut sınıftan türüyor.
+    answer: 3
+    why: |
+      Alt tip, üst tipin yerine **programın doğruluğunu bozmadan** geçebilmelidir. `Repository<T>` alan kod `Save`'in çalışacağına güvenir; `NotSupportedException` fırlatan alt sınıf bu sözleşmeyi bozar. Çözüm, okuma ve yazma yeteneklerini ayrı arayüzlere bölmek (ör. `IReadRepository<T>` ve `IWriteRepository<T>`) ve arşivin yalnızca okumayı uygulamasıdır; .NET'te `IReadOnlyList<T>` aynı fikrin örneğidir.
+
+  - section: 'D: Bağımlılığın tersine çevrilmesi ilkesi'
+    type: choice
+    title: Arayüzün sahibi kim?
+    question: |
+      `OrderService` (iş katmanı) ödeme almak için `StripeClient` sınıfını doğrudan `new` ile oluşturuyor. Bağımlılığın tersine çevrilmesi ilkesine göre doğru düzen hangisi?
+    options:
+      - '`IPaymentGateway` arayüzü iş katmanında tanımlanır; altyapı katmanındaki `StripePaymentGateway` onu uygular ve `OrderService`''e dışarıdan verilir.'
+      - '`IPaymentGateway` arayüzü Stripe kütüphanesinin içinde tanımlanır; iş katmanı ona bağımlı olur.'
+      - '`OrderService`, `StripeClient`''tan türetilir.'
+      - Bağımlılık enjeksiyonu kapsayıcısı kullanmak tek başına ilkeyi sağlar; arayüzün nerede durduğu önemsizdir.
+    answer: 1
+    why: |
+      İlke, üst seviye modülün (iş kuralları) alt seviye ayrıntıya (Stripe) bağımlı olmamasını, ikisinin de bir soyutlamaya bağımlı olmasını ister. "Tersine çevirme" şudur: soyutlamanın **sahibi onu kullanan iş katmanıdır**; altyapı onu uygular ve bağımlılık oku altyapıdan iş katmanına döner. DI kapsayıcısı yalnızca bir tekniktir; arayüz altyapı kütüphanesinde dururken kullanılırsa iş katmanı yine altyapıya kilitli kalır.

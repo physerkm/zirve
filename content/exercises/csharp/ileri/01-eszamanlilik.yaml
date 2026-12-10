@@ -1,0 +1,43 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Interlocked: kilitsiz atomik işlemler'
+    title: Kaybolan artışlar
+    language: csharp
+    instructions: |
+      `CountVisits(n)`, `n` ziyareti paralel olarak sayıyor. Ama `visits++` atomik değil: iki thread aynı değeri okuyup aynı sonucu yazınca artışlar kayboluyor ve sonuç `n`'den küçük çıkıyor.
+
+      Artışı **atomik** yap. Sonuç her çalıştırmada tam olarak `n` olmalı. Paralel döngü kalmalı.
+    starter: |
+      using System.Threading;
+
+      Console.WriteLine(CountVisits(100_000));
+
+      static int CountVisits(int n)
+      {
+          var visits = 0;
+          Parallel.For(0, n, _ => visits++);
+          return visits;
+      }
+    solution: |
+      using System.Threading;
+
+      Console.WriteLine(CountVisits(100_000));
+
+      static int CountVisits(int n)
+      {
+          var visits = 0;
+          Parallel.For(0, n, _ => Interlocked.Increment(ref visits));
+          return visits;
+      }
+    checks:
+      - name: Her çalıştırmada bütün ziyaretler sayılıyor
+        test: Enumerable.Range(0, 5).All(_ => CountVisits(200_000) == 200_000)
+      - name: Artış atomik (Interlocked ya da lock)
+        pattern: 'Interlocked\.(Increment|Add)\s*\(|\block\s*\('
+      - name: Sayım hâlâ paralel
+        pattern: '\bParallel\.For\s*\('
+      - name: Çıktı 100000
+        output: '100000'
+    hints:
+      - '`visits++` üç adımdır: oku, bir ekle, yaz. Bu üç adımın arasına başka bir thread girememeli.'
+      - '`Interlocked.Increment(ref visits)` bu üç adımı tek, bölünemez bir işlemde yapar.'

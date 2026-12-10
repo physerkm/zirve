@@ -1,0 +1,57 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: 'Yük dengeleme: L4 ve L7'
+    type: choice
+    title: Yola göre yönlendirme
+    question: |
+      `/api/*` isteklerini API servisine, `/images/*` isteklerini görsel servisine göndermek ve TLS'yi dengeleyicide sonlandırmak istiyorsunuz. Hangi yük dengeleyici gerekir?
+    options:
+      - L4 dengeleyici, çünkü daha hızlıdır
+      - L7 dengeleyici, çünkü HTTP yolunu ve başlıkları okuyabilir
+      - DNS round robin yeterlidir
+      - Hiçbiri; bu iş yalnızca uygulama kodunda yapılabilir
+    answer: 2
+    why: |
+      L4 dengeleyici yalnızca IP ve porta bakar; isteğin içeriğini okumaz. Yola göre yönlendirme, TLS sonlandırma, yeniden deneme ve A/B yönlendirme HTTP'yi ayrıştırmayı gerektirir: bu bir **L7** dengeleyicinin (ör. nginx, Envoy, AWS ALB) işidir.
+
+  - section: Gerçek zamanlı iletişim
+    type: choice
+    title: Canlı skor
+    question: |
+      Bir spor uygulaması maç sırasında skoru ve olayları kullanıcılara **anında** göstermek istiyor. İstemci sunucuya bir şey göndermiyor; akış yalnızca sunucudan istemciye. En uygun seçim hangisi?
+    options:
+      - Her saniye kısa yoklama (polling)
+      - WebSocket
+      - Server-Sent Events (SSE)
+      - WebRTC
+    answer: 3
+    why: |
+      Akış **tek yönlü** (sunucu → istemci) olduğunda SSE en basit doğru seçimdir: sıradan bir HTTP yanıtıdır, otomatik yeniden bağlanır ve mevcut HTTP altyapısıyla uyumludur. WebSocket iki yönlü ve sık mesajlaşma (sohbet, oyun) için gerekir ve durumlu bağlantıların yükünü getirir. Kısa yoklama boş isteklerle israf eder; WebRTC ses ve görüntü içindir.
+
+  - section: REST API tasarımının esasları
+    type: choice
+    title: Tekrarlanan ödeme isteği
+    question: |
+      Mobil uygulama `POST /v1/payments` isteği gönderdi; yanıt gelmeden bağlantı koptu ve uygulama isteği yeniden gönderdi. Müşteriden **iki kez** para çekilmemesi için doğru yaklaşım hangisi?
+    options:
+      - POST yerine GET kullanmak, çünkü GET idempotenttir
+      - İstemcinin her denemede yeni bir rastgele anahtar göndermesi
+      - İstemcinin aynı Idempotency-Key başlığını tekrar göndermesi; sunucunun anahtarı işlemle aynı transaction'da saklayıp tekrarda ilk yanıtı döndürmesi
+      - Sunucunun aynı tutarlı ödemeleri bir dakika boyunca reddetmesi
+    answer: 3
+    why: |
+      `POST` idempotent değildir. İstemci, işlem başına bir **idempotency anahtarı** üretir ve her denemede aynısını gönderir. Sunucu anahtarı ve sonucunu, işlemin kendisiyle **aynı transaction'da** kaydeder; anahtar yeniden gelirse işlemi tekrarlamadan ilk yanıtı döndürür. Her denemede yeni anahtar bu korumayı boşa çıkarır; tutara göre reddetmek ise meşru ikinci ödemeleri engeller.
+
+  - section: REST API tasarımının esasları
+    type: choice
+    title: Sonsuz kaydırma için sayfalama
+    question: |
+      Bir sosyal akışta kullanıcı aşağı kaydırdıkça yeni gönderiler yükleniyor ve bu sırada akışa sürekli yeni gönderiler ekleniyor. Hangi sayfalama yöntemi uygun?
+    options:
+      - '`?offset=40&limit=20` ile ofset sayfalaması'
+      - Son görülen kaydın sıralama anahtarını taşıyan imleç (cursor) sayfalaması
+      - Bütün akışı tek istekte döndürmek
+      - Rastgele sayfa numarasıyla sayfalama
+    answer: 2
+    why: |
+      Ofset sayfalamasında araya yeni kayıt girince aynı gönderi iki kez görünür ya da biri atlanır; büyük ofsetlerde veritabanı atlanan satırları da okuduğu için yavaşlar. **İmleç**, son görülen kaydın `(created_at, id)` gibi sıralama anahtarını taşır; sorgu indeksle sabit sürede çalışır ve araya giren kayıtlardan etkilenmez. Bedeli, rastgele bir sayfaya atlanamamasıdır; sonsuz kaydırmada buna gerek yoktur.

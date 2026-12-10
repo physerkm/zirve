@@ -1,0 +1,43 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+exercises:
+  - section: STAR yapısı
+    type: choice
+    title: Sürenin çoğu nereye?
+    question: |
+      Üç dakikalık bir STAR yanıtında sürenin **en büyük** payı hangi bölüme ayrılmalı?
+    options:
+      - Durum (Situation)
+      - Görev (Task)
+      - Eylem (Action)
+      - Sonuç (Result)
+    answer: 3
+    why: |
+      Görüşmecinin değerlendirmek istediği, **sizin** ne yaptığınız ve neden öyle yaptığınızdır; bu yüzden sürenin yarısından fazlası (~%55) eyleme gider. En sık hata, bağlamı uzun uzun anlatıp eyleme zaman bırakmamaktır. Durum ve görev kısa tutulur; sonuç ölçülebilir etki ve çıkarılan dersle kapanır.
+
+  - section: İyi bir yanıtı ayıran şeyler
+    type: choice
+    title: Hangi cümle daha güçlü?
+    question: |
+      "Bir performans sorununu çözdüğünüz bir zamanı anlatın" sorusuna verilen yanıtlardan hangisi davranışsal mülakatta en güçlü olanıdır?
+    options:
+      - '"Ekip olarak sistemi baştan yazdık ve her şey çok daha hızlı oldu."'
+      - '"Performansı ciddi biçimde iyileştirdim, herkes memnun kaldı."'
+      - '"Yavaş sorguyu profil çıkararak buldum; önbellek yerine eksik indeksi ekledim, çünkü veri sık değişiyordu. p95 yanıt süresi 800 ms''den 200 ms''ye indi."'
+      - '"Normalde böyle sorunlar yaşamam, çünkü baştan doğru tasarlarım."'
+    answer: 3
+    why: |
+      Güçlü yanıt **"ben" dilini**, kararın **gerekçesini** (hangi alternatifi neden elediğinizi) ve **ölçülebilir** bir sonucu içerir. "Biz" kişisel katkıyı gizler, "ciddi biçimde iyileştirdim" doğrulanamaz, son seçenek ise soruyu yanıtlamaz.
+
+  - section: Başarısızlık ve anlaşmazlık soruları
+    type: choice
+    title: Başarısızlık sorusu
+    question: |
+      "Başarısız olduğunuz bir projeyi anlatın" sorusunda görüşmeci asıl neye bakar?
+    options:
+      - Adayın hiç ciddi bir hata yapmamış olmasına
+      - Gerçek bir başarısızlıkta sorumluluk alıp almadığına, ne öğrendiğine ve davranışının nasıl değiştiğine
+      - Hatanın başkalarından ya da koşullardan kaynaklandığını kanıtlayabilmesine
+      - '"Fazla mükemmeliyetçiyim" gibi olumlu bir zayıflık seçmesine'
+    answer: 2
+    why: |
+      Bu sorularda aranan kusursuzluk değil **olgunluktur**. Gerçek bir başarısızlık seçin, sorumluluğu alın ve ağırlığı sonrasına verin: ne öğrendiniz, bir sonraki seferde neyi farklı yaptınız? Örtülü övgüler ve başkalarını suçlamak görüşmeciyi ikna etmez.

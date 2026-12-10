@@ -1,0 +1,170 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# setup, kullanıcının kodundan ayrı derlenen görünmeyen tiplerdir (burada sahte bir fiyat servisi).
+exercises:
+  - section: Sık yapılan hatalar
+    title: Fiyatları aynı anda iste
+    language: csharp
+    instructions: |
+      `TotalAsync`, ürünlerin fiyatlarını `PriceApi.GetPriceAsync` ile alıp topluyor. Ama her isteği bir öncekinin bitmesini bekleyerek gönderiyor: on ürün on kat sürüyor.
+
+      İstekler birbirinden bağımsız. `TotalAsync`'i bütün istekleri **aynı anda başlatıp** hepsinin bitmesini bekleyecek şekilde değiştir. Sonuç aynı kalmalı.
+
+      `PriceApi` hazır verilmiştir: `GetPriceAsync(product)` 50 ms bekleyip ürün adının harf sayısının 10 katını döndürür.
+    setup: &price-api |
+      using System.Threading;
+
+      public static class PriceApi
+      {
+          private static readonly object Gate = new();
+          private static int _active;
+
+          /// <summary>Aynı anda süren en fazla istek sayısı.</summary>
+          public static int MaxConcurrent { get; private set; }
+
+          public static void Reset()
+          {
+              lock (Gate)
+              {
+                  _active = 0;
+                  MaxConcurrent = 0;
+              }
+          }
+
+          public static async Task<decimal> GetPriceAsync(string product, CancellationToken cancellationToken = default)
+          {
+              lock (Gate)
+              {
+                  _active++;
+                  MaxConcurrent = Math.Max(MaxConcurrent, _active);
+              }
+
+              try
+              {
+                  await Task.Delay(50, cancellationToken);
+                  return product.Length * 10m;
+              }
+              finally
+              {
+                  lock (Gate)
+                  {
+                      _active--;
+                  }
+              }
+          }
+      }
+    starter: |
+      Console.WriteLine(await TotalAsync(new[] { "elma", "armut", "kiraz" }));
+
+      static async Task<decimal> TotalAsync(IEnumerable<string> products)
+      {
+          var total = 0m;
+          foreach (var product in products)
+          {
+              total += await PriceApi.GetPriceAsync(product);
+          }
+
+          return total;
+      }
+    solution: |
+      Console.WriteLine(await TotalAsync(new[] { "elma", "armut", "kiraz" }));
+
+      static async Task<decimal> TotalAsync(IEnumerable<string> products)
+      {
+          var prices = await Task.WhenAll(products.Select(product => PriceApi.GetPriceAsync(product)));
+          return prices.Sum();
+      }
+    checks:
+      - name: Toplam doğru
+        test: await TotalAsync(new[] { "elma", "armut", "kiraz" }) == 140m
+      - name: Boş listede toplam 0
+        test: await TotalAsync(Array.Empty<string>()) == 0m
+      - name: Dört isteğin dördü aynı anda sürüyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              PriceApi.Reset();
+              await TotalAsync(new[] { "a", "b", "c", "d" });
+              return PriceApi.MaxConcurrent == 4;
+          })()
+    hints:
+      - Önce bütün görevleri başlat (henüz `await` etme), sonra hepsini birlikte bekle.
+      - '`products.Select(product => PriceApi.GetPriceAsync(product))` görevleri başlatır; `await Task.WhenAll(...)` hepsinin sonuçlarını dizi olarak verir.'
+
+  - section: 'İptal: CancellationToken'
+    title: İptale uyan toplama
+    language: csharp
+    instructions: |
+      `SumPricesAsync` bir belirteç (`cancellationToken`) alıyor ama onu hiçbir yere geçirmiyor: iptal istense bile bütün fiyatları sırayla çekmeyi sürdürüyor.
+
+      Belirteci `PriceApi.GetPriceAsync`'e geçir ve her üründen önce iptal istenip istenmediğine bak. İptal edildiyse metot `OperationCanceledException` fırlatmalı.
+    setup: *price-api
+    starter: |
+      using System.Threading;
+
+      using var cancellation = new CancellationTokenSource();
+      Console.WriteLine(await SumPricesAsync(new[] { "elma", "armut" }, cancellation.Token));
+
+      static async Task<decimal> SumPricesAsync(IEnumerable<string> products, CancellationToken cancellationToken)
+      {
+          var total = 0m;
+          foreach (var product in products)
+          {
+              total += await PriceApi.GetPriceAsync(product);
+          }
+
+          return total;
+      }
+    solution: |
+      using System.Threading;
+
+      using var cancellation = new CancellationTokenSource();
+      Console.WriteLine(await SumPricesAsync(new[] { "elma", "armut" }, cancellation.Token));
+
+      static async Task<decimal> SumPricesAsync(IEnumerable<string> products, CancellationToken cancellationToken)
+      {
+          var total = 0m;
+          foreach (var product in products)
+          {
+              cancellationToken.ThrowIfCancellationRequested();
+              total += await PriceApi.GetPriceAsync(product, cancellationToken);
+          }
+
+          return total;
+      }
+    checks:
+      - name: İptal edilmeyince toplam doğru
+        test: await SumPricesAsync(new[] { "elma", "armut" }, System.Threading.CancellationToken.None) == 90m
+      - name: Önceden iptal edilmiş belirteçle hiç istek gönderilmiyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              PriceApi.Reset();
+              try
+              {
+                  await SumPricesAsync(new[] { "elma" }, new System.Threading.CancellationToken(true));
+                  return false;
+              }
+              catch (OperationCanceledException)
+              {
+                  return PriceApi.MaxConcurrent == 0;
+              }
+          })()
+      - name: İşlemin ortasında iptal edilince duruyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              using var source = new System.Threading.CancellationTokenSource(120);
+              var watch = System.Diagnostics.Stopwatch.StartNew();
+              try
+              {
+                  await SumPricesAsync(Enumerable.Repeat("elma", 40), source.Token);
+                  return false;
+              }
+              catch (OperationCanceledException)
+              {
+                  return watch.ElapsedMilliseconds < 1000;
+              }
+          })()
+    hints:
+      - İptal iş birliğine dayalıdır; belirteci aşağıdaki her asenkron çağrıya kendin geçirmelisin.
+      - '`cancellationToken.ThrowIfCancellationRequested();` döngünün başında, `PriceApi.GetPriceAsync(product, cancellationToken)` de çağrıda.'

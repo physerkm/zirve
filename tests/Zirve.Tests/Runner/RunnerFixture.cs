@@ -80,6 +80,11 @@ public sealed class RunnerFixture
             new ExecutionRequest { Language = language, Mode = ExecutionMode.Script, Code = code, Locale = locale },
             TestContext.Current.CancellationToken);
 
+    public Task<ExecutionResult> RunExerciseAsync(string code, IReadOnlyList<string> checks, string? setup = null, string locale = "tr") =>
+        Service.ExecuteAsync(
+            new ExecutionRequest { Language = Languages.CSharp, Mode = ExecutionMode.Exercise, Code = code, Checks = checks, Setup = setup, Locale = locale },
+            TestContext.Current.CancellationToken);
+
     public static JsonElement Json(string json)
     {
         using var document = JsonDocument.Parse(json);

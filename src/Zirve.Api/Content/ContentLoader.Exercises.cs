@@ -9,8 +9,10 @@ namespace Zirve.Api.Content;
 ///   exercises/{yol}/{bölüm}/NN-slug.yaml      dersle aynı yol ve dosya adı; exercises: [...]
 ///   en/exercises/{yol}/{bölüm}/NN-slug.yaml   İngilizce metinler (aynı sırayla); kod verilmezse Türkçesi kullanılır
 /// </code>
-/// Alıştırmalar tarayıcıda çalışır: JavaScript ve TypeScript bir Web Worker'da, HTML/CSS betiksiz bir önizleme
-/// çerçevesinde, SQL ise WebAssembly'ye derlenmiş PostgreSQL'de (PGlite). Her alıştırma dersteki bir "## "
+/// JavaScript ve TypeScript alıştırmaları tarayıcıda bir Web Worker'da, HTML/CSS betiksiz bir önizleme
+/// çerçevesinde, SQL WebAssembly'ye derlenmiş PostgreSQL'de (PGlite) çalışır; C# alıştırmaları sunucudaki Runner'da
+/// çalışır (bkz. Features/Exercises). "type: choice" öğeleri kod yerine çoktan seçmeli sorudur: question, options,
+/// answer (1 tabanlı, testlerdeki gibi) ve why alanları olur. Her alıştırma ve soru dersteki bir "## "
 /// başlığına bağlanır ve arayüzde o bölümle birlikte gösterilir.
 /// </summary>
 public static partial class ContentLoader
@@ -22,6 +24,7 @@ public static partial class ContentLoader
         ["typescript"] = ["test", "output", "pattern"],
         ["html"] = ["test", "pattern"],
         ["sql"] = ["test", "pattern", "result", "fails"],
+        ["csharp"] = ["test", "output", "pattern"],
     };
 
     private static List<TrackContent> AttachExercises(string root, List<TrackContent> tracks, List<string> errors)
@@ -95,17 +98,81 @@ public static partial class ContentLoader
 
     private static ExerciseContent? ParseExercise(ExerciseYaml exercise, List<string> sections, string where, List<string> errors)
     {
-        var before = errors.Count;
-
         Require(exercise.Section, where, "section", errors);
         Require(exercise.Title, where, "title", errors);
-        Require(exercise.Instructions, where, "instructions", errors);
-        Require(exercise.Solution, where, "solution", errors);
 
         var section = sections.IndexOf(exercise.Section.Trim());
         if (!string.IsNullOrWhiteSpace(exercise.Section) && section < 0)
         {
             errors.Add($"{where}: derste '## {exercise.Section.Trim()}' başlığı yok.");
+        }
+
+        return exercise.Type switch
+        {
+            ExerciseTypes.Code => ParseCodeExercise(exercise, section, where, errors),
+            ExerciseTypes.Choice => ParseChoiceQuestion(exercise, section, where, errors),
+            _ => Fail(errors, $"{where}: type '{ExerciseTypes.Code}' (varsayılan) ya da '{ExerciseTypes.Choice}' olmalı."),
+        };
+    }
+
+    private static ExerciseContent? Fail(List<string> errors, string message)
+    {
+        errors.Add(message);
+        return null;
+    }
+
+    private static ExerciseContent? ParseChoiceQuestion(ExerciseYaml question, int section, string where, List<string> errors)
+    {
+        var before = errors.Count;
+
+        Require(question.Question, where, "question", errors);
+        Require(question.Why, where, "why", errors);
+
+        if (question.Options.Count is < 2 or > 6 || question.Options.Any(string.IsNullOrWhiteSpace))
+        {
+            errors.Add($"{where}: 2 ile 6 arasında, boş olmayan seçenek (options) olmalı.");
+        }
+        else if (question.Answer < 1 || question.Answer > question.Options.Count)
+        {
+            errors.Add($"{where}: answer 1 ile {question.Options.Count} arasında olmalı (doğru seçeneğin sırası).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(question.Instructions) || !string.IsNullOrWhiteSpace(question.Starter)
+            || !string.IsNullOrWhiteSpace(question.Solution) || !string.IsNullOrWhiteSpace(question.Setup)
+            || question.Checks.Count > 0 || question.Hints.Count > 0)
+        {
+            errors.Add($"{where}: sorularda yalnızca section, title, question, options, answer ve why kullanılır.");
+        }
+
+        if (errors.Count > before)
+        {
+            return null;
+        }
+
+        return new ExerciseContent(
+            section,
+            question.Title.Trim(),
+            string.Empty,
+            question.Question.Trim(),
+            string.Empty,
+            string.Empty,
+            null,
+            [],
+            [],
+            Type: ExerciseTypes.Choice,
+            Choice: new ExerciseChoice([.. question.Options.Select(option => option.Trim())], question.Answer - 1, question.Why.Trim()));
+    }
+
+    private static ExerciseContent? ParseCodeExercise(ExerciseYaml exercise, int section, string where, List<string> errors)
+    {
+        var before = errors.Count;
+
+        Require(exercise.Instructions, where, "instructions", errors);
+        Require(exercise.Solution, where, "solution", errors);
+
+        if (!string.IsNullOrWhiteSpace(exercise.Question) || exercise.Options.Count > 0 || !string.IsNullOrWhiteSpace(exercise.Why))
+        {
+            errors.Add($"{where}: question, options ve why yalnızca 'type: choice' sorularında kullanılır.");
         }
 
         var allowedKinds = ExerciseCheckKinds.GetValueOrDefault(exercise.Language);
@@ -114,7 +181,7 @@ public static partial class ContentLoader
             errors.Add($"{where}: language {string.Join(", ", ExerciseCheckKinds.Keys)} değerlerinden biri olmalı.");
         }
 
-        // HTML önizlemesinde çalışan gizli bir kod yoktur; hazırlık yalnızca betik ve SQL alıştırmalarında anlamlı.
+        // HTML önizlemesinde çalışan gizli bir kod yoktur; hazırlık yalnızca betik, C# ve SQL alıştırmalarında anlamlı.
         if (exercise.Language == "html" && !string.IsNullOrWhiteSpace(exercise.Setup))
         {
             errors.Add($"{where}: html alıştırmalarında setup kullanılmaz.");
@@ -239,6 +306,30 @@ public static partial class ContentLoader
                 var before = errors.Count;
 
                 Require(text.Title, label, "title", errors);
+
+                if (turkish.Choice is { } choice)
+                {
+                    Require(text.Question, label, "question", errors);
+                    Require(text.Why, label, "why", errors);
+
+                    if (text.Options.Count != choice.Options.Count || text.Options.Any(string.IsNullOrWhiteSpace))
+                    {
+                        errors.Add($"{label}: {choice.Options.Count} seçenek bekleniyor, {text.Options.Count} var.");
+                    }
+
+                    if (errors.Count == before)
+                    {
+                        list[index] = turkish with
+                        {
+                            English = new ExerciseText(
+                                text.Title.Trim(), text.Question.Trim(), [], [], null, null,
+                                [.. text.Options.Select(option => option.Trim())], text.Why.Trim()),
+                        };
+                    }
+
+                    continue;
+                }
+
                 Require(text.Instructions, label, "instructions", errors);
 
                 if (text.Checks.Count != turkish.Checks.Count || text.Checks.Any(string.IsNullOrWhiteSpace))
@@ -328,6 +419,21 @@ public static partial class ContentLoader
 
         public string Title { get; set; } = string.Empty;
 
+        /// <summary>"code" (varsayılan) ya da "choice" (çoktan seçmeli soru).</summary>
+        public string Type { get; set; } = ExerciseTypes.Code;
+
+        /// <summary>Sorular: soru metni (Markdown).</summary>
+        public string Question { get; set; } = string.Empty;
+
+        /// <summary>Sorular: seçenekler (Markdown).</summary>
+        public List<string> Options { get; set; } = [];
+
+        /// <summary>Sorular: doğru seçeneğin 1 tabanlı sırası (testlerdeki gibi).</summary>
+        public int Answer { get; set; }
+
+        /// <summary>Sorular: yanıtlandıktan sonra gösterilen açıklama.</summary>
+        public string Why { get; set; } = string.Empty;
+
         public string Language { get; set; } = "javascript";
 
         public string Instructions { get; set; } = string.Empty;
@@ -380,5 +486,11 @@ public static partial class ContentLoader
         public string Starter { get; set; } = string.Empty;
 
         public string Solution { get; set; } = string.Empty;
+
+        public string Question { get; set; } = string.Empty;
+
+        public List<string> Options { get; set; } = [];
+
+        public string Why { get; set; } = string.Empty;
     }
 }

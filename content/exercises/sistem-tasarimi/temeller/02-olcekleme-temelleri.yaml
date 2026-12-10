@@ -1,0 +1,58 @@
+# Çoktan seçmeli sorular; biçim için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs (type: choice).
+# answer, doğru seçeneğin 1 tabanlı sırasıdır.
+exercises:
+  - section: Durumsuz servisler ve yük dengeleme
+    type: choice
+    title: Yatay ölçeklemenin ön koşulu
+    question: |
+      Uygulama sunucuları kullanıcının oturumunu kendi belleğinde tutuyor. Yük arttı ve sunucu sayısını üçten ona çıkarmak istiyorsunuz. Herhangi bir isteğin herhangi bir sunucuya gidebilmesi için **önce** ne yapılmalı?
+    options:
+      - Yük dengeleyicide en az bağlantı algoritmasına geçmek
+      - Oturum bilgisini paylaşılan bir depoya (ör. Redis) ya da imzalı bir çereze taşımak
+      - Her sunucunun belleğini iki katına çıkarmak
+      - Veritabanına okuma kopyaları eklemek
+    answer: 2
+    why: |
+      Yatay ölçeklemenin ön koşulu servislerin **durumsuz** olmasıdır. Oturum sunucunun belleğinde durdukça kullanıcı hep aynı sunucuya gitmek zorundadır; sunucu eklemek ya da çıkarmak oturumları koparır. Oturum paylaşılan bir depoya ya da imzalı bir çereze taşınınca istekler serbestçe dağıtılabilir. Dengeleme algoritması, bellek ve okuma kopyaları bu sorunu çözmez.
+
+  - section: Veritabanını ölçekleme
+    type: choice
+    title: Kaydettim ama eski hali görünüyor
+    question: |
+      Okumalar kopyalara, yazmalar birincil düğüme gidiyor. Bir kullanıcı profil fotoğrafını değiştirip sayfayı hemen yenileyince **eski** fotoğrafı görüyor; birkaç saniye sonra yenisi geliyor. En olası neden ve yaygın çözüm hangisi?
+    options:
+      - Önbellek bozulmuş; önbelleği tamamen kapatmak gerekir.
+      - Eşzamansız kopyalama gecikmesi; kullanıcının kendi yazdığını kısa bir süre birincilden okumak.
+      - Parçalama anahtarı yanlış; veriyi kullanıcı kimliğine göre yeniden parçalamak.
+      - Birincil düğüm yetersiz; dikey ölçeklemek.
+    answer: 2
+    why: |
+      Kopyalama çoğunlukla **eşzamansızdır**; kopya, birincilin milisaniyeler ya da saniyeler gerisinde kalabilir. Kullanıcı kendi yazdığını hemen kopyadan okuyunca eski veriyi görür. Yaygın çözüm, kullanıcının kendi yazdığı veriyi kısa bir süre birincilden okumak (read-your-writes) ya da kritik okumaları birincile yönlendirmektir.
+
+  - section: CAP teoremi
+    type: choice
+    title: Bölünme anında stok
+    question: |
+      Veri merkezleri arasındaki bağlantı koptu (ağ bölünmesi). Bir e-ticaret sisteminde **son kalan ürünün stoğu** için hangi davranış seçilmeli?
+    options:
+      - 'AP: her iki taraf da satışa devam etsin, sonra uzlaştırılsın.'
+      - 'CP: tutarlılığı korumak için gerekirse satış isteği reddedilsin.'
+      - Bölünme sırasında hem tutarlılık hem erişilebilirlik korunabilir.
+      - CAP yalnızca önbellekler için geçerlidir; veritabanını ilgilendirmez.
+    answer: 2
+    why: |
+      Bölünme anında tutarlılık ile erişilebilirlikten biri seçilir ve seçim **veri türüne göre** yapılır. Stok, bakiye ve kilit gibi verilerde aynı ürünü iki kişiye satmak kabul edilemez; bu yüzden tutarsız yanıt vermektense isteği reddetmek (CP) doğrudur. Beğeni sayısı ya da sosyal akış gibi verilerde ise AP uygundur.
+
+  - section: Tek hata noktalarını kaldırmak
+    type: choice
+    title: Seri bileşenlerin erişilebilirliği
+    question: |
+      Bir istek sırayla yük dengeleyiciden, uygulama sunucusundan ve veritabanından geçiyor. Her biri ayrı ayrı **%99,9** erişilebilir. Bu isteğin başarılı olma olasılığı yaklaşık nedir?
+    options:
+      - '%99,9: zincir en zayıf halkası kadar güçlüdür.'
+      - '%99,99: üç bileşen birbirini yedekler.'
+      - '%99,7: seri bileşenlerin erişilebilirliği çarpılır.'
+      - '%97: her bileşen %1 düşürür.'
+    answer: 3
+    why: |
+      Seri bağlı bileşenlerde isteğin başarılı olması için **hepsinin** ayakta olması gerekir; olasılıklar çarpılır: 0,999³ ≈ 0,997, yani yaklaşık %99,7. Bu, yılda ~8,8 saat yerine ~26 saatlik kesinti demektir. Yedeklilik (paralel kopyalar) ise başarısızlık olasılıklarını çarparak erişilebilirliği artırır.

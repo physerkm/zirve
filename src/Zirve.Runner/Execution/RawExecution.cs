@@ -11,7 +11,13 @@ public sealed record RawExecution
 
     public string? Message { get; init; }
 
+    /// <summary>Alıştırma kipinde kullanıcının kodundaki hatanın satırı.</summary>
+    public int? ErrorLine { get; init; }
+
     public IReadOnlyList<CompileDiagnostic> Diagnostics { get; init; } = [];
+
+    /// <summary>Alıştırma kipinde kullanıcının kodu bitti ve denetimlere geçildi.</summary>
+    public bool ChecksStarted { get; init; }
 
     public IReadOnlyList<RawTestResult> Tests { get; init; } = [];
 
@@ -62,6 +68,9 @@ internal sealed class HarnessLine
 
     public bool? Done { get; set; }
 
+    /// <summary>Alıştırma koşucusu: "checks", kullanıcı kodu bitti ve denetimler başlıyor.</summary>
+    public string? Phase { get; set; }
+
     public HarnessCompileError? CompileError { get; set; }
 }
 
@@ -74,7 +83,15 @@ internal sealed class HarnessCompileError
     public int Column { get; set; }
 }
 
-internal sealed record HarnessOutput(IReadOnlyList<RawTestResult> Tests, bool Done, HarnessCompileError? CompileError, string StrayOutput)
+/// <param name="ChecksStarted">Alıştırma koşucusu kullanıcı kodunu bitirip denetimlere geçti.</param>
+/// <param name="Crash">Alıştırma koşucusunun bildirdiği, kullanıcı kodundaki yakalanmamış hata ve satırı.</param>
+internal sealed record HarnessOutput(
+    IReadOnlyList<RawTestResult> Tests,
+    bool Done,
+    HarnessCompileError? CompileError,
+    string StrayOutput,
+    bool ChecksStarted = false,
+    (string Message, int? Line)? Crash = null)
 {
     /// <summary>Koşucu çıktısını ayrıştırır: nonce ile başlayan satırlar sonuçtur, gerisi kullanıcı çıktısıdır.</summary>
     public static HarnessOutput Parse(string stdout, string nonce)
@@ -83,6 +100,8 @@ internal sealed record HarnessOutput(IReadOnlyList<RawTestResult> Tests, bool Do
         var stray = new System.Text.StringBuilder();
         var done = false;
         HarnessCompileError? compileError = null;
+        var checksStarted = false;
+        (string Message, int? Line)? crash = null;
 
         foreach (var rawLine in stdout.Split('\n'))
         {
@@ -118,6 +137,16 @@ internal sealed record HarnessOutput(IReadOnlyList<RawTestResult> Tests, bool Do
                 compileError = parsed.CompileError;
             }
 
+            if (parsed.Phase == "checks")
+            {
+                checksStarted = true;
+            }
+
+            if (parsed.Id is null && parsed.Error is not null)
+            {
+                crash = (parsed.Error, parsed.Line is > 0 ? parsed.Line : null);
+            }
+
             if (parsed.Done == true)
             {
                 done = true;
@@ -138,6 +167,6 @@ internal sealed record HarnessOutput(IReadOnlyList<RawTestResult> Tests, bool Do
             }
         }
 
-        return new HarnessOutput(tests, done, compileError, stray.ToString());
+        return new HarnessOutput(tests, done, compileError, stray.ToString(), checksStarted, crash);
     }
 }

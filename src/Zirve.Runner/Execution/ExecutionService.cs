@@ -96,6 +96,24 @@ public sealed class ExecutionService
                 $"Kod en fazla {_options.MaxCodeLength} karakter olabilir.", $"Code can be at most {_options.MaxCodeLength} characters."));
         }
 
+        if (request.Mode == ExecutionMode.Exercise)
+        {
+            if (request.Language != Languages.CSharp)
+            {
+                throw new InvalidExecutionRequestException(RunnerText.T(
+                    "Alıştırma kipi yalnızca C# için kullanılabilir.", "Exercise mode is only available for C#."));
+            }
+
+            if (request.Checks.Count > _options.MaxTests || request.Checks.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidExecutionRequestException(RunnerText.T(
+                    $"En fazla {_options.MaxTests} denetim olabilir ve hiçbiri boş olamaz.",
+                    $"There can be at most {_options.MaxTests} checks and none of them can be empty."));
+            }
+
+            return;
+        }
+
         if (request.Mode != ExecutionMode.Tests)
         {
             return;
@@ -142,6 +160,11 @@ public sealed class ExecutionService
                 Stderr = raw.Stderr,
                 DurationMs = Math.Round(raw.DurationMs, 1),
             };
+        }
+
+        if (request.Mode == ExecutionMode.Exercise)
+        {
+            return BuildExerciseResult(request, raw);
         }
 
         var compare = request.Spec!.Compare;
@@ -201,6 +224,66 @@ public sealed class ExecutionService
             Status = raw.Status,
             Message = raw.Message,
             Tests = outcomes,
+            Stderr = raw.Stderr,
+            DurationMs = Math.Round(raw.DurationMs, 1),
+        };
+    }
+
+    /// <summary>
+    /// Alıştırma denetimlerinin sonucu: ifade true döndürdüyse geçti. Kullanıcının kodu denetimlere gelmeden bittiyse
+    /// denetimler atlanır; denetimler sırasında bittiyse sonucu olmayan ilk denetim sorumlu tutulur.
+    /// </summary>
+    private static ExecutionResult BuildExerciseResult(ExecutionRequest request, RawExecution raw)
+    {
+        var results = raw.Tests.ToDictionary(result => result.Id);
+        var outcomes = new List<TestOutcome>(request.Checks.Count);
+        var blamed = !raw.ChecksStarted;
+
+        for (var id = 0; id < request.Checks.Count; id++)
+        {
+            if (results.TryGetValue(id, out var result))
+            {
+                outcomes.Add(new TestOutcome
+                {
+                    Id = id,
+                    Status = result switch
+                    {
+                        { TimedOut: true } => TestStatus.Timeout,
+                        { Error: not null } => TestStatus.Error,
+                        _ => result.Actual.ValueKind == JsonValueKind.True ? TestStatus.Passed : TestStatus.Failed,
+                    },
+                    Stdout = result.Stdout,
+                    Error = result.Error,
+                    DurationMs = result.DurationMs,
+                });
+
+                continue;
+            }
+
+            if (!blamed && raw.Status is ExecutionStatus.Timeout or ExecutionStatus.RuntimeError or ExecutionStatus.OutputLimit)
+            {
+                blamed = true;
+                outcomes.Add(new TestOutcome
+                {
+                    Id = id,
+                    Status = raw.Status == ExecutionStatus.Timeout ? TestStatus.Timeout : TestStatus.Error,
+                    Error = raw.Message,
+                });
+
+                continue;
+            }
+
+            outcomes.Add(new TestOutcome { Id = id, Status = TestStatus.Skipped });
+        }
+
+        return new ExecutionResult
+        {
+            Status = raw.Status,
+            // Denetimler sırasında çıkan hata, sorumlu denetimin satırında gösterilir.
+            Message = raw.ChecksStarted ? null : raw.Message,
+            ErrorLine = raw.ChecksStarted ? null : raw.ErrorLine,
+            Tests = outcomes,
+            Stdout = raw.Stdout,
             Stderr = raw.Stderr,
             DurationMs = Math.Round(raw.DurationMs, 1),
         };
