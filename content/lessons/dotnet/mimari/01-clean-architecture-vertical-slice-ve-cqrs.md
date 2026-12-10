@@ -1,7 +1,6 @@
 ---
 title: Clean Architecture, Vertical Slice ve CQRS
 summary: Katmanlı mimariden Clean Architecture'a, bağımlılık kuralı, Vertical Slice mimarisi, CQRS'in basit ve tam halleri, MediatR ve pipeline davranışları, hangi yapının ne zaman seçileceği.
-minutes: 22
 level: intermediate
 ---
 

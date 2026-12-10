@@ -1,7 +1,6 @@
 ---
 title: Agile ve Scrum
 summary: Agile manifestonun özü, Scrum rolleri, etkinlikleri ve çıktıları, iyi bir kullanıcı hikâyesi ve kabul kriterleri, tahminleme ve story point, Kanban ve akış metrikleri, Jira iş akışı, teknik borcun sprint'e girmesi ve mülakatta Agile soruları.
-minutes: 18
 level: beginner
 ---
 

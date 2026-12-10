@@ -94,8 +94,6 @@ public sealed class Lesson
     /// <summary><see cref="Exercises"/> alanının İngilizce karşılığı; çevirisi olmayan metinler Türkçe kalır.</summary>
     public string ExercisesEn { get; set; } = "[]";
 
-    public int Minutes { get; set; }
-
     public ContentLevel Level { get; set; }
 
     public int Order { get; set; }

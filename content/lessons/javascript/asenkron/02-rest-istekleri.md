@@ -1,7 +1,6 @@
 ---
 title: REST İstekleri ve fetch
 summary: REST'in temelleri, fetch'in tuzakları, iptal ve zaman aşımı, hata türleri, yeniden deneme, eşzamanlı istekler ve yarış durumları, tekrar kullanılabilir bir API istemcisi, kimlik doğrulama, CORS, önbellekleme ve sayfalama.
-minutes: 22
 level: intermediate
 ---
 

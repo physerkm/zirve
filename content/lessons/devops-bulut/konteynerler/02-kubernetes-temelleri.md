@@ -1,7 +1,6 @@
 ---
 title: Kubernetes Temelleri
 summary: Kubernetes'in çözdüğü sorun, küme mimarisi, Pod, Deployment, Service, Ingress, ConfigMap ve Secret, probe'lar, kaynak istek ve limitleri, HPA, kademeli güncelleme, Helm ve .NET servislerini Kubernetes'e hazırlamak.
-minutes: 24
 level: intermediate
 ---
 

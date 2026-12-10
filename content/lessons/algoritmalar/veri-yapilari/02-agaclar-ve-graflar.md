@@ -1,7 +1,6 @@
 ---
 title: Ağaçlar ve Graflar
 summary: DFS ve BFS ile dolaşma, ikili arama ağacı, heap ve graf problemlerinin ortak iskeleti. Hangi soruda hangi dolaşmanın seçileceği.
-minutes: 18
 level: intermediate
 ---
 

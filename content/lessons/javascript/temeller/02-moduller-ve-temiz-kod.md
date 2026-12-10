@@ -1,7 +1,6 @@
 ---
 title: Modüller ve Temiz Kod
 summary: ES modülleri ve CommonJS farkı, döngüsel bağımlılıklar, modül sınırlarını çizmek, yeniden kullanılabilir ve okunur kod yazmak, kod kokuları ve refaktör, ESLint ve Prettier ile standartlar, JSDoc ya da TypeScript ile sözleşme.
-minutes: 19
 level: intermediate
 ---
 

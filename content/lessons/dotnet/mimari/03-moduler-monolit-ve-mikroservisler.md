@@ -1,7 +1,6 @@
 ---
 title: Modüler Monolit ve Mikroservisler
 summary: Monolit, modüler monolit ve mikroservis arasındaki ödünleşimler, servis sınırlarını belirlemek, senkron ve asenkron iletişim, servis başına veritabanı, API gateway, dağıtık monolit tuzağı ve strangler fig ile eski sistemi parça parça modernleştirmek.
-minutes: 24
 level: advanced
 ---
 

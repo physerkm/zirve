@@ -1,7 +1,6 @@
 ---
 title: Faz 0 — Çözüm iskeleti
 summary: Kuralları baştan sıkı tutulan, sıfır uyarıyla derlenen boş çözümü ve test projelerini kur.
-minutes: 3
 level: beginner
 ---
 | Faz özeti |  |

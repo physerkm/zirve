@@ -1,7 +1,6 @@
 ---
 title: Faz 4 — API katmanı (Minimal API)
 summary: "Yazar ve kitap endpoint'leri, ProblemDetails ile tutarlı hata yanıtları, OpenAPI ve Scalar."
-minutes: 4
 level: intermediate
 ---
 | Faz özeti |  |

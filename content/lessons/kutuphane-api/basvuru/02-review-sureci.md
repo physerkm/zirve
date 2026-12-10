@@ -1,7 +1,6 @@
 ---
 title: Review süreci
 summary: Kontrol isterken ne yazacağın ve kontrol sırasında nelere bakıldığı.
-minutes: 3
 level: beginner
 ---
 ## 16.1 Benden kontrol isterken

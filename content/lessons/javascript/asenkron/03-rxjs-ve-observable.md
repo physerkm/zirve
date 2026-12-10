@@ -1,7 +1,6 @@
 ---
 title: RxJS ve Observable
 summary: Observable'ın Promise'ten farkı, operatörler, switchMap, mergeMap, concatMap ve exhaustMap'in hangi durumda seçileceği, birleştirme operatörleri, Subject türleri, soğuk ve sıcak akışlar, abonelik sızıntıları, hata yönetimi, arama kutusu örneği ve Angular ile React'te kullanım.
-minutes: 22
 level: intermediate
 ---
 

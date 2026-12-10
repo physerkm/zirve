@@ -1,7 +1,6 @@
 ---
 title: CI/CD Hatları
 summary: Sürekli entegrasyon, teslim ve dağıtım farkı, GitHub Actions ile .NET hattı, kalite kapıları, statik analiz ve güvenlik taramaları, artefakt ve ortam yönetimi, blue-green, canary ve feature flag ile güvenli dağıtım, geri alma.
-minutes: 22
 level: intermediate
 ---
 

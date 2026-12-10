@@ -1,7 +1,6 @@
 ---
 title: Faz 1 — Domain katmanı
 summary: İş kurallarını koruyan zengin domain modeli, Result pattern, unit testler ve mimari testler.
-minutes: 7
 level: intermediate
 ---
 | Faz özeti |  |

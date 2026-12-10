@@ -1,7 +1,6 @@
 ---
 title: Kaynaklar
 summary: Takıldığında bakacağın resmi dokümanlar.
-minutes: 3
 level: beginner
 ---
 Takıldığında önce bu resmi kaynaklara bak:

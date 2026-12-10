@@ -1,7 +1,6 @@
 ---
 title: Faz 2 — Application katmanı
 summary: "Use case'ler, port arayüzleri, validasyon ve log decorator'ları, handler testleri."
-minutes: 7
 level: intermediate
 ---
 | Faz özeti |  |

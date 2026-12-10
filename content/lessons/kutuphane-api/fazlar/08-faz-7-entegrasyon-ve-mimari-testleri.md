@@ -1,7 +1,6 @@
 ---
 title: Faz 7 — Entegrasyon ve mimari testleri
 summary: Gerçek veritabanına karşı uçtan uca testler, eşzamanlılık testi ve kod kapsamı.
-minutes: 3
 level: advanced
 ---
 | Faz özeti |  |

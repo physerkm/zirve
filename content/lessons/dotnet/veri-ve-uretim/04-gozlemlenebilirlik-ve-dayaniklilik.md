@@ -1,7 +1,6 @@
 ---
 title: Gözlemlenebilirlik ve Dayanıklılık
 summary: ILogger ile yapılandırılmış loglama, log seviyeleri, Serilog, OpenTelemetry ile iz ve metrik, korelasyon, health check'ler, IHttpClientFactory, Microsoft.Extensions.Resilience ile retry, timeout ve circuit breaker.
-minutes: 22
 level: intermediate
 ---
 

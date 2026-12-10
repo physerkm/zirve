@@ -1,7 +1,6 @@
 ---
 title: Paketler
 summary: Hangi NuGet paketi hangi projeye, hangi fazda ve ne amaçla eklenecek.
-minutes: 3
 level: beginner
 ---
 Aşağıdaki paketleri ilgili fazda ekleyeceksin. Sürüm numarası vermiyorum: NuGet.org'dan ya da `dotnet package search <paket-adı>` komutuyla .NET 10 ile uyumlu **en güncel kararlı** sürümü seç. Bu da öğrenmenin bir parçası.

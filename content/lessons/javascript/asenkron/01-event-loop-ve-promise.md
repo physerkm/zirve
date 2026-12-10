@@ -1,7 +1,6 @@
 ---
 title: Event Loop, Promise ve async/await
 summary: Tek thread'li JavaScript'in eşzamansız işleri nasıl yürüttüğü. Çağrı yığını, makro ve mikro görevler, Promise zincirleri, async/await ve hata yönetimi.
-minutes: 18
 level: intermediate
 ---
 

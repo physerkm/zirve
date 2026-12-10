@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Yolculuk Paylaşımı ve Yakındaki Sürücüler (Uber)"
 summary: Saniyede yüz binlerce konum güncellemesi, yakındaki sürücüleri bulma, sürücü–yolcu eşleştirme ve çifte atamanın önlenmesi, yolculuk durum makinesi, gerçek zamanlı takip ve dinamik fiyatlandırma.
-minutes: 24
 level: advanced
 ---
 

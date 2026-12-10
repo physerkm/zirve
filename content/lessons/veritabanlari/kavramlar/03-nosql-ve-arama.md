@@ -1,7 +1,6 @@
 ---
 title: NoSQL ve Arama (MongoDB ve Elasticsearch)
 summary: NoSQL türleri ve ne zaman seçileceği, MongoDB'de belge modelleme, gömme ve referans, indeksler ve aggregation pipeline, .NET sürücüsü, Elasticsearch'te ters indeks, mapping, text ve keyword, analyzer, sorgu türleri, alaka skoru ve SQL'den senkronizasyon.
-minutes: 24
 level: intermediate
 ---
 

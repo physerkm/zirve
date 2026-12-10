@@ -1,7 +1,6 @@
 ---
 title: "Proje 5: Raft ile Kopyalanan Anahtar–Değer Deposu"
 summary: Dağıtık sistemlerin zirvesi. Raft'ı sıfırdan yaz; lider seçimi, günlük kopyalama, kalıcılık ve anlık görüntü. Üstüne doğrusallaştırılabilir bir anahtar–değer deposu kur ve ağ bölünmesi, gecikme ve çökme altında doğruluğunu test et.
-minutes: 35
 level: advanced
 ---
 

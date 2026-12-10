@@ -1,7 +1,6 @@
 ---
 title: Dart Dili
 summary: Flutter'ın dili Dart'ı TypeScript ve C# bilenler için hızlıca kuruyoruz. Derleme modeli, null safety, sınıflar ve mixin'ler, records ve pattern matching, sealed sınıflar, Future, Stream, event loop ve isolate'lar.
-minutes: 25
 level: intermediate
 ---
 

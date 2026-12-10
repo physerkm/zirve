@@ -1,7 +1,6 @@
 ---
 title: "Kaynaklar: Kitaplar, Kurslar, Makaleler ve Mühendislik Blogları"
 summary: Sistem tasarımında en iyi kaynakların seçilmiş ve sıralanmış listesi. Ne zaman hangisini okumalı, hangi sırayla ve neden. Ücretsiz rehberler, kitaplar, temel makaleler, gerçek dünya mimari yazıları ve deneme mülakatı kaynakları.
-minutes: 12
 level: beginner
 ---
 

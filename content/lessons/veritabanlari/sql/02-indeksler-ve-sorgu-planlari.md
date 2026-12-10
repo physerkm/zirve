@@ -1,7 +1,6 @@
 ---
 title: İndeksler ve Sorgu Planları
 summary: B-ağacı indeksi nasıl çalışır, bileşik indekste sütun sırası neden önemlidir, indeks ne zaman kullanılmaz ve EXPLAIN ANALYZE çıktısı nasıl okunur.
-minutes: 20
 level: intermediate
 ---
 

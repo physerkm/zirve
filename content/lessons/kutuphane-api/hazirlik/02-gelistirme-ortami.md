@@ -1,7 +1,6 @@
 ---
 title: Geliştirme ortamın
 summary: Gereken araçlar, önerilen VS Code eklentileri ve proje konumu.
-minutes: 3
 level: beginner
 ---
 Rehber aşağıdaki ortama göre yazıldı. Komutlar Windows ve PowerShell içindir; başka bir işletim sisteminde çalışıyorsan yolları ve veritabanını kendi ortamına uyarlaman gerekir.

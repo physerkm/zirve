@@ -1,7 +1,6 @@
 ---
 title: "Proje Yol Haritası: Sistem Tasarımını Kurarak Öğrenmek"
 summary: Okuduğun tasarımı kendi elinle kurmanın en iyi yolları. Bu modüldeki beş proje ve dünyanın en iyi açık pratik kaynakları (Gossip Glomers, MIT 6.5840, CodeCrafters, PingCAP talent-plan), hangi sırayla ve neyi öğrettikleri.
-minutes: 12
 level: intermediate
 ---
 

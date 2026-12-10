@@ -1,7 +1,6 @@
 ---
 title: Ağ, İletişim ve API Tasarımı
 summary: Bir isteğin yolculuğu. DNS, L4/L7 yük dengeleme, API ağ geçidi; REST, gRPC ve GraphQL; yoklama, uzun yoklama, SSE ve WebSocket; sayfalama, sürümleme ve idempotency.
-minutes: 22
 level: intermediate
 ---
 

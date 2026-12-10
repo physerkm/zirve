@@ -1,7 +1,6 @@
 ---
 title: SQL Server ve T-SQL
 summary: PostgreSQL bilen biri için SQL Server, sözdizimi farkları, clustered ve nonclustered indeksler, INCLUDE kolonları, kilit tabanlı eşzamanlılık ve RCSI, NOLOCK tehlikesi, stored procedure, parameter sniffing, execution plan okuma ve temp tablolar.
-minutes: 24
 level: intermediate
 ---
 

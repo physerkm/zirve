@@ -1,7 +1,6 @@
 ---
 title: Transaction'lar ve İzolasyon Seviyeleri
 summary: ACID'in gerçek anlamı, eşzamanlı transaction'larda ortaya çıkan anomaliler, izolasyon seviyeleri, PostgreSQL'de MVCC, kayıp güncelleme ve deadlock'a karşı pratik çözümler.
-minutes: 22
 level: intermediate
 ---
 

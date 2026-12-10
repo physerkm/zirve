@@ -1,7 +1,6 @@
 ---
 title: Kapasite Tahmini ve Bilinmesi Gereken Sayılar
 summary: Zarf arkası hesap. İkinin kuvvetleri, gecikme sayıları, tek bir makinenin gerçek kapasitesi ve QPS, depolama, bant genişliği, bellek ile sunucu sayısını birkaç dakikada tahmin etme.
-minutes: 20
 level: intermediate
 ---
 

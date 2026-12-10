@@ -49,7 +49,6 @@ export interface TrackSummary {
   /** Listelerdeki grup; başlığı ve sırası `trackCategories.ts` dosyasındadır. */
   category: string;
   lessonCount: number;
-  totalMinutes: number;
   quizCount: number;
   completedLessons: number;
 }
@@ -58,7 +57,6 @@ export interface LessonSummary {
   slug: string;
   title: string;
   summary: string;
-  minutes: number;
   level: Level;
   completed: boolean;
 }
@@ -94,7 +92,6 @@ export interface LessonDetail {
   slug: string;
   title: string;
   summary: string;
-  minutes: number;
   level: Level;
   content: string;
   track: Link;

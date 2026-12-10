@@ -1,7 +1,6 @@
 ---
 title: React'te Test ve Performans
 summary: Vitest ve React Testing Library ile kullanıcı gibi test yazmak, sorgu öncelikleri, userEvent, ağ isteklerini MSW ile taklit etmek, Playwright ile uçtan uca test, gereksiz render'ları bulmak, memo, useMemo, useCallback, React Compiler, kod bölme ve sanallaştırma.
-minutes: 22
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Faz 3 — Infrastructure katmanı
 summary: "EF Core, migration'lar, seed verisi, şifre hash'leme ve JWT üretimi."
-minutes: 5
 level: intermediate
 ---
 | Faz özeti |  |

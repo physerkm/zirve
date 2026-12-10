@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Web Tarayıcı (Crawler)"
 summary: Milyarlarca sayfayı indiren bir tarayıcı. URL sınırı (frontier), nezaket ve robots.txt, öncelik, DNS ve ayrıştırma, URL ve içerik tekilleştirme, hata toleransı, tuzaklar ve yeniden tarama.
-minutes: 20
 level: advanced
 ---
 

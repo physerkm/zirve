@@ -1,7 +1,6 @@
 ---
 title: Code Review, ADR ve Teknik Liderlik
 summary: İyi bir code review'da nelere bakılır, nasıl yorum yazılır ve alınır, review'ı hızlı tutmak, mimari karar kayıtları (ADR) ve tasarım belgeleri, mentorluk, senior ve lead mühendisten beklenenler ve davranışsal mülakatta bunları anlatmak.
-minutes: 20
 level: intermediate
 ---
 

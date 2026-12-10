@@ -15,7 +15,6 @@ public sealed record TrackSummary(
     string Accent,
     string Category,
     int LessonCount,
-    int TotalMinutes,
     int QuizCount,
     int CompletedLessons);
 
@@ -30,7 +29,7 @@ public sealed record TrackDetail(
 
 public sealed record ModuleDetail(string Slug, string Title, string Description, IReadOnlyList<LessonSummary> Lessons);
 
-public sealed record LessonSummary(string Slug, string Title, string Summary, int Minutes, ContentLevel Level, bool Completed);
+public sealed record LessonSummary(string Slug, string Title, string Summary, ContentLevel Level, bool Completed);
 
 public sealed record TrackQuiz(
     string Slug,
@@ -47,7 +46,6 @@ public sealed record LessonDetail(
     string Slug,
     string Title,
     string Summary,
-    int Minutes,
     ContentLevel Level,
     string Content,
     LessonLink Track,
@@ -113,7 +111,6 @@ public static class CatalogEndpoints
                 track.Accent,
                 track.Category,
                 LessonCount = db.Lessons.Count(lesson => lesson.TrackId == track.Id),
-                TotalMinutes = db.Lessons.Where(lesson => lesson.TrackId == track.Id).Sum(lesson => lesson.Minutes),
                 QuizCount = track.Quizzes.Count,
             })
             .ToListAsync(cancellationToken);
@@ -129,7 +126,7 @@ public static class CatalogEndpoints
         return TypedResults.Ok(tracks
             .Select(track => new TrackSummary(
                 track.Slug, track.Title, track.Description, track.Icon, track.Accent, track.Category,
-                track.LessonCount, track.TotalMinutes, track.QuizCount, completed.GetValueOrDefault(track.Id)))
+                track.LessonCount, track.QuizCount, completed.GetValueOrDefault(track.Id)))
             .ToList());
     }
 
@@ -170,7 +167,6 @@ public static class CatalogEndpoints
                 lesson.Slug,
                 Title = en ? lesson.TitleEn : lesson.Title,
                 Summary = en ? lesson.SummaryEn : lesson.Summary,
-                lesson.Minutes,
                 lesson.Level,
             })
             .ToListAsync(cancellationToken);
@@ -215,7 +211,7 @@ public static class CatalogEndpoints
             [.. modules.Select(module => new ModuleDetail(
                 module.Slug, module.Title, module.Description,
                 [.. lessonsByModule[module.Id].Select(lesson => new LessonSummary(
-                    lesson.Slug, lesson.Title, lesson.Summary, lesson.Minutes, lesson.Level, completedLessons.Contains(lesson.Id)))]))],
+                    lesson.Slug, lesson.Title, lesson.Summary, lesson.Level, completedLessons.Contains(lesson.Id)))]))],
             [.. quizzes.Select(quiz => new TrackQuiz(
                 quiz.Slug, quiz.Title, quiz.Description, quiz.Level, quiz.QuestionCount, quiz.TimeLimitMinutes,
                 bestScores.TryGetValue(quiz.Id, out var best) ? best : null))]));
@@ -251,7 +247,6 @@ public static class CatalogEndpoints
                 l.Slug,
                 Title = en ? l.TitleEn : l.Title,
                 Summary = en ? l.SummaryEn : l.Summary,
-                l.Minutes,
                 l.Level,
                 Content = en ? l.ContentEn : l.Content,
                 Exercises = en ? l.ExercisesEn : l.Exercises,
@@ -265,7 +260,7 @@ public static class CatalogEndpoints
             && await db.LessonProgress.AnyAsync(progress => progress.UserId == userId && progress.LessonId == lessonId, cancellationToken);
 
         return TypedResults.Ok(new LessonDetail(
-            lesson.Slug, lesson.Title, lesson.Summary, lesson.Minutes, lesson.Level, lesson.Content,
+            lesson.Slug, lesson.Title, lesson.Summary, lesson.Level, lesson.Content,
             lesson.Track, lesson.Module,
             index > 0 ? new LessonLink(outline[index - 1].Slug, outline[index - 1].Title) : null,
             index < outline.Count - 1 ? new LessonLink(outline[index + 1].Slug, outline[index + 1].Title) : null,

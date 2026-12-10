@@ -1,7 +1,6 @@
 ---
 title: TypeScript Tip Sistemi
 summary: Yapısal tipleme, birleşim tipleri ve daraltma, ayrımcı birleşimler, generics, unknown ile any farkı ve yardımcı tipler.
-minutes: 18
 level: intermediate
 ---
 

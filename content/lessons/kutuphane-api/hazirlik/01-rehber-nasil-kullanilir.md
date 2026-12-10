@@ -1,7 +1,6 @@
 ---
 title: Bu rehber nasıl kullanılır?
 summary: Fazların yapısı, çalışma döngüsü, bulgu seviyeleri ve projenin yol haritası.
-minutes: 3
 level: beginner
 ---
 > **Uçtan uca .NET 10 Minimal API — Clean Architecture, Clean Code ve best practice'lerle.** Bu rehberde tek satır C# kodu yok. Ne yapacağını, neden yapacağını ve nasıl test edeceğini anlatır; kodu sen yazacaksın.

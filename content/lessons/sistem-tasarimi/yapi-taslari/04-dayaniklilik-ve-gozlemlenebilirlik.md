@@ -1,7 +1,6 @@
 ---
 title: Dayanıklılık ve Gözlemlenebilirlik
 summary: Hata kaçınılmazdır; önemli olan yayılmamasıdır. Zaman aşımı, üstel geri çekilme ve jitter ile yeniden deneme, devre kesici, bölmeler, yük atma, geri basınç, kademeli bozulma; metrik, günlük, iz ve SLO.
-minutes: 22
 level: advanced
 ---
 

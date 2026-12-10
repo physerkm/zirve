@@ -1,7 +1,6 @@
 ---
 title: "Proje 3: Olay Güdümlü Sipariş Sistemi (Outbox ve Saga)"
 summary: Sipariş, stok ve ödeme servisleriyle küçük bir mikroservis sistemi. Çift yazma sorununu yeniden üret, transactional outbox ve inbox ile çöz, orkestrasyonlu saga ve telafi işlemleri kur, hata enjeksiyonuyla tutarlılığı doğrula.
-minutes: 30
 level: advanced
 ---
 

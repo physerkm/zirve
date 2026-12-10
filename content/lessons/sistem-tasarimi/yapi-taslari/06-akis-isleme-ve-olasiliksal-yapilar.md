@@ -1,7 +1,6 @@
 ---
 title: Toplu ve Akış İşleme, Olasılıksal Veri Yapıları
 summary: Büyük veriyi saymak ve toplamak. MapReduce ve toplu işleme, Kafka ile akış işleme, pencereler ve geç gelen olaylar, tam bir kez işleme; Bloom süzgeci, HyperLogLog, Count-Min Sketch ve top-K.
-minutes: 22
 level: advanced
 ---
 

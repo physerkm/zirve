@@ -1,7 +1,6 @@
 ---
 title: Arka Plan İşleri, gRPC ve SignalR
 summary: IHostedService ve BackgroundService, zamanlanmış işler için Hangfire ve Quartz.NET, Channel ile süreç içi kuyruk, servisler arası iletişimde gRPC ve tarayıcıya gerçek zamanlı bildirim için SignalR.
-minutes: 20
 level: intermediate
 ---
 

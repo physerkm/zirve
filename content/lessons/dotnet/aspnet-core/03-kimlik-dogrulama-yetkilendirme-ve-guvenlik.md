@@ -1,7 +1,6 @@
 ---
 title: Kimlik Doğrulama, Yetkilendirme ve Güvenlik
 summary: Çerez ve JWT, OAuth 2.0 ve OpenID Connect akışları, PKCE, refresh token, policy ve kaynak tabanlı yetkilendirme, OWASP Top 10'un .NET karşılıkları ve gizli bilgi yönetimi.
-minutes: 25
 level: intermediate
 ---
 

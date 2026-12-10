@@ -1,7 +1,6 @@
 ---
 title: jQuery ve Modern Karşılıkları
 summary: jQuery'nin neden doğduğu ve bugün nerede karşınıza çıktığı. Seçiciler, DOM düzenleme, olay delegasyonu, AJAX ve Deferred, eklenti deseni, performans, XSS, vanilla JS karşılıkları ve jQuery'den kademeli çıkış.
-minutes: 20
 level: intermediate
 ---
 

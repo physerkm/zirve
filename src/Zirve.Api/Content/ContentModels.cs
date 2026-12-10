@@ -47,7 +47,6 @@ public sealed record LessonContent(
     string Slug,
     string Title,
     string Summary,
-    int Minutes,
     ContentLevel Level,
     int Order,
     string Markdown,

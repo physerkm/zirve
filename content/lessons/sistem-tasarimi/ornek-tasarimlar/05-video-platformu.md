@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Video Platformu (YouTube / Netflix)"
 summary: Video yükleme, dönüştürme ve izletme. Parçalı ve sürdürülebilir yükleme, iş akışı olarak dönüştürme hattı, uyarlanabilir bit hızı (HLS/DASH), CDN ve maliyet, meta veri, görüntülenme sayacı.
-minutes: 22
 level: advanced
 ---
 

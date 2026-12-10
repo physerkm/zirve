@@ -1,7 +1,6 @@
 ---
 title: EF Core Derinlemesine
 summary: DbContext'in iş birimi rolü, change tracking, IQueryable ile IEnumerable farkı, N+1 sorunu, projeksiyon, AsNoTracking, split query, toplu güncelleme, iyimser eşzamanlılık, migration stratejileri ve EF Core ile Dapper seçimi.
-minutes: 25
 level: intermediate
 ---
 

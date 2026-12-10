@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: URL Kısaltıcı"
 summary: Klasik bir sistem tasarımı sorusunun baştan sona çözümü. Gereksinimler, kapasite, kısa kod üretimi, veri modeli, önbellek ve ölçekleme kararları.
-minutes: 18
 level: intermediate
 ---
 

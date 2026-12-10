@@ -1,7 +1,6 @@
 ---
 title: Tekrarlayan Tasarım Kalıpları
 summary: Soruların çoğu birkaç kalıbın birleşimidir. Okumayı ölçeklemek, yazmayı ölçeklemek, gerçek zamanlı güncellemeler, çekişme yönetimi, uzun süren işler, çok adımlı süreçler ve büyük dosyalar; her biri için karar ağacı.
-minutes: 18
 level: advanced
 ---
 

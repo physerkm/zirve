@@ -1,7 +1,6 @@
 ---
 title: Docker ile Konteynerler
 summary: Konteyner ile sanal makine farkı, imaj ve katmanlar, .NET için çok aşamalı Dockerfile, katman önbelleği, küçük ve güvenli imajlar, root olmayan kullanıcı, docker compose ile yerel ortam ve sık yapılan hatalar.
-minutes: 22
 level: beginner
 ---
 

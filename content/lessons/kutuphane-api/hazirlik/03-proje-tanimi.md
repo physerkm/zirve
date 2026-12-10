@@ -1,7 +1,6 @@
 ---
 title: "Proje tanımı: Kütüphane Yönetim API'si"
 summary: Varlıklar, 17 iş kuralı (BR-01…BR-17), endpoint listesi ve hata yanıtları.
-minutes: 6
 level: intermediate
 ---
 Bir kütüphanenin yazarlarını, kitaplarını, üyelerini ve ödünç işlemlerini yöneten bir REST API yazacaksın. Sistemde iki rol var: **Librarian** (kütüphaneci; katalog ve iade yönetimi) ve **Member** (üye; kitap ödünç alır, süre uzatır). Bu alanı seçmemin nedeni, CRUD'un ötesinde gerçek iş kuralları içermesi: ödünç limiti, gecikme cezası, stok takibi, eşzamanlılık. Clean Architecture'ın değeri tam da bu kuralları doğru yere koyduğunda ortaya çıkar.

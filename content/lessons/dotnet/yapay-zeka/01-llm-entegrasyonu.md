@@ -1,7 +1,6 @@
 ---
 title: .NET Uygulamalarına LLM Entegrasyonu
 summary: LLM'lerin çalışma mantığı ve sınırları, Microsoft.Extensions.AI ile sağlayıcıdan bağımsız istemci, yapılandırılmış çıktı, function calling, embedding ve vektör arama, RAG, Semantic Kernel ve Agent Framework, MCP, maliyet, güvenlik ve değerlendirme.
-minutes: 26
 level: intermediate
 ---
 

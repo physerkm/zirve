@@ -1,7 +1,6 @@
 ---
 title: Yapay Zekâ Destekli Geliştirme
 summary: Kodlama asistanları ve ajanlarla verimli ve güvenli çalışmak, bağlam yönetimi, görevleri doğru tarif etmek, üretilen kodu review etmek, testle doğrulamak, güvenlik ve lisans riskleri, mülakatta bu konuyu anlatmak.
-minutes: 16
 level: beginner
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: "Örnek Tasarım: Dağıtık Hız Sınırlayıcı"
 summary: Bir API'nin önüne konan hız sınırlayıcıyı tasarlamak. Token bucket, sızdıran kova, sabit ve kayan pencere algoritmaları, Redis ve Lua ile atomik sayaç, çok sunuculu ve çok bölgeli ölçekleme, hata durumunda davranış.
-minutes: 20
 level: intermediate
 ---
 

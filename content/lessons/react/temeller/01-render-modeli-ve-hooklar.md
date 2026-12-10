@@ -1,7 +1,6 @@
 ---
 title: Render Modeli ve Hook'lar
 summary: React'in bir bileşeni ne zaman ve nasıl yeniden çizdiği, key'in rolü, useState ve useEffect'in doğru kullanımı, bayat closure ve gereksiz effect hataları.
-minutes: 20
 level: intermediate
 ---
 

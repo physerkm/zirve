@@ -1,7 +1,6 @@
 ---
 title: Süreçler, Thread'ler ve Bellek
 summary: Süreç ile thread farkı, bağlam değiştirme, zamanlama, sanal bellek ve sayfalama, bellek hiyerarşisi, yarış durumları, kilitler ve deadlock'un dört koşulu.
-minutes: 20
 level: intermediate
 ---
 

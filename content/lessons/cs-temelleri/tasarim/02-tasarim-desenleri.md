@@ -1,7 +1,6 @@
 ---
 title: Tasarım Desenleri
 summary: Gerçek kodda ve mülakatlarda en sık karşılaşılan desenler. Strategy, Factory, Builder, Singleton, Adapter, Decorator, Observer, Command ve Chain of Responsibility; her birinin çözdüğü sorun ve .NET'teki karşılığı.
-minutes: 22
 level: intermediate
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Delegeler, Lambda ve LINQ
 summary: Fonksiyonları değer olarak kullanmak. Func ve Action, closure tuzakları, LINQ'in ertelenmiş çalışması, IEnumerable ile IQueryable farkı.
-minutes: 16
 level: intermediate
 ---
 

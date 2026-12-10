@@ -1,7 +1,6 @@
 ---
 title: Veri Modelleme ve Normalizasyon
 summary: İlişki türleri, anahtar seçimi, normal formlar, bilinçli denormalizasyon, kısıtlar, doğru veri tipleri ve ilişkisel veritabanı ile NoSQL arasında seçim.
-minutes: 18
 level: intermediate
 ---
 

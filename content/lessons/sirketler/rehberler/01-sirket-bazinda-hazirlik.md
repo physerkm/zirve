@@ -1,7 +1,6 @@
 ---
 title: Şirket Bazında Hazırlık Rehberi
 summary: Google, Meta, Amazon, Microsoft, Apple, IBM, Oracle ve Tesla mülakatlarında genel olarak neye ağırlık verildiği ve hazırlığınızı buna göre nasıl ayarlayacağınız.
-minutes: 16
 level: beginner
 ---
 
