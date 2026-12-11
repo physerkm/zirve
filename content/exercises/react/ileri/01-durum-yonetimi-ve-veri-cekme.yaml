@@ -1,0 +1,291 @@
+# Kod alıştırmaları kitaplıkların çekirdeğini düz TypeScript ile kurdurur: Redux/useReducer tarzı saf
+# bir reducer ve TanStack Query'nin önbellek, tekilleştirme ve geçersiz kılma mantığı.
+exercises:
+  - section: Durum nerede yaşamalı?
+    type: choice
+    title: İki kardeşin paylaştığı seçim
+    question: |
+      Bir ödeme sayfasında `ShippingOptions` ve `OrderSummary` **kardeş** bileşenler. Kullanıcının seçtiği kargo seçeneği, özetteki toplam tutarı değiştiriyor. Bu değer yalnızca bu sayfada ve form gönderilene kadar yaşıyor. Seçim nerede tutulmalı?
+    options:
+      - Uygulama genelindeki bir Redux mağazasında
+      - Bir Context sağlayıcısında
+      - İki bileşenin ortak üst bileşeninde `useState` ile; değer ve değiştirme fonksiyonu prop olarak verilir
+      - Her iki bileşende ayrı `useState`; bir effect ile birbirine eşitlenir
+    answer: 3
+    why: |
+      Durum, onu kullanan bileşenlere **en yakın ortak üstte** yaşar (lifting state up). Değer tek bir sayfaya ait, kısa ömürlü ve yalnızca iki kardeş kullanıyor: mağaza ya da Context gereksiz kapsam ve tören ekler. İki ayrı durumu effect ile eşitlemek ise klasik hatadır: iki doğru kaynağı olan veri er geç birbirinden kopar ve her eşitleme fazladan bir render üretir.
+
+  - section: Redux Toolkit
+    title: Saf bir sepet reducer'ı
+    language: typescript
+    instructions: |
+      Redux'ta da `useReducer`'da da reducer **saf** bir fonksiyondur: `(state, action) => yeniState`. Durumu değiştirmez, yeni bir durum döndürür. (Redux Toolkit'te Immer bunu arka planda yapar; burada elle yazıyoruz.) Denetimlerde gelen durum dondurulmuştur.
+
+      `cartReducer`'ı tamamla:
+
+      - `added`: ürün sepette yoksa `qty: 1` ile sona ekle; varsa adedini 1 artır.
+      - `quantityChanged`: adedi verilen değer yap; değer 0 ya da daha küçükse ürünü çıkar.
+      - `removed`: ürünü çıkar.
+      - `cleared`: sepeti boşalt.
+      - Sepette olmayan bir ürün için `removed` ya da `quantityChanged` gelirse **aynı `state` nesnesini** döndür: referans aynı kalınca React ve Redux yeniden render etmez.
+      - `default` dalında `never` ile kapsamlılık denetimi yap.
+
+      Ayrıca `selectTotal(state)` seçicisi sepet toplamını (fiyat × adet) hesaplasın. Toplam bir durum alanı değil, durumdan türetilen bir değerdir.
+    setup: |
+      function __cart(items) {
+        return Object.freeze({ items: Object.freeze(items.map((item) => Object.freeze({ ...item }))) });
+      }
+    starter: |
+      type CartItem = { sku: string; price: number; qty: number };
+      type CartState = { readonly items: readonly CartItem[] };
+      type CartAction =
+        | { type: 'added'; sku: string; price: number }
+        | { type: 'quantityChanged'; sku: string; qty: number }
+        | { type: 'removed'; sku: string }
+        | { type: 'cleared' };
+
+      function cartReducer(state: CartState, action: CartAction): CartState {
+        switch (action.type) {
+          // Her eylem için YENİ bir durum döndür; state'i değiştirme.
+          default:
+            return state;
+        }
+      }
+
+      function selectTotal(state: CartState): number {
+        return 0;
+      }
+
+      let state: CartState = { items: [] };
+      state = cartReducer(state, { type: 'added', sku: 'KALEM', price: 12 });
+      state = cartReducer(state, { type: 'added', sku: 'KALEM', price: 12 });
+      console.log(state.items, selectTotal(state));
+    solution: |
+      type CartItem = { sku: string; price: number; qty: number };
+      type CartState = { readonly items: readonly CartItem[] };
+      type CartAction =
+        | { type: 'added'; sku: string; price: number }
+        | { type: 'quantityChanged'; sku: string; qty: number }
+        | { type: 'removed'; sku: string }
+        | { type: 'cleared' };
+
+      function cartReducer(state: CartState, action: CartAction): CartState {
+        switch (action.type) {
+          case 'added': {
+            const exists = state.items.some((item) => item.sku === action.sku);
+            if (!exists) return { items: [...state.items, { sku: action.sku, price: action.price, qty: 1 }] };
+            return { items: state.items.map((item) => (item.sku === action.sku ? { ...item, qty: item.qty + 1 } : item)) };
+          }
+          case 'quantityChanged': {
+            if (!state.items.some((item) => item.sku === action.sku)) return state;
+            if (action.qty <= 0) return { items: state.items.filter((item) => item.sku !== action.sku) };
+            return { items: state.items.map((item) => (item.sku === action.sku ? { ...item, qty: action.qty } : item)) };
+          }
+          case 'removed': {
+            if (!state.items.some((item) => item.sku === action.sku)) return state;
+            return { items: state.items.filter((item) => item.sku !== action.sku) };
+          }
+          case 'cleared':
+            return { items: [] };
+          default: {
+            const unreachable: never = action;
+            return unreachable;
+          }
+        }
+      }
+
+      function selectTotal(state: CartState): number {
+        return state.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+      }
+
+      let state: CartState = { items: [] };
+      state = cartReducer(state, { type: 'added', sku: 'KALEM', price: 12 });
+      state = cartReducer(state, { type: 'added', sku: 'KALEM', price: 12 });
+      console.log(state.items, selectTotal(state));
+    checks:
+      - name: Yeni ürün adet 1 ile ekleniyor
+        test: "(() => { const before = __cart([]); const after = cartReducer(before, { type: 'added', sku: 'A', price: 10 }); return after !== before && before.items.length === 0 && JSON.stringify(after.items) === JSON.stringify([{ sku: 'A', price: 10, qty: 1 }]); })()"
+      - name: Sepetteki ürün yeniden eklenince adedi artıyor
+        test: "(() => { const after = cartReducer(__cart([{ sku: 'A', price: 10, qty: 1 }, { sku: 'B', price: 5, qty: 2 }]), { type: 'added', sku: 'A', price: 10 }); return after.items.length === 2 && after.items[0].qty === 2 && after.items[1].qty === 2; })()"
+      - name: Adet değişiyor, 0 olunca ürün çıkıyor
+        test: "(() => { const start = __cart([{ sku: 'A', price: 10, qty: 1 }, { sku: 'B', price: 5, qty: 2 }]); const changed = cartReducer(start, { type: 'quantityChanged', sku: 'B', qty: 5 }); const zero = cartReducer(start, { type: 'quantityChanged', sku: 'A', qty: 0 }); return changed.items[1].qty === 5 && zero.items.length === 1 && zero.items[0].sku === 'B'; })()"
+      - name: Ürün çıkarılıyor ve sepet boşaltılıyor
+        test: "(() => { const start = __cart([{ sku: 'A', price: 10, qty: 1 }, { sku: 'B', price: 5, qty: 2 }]); const removed = cartReducer(start, { type: 'removed', sku: 'A' }); const cleared = cartReducer(start, { type: 'cleared' }); return removed.items.length === 1 && removed.items[0].sku === 'B' && cleared.items.length === 0 && start.items.length === 2; })()"
+      - name: Sepette olmayan ürün için aynı durum dönüyor
+        test: "(() => { const start = __cart([{ sku: 'A', price: 10, qty: 1 }]); return cartReducer(start, { type: 'removed', sku: 'Z' }) === start && cartReducer(start, { type: 'quantityChanged', sku: 'Z', qty: 3 }) === start; })()"
+      - name: Seçici toplamı hesaplıyor
+        test: "selectTotal(__cart([{ sku: 'A', price: 10, qty: 3 }, { sku: 'B', price: 2.5, qty: 2 }])) === 35 && selectTotal(__cart([])) === 0"
+      - name: Kapsamlılık denetimi için never kullanıldı
+        pattern: ':\s*never\b'
+    hints:
+      - 'Değişmez güncelleme kalıpları: ekleme `[...state.items, yeni]`, değiştirme `state.items.map(...)`, silme `state.items.filter(...)`. Her biri yeni bir dizi döndürür.'
+      - 'Ürünün sepette olup olmadığını `state.items.some((item) => item.sku === action.sku)` ile öğren; yoksa `return state;`.'
+      - 'Toplam: `state.items.reduce((sum, item) => sum + item.price * item.qty, 0)`.'
+
+  - section: TanStack Query ile sunucu durumu
+    type: choice
+    title: Filtre değişince değişmeyen liste
+    question: |
+      ```tsx
+      function useOrders(status: string) {
+        return useQuery({
+          queryKey: ['orders'],
+          queryFn: () => api.get<Order[]>(`/api/orders?status=${status}`),
+        });
+      }
+      ```
+
+      Kullanıcı "Ödendi" filtresinden "Bekliyor"a geçince liste çoğu zaman değişmiyor; bazen bir filtrede öbürünün siparişleri görünüyor. Sorunun kaynağı nedir?
+    options:
+      - '`staleTime` tanımlanmadığı için veri hiç tazelenmiyor.'
+      - '`queryKey` `status`''u içermiyor; iki filtre aynı önbellek girdisini paylaşıyor.'
+      - 'Parametre değişince yeniden çekmek için bir `useEffect` gerekir.'
+      - '`queryFn` bir `signal` almadığı için istekler iptal edilmiyor.'
+    answer: 2
+    why: |
+      TanStack Query önbelleği **yalnızca `queryKey`'e** göre tutar. Sorgunun bağlı olduğu her parametre anahtarda olmalıdır: `['orders', { status }]`. Anahtar değişince kütüphane yeni bir girdi açar ve kendiliğinden çeker; effect'e gerek yoktur. `staleTime`'ın varsayılanı 0'dır, sorun tazelik değildir. İptal eksikliği gereksiz istek bırakır ama verinin yanlış girdiye yazılmasına yol açmaz.
+
+  - section: TanStack Query ile sunucu durumu
+    title: Küçük bir sorgu önbelleği
+    language: typescript
+    instructions: |
+      TanStack Query'nin kalbindeki önbelleği yaz. `createQueryCache({ staleTime, now })` iki işlemi olan bir nesne döndürsün. Saat dışarıdan (`now`) verilir; böylece denetimler zamanı kontrol edebilir.
+
+      `fetchQuery(key, queryFn)`:
+
+      - **Anahtar kimliği**: anahtarlar dizidir; `JSON.stringify(key)` ile karşılaştır. `['orders', { status: 'paid' }]` ile `['orders', { status: 'pending' }]` ayrı girdilerdir.
+      - **Tekilleştirme**: aynı anahtar için süren bir istek varsa `queryFn`'i yeniden çağırma, **aynı Promise**'i döndür.
+      - **Tazelik**: veri en son `now() - updatedAt < staleTime` ise önbellekteki veriyi döndür, `queryFn`'i çağırma. Değilse yeniden çek.
+      - **Hata**: başarısız istek önbelleğe yazılmaz; sonraki çağrı yeniden dener.
+
+      `invalidate(prefix)`: anahtarı `prefix` ile başlayan bütün girdileri bayat işaretle; sonraki `fetchQuery` yeniden çeksin. `invalidate(['orders'])`, `['orders', 1]`'i etkiler, `['users', 1]`'i etkilemez.
+    starter: |
+      type QueryKey = readonly unknown[];
+
+      function createQueryCache(options: { staleTime: number; now: () => number }) {
+        return {
+          fetchQuery<T>(key: QueryKey, queryFn: () => Promise<T>): Promise<T> {
+            return queryFn();
+          },
+          invalidate(prefix: QueryKey): void {},
+        };
+      }
+
+      let requests = 0;
+      const cache = createQueryCache({ staleTime: 30_000, now: () => 0 });
+      const getOrder = () => {
+        requests++;
+        return Promise.resolve({ id: 42, total: 250 });
+      };
+
+      // Aynı siparişi isteyen iki bileşen: tek istek beklenir.
+      Promise.all([cache.fetchQuery(['orders', 42], getOrder), cache.fetchQuery(['orders', 42], getOrder)]).then(() =>
+        console.log('İstek sayısı:', requests),
+      );
+    solution: |
+      type QueryKey = readonly unknown[];
+
+      type Entry = {
+        key: QueryKey;
+        promise?: Promise<unknown>;
+        data?: unknown;
+        updatedAt?: number;
+        invalidated: boolean;
+      };
+
+      function createQueryCache(options: { staleTime: number; now: () => number }) {
+        const entries = new Map<string, Entry>();
+
+        const isFresh = (entry: Entry) =>
+          entry.updatedAt !== undefined && !entry.invalidated && options.now() - entry.updatedAt < options.staleTime;
+
+        return {
+          fetchQuery<T>(key: QueryKey, queryFn: () => Promise<T>): Promise<T> {
+            const hash = JSON.stringify(key);
+            const entry: Entry = entries.get(hash) ?? { key, invalidated: false };
+            entries.set(hash, entry);
+
+            if (entry.promise) return entry.promise as Promise<T>;
+            if (isFresh(entry)) return Promise.resolve(entry.data as T);
+
+            const promise = queryFn().then(
+              (data) => {
+                entry.data = data;
+                entry.updatedAt = options.now();
+                entry.invalidated = false;
+                entry.promise = undefined;
+                return data;
+              },
+              (error: unknown) => {
+                entry.promise = undefined;
+                throw error;
+              },
+            );
+            entry.promise = promise;
+            return promise;
+          },
+
+          invalidate(prefix: QueryKey): void {
+            for (const entry of entries.values()) {
+              const matches = prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(entry.key[index]));
+              if (matches) entry.invalidated = true;
+            }
+          },
+        };
+      }
+
+      let requests = 0;
+      const cache = createQueryCache({ staleTime: 30_000, now: () => 0 });
+      const getOrder = () => {
+        requests++;
+        return Promise.resolve({ id: 42, total: 250 });
+      };
+
+      // Aynı siparişi isteyen iki bileşen: tek istek beklenir.
+      Promise.all([cache.fetchQuery(['orders', 42], getOrder), cache.fetchQuery(['orders', 42], getOrder)]).then(() =>
+        console.log('İstek sayısı:', requests),
+      );
+    checks:
+      - name: Eşzamanlı aynı istekler tekilleştiriliyor
+        test: "await (async () => { let calls = 0; const cache = createQueryCache({ staleTime: 0, now: () => 0 }); const fn = () => { calls++; return Promise.resolve({ id: 1 }); }; const [a, b] = await Promise.all([cache.fetchQuery(['orders'], fn), cache.fetchQuery(['orders'], fn)]); return calls === 1 && a === b; })()"
+      - name: Farklı parametreler ayrı girdilerde tutuluyor
+        test: "await (async () => { let calls = 0; const cache = createQueryCache({ staleTime: 60000, now: () => 0 }); const fn = (status) => () => { calls++; return Promise.resolve(status); }; const paid = await cache.fetchQuery(['orders', { status: 'paid' }], fn('paid')); const pending = await cache.fetchQuery(['orders', { status: 'pending' }], fn('pending')); const again = await cache.fetchQuery(['orders', { status: 'paid' }], fn('yanlış')); return calls === 2 && paid === 'paid' && pending === 'pending' && again === 'paid'; })()"
+      - name: Taze veri önbellekten, bayat veri yeniden çekiliyor
+        test: "await (async () => { let time = 0; let calls = 0; const cache = createQueryCache({ staleTime: 5000, now: () => time }); const fn = () => Promise.resolve(++calls); await cache.fetchQuery(['user'], fn); time = 4999; const cached = await cache.fetchQuery(['user'], fn); time = 5000; const refetched = await cache.fetchQuery(['user'], fn); return cached === 1 && refetched === 2 && calls === 2; })()"
+      - name: invalidate önekle eşleşen girdileri bayatlatıyor
+        test: "await (async () => { let calls = 0; const cache = createQueryCache({ staleTime: 60000, now: () => 0 }); const fn = () => Promise.resolve(++calls); await cache.fetchQuery(['orders', 1], fn); await cache.fetchQuery(['users', 1], fn); cache.invalidate(['orders']); const order = await cache.fetchQuery(['orders', 1], fn); const user = await cache.fetchQuery(['users', 1], fn); return calls === 3 && order === 3 && user === 2; })()"
+      - name: Hata önbelleğe yazılmıyor
+        test: "await (async () => { let calls = 0; const cache = createQueryCache({ staleTime: 60000, now: () => 0 }); const fn = () => { calls++; return calls === 1 ? Promise.reject(new Error('ağ hatası')) : Promise.resolve('tamam'); }; let failed = false; try { await cache.fetchQuery(['x'], fn); } catch { failed = true; } const value = await cache.fetchQuery(['x'], fn); return failed && value === 'tamam' && calls === 2; })()"
+    hints:
+      - 'Girdileri `Map<string, Entry>` içinde tut; anahtar `JSON.stringify(key)`. Girdide süren istek (`promise`), veri, `updatedAt` ve bayatlık bayrağı olsun.'
+      - 'Sıra önemli: önce süren istek var mı (tekilleştirme), sonra veri taze mi, en son yeni istek.'
+      - 'İsteği başlatınca Promise''i hemen girdiye yaz; `then` içinde veriyi ve zamanı kaydedip `promise`''i temizle. Hata dalında da `promise`''i temizle ve hatayı yeniden fırlat.'
+      - 'Önek eşleşmesi: `prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(entry.key[index]))`.'
+
+  - section: TanStack Query ile sunucu durumu
+    type: choice
+    title: İyimser güncellemenin yeri
+    question: |
+      İyimser güncellemede arayüz sunucuyu beklemeden değişir, istek başarısız olursa eski hâline döner. Aşağıdaki işlemlerden hangisi için iyimser güncelleme **uygun değildir**?
+    options:
+      - Bir ürünü favorilere eklemek
+      - Bir yorumu beğenmek
+      - Sepetteki siparişin kartla ödemesini almak
+      - Bir görevi tamamlandı olarak işaretlemek
+    answer: 3
+    why: |
+      İyimser güncelleme, **hatası nadir ve geri alınması zararsız** işlemler içindir: favori, beğeni, işaretleme. Ödemede kullanıcıya "ödendi" gösterip sonra geri almak güveni sarsar ve kullanıcı bu arada sayfayı kapatıp ürünün alındığını sanabilir. Kritik ve geri alınamaz işlemlerde arayüz sunucunun yanıtını bekler ve yükleniyor durumunu açıkça gösterir.
+
+  - section: Form durumu
+    type: choice
+    title: İstemci doğruluyorsa sunucu da doğrulamalı mı?
+    question: |
+      Sipariş formunda adet, Zod şemasıyla istemcide 1 ile 100 arasında doğrulanıyor. Bir ekip arkadaşı "İstemci zaten doğruluyor, API'deki aynı denetimi kaldıralım, kod tekrarı olmasın" diyor. Doğru yanıt hangisi?
+    options:
+      - Evet; istemci doğrulaması geçen veri sunucuya güvenle ulaşır.
+      - Evet, ama yalnızca HTTPS kullanılıyorsa.
+      - Hayır; istemci doğrulaması atlanabilir (istek doğrudan API'ye gönderilebilir). Sunucu her zaman doğrular, istemci doğrulaması kullanıcı deneyimi içindir.
+      - Hayır; çünkü Zod sunucuda çalışmaz.
+    answer: 3
+    why: |
+      İstemcideki kod kullanıcının denetimindedir: tarayıcı araçlarıyla değiştirilebilir ya da hiç kullanılmadan doğrudan API'ye istek atılabilir. Bu yüzden **güven sınırı sunucudur**; kurallar orada mutlaka uygulanır. İstemci doğrulaması anında geri bildirim verir, güvenlik sağlamaz. Tekrarı azaltmak için aynı Zod şeması (ya da aynı kurallar) iki tarafta paylaşılabilir; Zod sunucuda da çalışır. HTTPS yalnızca yolu korur, gönderilen verinin içeriğini doğrulamaz.

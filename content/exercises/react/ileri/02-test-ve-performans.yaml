@@ -1,0 +1,210 @@
+# Test tarafı çoktan seçmeli sorularla, performans tarafı useMemo'nun ve sanallaştırmanın arkasındaki
+# mantığı düz TypeScript ile kurduran alıştırmalarla çalışılır.
+exercises:
+  - section: Kullanıcı gibi test etmek
+    type: choice
+    title: Ara sıra kırılan test
+    question: |
+      ```tsx
+      await user.click(screen.getByRole('button', { name: /kaydet/i }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(screen.getByText(/kaydedildi/i)).toBeInTheDocument();
+      ```
+
+      Bu test yerelde geçiyor ama CI'da ara sıra başarısız oluyor. En iyi düzeltme hangisi?
+    options:
+      - Bekleme süresini 2000 ms'ye çıkarmak
+      - 'Sabit beklemeyi kaldırıp `expect(await screen.findByText(/kaydedildi/i)).toBeInTheDocument()` yazmak'
+      - Mesaja bir `data-testid` verip `getByTestId` ile aramak
+      - '`getByText` yerine `queryByText` kullanmak'
+    answer: 2
+    why: |
+      Sabit bekleme ya gereğinden uzundur (testler yavaşlar) ya da yavaş bir makinede yetmez (test kararsızlaşır); süreyi artırmak sorunu yalnızca seyrekleştirir. `findBy...` öğe görünene kadar kısa aralıklarla dener ve görünür görünmez devam eder. `getByTestId` öğeyi bulma biçimini değiştirir, zamanlama sorununu çözmez. `queryBy...` bulamayınca `null` döner; bir şeyin **olmadığını** doğrulamak içindir.
+
+  - section: 'Ağ isteklerini taklit etmek: MSW'
+    type: choice
+    title: Yavaş ve sırası önemli testler
+    question: |
+      TanStack Query kullanan bileşenlerin testlerinde tek bir `QueryClient` modül düzeyinde oluşturulmuş ve bütün testlerde paylaşılıyor. İki belirti var: sunucu hatasını test eden test **saniyelerce** sürüyor; bazı testler tek başına geçiyor ama hepsi birlikte çalışınca başarısız oluyor. En iyi düzeltme hangisi?
+    options:
+      - Test zaman aşımını artırmak ve testleri sırayla çalıştırmak
+      - 'Her test için yeni bir `QueryClient` oluşturmak ve testlerde yeniden denemeyi kapatmak (`retry: false`)'
+      - MSW yerine `fetch`'i doğrudan mock'lamak
+      - Hata testini silip yalnızca başarılı yanıtı test etmek
+    answer: 2
+    why: |
+      TanStack Query başarısız sorguyu varsayılan olarak artan aralıklarla **üç kez yeniden dener**: hata testi bu yüzden saniyelerce sürer. Paylaşılan bir `QueryClient` ise önbelleği testler arasında taşır: bir testin çektiği veri ötekinde hazır gelir ve sonuç testlerin sırasına bağlı olur. Her testte yeni bir istemci ve `retry: false` iki sorunu da kökten çözer. Zaman aşımını artırmak belirtiyi gizler; `fetch`'i mock'lamak önbellek sızıntısını gidermez.
+
+  - section: 'Uçtan uca test: Playwright'
+    type: choice
+    title: Kupon kurallarını nerede test etmeli?
+    question: |
+      Kupon kodu doğrulamasının on iki kenar durumu var: süresi dolmuş kupon, büyük/küçük harf, en düşük sepet tutarı, başka kampanyayla birleşme ve benzeri. Bu durumlar nasıl test edilmeli?
+    options:
+      - Her durum için ayrı bir Playwright testi; kullanıcı gözünden en gerçekçisi budur
+      - Kuralları birim testleriyle, kupon kullanılan **ana akışı** tek bir uçtan uca testle sınamak
+      - Yalnızca elle test etmek; kurallar sık değişiyor
+      - Kupon bileşeninin anlık görüntü (snapshot) testini almak
+    answer: 2
+    why: |
+      Uçtan uca testler yavaş, pahalı ve kararsızlığa daha açıktır; **kritik akışlarla** sınırlanır. Kenar durumları kuralların yaşadığı yerde, hızlı birim testleriyle sınanır: on iki test milisaniyeler içinde biter ve hata tam yerini gösterir. Tek bir uçtan uca test de parçaların birlikte çalıştığını kanıtlar. Anlık görüntü testi kuralları değil işaretlemeyi karşılaştırır; elle test ise her değişiklikte tekrarlanmaz.
+
+  - section: 'Performans: önce ölç'
+    type: choice
+    title: memo işe yaramıyor
+    question: |
+      ```tsx
+      const Row = memo(function Row({ order, onSelect }: RowProps) { /* ... */ });
+
+      function OrderTable({ orders }: { orders: Order[] }) {
+        const [selected, setSelected] = useState<string | null>(null);
+        return orders.map((order) => (
+          <Row key={order.id} order={order} onSelect={(id) => setSelected(id)} />
+        ));
+      }
+      ```
+
+      Bir satır seçildiğinde Profiler **bütün** `Row`'ların yeniden render olduğunu gösteriyor. Neden?
+    options:
+      - '`key` olarak `order.id` kullanıldığı için'
+      - '`onSelect` her render''da yeni bir fonksiyon; `memo`''nun sığ karşılaştırması onu değişmiş sayıyor'
+      - '`memo` yalnızca sınıf bileşenlerinde çalışır'
+      - '`orders` dizisi her render''da kopyalanıyor'
+    answer: 2
+    why: |
+      `memo` prop'ları `Object.is` ile karşılaştırır. `(id) => setSelected(id)` her render'da **yeni** bir fonksiyon olduğu için her satırın `onSelect`'i "değişmiş" görünür ve `memo` hiçbir render'ı atlamaz. Çözüm referansı sabitlemektir: `useCallback((id: string) => setSelected(id), [])` ya da zaten sabit olan `setSelected`'ı doğrudan vermek. React Compiler etkinse bu sabitlemeyi kendisi yapar. `order.id` doğru bir anahtardır; `orders` ise burada kopyalanmıyor.
+
+  - section: 'Performans: önce ölç'
+    title: useMemo'nun çekirdeği
+    language: typescript
+    instructions: |
+      `useMemo` iki şey yapar: bağımlılıkları bir önceki render'dakilerle **`Object.is`** ile tek tek karşılaştırır ve yalnızca **son** sonucu saklar. Aynı fikri `memoizeLast(fn)` ile yaz:
+
+      - Dönen fonksiyon, argümanlar bir önceki çağrıdakilerle aynıysa (aynı sayıda ve her biri `Object.is` ile eşit) `fn`'i çağırmadan önceki sonucu döndürsün.
+      - Değilse `fn`'i çağırsın, argümanları ve sonucu saklasın.
+
+      Karşılaştırma sığdır: içeriği aynı ama **yeni** bir dizi farklı sayılır. React'te her render'da yeniden oluşturulan bir dizinin `useMemo`'yu boşa çıkarmasının nedeni budur.
+    starter: |
+      function memoizeLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+        return fn;
+      }
+
+      type Order = { id: string; total: number };
+      let sorts = 0;
+      const sortByTotal = memoizeLast((orders: readonly Order[]) => {
+        sorts++;
+        return [...orders].sort((a, b) => b.total - a.total);
+      });
+
+      const orders: Order[] = [
+        { id: 'a', total: 80 },
+        { id: 'b', total: 120 },
+      ];
+      sortByTotal(orders);
+      sortByTotal(orders); // Aynı dizi: yeniden sıralamaya gerek yok.
+      console.log('Sıralama sayısı:', sorts);
+    solution: |
+      function memoizeLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+        let last: { args: A; result: R } | null = null;
+
+        const sameArgs = (previous: A, next: A) =>
+          previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]));
+
+        return (...args: A): R => {
+          if (last && sameArgs(last.args, args)) return last.result;
+          const result = fn(...args);
+          last = { args, result };
+          return result;
+        };
+      }
+
+      type Order = { id: string; total: number };
+      let sorts = 0;
+      const sortByTotal = memoizeLast((orders: readonly Order[]) => {
+        sorts++;
+        return [...orders].sort((a, b) => b.total - a.total);
+      });
+
+      const orders: Order[] = [
+        { id: 'a', total: 80 },
+        { id: 'b', total: 120 },
+      ];
+      sortByTotal(orders);
+      sortByTotal(orders); // Aynı dizi: yeniden sıralamaya gerek yok.
+      console.log('Sıralama sayısı:', sorts);
+    checks:
+      - name: Aynı argümanla hesap tekrarlanmıyor
+        test: "(() => { let calls = 0; const sorted = memoizeLast((items) => { calls++; return [...items].sort((a, b) => a - b); }); const list = [3, 1, 2]; const first = sorted(list); const second = sorted(list); return calls === 1 && first === second; })()"
+      - name: İçeriği aynı yeni dizi farklı sayılıyor
+        test: "(() => { let calls = 0; const sum = memoizeLast((items) => { calls++; return items.reduce((a, b) => a + b, 0); }); sum([1, 2]); sum([1, 2]); return calls === 2; })()"
+      - name: Birden çok argüman tek tek karşılaştırılıyor
+        test: "(() => { let calls = 0; const add = memoizeLast((a, b) => { calls++; return a + b; }); add(1, 2); add(1, 2); const changed = add(1, 3); add(1, 3); return calls === 2 && changed === 4; })()"
+      - name: Karşılaştırma Object.is ile yapılıyor
+        test: "(() => { let calls = 0; const same = memoizeLast((value) => { calls++; return value; }); same(NaN); same(NaN); return calls === 1; })()"
+      - name: Yalnızca son sonuç saklanıyor
+        test: "(() => { let calls = 0; const double = memoizeLast((n) => { calls++; return n * 2; }); double(1); double(2); return double(1) === 2 && calls === 3; })()"
+    hints:
+      - 'Kapanış (closure) içinde son argümanları ve sonucu tutan bir değişken kullan: `let last: { args: A; result: R } | null = null;`.'
+      - 'Eşitlik: `previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))`. `===`''den farkı: `Object.is(NaN, NaN)` doğrudur.'
+
+  - section: 'Performans: önce ölç'
+    title: Sanallaştırmada görünen satırlar
+    language: typescript
+    instructions: |
+      10 000 satırlık bir listede yalnızca ekranda görünen satırları render etmek, sanallaştırma kitaplıklarının (`@tanstack/react-virtual`, `react-window`) temel hesabıdır. Satır yüksekliği sabit. `visibleRange(options)` şu üç değeri döndürsün:
+
+      - `start`: render edilecek ilk satırın indeksi. Görünen ilk satır `Math.floor(scrollTop / rowHeight)`; bundan `overscan` kadar önce başla.
+      - `end`: render edilecek son satırdan **bir sonraki** indeks. Görünen alanın bittiği yer `Math.ceil((scrollTop + viewportHeight) / rowHeight)`; buna `overscan` kadar ekle.
+      - `offsetTop`: render edilen ilk satırın listedeki dikey konumu (`start * rowHeight`). Satırlar bu kadar aşağı kaydırılarak çizilir.
+
+      `start` ve `end` 0 ile `rowCount` arasında kalsın. `overscan`, hızlı kaydırmada boşluk görünmesin diye görünen alanın iki yanına eklenen yedek satır sayısıdır.
+    starter: |
+      type RangeOptions = {
+        scrollTop: number;
+        viewportHeight: number;
+        rowHeight: number;
+        rowCount: number;
+        overscan: number;
+      };
+
+      function visibleRange(options: RangeOptions): { start: number; end: number; offsetTop: number } {
+        // Şimdilik bütün satırlar render ediliyor.
+        return { start: 0, end: options.rowCount, offsetTop: 0 };
+      }
+
+      const range = visibleRange({ scrollTop: 4500, viewportHeight: 300, rowHeight: 30, rowCount: 10_000, overscan: 3 });
+      console.log(range, 'Render edilen satır:', range.end - range.start);
+    solution: |
+      type RangeOptions = {
+        scrollTop: number;
+        viewportHeight: number;
+        rowHeight: number;
+        rowCount: number;
+        overscan: number;
+      };
+
+      function visibleRange(options: RangeOptions): { start: number; end: number; offsetTop: number } {
+        const { scrollTop, viewportHeight, rowHeight, rowCount, overscan } = options;
+        const firstVisible = Math.floor(scrollTop / rowHeight);
+        const lastVisible = Math.ceil((scrollTop + viewportHeight) / rowHeight);
+        const start = Math.max(0, firstVisible - overscan);
+        const end = Math.min(rowCount, lastVisible + overscan);
+        return { start, end, offsetTop: start * rowHeight };
+      }
+
+      const range = visibleRange({ scrollTop: 4500, viewportHeight: 300, rowHeight: 30, rowCount: 10_000, overscan: 3 });
+      console.log(range, 'Render edilen satır:', range.end - range.start);
+    checks:
+      - name: En üstte yalnızca ekrandaki satırlar
+        test: "(() => { const r = visibleRange({ scrollTop: 0, viewportHeight: 300, rowHeight: 30, rowCount: 10000, overscan: 0 }); return r.start === 0 && r.end === 10 && r.offsetTop === 0; })()"
+      - name: Ortada overscan iki yana ekleniyor
+        test: "(() => { const r = visibleRange({ scrollTop: 4500, viewportHeight: 300, rowHeight: 30, rowCount: 10000, overscan: 3 }); return r.start === 147 && r.end === 163 && r.offsetTop === 4410; })()"
+      - name: Yarım görünen satırlar da dahil
+        test: "(() => { const r = visibleRange({ scrollTop: 45, viewportHeight: 300, rowHeight: 30, rowCount: 10000, overscan: 0 }); return r.start === 1 && r.end === 12 && r.offsetTop === 30; })()"
+      - name: Listenin başında ve sonunda sınır aşılmıyor
+        test: "(() => { const top = visibleRange({ scrollTop: 0, viewportHeight: 300, rowHeight: 30, rowCount: 10000, overscan: 5 }); const bottom = visibleRange({ scrollTop: 299700, viewportHeight: 300, rowHeight: 30, rowCount: 10000, overscan: 5 }); return top.start === 0 && top.end === 15 && bottom.start === 9985 && bottom.end === 10000; })()"
+      - name: Boş listede hiçbir satır yok
+        test: "(() => { const r = visibleRange({ scrollTop: 0, viewportHeight: 300, rowHeight: 30, rowCount: 0, overscan: 3 }); return r.start === 0 && r.end === 0; })()"
+    hints:
+      - 'Önce görünen aralığı bul: `Math.floor(scrollTop / rowHeight)` ve `Math.ceil((scrollTop + viewportHeight) / rowHeight)`.'
+      - 'Sonra `overscan` ekleyip sınırla: `Math.max(0, ...)` ve `Math.min(rowCount, ...)`.'

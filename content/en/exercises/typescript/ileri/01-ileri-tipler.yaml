@@ -1,0 +1,435 @@
+exercises:
+  - title: A hand-copied type
+    question: |
+      The API response type is defined as `Order`. A teammate also wrote this for the order lines:
+
+      ```ts
+      type Order = { id: string; lines: { sku: string; qty: number }[] };
+      type Line = { sku: string; qty: number };
+      ```
+
+      Later, `unitPrice: number` was added to the lines of `Order`. What is the best fix?
+    options:
+      - 'Add `unitPrice` to `Line` as well'
+      - 'Write `type Line = Order[''lines''][number];`'
+      - 'Write `type Line = typeof Order.lines;`'
+      - 'Use `any` instead of `Line` everywhere'
+    why: |
+      `Order['lines']` gives the type of the line array, and `[number]` gives that array's **element** type. `Line` is then always derived from `Order`: the type changes in one place and the copies can't drift apart. Adding the field by hand repeats the same mistake at the next change. `typeof` takes the type of a **value**; `Order` is a type, not a value. `any` switches type checking off entirely.
+
+  - title: Statuses from a single source
+    instructions: |
+      Order statuses are needed both at runtime (for a dropdown) and as a type. Writing them twice means a new status gets added to one and forgotten in the other.
+
+      - Freeze the `STATUSES` array with `as const` and derive the `OrderStatus` type from it.
+      - `isOrderStatus(value)` should tell whether a string from outside is a valid status. Make its return type a **type predicate** (`value is OrderStatus`) so that TypeScript narrows `value` when it returns `true`.
+
+      Don't change the type tests at the bottom.
+    checks:
+      - Valid statuses are recognised
+      - Invalid values are rejected
+      - The array is frozen with as const
+      - The return type is a type predicate
+      - The type tests are in place
+    hints:
+      - '`(typeof STATUSES)[number]` gives the union of the array''s element types; for that, the array has to be `as const`.'
+      - '`STATUSES.includes(value)` is an error: the array only accepts four literals, while `value` is a `string`. Search with `(STATUSES as readonly string[]).includes(value)`.'
+    starter: |
+      const STATUSES = ['draft', 'paid', 'shipped', 'cancelled'];
+
+      type OrderStatus = string;
+
+      function isOrderStatus(value: string): boolean {
+        return true;
+      }
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type StatusTest = Expect<Equal<OrderStatus, 'draft' | 'paid' | 'shipped' | 'cancelled'>>;
+
+      const input: string = 'paid';
+      if (isOrderStatus(input)) {
+        const status: OrderStatus = input;
+        console.log(status);
+      }
+    solution: |
+      const STATUSES = ['draft', 'paid', 'shipped', 'cancelled'] as const;
+
+      type OrderStatus = (typeof STATUSES)[number];
+
+      function isOrderStatus(value: string): value is OrderStatus {
+        return (STATUSES as readonly string[]).includes(value);
+      }
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type StatusTest = Expect<Equal<OrderStatus, 'draft' | 'paid' | 'shipped' | 'cancelled'>>;
+
+      const input: string = 'paid';
+      if (isOrderStatus(input)) {
+        const status: OrderStatus = input;
+        console.log(status);
+      }
+
+  - title: A route table with satisfies
+    instructions: |
+      The `routes` object has the type annotation `Record<string, Route>`. That checks the shape of every route but **loses the keys**: `RouteName` is now just `string`, and a route that doesn't exist, such as `routes.settings`, gets past the compiler.
+
+      - Remove the annotation and do the same check with `satisfies Record<string, Route>`.
+      - `protectedPaths()` should return the paths of the routes that need a session (`auth: true`), in the order they are defined.
+
+      Don't change the type tests at the bottom.
+    checks:
+      - The paths that need a session are returned
+      - The check is done with satisfies
+      - The type tests are in place
+    hints:
+      - '`const routes = { ... } satisfies Record<string, Route>;` checks the shape but keeps the object''s narrower inferred type (and its keys).'
+      - '`Object.values(routes)` gives the routes; collect the paths with `filter` and `map`.'
+    starter: |
+      type Route = { path: string; auth: boolean };
+
+      const routes: Record<string, Route> = {
+        home: { path: '/', auth: false },
+        orders: { path: '/orders', auth: true },
+        profile: { path: '/profile', auth: true },
+      };
+
+      type RouteName = keyof typeof routes;
+
+      function protectedPaths(): string[] {
+        // Return the paths of the routes with auth: true.
+        return [];
+      }
+
+      console.log(protectedPaths());
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type RouteNameTest = Expect<Equal<RouteName, 'home' | 'orders' | 'profile'>>;
+      // @ts-expect-error there is no such route.
+      const missingRoute = () => routes.settings;
+    solution: |
+      type Route = { path: string; auth: boolean };
+
+      const routes = {
+        home: { path: '/', auth: false },
+        orders: { path: '/orders', auth: true },
+        profile: { path: '/profile', auth: true },
+      } satisfies Record<string, Route>;
+
+      type RouteName = keyof typeof routes;
+
+      function protectedPaths(): string[] {
+        return Object.values(routes)
+          .filter((route) => route.auth)
+          .map((route) => route.path);
+      }
+
+      console.log(protectedPaths());
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type RouteNameTest = Expect<Equal<RouteName, 'home' | 'orders' | 'profile'>>;
+      // @ts-expect-error there is no such route.
+      const missingRoute = () => routes.settings;
+
+  - title: Capturing parts with infer
+    instructions: |
+      Write three helper types using `infer`:
+
+      - `ElementOf<T>`: the element type of an array (read-only tuples included); `never` if it isn't an array.
+      - `Unwrap<T>`: unwraps nested `Promise`s all the way; `T` itself if it isn't a `Promise`.
+      - `ResolvedReturn<F>`: a function's return type, unwrapped if it is a `Promise`. Reuse `Unwrap`.
+
+      The compiler grades this exercise: every type test has to compile without errors. Don't change the type tests.
+    checks:
+      - infer is used
+      - ResolvedReturn reuses Unwrap
+      - The type tests are in place
+    hints:
+      - 'The pattern is `T extends Shape<infer Part> ? Part : Otherwise`. For arrays the shape is `readonly (infer E)[]`; with `readonly`, both normal arrays and read-only tuples match.'
+      - '`Unwrap` can call itself: `T extends Promise<infer V> ? Unwrap<V> : T`.'
+      - 'The function shape: `F extends (...args: any[]) => infer R ? ... : never`.'
+    starter: |
+      type ElementOf<T> = unknown;
+      type Unwrap<T> = unknown;
+      type ResolvedReturn<F> = unknown;
+
+      async function fetchOrders() {
+        return [
+          { id: 1, total: 100 },
+          { id: 2, total: 250 },
+        ];
+      }
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<ElementOf<number[]>, number>>,
+        Expect<Equal<ElementOf<readonly ['a', 'b']>, 'a' | 'b'>>,
+        Expect<Equal<ElementOf<string>, never>>,
+        Expect<Equal<Unwrap<Promise<Promise<number>>>, number>>,
+        Expect<Equal<Unwrap<string>, string>>,
+        Expect<Equal<ResolvedReturn<typeof fetchOrders>, { id: number; total: number }[]>>,
+        Expect<Equal<ResolvedReturn<() => boolean>, boolean>>,
+      ];
+    solution: |
+      type ElementOf<T> = T extends readonly (infer E)[] ? E : never;
+      type Unwrap<T> = T extends Promise<infer V> ? Unwrap<V> : T;
+      type ResolvedReturn<F> = F extends (...args: any[]) => infer R ? Unwrap<R> : never;
+
+      async function fetchOrders() {
+        return [
+          { id: 1, total: 100 },
+          { id: 2, total: 250 },
+        ];
+      }
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<ElementOf<number[]>, number>>,
+        Expect<Equal<ElementOf<readonly ['a', 'b']>, 'a' | 'b'>>,
+        Expect<Equal<ElementOf<string>, never>>,
+        Expect<Equal<Unwrap<Promise<Promise<number>>>, number>>,
+        Expect<Equal<Unwrap<string>, string>>,
+        Expect<Equal<ResolvedReturn<typeof fetchOrders>, { id: number; total: number }[]>>,
+        Expect<Equal<ResolvedReturn<() => boolean>, boolean>>,
+      ];
+
+  - title: Picking fields by value type
+    instructions: |
+      `PickByType<T, V>` should keep only the fields whose value is assignable to `V`. Remap the key with `as` in a mapped type; mapping a key to `never` filters it out.
+
+      Then write `numericFields(obj)`: it should return a **new** object with only the object's number fields, and its return type should be `PickByType<T, number>`.
+
+      Don't change the type tests.
+    checks:
+      - Only the number fields are returned
+      - The input object is unchanged and a new object is returned
+      - The key is remapped with as
+      - The type tests are in place
+    hints:
+      - 'The skeleton: `{ [K in keyof T as Condition ? K : never]: T[K] }`.'
+      - 'The condition is `T[K] extends V`: if the field''s type is assignable to `V`, the key stays.'
+      - 'At runtime: filter with `Object.entries`, build a new object with `Object.fromEntries`, and type the result with `as PickByType<T, number>`.'
+    starter: |
+      type PickByType<T, V> = T;
+
+      function numericFields<T extends object>(obj: T): PickByType<T, number> {
+        return obj;
+      }
+
+      type Product = { name: string; price: number; stock: number; active: boolean };
+      const pen: Product = { name: 'Pen', price: 12, stock: 40, active: true };
+      console.log(numericFields(pen));
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<PickByType<Product, number>, { price: number; stock: number }>>,
+        Expect<Equal<PickByType<Product, string>, { name: string }>>,
+        Expect<Equal<PickByType<Product, Date>, {}>>,
+      ];
+    solution: |
+      type PickByType<T, V> = { [K in keyof T as T[K] extends V ? K : never]: T[K] };
+
+      function numericFields<T extends object>(obj: T): PickByType<T, number> {
+        const entries = Object.entries(obj).filter(([, value]) => typeof value === 'number');
+        return Object.fromEntries(entries) as PickByType<T, number>;
+      }
+
+      type Product = { name: string; price: number; stock: number; active: boolean };
+      const pen: Product = { name: 'Pen', price: 12, stock: 40, active: true };
+      console.log(numericFields(pen));
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<PickByType<Product, number>, { price: number; stock: number }>>,
+        Expect<Equal<PickByType<Product, string>, { name: string }>>,
+        Expect<Equal<PickByType<Product, Date>, {}>>,
+      ];
+
+  - title: A type-safe path builder
+    instructions: |
+      `buildPath(pattern, params)` should fill the `:name` segments of a pattern like `/users/:userId/orders/:orderId` with values. The values end up in a URL, so they must be encoded with `encodeURIComponent`.
+
+      The real win is on the type side: if `Params<P>` extracts the union of parameter names in the pattern, then forgetting a parameter in the `params` object means the code **doesn't compile**.
+
+      - `Params<P>` should parse the names with a template literal type and `infer`; it should be `never` when there are no parameters.
+      - `buildPath` should replace every `:name` segment with the encoded value.
+
+      Don't change the type tests.
+    checks:
+      - Parameters are filled in
+      - Values are encoded for the URL
+      - A path without parameters is unchanged
+      - The type tests are in place
+    hints:
+      - '`` P extends `${string}:${infer Name}/${infer Rest}` `` captures the first parameter and everything after it; call `Params` again for the rest.'
+      - 'The last parameter, with no `/` after it, needs a second branch: `` P extends `${string}:${infer Name}` ``.'
+      - 'At runtime, `pattern.replace(/:(\w+)/g, (_, name) => ...)` replaces each segment one by one.'
+    starter: |
+      type Params<P extends string> = string;
+
+      function buildPath<P extends string>(pattern: P, params: Record<Params<P>, string>): string {
+        return pattern;
+      }
+
+      console.log(buildPath('/users/:userId/orders/:orderId', { userId: '7', orderId: '42' }));
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' | 'orderId'>>,
+        Expect<Equal<Params<'/search/:term'>, 'term'>>,
+        Expect<Equal<Params<'/health'>, never>>,
+      ];
+      // @ts-expect-error orderId is missing.
+      const missingParam = () => buildPath('/users/:userId/orders/:orderId', { userId: '7' });
+    solution: |
+      type Params<P extends string> = P extends `${string}:${infer Name}/${infer Rest}`
+        ? Name | Params<`/${Rest}`>
+        : P extends `${string}:${infer Name}`
+          ? Name
+          : never;
+
+      function buildPath<P extends string>(pattern: P, params: Record<Params<P>, string>): string {
+        const values: Record<string, string> = params;
+        return pattern.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(values[name]));
+      }
+
+      console.log(buildPath('/users/:userId/orders/:orderId', { userId: '7', orderId: '42' }));
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' | 'orderId'>>,
+        Expect<Equal<Params<'/search/:term'>, 'term'>>,
+        Expect<Equal<Params<'/health'>, never>>,
+      ];
+      // @ts-expect-error orderId is missing.
+      const missingParam = () => buildPath('/users/:userId/orders/:orderId', { userId: '7' });
+
+  - title: A validated email
+    instructions: |
+      `sendWelcome` should only accept a **validated** email address. Right now `Email` is a plain `string`, so any text that never went through validation is accepted too.
+
+      - Make `Email` a branded type: `string & { readonly __brand: 'Email' }`.
+      - `parseEmail(input)` should trim leading and trailing spaces, lowercase the value and check the format (`name@domain.tld`; no spaces, a single `@`). It should throw a `TypeError` if the value is invalid, and return it as an `Email` if it is valid.
+
+      Don't change the type test: the compiler should report an error when unvalidated text is passed to `sendWelcome`.
+    checks:
+      - The address is trimmed and lowercased
+      - Invalid addresses throw a TypeError
+      - A validated address can be used
+      - The type test is in place
+    hints:
+      - 'The brand exists only at the type level; at runtime the value is still a plain string. That''s why you give the brand in exactly one place, after validation, with `value as Email`.'
+      - 'A simple format check: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.'
+    starter: |
+      type Email = string;
+
+      function parseEmail(input: string): Email {
+        return input;
+      }
+
+      function sendWelcome(to: Email): string {
+        return `Welcome email sent to: ${to}`;
+      }
+
+      console.log(sendWelcome(parseEmail('  Ada@Example.com ')));
+
+      // Type test: don't change.
+      // @ts-expect-error an unvalidated string can't stand in for Email.
+      const unchecked = () => sendWelcome('ada@example.com');
+    solution: |
+      type Email = string & { readonly __brand: 'Email' };
+
+      function parseEmail(input: string): Email {
+        const value = input.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+          throw new TypeError(`Invalid email: ${input}`);
+        }
+        return value as Email;
+      }
+
+      function sendWelcome(to: Email): string {
+        return `Welcome email sent to: ${to}`;
+      }
+
+      console.log(sendWelcome(parseEmail('  Ada@Example.com ')));
+
+      // Type test: don't change.
+      // @ts-expect-error an unvalidated string can't stand in for Email.
+      const unchecked = () => sendWelcome('ada@example.com');
+
+  - title: Tying the key to the return type
+    instructions: |
+      `pluck(items, key)` collects the `key` field of every item into an array. It works, but because of `any` the compiler misses two things: it doesn't know that `pluck(orders, 'total')` is a `number[]`, and it doesn't catch a typo like `'totl'`.
+
+      Make `pluck` generic: tie the key type to the item type with `K extends keyof T`, and write the return type as `T[K][]`. Remove every `any` from the code.
+
+      Don't change the type tests.
+    checks:
+      - The fields are collected
+      - The key is constrained with keyof T
+      - No any left in the code
+      - The type tests are in place
+    hints:
+      - 'The signature: `function pluck<T, K extends keyof T>(items: readonly T[], key: K): T[K][]`.'
+      - '`T[K]` is an indexed access type: when `K` is `''total''`, it becomes `number`.'
+    starter: |
+      function pluck(items: any[], key: string): any[] {
+        return items.map((item) => item[key]);
+      }
+
+      type Order = { id: string; total: number; status: 'paid' | 'pending' };
+      const orders: Order[] = [
+        { id: 'ord_1', total: 120, status: 'paid' },
+        { id: 'ord_2', total: 80, status: 'pending' },
+      ];
+
+      const totals = pluck(orders, 'total');
+      const statuses = pluck(orders, 'status');
+      console.log(totals, statuses);
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [Expect<Equal<typeof totals, number[]>>, Expect<Equal<typeof statuses, ('paid' | 'pending')[]>>];
+      // @ts-expect-error 'totl' is not a key of Order.
+      const typo = () => pluck(orders, 'totl');
+    solution: |
+      function pluck<T, K extends keyof T>(items: readonly T[], key: K): T[K][] {
+        return items.map((item) => item[key]);
+      }
+
+      type Order = { id: string; total: number; status: 'paid' | 'pending' };
+      const orders: Order[] = [
+        { id: 'ord_1', total: 120, status: 'paid' },
+        { id: 'ord_2', total: 80, status: 'pending' },
+      ];
+
+      const totals = pluck(orders, 'total');
+      const statuses = pluck(orders, 'status');
+      console.log(totals, statuses);
+
+      // Type tests: don't change.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [Expect<Equal<typeof totals, number[]>>, Expect<Equal<typeof statuses, ('paid' | 'pending')[]>>];
+      // @ts-expect-error 'totl' is not a key of Order.
+      const typo = () => pluck(orders, 'totl');

@@ -1,0 +1,257 @@
+exercises:
+  - title: A choice shared by two siblings
+    question: |
+      On a checkout page, `ShippingOptions` and `OrderSummary` are **sibling** components. The shipping option the user picks changes the total in the summary. The value lives only on this page, until the form is submitted. Where should the choice be kept?
+    options:
+      - In an app-wide Redux store
+      - In a Context provider
+      - 'In `useState` in the two components'' common parent; the value and its setter are passed down as props'
+      - 'In a separate `useState` in each component, kept in sync with an effect'
+    why: |
+      State lives in the **closest common parent** of the components that use it (lifting state up). The value belongs to a single page, is short-lived and is used by just two siblings: a store or Context adds needless scope and ceremony. Syncing two separate states with an effect is the classic mistake: data with two sources of truth drifts apart sooner or later, and every sync adds an extra render.
+
+  - title: A pure cart reducer
+    instructions: |
+      In Redux and in `useReducer` alike, a reducer is a **pure** function: `(state, action) => newState`. It doesn't change the state; it returns a new one. (In Redux Toolkit, Immer does this behind the scenes; here we write it by hand.) In the checks, the incoming state is frozen.
+
+      Complete `cartReducer`:
+
+      - `added`: if the product isn't in the cart, append it with `qty: 1`; if it is, increase its quantity by 1.
+      - `quantityChanged`: set the quantity to the given value; if the value is 0 or less, remove the product.
+      - `removed`: remove the product.
+      - `cleared`: empty the cart.
+      - If `removed` or `quantityChanged` arrives for a product that isn't in the cart, return **the same `state` object**: when the reference stays the same, React and Redux don't re-render.
+      - Add an exhaustiveness check with `never` in the `default` branch.
+
+      Also, the `selectTotal(state)` selector should compute the cart total (price × quantity). The total isn't a state field; it is a value derived from state.
+    checks:
+      - A new product is added with quantity 1
+      - Adding a product already in the cart increases its quantity
+      - The quantity changes, and the product is removed at 0
+      - A product is removed and the cart is cleared
+      - The same state comes back for a product not in the cart
+      - The selector computes the total
+      - never is used for the exhaustiveness check
+    hints:
+      - 'Immutable update patterns: add with `[...state.items, item]`, change with `state.items.map(...)`, remove with `state.items.filter(...)`. Each returns a new array.'
+      - 'Find out whether the product is in the cart with `state.items.some((item) => item.sku === action.sku)`; if not, `return state;`.'
+      - 'The total: `state.items.reduce((sum, item) => sum + item.price * item.qty, 0)`.'
+    starter: |
+      type CartItem = { sku: string; price: number; qty: number };
+      type CartState = { readonly items: readonly CartItem[] };
+      type CartAction =
+        | { type: 'added'; sku: string; price: number }
+        | { type: 'quantityChanged'; sku: string; qty: number }
+        | { type: 'removed'; sku: string }
+        | { type: 'cleared' };
+
+      function cartReducer(state: CartState, action: CartAction): CartState {
+        switch (action.type) {
+          // Return a NEW state for every action; don't change state.
+          default:
+            return state;
+        }
+      }
+
+      function selectTotal(state: CartState): number {
+        return 0;
+      }
+
+      let state: CartState = { items: [] };
+      state = cartReducer(state, { type: 'added', sku: 'PEN', price: 12 });
+      state = cartReducer(state, { type: 'added', sku: 'PEN', price: 12 });
+      console.log(state.items, selectTotal(state));
+    solution: |
+      type CartItem = { sku: string; price: number; qty: number };
+      type CartState = { readonly items: readonly CartItem[] };
+      type CartAction =
+        | { type: 'added'; sku: string; price: number }
+        | { type: 'quantityChanged'; sku: string; qty: number }
+        | { type: 'removed'; sku: string }
+        | { type: 'cleared' };
+
+      function cartReducer(state: CartState, action: CartAction): CartState {
+        switch (action.type) {
+          case 'added': {
+            const exists = state.items.some((item) => item.sku === action.sku);
+            if (!exists) return { items: [...state.items, { sku: action.sku, price: action.price, qty: 1 }] };
+            return { items: state.items.map((item) => (item.sku === action.sku ? { ...item, qty: item.qty + 1 } : item)) };
+          }
+          case 'quantityChanged': {
+            if (!state.items.some((item) => item.sku === action.sku)) return state;
+            if (action.qty <= 0) return { items: state.items.filter((item) => item.sku !== action.sku) };
+            return { items: state.items.map((item) => (item.sku === action.sku ? { ...item, qty: action.qty } : item)) };
+          }
+          case 'removed': {
+            if (!state.items.some((item) => item.sku === action.sku)) return state;
+            return { items: state.items.filter((item) => item.sku !== action.sku) };
+          }
+          case 'cleared':
+            return { items: [] };
+          default: {
+            const unreachable: never = action;
+            return unreachable;
+          }
+        }
+      }
+
+      function selectTotal(state: CartState): number {
+        return state.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+      }
+
+      let state: CartState = { items: [] };
+      state = cartReducer(state, { type: 'added', sku: 'PEN', price: 12 });
+      state = cartReducer(state, { type: 'added', sku: 'PEN', price: 12 });
+      console.log(state.items, selectTotal(state));
+
+  - title: A list that doesn't change with the filter
+    question: |
+      ```tsx
+      function useOrders(status: string) {
+        return useQuery({
+          queryKey: ['orders'],
+          queryFn: () => api.get<Order[]>(`/api/orders?status=${status}`),
+        });
+      }
+      ```
+
+      When the user switches from the "Paid" filter to "Pending", the list usually doesn't change; sometimes one filter shows the other's orders. What is the cause?
+    options:
+      - 'No `staleTime` is set, so the data is never refreshed.'
+      - '`queryKey` doesn''t include `status`; both filters share the same cache entry.'
+      - 'A `useEffect` is needed to refetch when the parameter changes.'
+      - 'The requests aren''t cancelled because `queryFn` doesn''t take a `signal`.'
+    why: |
+      TanStack Query keys its cache **by `queryKey` alone**. Every parameter the query depends on has to be in the key: `['orders', { status }]`. When the key changes, the library opens a new entry and fetches on its own; no effect is needed. `staleTime` defaults to 0, so freshness isn't the problem. Missing cancellation leaves unnecessary requests running, but it doesn't make data land in the wrong entry.
+
+  - title: A small query cache
+    instructions: |
+      Write the cache at the heart of TanStack Query. `createQueryCache({ staleTime, now })` should return an object with two operations. The clock is passed in (`now`) so the checks can control time.
+
+      `fetchQuery(key, queryFn)`:
+
+      - **Key identity**: keys are arrays; compare them with `JSON.stringify(key)`. `['orders', { status: 'paid' }]` and `['orders', { status: 'pending' }]` are separate entries.
+      - **Deduplication**: if a request for the same key is in flight, don't call `queryFn` again; return **the same Promise**.
+      - **Freshness**: if the data was last updated with `now() - updatedAt < staleTime`, return the cached data without calling `queryFn`. Otherwise fetch again.
+      - **Errors**: a failed request isn't written to the cache; the next call tries again.
+
+      `invalidate(prefix)`: mark every entry whose key starts with `prefix` as stale, so the next `fetchQuery` fetches again. `invalidate(['orders'])` affects `['orders', 1]` but not `['users', 1]`.
+    checks:
+      - Concurrent identical requests are deduplicated
+      - Different parameters are kept in separate entries
+      - Fresh data comes from the cache, stale data is refetched
+      - invalidate makes entries matching the prefix stale
+      - Errors aren't written to the cache
+    hints:
+      - 'Keep the entries in a `Map<string, Entry>` keyed by `JSON.stringify(key)`. An entry holds the in-flight request (`promise`), the data, `updatedAt` and a stale flag.'
+      - 'Order matters: first, is a request in flight (deduplication); then, is the data fresh; last, a new request.'
+      - 'Write the Promise into the entry as soon as the request starts; in `then`, save the data and the time and clear `promise`. In the error branch, clear `promise` too and rethrow the error.'
+      - 'Prefix match: `prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(entry.key[index]))`.'
+    starter: |
+      type QueryKey = readonly unknown[];
+
+      function createQueryCache(options: { staleTime: number; now: () => number }) {
+        return {
+          fetchQuery<T>(key: QueryKey, queryFn: () => Promise<T>): Promise<T> {
+            return queryFn();
+          },
+          invalidate(prefix: QueryKey): void {},
+        };
+      }
+
+      let requests = 0;
+      const cache = createQueryCache({ staleTime: 30_000, now: () => 0 });
+      const getOrder = () => {
+        requests++;
+        return Promise.resolve({ id: 42, total: 250 });
+      };
+
+      // Two components asking for the same order: one request is expected.
+      Promise.all([cache.fetchQuery(['orders', 42], getOrder), cache.fetchQuery(['orders', 42], getOrder)]).then(() =>
+        console.log('Requests:', requests),
+      );
+    solution: |
+      type QueryKey = readonly unknown[];
+
+      type Entry = {
+        key: QueryKey;
+        promise?: Promise<unknown>;
+        data?: unknown;
+        updatedAt?: number;
+        invalidated: boolean;
+      };
+
+      function createQueryCache(options: { staleTime: number; now: () => number }) {
+        const entries = new Map<string, Entry>();
+
+        const isFresh = (entry: Entry) =>
+          entry.updatedAt !== undefined && !entry.invalidated && options.now() - entry.updatedAt < options.staleTime;
+
+        return {
+          fetchQuery<T>(key: QueryKey, queryFn: () => Promise<T>): Promise<T> {
+            const hash = JSON.stringify(key);
+            const entry: Entry = entries.get(hash) ?? { key, invalidated: false };
+            entries.set(hash, entry);
+
+            if (entry.promise) return entry.promise as Promise<T>;
+            if (isFresh(entry)) return Promise.resolve(entry.data as T);
+
+            const promise = queryFn().then(
+              (data) => {
+                entry.data = data;
+                entry.updatedAt = options.now();
+                entry.invalidated = false;
+                entry.promise = undefined;
+                return data;
+              },
+              (error: unknown) => {
+                entry.promise = undefined;
+                throw error;
+              },
+            );
+            entry.promise = promise;
+            return promise;
+          },
+
+          invalidate(prefix: QueryKey): void {
+            for (const entry of entries.values()) {
+              const matches = prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(entry.key[index]));
+              if (matches) entry.invalidated = true;
+            }
+          },
+        };
+      }
+
+      let requests = 0;
+      const cache = createQueryCache({ staleTime: 30_000, now: () => 0 });
+      const getOrder = () => {
+        requests++;
+        return Promise.resolve({ id: 42, total: 250 });
+      };
+
+      // Two components asking for the same order: one request is expected.
+      Promise.all([cache.fetchQuery(['orders', 42], getOrder), cache.fetchQuery(['orders', 42], getOrder)]).then(() =>
+        console.log('Requests:', requests),
+      );
+
+  - title: Where optimistic updates belong
+    question: |
+      With an optimistic update, the UI changes without waiting for the server and reverts if the request fails. For which of these operations is an optimistic update **not** appropriate?
+    options:
+      - Adding a product to favourites
+      - Liking a comment
+      - Taking the card payment for the order in the cart
+      - Marking a task as done
+    why: |
+      Optimistic updates are for operations that **rarely fail and are harmless to undo**: favourites, likes, check marks. Showing "paid" for a payment and then taking it back damages trust, and the user may close the page in the meantime, thinking the purchase went through. For critical, irreversible operations the UI waits for the server's response and shows the loading state clearly.
+
+  - title: If the client validates, should the server too?
+    question: |
+      On an order form, the quantity is validated on the client with a Zod schema to be between 1 and 100. A teammate says: "The client already validates it; let's remove the same check from the API so we don't duplicate code." What is the right answer?
+    options:
+      - Yes; data that passes client validation reaches the server safely.
+      - Yes, but only if HTTPS is used.
+      - No; client validation can be bypassed (a request can go straight to the API). The server always validates; client validation is for the user experience.
+      - No, because Zod doesn't run on the server.
+    why: |
+      Code on the client is under the user's control: it can be changed with browser tools, or skipped entirely by sending requests straight to the API. That's why **the trust boundary is the server**; the rules must be enforced there. Client validation gives instant feedback; it doesn't provide security. To reduce duplication, the same Zod schema (or the same rules) can be shared by both sides; Zod runs on the server too. HTTPS only protects the connection; it doesn't validate the content being sent.

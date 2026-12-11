@@ -1,0 +1,182 @@
+exercises:
+  - title: A test that breaks now and then
+    question: |
+      ```tsx
+      await user.click(screen.getByRole('button', { name: /save/i }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(screen.getByText(/saved/i)).toBeInTheDocument();
+      ```
+
+      This test passes locally but fails now and then in CI. What is the best fix?
+    options:
+      - Raise the wait to 2000 ms
+      - 'Remove the fixed wait and write `expect(await screen.findByText(/saved/i)).toBeInTheDocument()`'
+      - 'Give the message a `data-testid` and look it up with `getByTestId`'
+      - 'Use `queryByText` instead of `getByText`'
+    why: |
+      A fixed wait is either longer than needed (tests get slow) or not long enough on a slow machine (the test becomes flaky); raising it only makes the failure rarer. `findBy...` retries at short intervals until the element appears and moves on as soon as it does. `getByTestId` changes how the element is found, not the timing problem. `queryBy...` returns `null` when nothing is found; it is for asserting that something is **absent**.
+
+  - title: Slow tests whose order matters
+    question: |
+      In the tests for components that use TanStack Query, a single `QueryClient` is created at module level and shared by every test. There are two symptoms: the test for a server error takes **seconds**, and some tests pass on their own but fail when they all run together. What is the best fix?
+    options:
+      - Raise the test timeout and run the tests one after another
+      - 'Create a new `QueryClient` for each test and turn off retries in tests (`retry: false`)'
+      - 'Mock `fetch` directly instead of using MSW'
+      - Delete the error test and only test the successful response
+    why: |
+      By default, TanStack Query **retries a failed query three times** with growing delays: that's why the error test takes seconds. A shared `QueryClient` carries its cache from test to test: data fetched by one test is already there in another, and the result depends on the test order. A new client per test with `retry: false` fixes both at the root. Raising the timeout hides the symptom; mocking `fetch` doesn't stop the cache leaking.
+
+  - title: Where should the coupon rules be tested?
+    question: |
+      Coupon code validation has twelve edge cases: an expired coupon, upper/lower case, a minimum cart total, combining with another campaign, and so on. How should these cases be tested?
+    options:
+      - A separate Playwright test for each case; that's the most realistic from the user's point of view
+      - 'Test the rules with unit tests, and the **main flow** that uses a coupon with one end-to-end test'
+      - Test only by hand; the rules change often
+      - Take a snapshot test of the coupon component
+    why: |
+      End-to-end tests are slow, expensive and more prone to flakiness; they are limited to **critical flows**. Edge cases are tested where the rules live, with fast unit tests: twelve tests finish in milliseconds and a failure points to the exact spot. A single end-to-end test then proves the pieces work together. A snapshot test compares markup, not rules; testing by hand isn't repeated on every change.
+
+  - title: memo isn't helping
+    question: |
+      ```tsx
+      const Row = memo(function Row({ order, onSelect }: RowProps) { /* ... */ });
+
+      function OrderTable({ orders }: { orders: Order[] }) {
+        const [selected, setSelected] = useState<string | null>(null);
+        return orders.map((order) => (
+          <Row key={order.id} order={order} onSelect={(id) => setSelected(id)} />
+        ));
+      }
+      ```
+
+      When a row is selected, the Profiler shows **every** `Row` re-rendering. Why?
+    options:
+      - 'Because `order.id` is used as the `key`'
+      - '`onSelect` is a new function on every render; `memo`''s shallow comparison treats it as changed'
+      - '`memo` only works on class components'
+      - 'The `orders` array is copied on every render'
+    why: |
+      `memo` compares props with `Object.is`. `(id) => setSelected(id)` is a **new** function on every render, so every row's `onSelect` looks "changed" and `memo` skips no renders. The fix is to stabilise the reference: `useCallback((id: string) => setSelected(id), [])`, or pass `setSelected` directly, which is already stable. If the React Compiler is enabled, it does this stabilisation itself. `order.id` is a correct key, and `orders` isn't being copied here.
+
+  - title: The core of useMemo
+    instructions: |
+      `useMemo` does two things: it compares each dependency with the previous render's using **`Object.is`**, and it keeps only the **last** result. Write the same idea as `memoizeLast(fn)`:
+
+      - If the arguments are the same as in the previous call (same count, each equal by `Object.is`), the returned function should return the previous result without calling `fn`.
+      - Otherwise it should call `fn` and keep the arguments and the result.
+
+      The comparison is shallow: a **new** array with the same contents counts as different. That's why, in React, an array recreated on every render makes `useMemo` useless.
+    checks:
+      - The calculation isn't repeated for the same argument
+      - A new array with the same contents counts as different
+      - Multiple arguments are compared one by one
+      - The comparison uses Object.is
+      - Only the last result is kept
+    hints:
+      - 'Use a variable in the closure that holds the last arguments and result: `let last: { args: A; result: R } | null = null;`.'
+      - 'Equality: `previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))`. The difference from `===`: `Object.is(NaN, NaN)` is true.'
+    starter: |
+      function memoizeLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+        return fn;
+      }
+
+      type Order = { id: string; total: number };
+      let sorts = 0;
+      const sortByTotal = memoizeLast((orders: readonly Order[]) => {
+        sorts++;
+        return [...orders].sort((a, b) => b.total - a.total);
+      });
+
+      const orders: Order[] = [
+        { id: 'a', total: 80 },
+        { id: 'b', total: 120 },
+      ];
+      sortByTotal(orders);
+      sortByTotal(orders); // Same array: no need to sort again.
+      console.log('Sorts:', sorts);
+    solution: |
+      function memoizeLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+        let last: { args: A; result: R } | null = null;
+
+        const sameArgs = (previous: A, next: A) =>
+          previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]));
+
+        return (...args: A): R => {
+          if (last && sameArgs(last.args, args)) return last.result;
+          const result = fn(...args);
+          last = { args, result };
+          return result;
+        };
+      }
+
+      type Order = { id: string; total: number };
+      let sorts = 0;
+      const sortByTotal = memoizeLast((orders: readonly Order[]) => {
+        sorts++;
+        return [...orders].sort((a, b) => b.total - a.total);
+      });
+
+      const orders: Order[] = [
+        { id: 'a', total: 80 },
+        { id: 'b', total: 120 },
+      ];
+      sortByTotal(orders);
+      sortByTotal(orders); // Same array: no need to sort again.
+      console.log('Sorts:', sorts);
+
+  - title: Visible rows in virtualization
+    instructions: |
+      Rendering only the rows on screen in a 10,000-row list is the core calculation of virtualization libraries (`@tanstack/react-virtual`, `react-window`). The row height is fixed. `visibleRange(options)` should return these three values:
+
+      - `start`: the index of the first row to render. The first visible row is `Math.floor(scrollTop / rowHeight)`; start `overscan` rows before it.
+      - `end`: the index **one past** the last row to render. The visible area ends at `Math.ceil((scrollTop + viewportHeight) / rowHeight)`; add `overscan` to that.
+      - `offsetTop`: the vertical position of the first rendered row in the list (`start * rowHeight`). The rows are drawn shifted down by this much.
+
+      Keep `start` and `end` between 0 and `rowCount`. `overscan` is the number of spare rows added on both sides of the visible area so no gap shows during fast scrolling.
+    checks:
+      - At the top, only the rows on screen
+      - In the middle, overscan is added on both sides
+      - Partly visible rows are included
+      - The bounds hold at the start and end of the list
+      - An empty list has no rows
+    hints:
+      - 'First find the visible range: `Math.floor(scrollTop / rowHeight)` and `Math.ceil((scrollTop + viewportHeight) / rowHeight)`.'
+      - 'Then add `overscan` and clamp: `Math.max(0, ...)` and `Math.min(rowCount, ...)`.'
+    starter: |
+      type RangeOptions = {
+        scrollTop: number;
+        viewportHeight: number;
+        rowHeight: number;
+        rowCount: number;
+        overscan: number;
+      };
+
+      function visibleRange(options: RangeOptions): { start: number; end: number; offsetTop: number } {
+        // For now, every row is rendered.
+        return { start: 0, end: options.rowCount, offsetTop: 0 };
+      }
+
+      const range = visibleRange({ scrollTop: 4500, viewportHeight: 300, rowHeight: 30, rowCount: 10_000, overscan: 3 });
+      console.log(range, 'Rows rendered:', range.end - range.start);
+    solution: |
+      type RangeOptions = {
+        scrollTop: number;
+        viewportHeight: number;
+        rowHeight: number;
+        rowCount: number;
+        overscan: number;
+      };
+
+      function visibleRange(options: RangeOptions): { start: number; end: number; offsetTop: number } {
+        const { scrollTop, viewportHeight, rowHeight, rowCount, overscan } = options;
+        const firstVisible = Math.floor(scrollTop / rowHeight);
+        const lastVisible = Math.ceil((scrollTop + viewportHeight) / rowHeight);
+        const start = Math.max(0, firstVisible - overscan);
+        const end = Math.min(rowCount, lastVisible + overscan);
+        return { start, end, offsetTop: start * rowHeight };
+      }
+
+      const range = visibleRange({ scrollTop: 4500, viewportHeight: 300, rowHeight: 30, rowCount: 10_000, overscan: 3 });
+      console.log(range, 'Rows rendered:', range.end - range.start);
