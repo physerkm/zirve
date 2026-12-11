@@ -1,0 +1,442 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core ve kriptografi API'leri yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Çerez mi, JWT mi?
+    title: Token'ın içeriğini doğrulamak
+    language: csharp
+    instructions: |
+      Gelen JWT'nin imzası başka bir katmanda doğrulandı. Senin işin, **içeriğini** (payload) doğrulamak: `IsAcceptable(jwt, issuer, audience, now)`.
+
+      - JWT `header.payload.signature` biçimindedir; payload **Base64Url** kodlu bir JSON'dur. Base64Url'de `+` yerine `-`, `/` yerine `_` kullanılır ve sondaki `=` dolgusu atılır.
+      - `iss`, beklenen issuer'a eşit olmalı.
+      - `aud` tek bir dizgi **ya da dizgi dizisi** olabilir; beklenen audience içinde olmalı.
+      - `exp` (saniye cinsinden Unix zamanı) geçmemiş olmalı; `nbf` varsa gelmiş olmalı. İki yönde de **30 saniyelik saat kayması** (clock skew) tolere edilir.
+      - Biçimi bozuk bir token `false` döner, istisna fırlatmaz.
+    starter: |
+      using System.Text.Json;
+
+      var payload = """{"iss":"https://login.example.com","aud":"orders-api","exp":4102444800}""";
+      var token = "eyJhbGciOiJSUzI1NiJ9." + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)).TrimEnd('=') + ".imza";
+      Console.WriteLine(IsAcceptable(token, "https://login.example.com", "orders-api", DateTimeOffset.UtcNow));
+
+      static bool IsAcceptable(string jwt, string issuer, string audience, DateTimeOffset now)
+      {
+          var payload = JsonDocument.Parse(Convert.FromBase64String(jwt.Split('.')[1])).RootElement;
+          return payload.GetProperty("iss").GetString() == issuer;
+      }
+    solution: |
+      using System.Text.Json;
+
+      var payload = """{"iss":"https://login.example.com","aud":"orders-api","exp":4102444800}""";
+      var token = "eyJhbGciOiJSUzI1NiJ9." + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)).TrimEnd('=') + ".imza";
+      Console.WriteLine(IsAcceptable(token, "https://login.example.com", "orders-api", DateTimeOffset.UtcNow));
+
+      static bool IsAcceptable(string jwt, string issuer, string audience, DateTimeOffset now)
+      {
+          var skew = TimeSpan.FromSeconds(30);
+          var parts = jwt.Split('.');
+          if (parts.Length != 3)
+          {
+              return false;
+          }
+
+          try
+          {
+              using var document = JsonDocument.Parse(Base64UrlDecode(parts[1]));
+              var payload = document.RootElement;
+
+              if (!payload.TryGetProperty("iss", out var iss) || iss.ValueKind != JsonValueKind.String || iss.GetString() != issuer)
+              {
+                  return false;
+              }
+
+              var audienceOk = payload.TryGetProperty("aud", out var aud) && aud.ValueKind switch
+              {
+                  JsonValueKind.String => aud.GetString() == audience,
+                  JsonValueKind.Array => aud.EnumerateArray().Any(a => a.ValueKind == JsonValueKind.String && a.GetString() == audience),
+                  _ => false,
+              };
+              if (!audienceOk)
+              {
+                  return false;
+              }
+
+              if (!payload.TryGetProperty("exp", out var exp) || !exp.TryGetInt64(out var expSeconds)
+                  || now - skew >= DateTimeOffset.FromUnixTimeSeconds(expSeconds))
+              {
+                  return false;
+              }
+
+              if (payload.TryGetProperty("nbf", out var nbf)
+                  && (!nbf.TryGetInt64(out var nbfSeconds) || now + skew < DateTimeOffset.FromUnixTimeSeconds(nbfSeconds)))
+              {
+                  return false;
+              }
+
+              return true;
+          }
+          catch (Exception e) when (e is FormatException or JsonException)
+          {
+              return false;
+          }
+      }
+
+      static byte[] Base64UrlDecode(string value)
+      {
+          var base64 = value.Replace('-', '+').Replace('_', '/');
+          return Convert.FromBase64String(base64.PadRight(base64.Length + (4 - base64.Length % 4) % 4, '='));
+      }
+    setup: |
+      using System.Text.Json;
+
+      public static class Jwt
+      {
+          public static readonly DateTimeOffset Now = new(2030, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+          public static long At(int secondsFromNow) => Now.AddSeconds(secondsFromNow).ToUnixTimeSeconds();
+
+          /// <summary>İmzası sahte, payload'ı Base64Url kodlu bir token üretir.</summary>
+          public static string Create(object payload)
+          {
+              static string Encode(string text) =>
+                  Convert.ToBase64String(Encoding.UTF8.GetBytes(text)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+              return Encode("""{"alg":"RS256","typ":"JWT"}""") + "." + Encode(JsonSerializer.Serialize(payload)) + ".imza";
+          }
+
+          public const string Issuer = "https://login.example.com";
+      }
+    checks:
+      - name: Geçerli token kabul ediliyor (Base64Url ve dolgusuz)
+        test: |
+          IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api", exp = Jwt.At(600), name = "Ayşe Yılmaz ~~~???" }), Jwt.Issuer, "orders-api", Jwt.Now)
+      - name: Yanlış issuer ya da audience reddediliyor
+        test: |
+          !IsAcceptable(Jwt.Create(new { iss = "https://evil.example", aud = "orders-api", exp = Jwt.At(600) }), Jwt.Issuer, "orders-api", Jwt.Now)
+          && !IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "billing-api", exp = Jwt.At(600) }), Jwt.Issuer, "orders-api", Jwt.Now)
+      - name: aud dizisi destekleniyor
+        test: IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = new[] { "billing-api", "orders-api" }, exp = Jwt.At(600) }), Jwt.Issuer, "orders-api", Jwt.Now)
+      - name: Süre ve saat kayması doğru uygulanıyor
+        test: |
+          IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api", exp = Jwt.At(-20) }), Jwt.Issuer, "orders-api", Jwt.Now)
+          && !IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api", exp = Jwt.At(-31) }), Jwt.Issuer, "orders-api", Jwt.Now)
+          && !IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api" }), Jwt.Issuer, "orders-api", Jwt.Now)
+      - name: nbf gelecekteyse reddediliyor
+        test: |
+          !IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api", exp = Jwt.At(600), nbf = Jwt.At(120) }), Jwt.Issuer, "orders-api", Jwt.Now)
+          && IsAcceptable(Jwt.Create(new { iss = Jwt.Issuer, aud = "orders-api", exp = Jwt.At(600), nbf = Jwt.At(10) }), Jwt.Issuer, "orders-api", Jwt.Now)
+      - name: Bozuk token istisna fırlatmadan reddediliyor
+        test: '!IsAcceptable("bozuk", Jwt.Issuer, "orders-api", Jwt.Now) && !IsAcceptable("a.%%%.c", Jwt.Issuer, "orders-api", Jwt.Now) && !IsAcceptable("a.bm90IGpzb24.c", Jwt.Issuer, "orders-api", Jwt.Now)'
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - 'Base64Url''i standart Base64''e çevir: `-` → `+`, `_` → `/`, sonra uzunluk 4''ün katı olana kadar `=` ekle. Payload''daki `~` ve `?` gibi karakterler Base64''te `+` ve `/` üretir; denetimlerden biri bunu sınıyor.'
+      - '`aud` için `ValueKind`''e bak: `String` ise eşitlik, `Array` ise `EnumerateArray().Any(...)`. Süre için `now - skew >= DateTimeOffset.FromUnixTimeSeconds(exp)` ise süresi dolmuştur.'
+
+  - section: Çerez mi, JWT mi?
+    title: Çalınan refresh token'ı yakalamak
+    language: csharp
+    instructions: |
+      Refresh token'ları yöneten `RefreshTokenStore`'u rotasyonlu yap. Her oturum bir **aile**dir: oturum açılınca ilk token verilir, her yenilemede yenisi verilir.
+
+      - `Issue(userId)`: yeni bir aile başlatır ve ilk token'ı döner.
+      - `Rotate(token)`: token geçerliyse onu **kullanılmış** sayar ve aynı aileden yeni bir token döner.
+      - Bilinmeyen ya da süresi dolmuş (verilişinden 14 gün sonra) token için `null`.
+      - **Kullanılmış bir token tekrar gelirse** token çalınmış demektir: `null` dön ve o ailenin **bütün** token'larını iptal et. Böylece saldırgan da gerçek kullanıcı da yeniden oturum açmak zorunda kalır.
+      - Diğer ailelerin token'ları etkilenmez.
+
+      Token değerleri yapıcıdan gelen `newToken` fonksiyonuyla üretilir (üretimde `RandomNumberGenerator` kullanılır).
+    starter: |
+      var counter = 0;
+      var store = new RefreshTokenStore(() => $"rt_{++counter}", TimeProvider.System);
+
+      var first = store.Issue("ayse");
+      var second = store.Rotate(first);
+      Console.WriteLine($"{second} {store.Rotate(first) ?? "reddedildi"}");
+
+      public sealed class RefreshTokenStore(Func<string> newToken, TimeProvider time)
+      {
+          public static readonly TimeSpan Lifetime = TimeSpan.FromDays(14);
+
+          private readonly HashSet<string> tokens = [];
+
+          public string Issue(string userId)
+          {
+              var token = newToken();
+              tokens.Add(token);
+              return token;
+          }
+
+          public string? Rotate(string token)
+          {
+              if (!tokens.Contains(token))
+              {
+                  return null;
+              }
+
+              var next = newToken();
+              tokens.Add(next);
+              return next;
+          }
+      }
+    solution: |
+      var counter = 0;
+      var store = new RefreshTokenStore(() => $"rt_{++counter}", TimeProvider.System);
+
+      var first = store.Issue("ayse");
+      var second = store.Rotate(first);
+      Console.WriteLine($"{second} {store.Rotate(first) ?? "reddedildi"}");
+
+      public sealed class RefreshTokenStore(Func<string> newToken, TimeProvider time)
+      {
+          public static readonly TimeSpan Lifetime = TimeSpan.FromDays(14);
+
+          private sealed class Family
+          {
+              public bool Revoked;
+          }
+
+          private sealed record Entry(Family Family, DateTimeOffset IssuedAt)
+          {
+              public bool Used { get; set; }
+          }
+
+          private readonly Dictionary<string, Entry> tokens = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public string Issue(string userId)
+          {
+              lock (gate)
+              {
+                  return Add(new Family());
+              }
+          }
+
+          public string? Rotate(string token)
+          {
+              lock (gate)
+              {
+                  if (!tokens.TryGetValue(token, out var entry) || entry.Family.Revoked)
+                  {
+                      return null;
+                  }
+
+                  if (entry.Used)
+                  {
+                      entry.Family.Revoked = true;   // yeniden kullanım: aile çalınmış sayılır
+                      return null;
+                  }
+
+                  if (time.GetUtcNow() - entry.IssuedAt >= Lifetime)
+                  {
+                      return null;
+                  }
+
+                  entry.Used = true;
+                  return Add(entry.Family);
+              }
+          }
+
+          private string Add(Family family)
+          {
+              var token = newToken();
+              tokens[token] = new Entry(family, time.GetUtcNow());
+              return token;
+          }
+      }
+    setup: |
+      /// <summary>Elle ilerletilen saat.</summary>
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Tokens
+      {
+          public static Func<string> Sequence()
+          {
+              var next = 0;
+              return () => $"rt_{++next}";
+          }
+      }
+    checks:
+      - name: Rotasyon yeni token veriyor ve zincir devam ediyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new RefreshTokenStore(Tokens.Sequence(), new ManualTime());
+              var a = store.Issue("ayse");
+              var b = store.Rotate(a);
+              var c = b is null ? null : store.Rotate(b);
+              return b is not null && c is not null && a != b && b != c;
+          })()
+      - name: Kullanılmış token reddediliyor ve bütün aile iptal ediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new RefreshTokenStore(Tokens.Sequence(), new ManualTime());
+              var stolen = store.Issue("ayse");
+              var legit = store.Rotate(stolen)!;
+              var replay = store.Rotate(stolen);
+              return replay is null && store.Rotate(legit) is null;
+          })()
+      - name: Başka bir oturum etkilenmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new RefreshTokenStore(Tokens.Sequence(), new ManualTime());
+              var phone = store.Issue("ayse");
+              var laptop = store.Issue("ayse");
+              store.Rotate(phone);
+              store.Rotate(phone);
+              return store.Rotate(laptop) is not null;
+          })()
+      - name: Bilinmeyen ya da 14 günlük token reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var store = new RefreshTokenStore(Tokens.Sequence(), time);
+              var token = store.Issue("ayse");
+              time.Advance(TimeSpan.FromDays(14));
+              return store.Rotate("rt_999") is null && store.Rotate(token) is null;
+          })()
+      - name: Çıktı rt_2 reddedildi
+        output: 'rt_2 reddedildi'
+    hints:
+      - 'Token başına üç şey sakla: hangi aileye ait olduğu, ne zaman verildiği ve kullanılıp kullanılmadığı. Aileyi paylaşılan küçük bir nesne yap; `Revoked = true` demek, o ailenin bütün token''larını tek hamlede geçersiz kılar.'
+      - 'Sıra önemli: önce bilinmeyen ya da iptal edilmiş aile, sonra **yeniden kullanım** (aileyi iptal et), sonra süre. Geçerliyse `Used = true` yap ve aynı aileye yeni token ekle.'
+
+  - section: Yetkilendirme
+    title: Başkasının siparişi
+    language: csharp
+    instructions: |
+      Uç nokta kimlik doğrulaması istiyor, ama `GetOrder` siparişin isteyene ait olup olmadığına bakmıyor: URL'deki numarayı değiştiren herkes başkasının siparişini görüyor (IDOR).
+
+      - `GetOrder(user, orderId)`: sipariş kullanıcıya aitse ya da kullanıcının `Support` rolü varsa `200` ve sipariş.
+      - Sipariş başkasına aitse `404` dön (403 değil): yanıt, siparişin hiç olmadığı durumla **ayırt edilemez** olmalı, böylece varlığı da sızmaz.
+      - `ListOrders(user)`: yalnızca kullanıcının kendi siparişleri; `Support` rolü bile listede başkalarınınkini görmez.
+    starter: |
+      var orders = new OrderQueries([
+          new Order(1, CustomerId: "ayse", Total: 250m),
+          new Order(2, CustomerId: "can", Total: 90m),
+      ]);
+
+      var ayse = new CurrentUser("ayse", Roles: []);
+      Console.WriteLine($"{orders.GetOrder(ayse, 1).Status} {orders.GetOrder(ayse, 2).Status}");
+
+      public sealed record Order(int Id, string CustomerId, decimal Total);
+      public sealed record CurrentUser(string Id, IReadOnlyList<string> Roles);
+      public sealed record Result(int Status, Order? Order);
+
+      public sealed class OrderQueries(IReadOnlyList<Order> orders)
+      {
+          public Result GetOrder(CurrentUser user, int orderId)
+          {
+              var order = orders.FirstOrDefault(o => o.Id == orderId);
+              return order is null ? new Result(404, null) : new Result(200, order);
+          }
+
+          public IReadOnlyList<Order> ListOrders(CurrentUser user) => orders;
+      }
+    solution: |
+      var orders = new OrderQueries([
+          new Order(1, CustomerId: "ayse", Total: 250m),
+          new Order(2, CustomerId: "can", Total: 90m),
+      ]);
+
+      var ayse = new CurrentUser("ayse", Roles: []);
+      Console.WriteLine($"{orders.GetOrder(ayse, 1).Status} {orders.GetOrder(ayse, 2).Status}");
+
+      public sealed record Order(int Id, string CustomerId, decimal Total);
+      public sealed record CurrentUser(string Id, IReadOnlyList<string> Roles);
+      public sealed record Result(int Status, Order? Order);
+
+      public sealed class OrderQueries(IReadOnlyList<Order> orders)
+      {
+          private static readonly Result NotFound = new(404, null);
+
+          public Result GetOrder(CurrentUser user, int orderId)
+          {
+              var order = orders.FirstOrDefault(o => o.Id == orderId);
+              if (order is null || !CanView(user, order))
+              {
+                  return NotFound;   // başkasının siparişi de "yok" görünür: varlığı sızmaz
+              }
+
+              return new Result(200, order);
+          }
+
+          public IReadOnlyList<Order> ListOrders(CurrentUser user) =>
+              orders.Where(o => o.CustomerId == user.Id).ToList();
+
+          private static bool CanView(CurrentUser user, Order order) =>
+              order.CustomerId == user.Id || user.Roles.Contains("Support");
+      }
+    checks:
+      - name: Kendi siparişi 200
+        test: |
+          new OrderQueries([new Order(1, "ayse", 250m)]).GetOrder(new CurrentUser("ayse", []), 1) is { Status: 200, Order.Id: 1 }
+      - name: Başkasının siparişi, olmayan siparişle aynı yanıtı veriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var queries = new OrderQueries([new Order(1, "ayse", 250m), new Order(2, "can", 90m)]);
+              var ayse = new CurrentUser("ayse", []);
+              return queries.GetOrder(ayse, 2) == queries.GetOrder(ayse, 999) && queries.GetOrder(ayse, 2).Status == 404;
+          })()
+      - name: Support rolü tekil siparişi görebiliyor
+        test: new OrderQueries([new Order(2, "can", 90m)]).GetOrder(new CurrentUser("destek-1", ["Support"]), 2).Status == 200
+      - name: Liste yalnızca kendi siparişleri
+        test: |
+          new Func<bool>(() =>
+          {
+              var queries = new OrderQueries([new Order(1, "ayse", 250m), new Order(2, "can", 90m), new Order(3, "ayse", 40m)]);
+              var mine = queries.ListOrders(new CurrentUser("ayse", ["Support"]));
+              return mine.Select(o => o.Id).SequenceEqual(new[] { 1, 3 });
+          })()
+      - name: Çıktı 200 404
+        output: '200 404'
+    hints:
+      - Kimlik doğrulama "kimsin?" sorusunu yanıtlar; **bu** kaynağa erişip erişemeyeceğin ayrı bir sorudur. Siparişi bulduktan sonra sahibini `user.Id` ile karşılaştır.
+      - Başkasının siparişinde 403 dönmek, "böyle bir sipariş var ama senin değil" bilgisini sızdırır. Olmayan siparişle aynı 404 yanıtını dön. Listede en güvenlisi sorguyu baştan kullanıcıya göre filtrelemektir.
+
+  - section: OWASP Top 10 ve .NET karşılıkları
+    type: choice
+    title: FromSqlRaw ve FromSql
+    question: |
+      Ürün aramasında şu iki satırdan hangisi SQL enjeksiyonuna **açıktır**?
+
+      ```csharp
+      // A
+      var a = db.Products.FromSqlRaw($"SELECT * FROM Products WHERE Name = '{name}'").ToList();
+
+      // B
+      var b = db.Products.FromSql($"SELECT * FROM Products WHERE Name = {name}").ToList();
+      ```
+    options:
+      - İkisi de açık; dizgi araya eklemesi (interpolation) her zaman tehlikelidir.
+      - 'Yalnızca A: `FromSqlRaw` dizgiyi olduğu gibi çalıştırır; `name` içine `'' OR 1=1 --` yazan sorguyu değiştirir. B''deki `FromSql` bir `FormattableString` alır ve `{name}`''i parametreye çevirir.'
+      - Yalnızca B, çünkü tırnak işaretleri eksik.
+      - İkisi de güvenli; EF Core her sorguyu parametreler.
+    answer: 2
+    why: |
+      `FromSql` (ve `ExecuteSql`) parametresi `FormattableString` olduğu için derleyici araya eklenen değerleri ayrı tutar; EF Core her birini `@p0` gibi bir SQL parametresine çevirir. B'de tırnak olmaması bu yüzden doğrudur. `FromSqlRaw` ise düz bir `string` alır: `$"..."` önce sıradan bir dizgiye dönüşür ve kullanıcının girdisi SQL metnine karışır. `FromSqlRaw` yalnızca değerleri ayrıca parametre olarak verdiğinizde güvenlidir: `FromSqlRaw("... WHERE Name = {0}", name)`. Tablo ya da sütun adı gibi parametrelenemeyen parçalar ise yalnızca izinli bir listeden seçilmelidir.
+
+  - section: Gizli bilgi yönetimi
+    type: choice
+    title: Yanlışlıkla commit edilen anahtar
+    question: |
+      Bir geliştirici üretim veritabanının bağlantı dizgisini `appsettings.json` içinde yanlışlıkla commit edip GitHub'a gönderdi. On dakika sonra fark etti, dosyadan sildi ve yeni bir commit gönderdi. Depo şirket içinde ve özel. Bundan sonra yapılması gereken en önemli şey hangisi?
+    options:
+      - Hiçbir şey; son commit'te değer yok.
+      - Geçmişi yeniden yazıp (`git filter-repo`) zorla göndermek yeterli.
+      - 'Parolayı hemen değiştirmek (rotate) ve erişim kayıtlarını incelemek; geçmişi temizlemek ek bir adımdır. Değeri bundan sonra bir gizli deposundan ya da Managed Identity ile almak.'
+      - Depoyu silip yeniden oluşturmak.
+    answer: 3
+    why: |
+      Gönderilmiş bir gizli bilgi **ele geçmiş sayılır**: geçmişte durur, klonlarda, CI önbelleklerinde, bildirim e-postalarında ve otomatik tarayıcılarda kalmış olabilir. Depo özel olsa bile erişimi olan herkes ve sızan her kopya onu görebilir. Geçmişi temizlemek iyi bir ek adımdır ama tek başına hiçbir şeyi geri almaz. Asıl önlem, değeri geçersiz kılmaktır. Kalıcı çözüm, gizli bilgiyi depoya hiç koymamaktır: geliştirmede `dotnet user-secrets`, üretimde Key Vault, en iyisi parolasız kimlik (Managed Identity, IAM Role). Push öncesi gizli bilgi taraması (GitHub secret scanning, gitleaks) da eklenmelidir.

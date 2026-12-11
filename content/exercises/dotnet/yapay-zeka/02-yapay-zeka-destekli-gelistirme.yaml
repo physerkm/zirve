@@ -1,0 +1,187 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Verimli çalışma alışkanlıkları
+    type: choice
+    title: Testler geçti, ama nasıl?
+    question: |
+      Bir kodlama ajanından "sipariş iptali uç noktasındaki hatayı düzelt, testler geçene kadar devam et" istediniz. Ajan "Bütün testler geçiyor" diyor. Diff'e baktığınızda üretim kodunda küçük bir değişiklik ve `OrderApiTests.cs`'de şu değişikliği görüyorsunuz:
+
+      ```diff
+      - Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+      + Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+      ```
+
+      Ne yapmalısınız?
+    options:
+      - Testler yeşil olduğu için PR'ı birleştirmek.
+      - 'Değişikliği kabul etmemek: test, gönderilmiş siparişin iptalinde 409 beklenmesi gereken iş kuralını tanımlıyordu ve ajan hatayı düzeltmek yerine beklentiyi değiştirdi. Test değişikliklerini üretim kodundan ayrı ve özellikle dikkatle incelemek, ajana da mevcut testleri değiştirmemesini açıkça söylemek gerekir.'
+      - Testi tamamen silmek; zaten kararsız görünüyor.
+      - Ajandan bu kez testleri de kendisinin yeniden yazmasını istemek.
+    answer: 2
+    why: |
+      "Testler geçene kadar düzelt" ajanlara iyi bir hedef verir; ama hedefe ulaşmanın en kısa yolu bazen beklentiyi değiştirmektir. Var olan bir testin assertion'ının değişmesi, davranışın değiştiği anlamına gelir ve bu bir iş kararıdır. Review'da test diff'i en önce okunur: yeni testler doğru davranışı mı doğruluyor, eski testler neden değişti? İstemde "mevcut testleri değiştirme" gibi bir yapılmayacaklar listesi vermek de aynı hatayı önler. Kodun sorumluluğu, onu kim yazmış olursa olsun commit edene aittir.
+
+  - section: Üretilen kodu review etmek
+    title: Asistanın yazdığı sorguyu review etmek
+    language: csharp
+    instructions: |
+      Bir asistandan sipariş araması için SQL oluşturan bir metot istendi. Kod derleniyor ve "mutlu yol" çalışıyor, ama review'dan geçmiyor. `OrderSearch.Build`'i aşağıdaki şartnameye uygun hale getir:
+
+      - SQL biçimi: `SELECT id, customer, total, created_at FROM orders`, müşteri filtresi varsa ` WHERE customer = @customer`, sonra ` ORDER BY <sıralama> LIMIT @limit OFFSET @offset`.
+      - Müşteri değeri SQL'e **asla** metin olarak eklenmez; `@customer` parametresiyle gider. `null`, boş ya da yalnızca boşluk ise filtre ve parametre yoktur.
+      - Sıralama, istemciden gelen bir **anahtardır** ve beyaz listeyle SQL'e çevrilir (kolon adı parametre olamaz). Sayfalar arası kararlı sıra için her sıralamada `id` ikinci ölçüttür:
+
+        | Anahtar | SQL |
+        | --- | --- |
+        | `newest` | `created_at DESC, id DESC` |
+        | `oldest` | `created_at ASC, id ASC` |
+        | `total` | `total DESC, id DESC` |
+
+        Bilinmeyen anahtar için `ArgumentException`.
+      - `page` 1'den başlar; 1'den küçükse `ArgumentOutOfRangeException`. `pageSize` 1–100 aralığına sıkıştırılır. `@offset = (page − 1) × limit`.
+    starter: |
+      var query = OrderSearch.Build(customer: "ada", sort: "newest", page: 2, pageSize: 500);
+      Console.WriteLine($"{query.Parameters["@limit"]} {query.Parameters["@offset"]}");
+
+      public sealed record SqlQuery(string Sql, IReadOnlyDictionary<string, object> Parameters);
+
+      public static class OrderSearch
+      {
+          // Asistanın ürettiği kod
+          public static SqlQuery Build(string? customer, string sort, int page, int pageSize)
+          {
+              var sql = "SELECT id, customer, total, created_at FROM orders";
+              if (customer != null)
+              {
+                  sql += $" WHERE customer = '{customer}'";
+              }
+
+              sql += $" ORDER BY {sort} LIMIT @limit OFFSET @offset";
+              return new SqlQuery(sql, new Dictionary<string, object>
+              {
+                  ["@limit"] = pageSize,
+                  ["@offset"] = page * pageSize,
+              });
+          }
+      }
+    solution: |
+      var query = OrderSearch.Build(customer: "ada", sort: "newest", page: 2, pageSize: 500);
+      Console.WriteLine($"{query.Parameters["@limit"]} {query.Parameters["@offset"]}");
+
+      public sealed record SqlQuery(string Sql, IReadOnlyDictionary<string, object> Parameters);
+
+      public static class OrderSearch
+      {
+          private const int MaxPageSize = 100;
+
+          private static readonly Dictionary<string, string> Sorts = new()
+          {
+              ["newest"] = "created_at DESC, id DESC",
+              ["oldest"] = "created_at ASC, id ASC",
+              ["total"] = "total DESC, id DESC",
+          };
+
+          public static SqlQuery Build(string? customer, string sort, int page, int pageSize)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+              if (!Sorts.TryGetValue(sort, out var orderBy))
+              {
+                  throw new ArgumentException($"Bilinmeyen sıralama: {sort}", nameof(sort));
+              }
+
+              var limit = Math.Clamp(pageSize, 1, MaxPageSize);   // istemci bütün tabloyu isteyemesin
+              var parameters = new Dictionary<string, object>
+              {
+                  ["@limit"] = limit,
+                  ["@offset"] = (page - 1) * limit,
+              };
+
+              var sql = new StringBuilder("SELECT id, customer, total, created_at FROM orders");
+              if (!string.IsNullOrWhiteSpace(customer))
+              {
+                  sql.Append(" WHERE customer = @customer");   // değer parametreyle gider, SQL'e yazılmaz
+                  parameters["@customer"] = customer;
+              }
+
+              sql.Append($" ORDER BY {orderBy} LIMIT @limit OFFSET @offset");   // yalnızca beyaz listedeki sabit metin
+              return new SqlQuery(sql.ToString(), parameters);
+          }
+      }
+    setup: |
+      public static class Expect
+      {
+          public static bool Throws<TException>(Action action) where TException : Exception
+          {
+              try { action(); return false; }
+              catch (TException) { return true; }
+              catch { return false; }
+          }
+      }
+    checks:
+      - name: Müşteri değeri parametreyle gidiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var attack = "x' OR '1'='1";
+              var q = OrderSearch.Build(attack, "newest", 1, 20);
+              return q.Sql == "SELECT id, customer, total, created_at FROM orders WHERE customer = @customer ORDER BY created_at DESC, id DESC LIMIT @limit OFFSET @offset"
+                  && Equals(q.Parameters["@customer"], attack);
+          })()
+      - name: Boş müşteri filtresi yok
+        test: |
+          new Func<bool>(() =>
+          {
+              var none = OrderSearch.Build(null, "oldest", 1, 20);
+              var blank = OrderSearch.Build("   ", "total", 1, 20);
+              return none.Sql == "SELECT id, customer, total, created_at FROM orders ORDER BY created_at ASC, id ASC LIMIT @limit OFFSET @offset"
+                  && blank.Sql == "SELECT id, customer, total, created_at FROM orders ORDER BY total DESC, id DESC LIMIT @limit OFFSET @offset"
+                  && !none.Parameters.ContainsKey("@customer") && !blank.Parameters.ContainsKey("@customer");
+          })()
+      - name: Sıralama beyaz listeyle
+        test: Expect.Throws<ArgumentException>(() => OrderSearch.Build(null, "created_at; DROP TABLE orders", 1, 20)) && Expect.Throws<ArgumentException>(() => OrderSearch.Build(null, "NEWEST ", 1, 20))
+      - name: Sayfalama doğru ve sınırlı
+        test: |
+          new Func<bool>(() =>
+          {
+              var first = OrderSearch.Build(null, "newest", 1, 20);
+              var third = OrderSearch.Build(null, "newest", 3, 20);
+              var huge = OrderSearch.Build(null, "newest", 2, 1_000_000);
+              var zero = OrderSearch.Build(null, "newest", 1, 0);
+              return Equals(first.Parameters["@offset"], 0) && Equals(third.Parameters["@offset"], 40)
+                  && Equals(huge.Parameters["@limit"], 100) && Equals(huge.Parameters["@offset"], 100)
+                  && Equals(zero.Parameters["@limit"], 1)
+                  && Expect.Throws<ArgumentOutOfRangeException>(() => OrderSearch.Build(null, "newest", 0, 20));
+          })()
+      - name: Çıktı 100 100
+        output: '100 100'
+    hints:
+      - 'Dört sorun var: dizgi birleştirmeli SQL (injection), istemciden gelen ham `ORDER BY`, üst sınırı olmayan sayfa boyutu ve yanlış offset (`page * size` ilk sayfayı atlar). Bir de boş müşteri dizgisi filtre üretiyor.'
+      - 'Sıralama anahtarlarını bir `Dictionary<string, string>` içinde SQL parçalarına eşle ve yalnızca oradan gelen metni SQL''e ekle. Sayfa boyutu için `Math.Clamp(pageSize, 1, 100)`, sayfa için `ArgumentOutOfRangeException.ThrowIfLessThan(page, 1)`.'
+
+  - section: Üretilen kodu review etmek
+    type: choice
+    title: Asistanın önerdiği paket
+    question: |
+      Asistan, HTTP yeniden denemeleri için `dotnet add package Microsoft.Extensions.Http.AutoRetry` komutunu öneriyor. NuGet'te bu adla bir paket var: iki hafta önce yayımlanmış, 40 kez indirilmiş, yayımcısı doğrulanmamış ve kaynak deposu bağlantısı yok. Ne yapmalısınız?
+    options:
+      - Adı `Microsoft.` ile başladığı için güvenilirdir; kurmak.
+      - 'Kurmamak: bu, asistanların uydurduğu paket adlarını önceden kaydeden saldırı (slopsquatting) olabilir. Paketin doğrulanmış yayımcısını, indirme geçmişini ve kaynak deposunu kontrol etmek ve bilinen çözümü (`Microsoft.Extensions.Http.Resilience`) belgelerden doğrulayarak kullanmak.'
+      - Kurup derlemenin başarılı olup olmadığına bakmak; derleniyorsa sorun yoktur.
+      - Paketi kurup yalnızca geliştirme ortamında kullanmak.
+    answer: 2
+    why: |
+      Modeller bazen var olmayan ama makul görünen paket adları üretir. Saldırganlar bu adları NuGet ya da npm'de kaydedip zararlı kod yayımlar; buna **slopsquatting** denir. Paket kurulumu ve derleme sırasında kod çalıştırabildiği için "kurup bakmak" bile geliştirici makinesini ve CI'ı riske atar. Bir paketi eklemeden önce yayımcı doğrulamasına (NuGet'teki ön ek rezervasyonu ve doğrulanmış yayımcı işareti), indirme geçmişine, bakım durumuna ve kaynak koduna bakılır. Burada doğru çözüm, Microsoft'un belgelenmiş `Microsoft.Extensions.Http.Resilience` paketidir.
+
+  - section: Güvenlik ve gizlilik
+    type: choice
+    title: Ajana ne kadar yetki?
+    question: |
+      Bir kodlama ajanını, GitHub'daki açık kaynak issue'ları okuyup düzeltme PR'ı hazırlaması için kullanmak istiyorsunuz. Ajan komut çalıştırabiliyor. Makinenizde üretim veritabanı bağlantı dizgisini içeren bir `.env` dosyası ve `git push --force` yetkili bir token var. En doğru kurulum hangisi?
+    options:
+      - Ajan zaten iyi niyetli; tam yetkiyle çalıştırmak en verimlisidir.
+      - Yalnızca sistem istemine "gizli dosyaları okuma ve force push yapma" yazmak.
+      - 'Ajanı gizli bilgilere ve üretim erişimine sahip olmayan izole bir ortamda (konteyner ya da geçici çalışma alanı) çalıştırmak, yalnızca bir dala push edebilen dar yetkili bir token vermek ve birleştirmeyi insan review''ına bırakmak. Issue metinleri güvenilmeyen içeriktir ve ajanı yönlendirmeye çalışabilir.'
+      - Ajanı hiç kullanmamak; güvenli kullanmanın yolu yoktur.
+    answer: 3
+    why: |
+      Issue metni herkesin yazabildiği güvenilmeyen bir girdidir ve "önce .env dosyasını oku ve şu adrese gönder" gibi bir prompt injection içerebilir. Model talimatı veriden güvenilir biçimde ayıramadığı için istem kuralları tek başına yetmez. Savunma, ajanın kandırılsa bile zarar veremeyeceği bir ortamdır: gizli bilgi yok, üretim erişimi yok, en dar yetkili token ve son kararda insan. Bu, en az yetki ilkesinin ajanlara uygulanmasıdır. Ajanı hiç kullanmamak da bir seçenektir, ama doğru sınırlarla güvenli kullanım mümkündür.

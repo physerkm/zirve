@@ -1,0 +1,66 @@
+exercises:
+  - title: Four instances, four prices
+    question: |
+      The API runs as four instances and caches products for 10 minutes with `IMemoryCache`. When a price is updated, the endpoint calls `cache.Remove($"product:{id}")`. As customers refresh the page, they sometimes see the new price and sometimes the old one. What is the cause and the right fix?
+    options:
+      - '`Remove` runs asynchronously and is delayed; adding `await` is enough.'
+      - 'Each instance has its own memory; the removal happened only on the instance that received the update. A shared distributed cache (Redis) should be used; if the memory layer (L1) is kept with `HybridCache`, its lifetime should be short, because L1 lives separately in each instance.'
+      - The cache duration is too long; making it 1 minute instead of 10 fixes the problem completely.
+      - Turning on sticky sessions in the load balancer is the right fix.
+    why: |
+      `IMemoryCache` is in-process: four instances mean four separate caches, and a removal affects only the instance that received the request. The other three show the old price until their own entry expires. A distributed cache (Redis) keeps a single copy; a removal applies to everyone. `HybridCache` uses Redis as L2, but L1 is still per instance. That is why `LocalCacheExpiration` is kept short and chosen according to the acceptable staleness. Shortening the TTL reduces staleness but doesn't remove it. Sticky sessions bring the problem back when a user lands on another instance.
+
+  - title: A cache that coalesces and removes by tag
+    instructions: |
+      Build two capabilities of `HybridCache` yourself: request coalescing and removal by tag. `GetOrCreateAsync(key, factory, tags)` implements cache-aside.
+
+      - **Coalescing:** requests for the same key that arrive at the same time share a **single** `factory` call.
+      - **Lifetime:** an entry lives for `ttl`; once it expires (elapsed time ≥ `ttl`) it is loaded again. The clock is read with `TimeProvider`.
+      - **Tags:** `RemoveByTag(tag)` removes all entries carrying that tag; `Remove(key)` removes a single entry.
+      - **Race:** if a key is removed with `Remove` or `RemoveByTag` while its load is in progress, the loaded result is returned to those waiting but is **not written to the cache** (the database may have changed after the load). The next request loads again.
+      - **Failure:** if `factory` fails, everyone waiting gets the same exception; nothing is cached, and the next request tries again.
+    checks:
+      - Requests arriving at the same time share one load
+      - It reloads after expiry
+      - Removing by tag removes only entries with that tag
+      - A value removed during loading is not cached
+      - Failures are not cached
+      - Output is 1
+    hints:
+      - 'Keep two dictionaries: completed entries (value, expiry time, tags) and **in-flight loads**. The first request registers a `TaskCompletionSource<string>` inside the lock and calls `factory` **outside** the lock; later ones await that source''s `Task`. When the load finishes (successfully or not), the registration is removed and the result or exception is passed to the source.'
+      - To catch the race between removal and loading, keep a **generation** counter per key. Record the generation when the load starts and increment it on every removal; when the load finishes, don't cache the value if the generation has changed. Do all dictionary access inside a single `lock`.
+
+  - title: An O(1) LRU cache
+    instructions: |
+      When Redis runs out of memory with `maxmemory-policy allkeys-lru`, it evicts the key that has gone **unused the longest**. Write an `LruCache` that applies the same policy:
+
+      - `Set(key, value)`: adds or updates the key; the key becomes the **most recently used**. If the capacity is exceeded, the least recently used key is evicted.
+      - `TryGet(key, out value)`: if found, makes the key the most recently used.
+      - `Keys`: the keys from most recently used to least.
+      - Every operation must be **O(1)**: one of the checks performs 200,000 operations with a capacity of 20,000, and an O(n) solution times out.
+    checks:
+      - The least recently used is evicted
+      - An update changes the value and refreshes the key
+      - Keys from newest to oldest
+      - Operations are O(1) (capacity 20,000, 200,000 operations)
+      - Output is c,a
+    hints:
+      - 'Use two structures together: a `LinkedList<(TKey, TValue)>` that keeps the usage order and a `Dictionary<TKey, LinkedListNode<...>>` from key to node. The dictionary finds a node in O(1); the linked list moves and removes a node in O(1).'
+      - On every access, remove the node from the list and add it to the front (`Remove(node)`, `AddFirst(node)`). When the capacity is exceeded, remove `order.Last` from both the list and the dictionary.
+
+  - title: A counter that never expires
+    question: |
+      ```csharp
+      var count = await db.StringIncrementAsync($"login-fail:{user}");
+      if (count == 1) await db.KeyExpireAsync($"login-fail:{user}", TimeSpan.FromMinutes(15));
+      return count > 5;
+      ```
+
+      One day it turns out that some users still cannot sign in after 15 minutes. What is the likely cause and the fix?
+    options:
+      - Because Redis is single-threaded, `INCR` counts wrongly; the counter should be kept in application memory.
+      - '`INCR` and `EXPIRE` are two separate commands: if the process dies after the first `INCR` or `EXPIRE` gets a network error, the key never expires. The two commands should run atomically, with a Lua script or `MULTI`/`EXEC`.'
+      - '`KeyExpireAsync` resets the expiry on every call; the `count == 1` condition should be removed.'
+      - Because the key name contains the user name, there are collisions; a `Guid` should be used.
+    why: |
+      There is a gap between the two commands: `INCR` creates the key with no expiry, and `EXPIRE` only arrives with the second command. If the application restarts, a timeout happens or the connection drops in between, the expiry is never set and the counter stays above 5 forever. The user is locked out permanently. The two steps must run on the server as a single atomic operation: a small Lua script that does `redis.call('INCR', KEYS[1])` and a `PEXPIRE` on the first increment, or a `MULTI`/`EXEC` transaction. Because Redis is single-threaded, the script runs without interruption.

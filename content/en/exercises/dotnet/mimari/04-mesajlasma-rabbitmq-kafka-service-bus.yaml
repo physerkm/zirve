@@ -1,0 +1,70 @@
+exercises:
+  - title: Topic exchange matching
+    instructions: |
+      A topic exchange compares a message's routing key with the binding patterns and distributes it to queues. Write `TopicMatches(pattern, routingKey)` with RabbitMQ's rules:
+
+      - The key and the pattern consist of **words** separated by `.`.
+      - `*` matches exactly **one** word.
+      - `#` matches **zero or more** words and may appear anywhere in the pattern (`order.#.failed`).
+      - Other words must match exactly.
+
+      | Pattern | Key | Result |
+      | --- | --- | --- |
+      | `order.*` | `order.created` | matches |
+      | `order.*` | `order.created.tr` | no match |
+      | `order.#` | `order` | matches |
+      | `order.#.failed` | `order.payment.card.failed` | matches |
+      | `#` | `any.routing.key` | matches |
+    checks:
+      - '* is exactly one word'
+      - '# is zero or more words'
+      - '# works in the middle too'
+      - Words match exactly
+      - Output is True True
+    hints:
+      - Split the pattern and the key into words with `Split('.')` and match recursively over two positions. When the pattern ends, the key must have ended too.
+      - 'For `#`, try two options: move on in the pattern without consuming a word, or consume one word from the key and **stay** in the pattern. Storing `(p, k)` results in a dictionary prevents exponential slowdown on patterns like `#.#.#`.'
+
+  - title: A new service, old events
+    question: |
+      An analytics service is being written, and when it goes live it must process all `OrderPlaced` events from the last 30 days from the start. Later, the team also wants to be able to reprocess the same events to fix a faulty calculation. Which infrastructure naturally fits this need?
+    options:
+      - 'RabbitMQ: it is the fastest, because a message is deleted from the queue when the consumer acknowledges it.'
+      - 'Kafka: events stay on disk for the retention period even after they are read; a new consumer group can read from the beginning, and they can be replayed by moving the offset back.'
+      - Either works; keeping the queue full for 30 days in RabbitMQ is enough.
+      - Neither; events should always be regenerated from the database.
+    why: |
+      RabbitMQ is a message broker: a message is deleted from the queue once acknowledged, and a newly bound queue only receives messages from then on (RabbitMQ Streams partly closes this gap, but this is how classic queues behave). Kafka is a durable log: consumers keep their own offsets, and messages remain for the retention period. A new consumer group reads history from the start with `AutoOffsetReset.Earliest`, and after faulty processing the offset can be moved back and replayed. Replay makes it mandatory for the consumer to be idempotent.
+
+  - title: A consumer that invoices once
+    instructions: |
+      The consumer that handles `OrderPaid` messages creates an invoice for every message. Because the broker delivers **at least once**, the same message can arrive again and the customer gets two invoices. Make `InvoiceConsumer.Handle` idempotent. The database (`Database`) is provided and must not be changed: it has `BeginTransaction`, `Commit`, `Rollback`, a processed-message table and an invoice table that is **unique** on `OrderId`.
+
+      - If the message has already been processed, do nothing.
+      - The processed-message record and the invoice must be written **in the same transaction**: never one without the other.
+      - If the invoice calculation (`calculate`) throws, the transaction must be rolled back and the exception must propagate; the message must not count as processed, so it is retried when the broker redelivers it.
+      - If a second message with a **different ID** arrives for the same order (the producer republished the event), catch the uniqueness violation on the invoice table (`DuplicateKeyException`): the work is rolled back, no second invoice is created, and the message counts as successfully consumed.
+    checks:
+      - The same message arriving twice doesn't create another invoice
+      - On a calculation error nothing is written and it can be retried
+      - A message with a different ID for the same order doesn't create a second invoice
+      - Output is 1
+    hints:
+      - 'First exit early with `db.IsProcessed(message.MessageId)`. Then, inside the same transaction, `MarkProcessed` and `AddInvoice`, and finally `Commit`. Both are written together or neither is.'
+      - '`DuplicateKeyException` means "the work has already been done": call `Rollback` and swallow the exception to consume the message. For other exceptions, also call `Rollback` but rethrow (`throw;`), otherwise the broker thinks the message was processed.'
+
+  - title: The outbox relay
+    instructions: |
+      The order is saved and then the event is published straight to the broker; if a crash happens between the two, the order exists but the event doesn't. Build a transactional outbox:
+
+      - **`PlaceOrder(order)`:** save the order and the `OrderCreated` event **in the same transaction** (`store.Save(order, outboxMessage)`). Send **nothing** to the broker here.
+      - **`RelayOnce()`:** publish the not-yet-sent outbox messages **in the order they were added**; after each successful publish, mark the message as sent. Return the number of messages published.
+      - If publishing throws, stop: that message and the ones after it stay unsent, and the order is not broken. The next `RelayOnce` continues where it left off. Messages already sent are not published again.
+    checks:
+      - Saving an order sends nothing to the broker
+      - The relay publishes in order and marks them
+      - It stops on a publish error and continues where it left off
+      - Output is 0 2 2
+    hints:
+      - '`PlaceOrder` writes the event as an outbox message together with the order via `store.Save(order, message)` instead of publishing it. That way "order without event" or the reverse becomes impossible.'
+      - 'In `RelayOnce`, walk `store.Unsent()` in order: first `publish`, **then** `MarkSent`. If publishing throws, the loop exits and the message is not marked. This is at-least-once delivery; consumers must be idempotent.'

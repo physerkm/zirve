@@ -1,0 +1,48 @@
+exercises:
+  - title: The same rule in two slices
+    question: |
+      In a project organised by feature, both the `PlaceOrder` and `ReorderPreviousOrder` slices check the rule "an order can have at most 10 of the same product" separately in their own handlers. When the rule went up to 20, one was updated and the other was forgotten. What is the right fix?
+    options:
+      - Slices must be independent; duplication is the natural cost of Vertical Slice, and you just have to remember to update both files together.
+      - 'Move the rule into the domain model: `Order.AddLine(product, quantity)` enforces the rule in one place, and both slices change the order through this method.'
+      - Create a static `Shared/Helpers/OrderRules.cs` class and call it from both slices.
+      - Merge the two slices into one.
+    why: |
+      Vertical Slice keeps feature-specific code such as **the endpoint, validation and data access** together. **Business rules** shared between features are the job of the domain model: an order protects its own invariants, and the same rule applies whichever slice calls it. A static helper class gathers the rule in one place but doesn't make applying it mandatory: a new slice may forget to call it. A domain method is the only way to change the order. Merging the slices mixes two separate use cases.
+
+  - title: Validation and transaction behaviours
+    instructions: |
+      Write two pipeline behaviours that add cross-cutting concerns around every request once. `next` calls the next step in the chain (and finally the handler).
+
+      **`ValidationBehavior`**
+      - Run **all** validators registered for the request type and collect the errors; don't stop at the first error.
+      - If there are errors, throw a `ValidationException` carrying all of them and **never call** `next`.
+      - If there are no errors, return the result of `next`.
+
+      **`TransactionBehavior`**
+      - Open a transaction only for state-changing **commands** (requests that implement `ICommand`); queries go straight to `next`.
+      - For commands: `BeginAsync`, then `next`, then `CommitAsync`.
+      - If `next` throws, call `RollbackAsync` and rethrow the exception **as it is**; don't commit.
+
+      The program prints the validation error message `Adet 1 ile 100 arasında olmalı.` ("Quantity must be between 1 and 100.").
+    checks:
+      - All validation errors are collected and the handler doesn't run
+      - A valid request returns the handler's result
+      - A command runs inside a transaction and is committed
+      - On error there is a rollback and the exception propagates as it is
+      - A query doesn't open a transaction
+      - Output is the validation error
+    hints:
+      - '`validators.SelectMany(v => v.Validate(request)).ToList()` collects every error from every validator into one list. If the list is not empty, throw without calling `next()`.'
+      - 'If `request is not ICommand`, just `return await next();`. For a command: `next` and `CommitAsync` inside `try`, `RollbackAsync` and a bare `throw;` inside `catch`.'
+
+  - title: A team of three, twenty CRUD screens
+    question: |
+      A team of three developers will build an internal admin panel with twenty screens, most of them simple lists and forms. The architect proposes: Clean Architecture with four projects, a MediatR command/query and handler for every endpoint, a separate DTO and AutoMapper profile for every entity, and a separate Elasticsearch model for reads. Which assessment is best?
+    options:
+      - Appropriate; any project that might grow should start with the most flexible structure.
+      - 'Too much: neither the needs nor the load call for it. Starting with vertical slices and EF Core directly, and adding a domain model where rich rules emerge, fits better. A separate read model is needed only when the read load or shape really diverges.'
+      - Only Elasticsearch is too much; the rest should be standard in every project.
+      - Writing everything in a single `Program.cs` file is best.
+    why: |
+      Architecture should be proportional to today's and the near future's needs. In the proposed structure, adding a simple field means touching four projects, a DTO, a mapping profile and a handler; a separate read model brings eventual consistency and synchronisation infrastructure. None of these adds value to twenty CRUD screens. Vertical slices keep a feature in one place, and a domain model can be added to slices that become complex as they grow. In an interview, too, what is expected is that you add complexity when the need arises and can say which signal would make you add it.

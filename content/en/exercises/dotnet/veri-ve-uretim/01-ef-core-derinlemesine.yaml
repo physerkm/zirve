@@ -1,0 +1,75 @@
+exercises:
+  - title: Snapshot change tracking
+    instructions: |
+      Write the core of EF Core's change tracker. When an entity is read, a **snapshot** of its values is taken; before `SaveChanges`, the current values are compared with this snapshot. Values are read as a `column name → value` dictionary with `read(entity)`.
+
+      - `Attach(entity)`: the entity starts being tracked as `Unchanged` (a snapshot is taken).
+      - `Add(entity)`: `Added`.
+      - `Remove(entity)`: if an `Added` entity is removed, it must never be written and becomes untracked (`Detached`); others become `Deleted`.
+      - `StateOf(entity)`: `Detached` if not tracked. A tracked entity is `Modified` if its values differ from the snapshot, and `Unchanged` if they are the same (even if it was changed and changed back).
+      - `DetectChanges()`: the changes to write, sorted by `Id`. All columns for `Added`, **only the changed** columns for `Modified`, an empty list for `Deleted`; column names sorted ordinally. `Unchanged` entities are not in the list.
+      - `AcceptChanges()`: called after saving. `Added` and `Modified` entities become `Unchanged` with a new snapshot, `Deleted` entities become untracked.
+
+      Entities are tracked by identity (by reference); two separate objects with the same values are two separate entities.
+    checks:
+      - Only the changed columns are written
+      - An entity changed and changed back is Unchanged
+      - Added, deleted, and added-then-removed entities
+      - A new snapshot after AcceptChanges
+      - Two objects with the same values are separate entities
+      - Output is Modified 1 [Price]
+    hints:
+      - 'Keep the state and snapshot of each entity in a dictionary: `new Dictionary<T, Entry>(ReferenceEqualityComparer.Instance)`. The snapshot must be a **copy** of the `read(entity)` result: `new Dictionary<string, object?>(read(entity))`.'
+      - 'Don''t store the `Unchanged`/`Modified` distinction; compute it every time: compare the current values with the snapshot using `Equals(a, b)` (the values are boxed, so `==` compares references). If no column changed, it is `Unchanged`.'
+
+  - title: Including three collections
+    question: |
+      ```csharp
+      var order = await db.Orders
+          .Include(o => o.Lines)       // 20 lines
+          .Include(o => o.Payments)    // 5 payments
+          .Include(o => o.Shipments)   // 3 shipments
+          .SingleAsync(o => o.Id == id, ct);
+      ```
+
+      How many rows does this query return from the database, and what should be done?
+    options:
+      - 28 rows; no problem.
+      - 'About 300 rows (20 × 5 × 3): the collections are multiplied in a single JOIN. Each collection should be read in a separate query with `AsSplitQuery()`, or fetched as a summary projection of what the screen needs.'
+      - 1 row; EF Core combines the collections as JSON.
+      - The only problem is N+1; `Include` is already the fix.
+    why: |
+      Including several collections in the same query leads to a **cartesian explosion**: the JOIN pairs every line with every payment and every shipment. The order's columns are repeated 300 times, wasting network and memory. `AsSplitQuery()` runs four separate queries (20 + 5 + 3 + 1 rows). The cost is that data may change between the queries; if needed, a transaction with snapshot isolation is used. For most screens, the best option is to fetch only the needed fields with `Select`.
+
+  - title: Retries and a manually opened transaction
+    question: |
+      `UseSqlServer(..., o => o.EnableRetryOnFailure())` is on. A developer writes this to group two `SaveChangesAsync` calls into one transaction:
+
+      ```csharp
+      await using var tx = await db.Database.BeginTransactionAsync(ct);
+      db.Orders.Add(order);
+      await db.SaveChangesAsync(ct);
+      db.Stock.Update(stock);
+      await db.SaveChangesAsync(ct);
+      await tx.CommitAsync(ct);
+      ```
+
+      What happens?
+    options:
+      - It works fine; on a transient error EF Core retries only the failed `SaveChangesAsync`.
+      - 'EF Core rejects this code: a retrying execution strategy doesn''t support a user-initiated transaction. All the work must be wrapped in `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`, so that the transaction is retried from the start on an error.'
+      - The second `SaveChangesAsync` closes the first transaction.
+      - '`EnableRetryOnFailure` turns off transactions, and the two records are written separately.'
+    why: |
+      Retry logic relies on being able to run a failed operation again from the start. If an error happens in the middle of a manually opened transaction, retrying only the last step gives an inconsistent result: the first `SaveChanges` has been rolled back while the second is repeated. That is why EF Core throws `InvalidOperationException` when it sees a user-initiated transaction while a retrying strategy is on. The right way is to put the whole transaction inside `strategy.ExecuteAsync(async () => { ... })`; on an error the block runs again as a whole. The inside of the block must therefore be safe to repeat (idempotent).
+
+  - title: Renaming a column without downtime
+    question: |
+      You need to rename the `Customers.Phone` column to `PhoneNumber`. The application runs as four instances and deployments are rolling; there must be no downtime. Which plan is right?
+    options:
+      - Do a `RenameColumn` in a single migration and deploy the new code.
+      - 'Expand/contract: first add `PhoneNumber` and have the code write to both columns; migrate the data; have the code read from the new column; once every instance is on the new version, drop the old column in a separate deployment.'
+      - Shut the application down at night and run the migration at startup with `Database.Migrate()`.
+      - Changing only the C# property name without renaming the column is always enough.
+    why: |
+      In a rolling deployment, old and new versions run together against **the same schema** for a while. A one-step rename immediately breaks the old instances that still look for the `Phone` column. Expand/contract keeps every step backward compatible: the schema expands first (two columns), the code switches over, and the schema contracts last. This is the standard way to deploy without downtime. Mapping only the C# property to the old column with `HasColumnName` is sometimes a valid option, but it doesn't meet the need to rename the database column. Running `Migrate()` at startup causes races in a multi-instance environment.

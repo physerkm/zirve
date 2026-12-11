@@ -1,0 +1,72 @@
+exercises:
+  - title: Message templates and secret fields
+    instructions: |
+      Build how `ILogger` processes message templates yourself. `LogTemplate.Format(template, args)` returns a `LogEvent`: the template itself, the readable message and the **named fields** (properties). Searching and grouping in the logging system are done with these fields.
+
+      - `{Name}` placeholders match the arguments **in order** (not by name). Each placeholder adds its name and value to the fields.
+      - `{{` and `}}` are written as a plain `{` and `}`; they don't count as placeholders.
+      - If there are too few arguments, the placeholder stays in the message as it is (`{Name}`) and no field is added. Extra arguments are ignored.
+      - Values are written to the message **independently of culture** (`CultureInfo.InvariantCulture`): a log must not change with the server's language settings. A `null` value is written as `(null)` in the message and stays `null` in the field.
+      - Secret fields (`Password`, `Token`, `CardNumber`; case-insensitive) appear as `***` in both the message and the fields. Secret data must never get into the log.
+    checks:
+      - Fields match by name in order
+      - Escape sequences and a missing argument
+      - Secret fields are masked
+      - The message is culture-independent and null is supported
+      - Output is Sipariş 8412 149.90 TL ile ödendi
+    hints:
+      - Walk the template character by character. If you see `{{` or `}}`, write a single character and step one further. If you see a single `{`, find the closing `}`; the text in between is the field name, and it takes the next argument.
+      - When writing a value to the message, use `ToString(null, CultureInfo.InvariantCulture)` if it is `IFormattable`; otherwise `1234.5m` becomes `1234,5` under Turkish culture. Keep the secret names in a `HashSet` built with `StringComparer.OrdinalIgnoreCase`.
+
+  - title: The trace that breaks at the queue
+    question: |
+      The order service handles an HTTP request and publishes `OrderPlaced` to RabbitMQ; the billing service consumes the message and makes an HTTP call to the payment service. In the distributed trace the HTTP parts look connected, but the work in the billing service starts as a **new, unrelated** trace. What is the right fix?
+    options:
+      - Generate a new correlation ID with `Guid.NewGuid()` for each message in the billing service and log it.
+      - 'When publishing, the producer should add the W3C `traceparent` value of the current `Activity` to the message headers; the consumer should read that header and start the processing `Activity` with that parent context. OpenTelemetry instrumentation for MassTransit or broker clients does this automatically.'
+      - Writing both services' logs to the same Elasticsearch index is enough.
+      - '`HttpClient` already carries `traceparent`, so the payment call needs to be enabled again; it has nothing to do with the message queue.'
+    why: |
+      `HttpClient` and ASP.NET Core carry the context automatically in HTTP headers; but if nothing does this at the broker boundary, the context is lost and the consumer starts a new trace. The fix is to propagate the same W3C Trace Context through message headers: the producer injects `traceparent` (and `tracestate`), and the consumer extracts it and continues with `ActivitySource.StartActivity(..., ActivityKind.Consumer, parentContext)`. OpenTelemetry's `Propagators.DefaultTextMapPropagator.Inject/Extract` API and ready-made instrumentation provide this. Generating a new ID or writing logs to the same place doesn't connect the two parts.
+
+  - title: Retries with exponential backoff and jitter
+    instructions: |
+      Write `RetryPolicy.ExecuteAsync` according to the rules. Waiting and randomness are passed in from outside (`delay`, `random`) so the policy can be tested quickly and repeatably.
+
+      - At most `maxAttempts` attempts are made (including the first). The last attempt's exception is thrown as it is.
+      - Only **transient** errors are retried: `TransientException` and `TimeoutException`. Other exceptions are thrown immediately.
+      - Cancellation (`OperationCanceledException`) is not retried.
+      - The wait before the `n`th retry is **full jitter**: `ceiling = min(maxDelay, baseDelay × 2^(n−1))`, wait `= ceiling × random()`. `random()` returns a value in [0, 1).
+      - If the server said how long to wait via `TransientException.RetryAfter`, wait that long instead of the jitter.
+
+      The program prints `3 deneme, bekleme: 50, 100 ms` ("3 attempts, waits: 50, 100 ms").
+    checks:
+      - The wait grows exponentially and jitter is applied
+      - The wait ceiling is maxDelay, and the attempt limit
+      - Permanent errors and cancellation are not retried
+      - Retry-After is honoured
+      - Output is 3 deneme, bekleme 50, 100 ms
+    hints:
+      - 'The filter `catch (Exception e) when (attempt < maxAttempts && IsTransient(e))` does two jobs at once: permanent errors and the last attempt are not caught, and the exception propagates with its stack trace intact.'
+      - 'Compute the ceiling with `baseDelay.Ticks * Math.Pow(2, retry - 1)` and cap it at `maxDelay.Ticks`; then multiply with `TimeSpan * random()`. If `RetryAfter` is set, return it: `exception is TransientException { RetryAfter: { } after }`.'
+
+  - title: Circuit breaker
+    instructions: |
+      Write a `CircuitBreaker` that stops hammering a failed dependency. The clock is read with `TimeProvider`.
+
+      - **Closed:** calls are made. After `failureThreshold` consecutive failures, the circuit becomes **Open**. A successful call resets the counter.
+      - **Open:** for `breakDuration`, calls are **not made at all**; `BrokenCircuitException` is thrown immediately.
+      - **HalfOpen:** when the duration has passed, the state shows as `HalfOpen` and **only one** trial call is allowed; other calls that arrive while the trial is running get `BrokenCircuitException`. If the trial succeeds, the circuit becomes `Closed`; if it fails, it becomes `Open` again and the duration starts over.
+      - Cancellation (`OperationCanceledException`) is not the dependency's fault; it doesn't count as a failure. If a trial is cancelled midway, the next call can be a new trial.
+      - The call's exception is always passed to the caller as it is.
+    checks:
+      - It opens at the threshold and makes no calls while open
+      - Success resets the counter
+      - Half-open after the duration, and a successful trial closes the circuit
+      - A failed trial reopens the circuit with the duration starting over
+      - Only one trial while half-open
+      - Cancellation doesn't count as a failure
+      - Output is Open
+    hints:
+      - 'Compute the state instead of storing it: an `open` flag and the time it opened (`openedAt`) are enough. If it is open and `now - openedAt >= breakDuration`, the state is `HalfOpen`.'
+      - Make the decision (whether to call, whether this is the trial) inside a `lock`, await `action()` **outside** the lock, and handle the result inside the lock again. In the half-open state the first caller sets `trialInProgress = true`; don't forget to clear the flag whatever the outcome.

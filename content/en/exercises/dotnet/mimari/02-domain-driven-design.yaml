@@ -1,0 +1,61 @@
+exercises:
+  - title: The forty-field customer
+    question: |
+      The sales, billing and shipping teams share the same `Customer` class. It has reached forty fields: sales added "lead score", billing "tax office", shipping "delivery window". Every change breaks all three teams' tests. According to DDD, what is the best direction?
+    options:
+      - Keep the shared `Customer` class and use `partial class` to group the fields.
+      - 'Each context keeps its own model: `Lead`/`Account` in sales, `BillingAccount` in billing, `Recipient` in shipping. Contexts are connected to each other only through the customer ID and published events.'
+      - Store all the fields in a single JSON column to make the class smaller.
+      - 'Derive `SalesCustomer : Customer` and `BillingCustomer : Customer` through inheritance.'
+    why: |
+      "Customer" is a different concept in each context and changes under different rules. The more a single model tries to carry every meaning, the more it bloats and locks the teams together. A bounded context is the boundary within which a model and its language are valid: each context keeps only the fields and rules it needs. What is shared between contexts is the identity (`CustomerId`) and events (`CustomerRegistered`). Inheritance still shares a common base and keeps the same lock-in.
+
+  - title: Money that doesn't lose a cent
+    instructions: |
+      Today `Money` is a data bag anyone can change; invalid values can be created, and cents get lost when the amount is split into shares. Make it a real **value object**:
+
+      - **Immutable:** cannot be changed after creation (no `set;` left in the code).
+      - **Value equality:** the same amount and currency are the same value.
+      - **Validation:** a negative amount throws `ArgumentOutOfRangeException`; the currency must have 3 letters (`ArgumentException`) and is converted to upper case (`try` → `TRY`). The amount must be rounded to cents (2 decimals); more decimals throw `ArgumentException`.
+      - **`Add`:** different currencies cannot be added (`InvalidOperationException`).
+      - **`Allocate(parts)`:** splits the amount into `parts` shares. The shares are in whole cents, their sum equals the original amount **exactly**, and they differ by at most 1 cent; leftover cents go to the first shares. 100 TL split three ways: 33.34 + 33.33 + 33.33.
+    checks:
+      - Shares are in cents and add up exactly
+      - Small amounts are split correctly too
+      - Value equality and the currency is upper-cased
+      - An invalid value cannot be created
+      - Different currencies are not added
+      - Immutable (no set)
+      - Output is 33.34 + 33.33 + 33.33
+    hints:
+      - 'Do the split in whole cents: `cents / parts` is the base of each share, `cents % parts` is the number of leftover cents. Add one cent to each of the first `remainder` shares.'
+      - '`sealed record` gives you value equality for free. Define the properties with only `get` and apply every rule in the constructor; that way an invalid `Money` can never exist.'
+
+  - title: An order that protects its rules
+    instructions: |
+      `Order` is the aggregate root, but it doesn't protect its rules. Enforce the following invariants **inside** the aggregate; throw `DomainException` for every violation:
+
+      - A product can only be added to a **draft** (`Draft`) order.
+      - If the same product is added a second time, no new line is opened; the quantity is added to the existing line. A product can have at most **10** in total; the quantity is at least 1.
+      - `Submit`: an empty order cannot be submitted. Once submitted, the status becomes `Submitted` and an `OrderSubmitted(OrderId, Total)` event is added **once**. A submitted order cannot be submitted again.
+      - `Lines` must be exposed as read-only: no one may cast `Lines` back to a list and bypass the rules.
+    checks:
+      - The same product merges into one line
+      - Quantity rules are protected
+      - Submission rules and a single event
+      - Lines cannot be changed from outside
+      - Output is 1 5 Submitted 1
+    hints:
+      - Check each rule at the start of the relevant method and throw `DomainException` on a violation. To find the same product, use `lines.FindIndex(l => l.ProductId == productId)`; since a line is a record, replace it with `lines[index] with { Quantity = ... }`.
+      - '`IReadOnlyList<T>` is just a view: if the underlying object is still a `List<T>`, the caller can cast it back and call `Add`. `lines.AsReadOnly()` returns a truly read-only wrapper.'
+
+  - title: When to dispatch events?
+    question: |
+      The handler of the `OrderSubmitted` event sends the customer a confirmation email. The team dispatches events **before** calling `SaveChangesAsync`. One day `SaveChangesAsync` fails because of a concurrency conflict. What happens, and what is the right order?
+    options:
+      - Nothing; the email handler joins the transaction automatically and is rolled back.
+      - 'The customer gets a confirmation email even though the order was not saved. Events should be dispatched **after** the save (transaction) completes successfully; events that leave the service should be written to the outbox in the same transaction and published later.'
+      - The email is not sent, because the exception stops the event handler too.
+      - Events should not be used at all; the email should be sent directly from the `Submit` method.
+    why: |
+      The email is not part of the database transaction; once sent, it cannot be undone. An event means "something **happened**", but when the save fails nothing has happened. The right flow: the aggregate adds events to its own list; once `SaveChanges` completes successfully (usually with an EF Core interceptor), the events are collected and dispatched. Integration events bound for other services are written to an outbox table inside the same transaction, so "saved but not published" or the reverse cannot happen. Sending email from inside the aggregate ties the domain model to infrastructure.

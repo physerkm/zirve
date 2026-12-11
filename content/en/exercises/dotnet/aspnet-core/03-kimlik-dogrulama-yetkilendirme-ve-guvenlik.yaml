@@ -1,0 +1,89 @@
+exercises:
+  - title: Validating the token's contents
+    instructions: |
+      The incoming JWT's signature has been verified in another layer. Your job is to validate its **contents** (the payload): `IsAcceptable(jwt, issuer, audience, now)`.
+
+      - A JWT has the form `header.payload.signature`; the payload is **Base64Url**-encoded JSON. Base64Url uses `-` instead of `+` and `_` instead of `/`, and drops the trailing `=` padding.
+      - `iss` must equal the expected issuer.
+      - `aud` can be a single string **or an array of strings**; the expected audience must be in it.
+      - `exp` (Unix time in seconds) must not have passed; if `nbf` is present, it must have arrived. A **30-second clock skew** is tolerated in both directions.
+      - A malformed token returns `false`; it does not throw.
+    checks:
+      - A valid token is accepted (Base64Url, no padding)
+      - A wrong issuer or audience is rejected
+      - An aud array is supported
+      - Expiry and clock skew are applied correctly
+      - A future nbf is rejected
+      - A broken token is rejected without throwing
+      - Output is True
+    hints:
+      - 'Convert Base64Url to standard Base64: `-` → `+`, `_` → `/`, then append `=` until the length is a multiple of 4. Characters such as `~` and `?` in the payload produce `+` and `/` in Base64; one of the checks tests this.'
+      - 'For `aud`, look at `ValueKind`: equality if it is `String`, `EnumerateArray().Any(...)` if it is `Array`. It has expired if `now - skew >= DateTimeOffset.FromUnixTimeSeconds(exp)`.'
+
+  - title: Catching a stolen refresh token
+    instructions: |
+      Make `RefreshTokenStore`, which manages refresh tokens, rotate them. Each session is a **family**: the first token is issued at sign-in, and a new one at every refresh.
+
+      - `Issue(userId)`: starts a new family and returns its first token.
+      - `Rotate(token)`: if the token is valid, marks it as **used** and returns a new token from the same family.
+      - `null` for an unknown or expired (14 days after issue) token.
+      - **If a used token arrives again**, the token has been stolen: return `null` and revoke **all** tokens of that family. That way both the attacker and the real user have to sign in again.
+      - Tokens of other families are not affected.
+
+      Token values are produced by the `newToken` function passed to the constructor (`RandomNumberGenerator` is used in production). The program prints `rt_2 reddedildi` ("rt_2 rejected").
+    checks:
+      - Rotation gives a new token and the chain continues
+      - A used token is rejected and the whole family is revoked
+      - Another session is not affected
+      - An unknown or 14-day-old token is rejected
+      - Output is rt_2 reddedildi
+    hints:
+      - 'Store three things per token: which family it belongs to, when it was issued and whether it has been used. Make the family a small shared object; `Revoked = true` invalidates all of that family''s tokens in one move.'
+      - 'Order matters: first an unknown token or a revoked family, then **reuse** (revoke the family), then expiry. If it is valid, set `Used = true` and add a new token to the same family.'
+
+  - title: Someone else's order
+    instructions: |
+      The endpoint requires authentication, but `GetOrder` doesn't check whether the order belongs to the requester: anyone who changes the number in the URL sees someone else's order (IDOR).
+
+      - `GetOrder(user, orderId)`: `200` and the order if the order belongs to the user or the user has the `Support` role.
+      - If the order belongs to someone else, return `404` (not 403): the response must be **indistinguishable** from an order that doesn't exist, so its existence doesn't leak either.
+      - `ListOrders(user)`: only the user's own orders; even the `Support` role does not see other people's orders in the list.
+    checks:
+      - Own order gives 200
+      - Someone else's order gives the same response as a missing order
+      - The Support role can see a single order
+      - The list has only the user's own orders
+      - Output is 200 404
+    hints:
+      - Authentication answers "who are you?"; whether you may access **this** resource is a separate question. After finding the order, compare its owner with `user.Id`.
+      - Returning 403 for someone else's order leaks "such an order exists, but it isn't yours". Return the same 404 as for a missing order. For the list, the safest approach is to filter the query by the user from the start.
+
+  - title: FromSqlRaw and FromSql
+    question: |
+      In a product search, which of these two lines is **open** to SQL injection?
+
+      ```csharp
+      // A
+      var a = db.Products.FromSqlRaw($"SELECT * FROM Products WHERE Name = '{name}'").ToList();
+
+      // B
+      var b = db.Products.FromSql($"SELECT * FROM Products WHERE Name = {name}").ToList();
+      ```
+    options:
+      - Both; string interpolation is always dangerous.
+      - 'Only A: `FromSqlRaw` runs the string as it is; someone who types `'' OR 1=1 --` into `name` changes the query. `FromSql` in B takes a `FormattableString` and turns `{name}` into a parameter.'
+      - Only B, because the quotes are missing.
+      - Both are safe; EF Core parameterises every query.
+    why: |
+      Because the parameter of `FromSql` (and `ExecuteSql`) is a `FormattableString`, the compiler keeps the interpolated values separate; EF Core turns each into an SQL parameter such as `@p0`. That is why the missing quotes in B are correct. `FromSqlRaw` takes a plain `string`: `$"..."` first becomes an ordinary string and the user's input mixes into the SQL text. `FromSqlRaw` is only safe when you pass the values separately as parameters: `FromSqlRaw("... WHERE Name = {0}", name)`. Parts that cannot be parameterised, such as table or column names, must only be chosen from an allow list.
+
+  - title: A key committed by mistake
+    question: |
+      A developer accidentally committed the production database connection string in `appsettings.json` and pushed it to GitHub. They noticed ten minutes later, removed it from the file and pushed a new commit. The repository is internal and private. What is the most important thing to do next?
+    options:
+      - Nothing; the latest commit has no value in it.
+      - Rewriting the history (`git filter-repo`) and force-pushing is enough.
+      - Change (rotate) the password immediately and review the access logs; cleaning the history is an extra step. From now on, get the value from a secret store or with Managed Identity.
+      - Delete the repository and create it again.
+    why: |
+      A pushed secret **counts as compromised**: it stays in the history and may remain in clones, CI caches, notification emails and automatic scanners. Even if the repository is private, everyone with access and every leaked copy can see it. Cleaning the history is a good extra step, but on its own it undoes nothing. The real measure is to invalidate the value. The lasting fix is never to put secrets in the repository: `dotnet user-secrets` in development, Key Vault in production, and best of all a passwordless identity (Managed Identity, IAM Role). Secret scanning before push (GitHub secret scanning, gitleaks) should be added too.
