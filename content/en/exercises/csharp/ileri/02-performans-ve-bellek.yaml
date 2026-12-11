@@ -1,0 +1,219 @@
+exercises:
+  - title: A single-call measurement
+    question: |
+      A developer compares two parsing methods like this:
+
+      ```csharp
+      var sw = Stopwatch.StartNew();
+      var a = ParseWithSplit(line);
+      Console.WriteLine($"Split: {sw.Elapsed.TotalMicroseconds} µs");
+
+      sw.Restart();
+      var b = ParseWithSpan(line);
+      Console.WriteLine($"Span: {sw.Elapsed.TotalMicroseconds} µs");
+      ```
+
+      In a Debug build Split takes 850 µs and Span 40 µs, and they conclude "Span is 20 times faster". Which assessment of this measurement is most accurate?
+    options:
+      - The result is reliable; the difference is so large that noise doesn't matter.
+      - 'Unreliable: a single call measures JIT compilation and first-use costs, a Debug build doesn''t optimize, and allocations aren''t measured at all. It should be measured in Release with BenchmarkDotNet and [MemoryDiagnoser].'
+      - 'Using a `DateTime.Now` difference instead of `Stopwatch` would make the result correct.'
+      - Repeating the measurement ten times and averaging is enough; Debug or Release doesn't matter.
+    why: |
+      The first call includes JIT-compiling the method and the first-use cost of shared paths (e.g. `decimal.Parse`, culture data). Split is measured first, so it pays that price. Optimizations are off in a Debug build, and tiered compilation and the GC also distort a single measurement. BenchmarkDotNet runs warm-up rounds, thousands of iterations, gives statistics, and with `[MemoryDiagnoser]` shows the real difference: **allocations**. Even before that, ask: is this code really on a hot path? A profile tells you.
+
+  - title: Allocation-free line parsing
+    instructions: |
+      `LineTotal` computes the line total (quantity × unit price) from a line in the format `date;order;quantity;unit price`. It runs on a path that processes thousands of lines per second, and because of `Split` it allocates four strings and an array on every call.
+
+      Compute the same result **without allocating anything**: slice the line as a `ReadOnlySpan<char>` and parse the numbers directly from the slices. The check measures the bytes allocated per call with `GC.GetAllocatedBytesForCurrentThread()`; the target is 0.
+    checks:
+      - The line total is correct
+      - 0 bytes allocated per call
+      - Output is True
+    hints:
+      - |
+        Start with `ReadOnlySpan<char> rest = line;`. Drop each field with `rest = rest[(rest.IndexOf(';') + 1)..];`; after dropping two, `quantity;price` is left.
+      - |
+        `int.Parse` and `decimal.Parse` have overloads that take a `ReadOnlySpan<char>`: `decimal.Parse(rest[(separator + 1)..], CultureInfo.InvariantCulture)`. A slice doesn't create a new string; it only looks.
+    starter: |
+      using System.Globalization;
+
+      Console.WriteLine(LineTotal("2026-11-24;ORD-8412;3;249.90") == 749.70m);
+
+      static decimal LineTotal(string line)
+      {
+          var parts = line.Split(';');
+          var quantity = int.Parse(parts[2], CultureInfo.InvariantCulture);
+          var price = decimal.Parse(parts[3], CultureInfo.InvariantCulture);
+          return quantity * price;
+      }
+    solution: |
+      using System.Globalization;
+
+      Console.WriteLine(LineTotal("2026-11-24;ORD-8412;3;249.90") == 749.70m);
+
+      static decimal LineTotal(string line)
+      {
+          ReadOnlySpan<char> rest = line;
+          rest = rest[(rest.IndexOf(';') + 1)..];   // drop the date
+          rest = rest[(rest.IndexOf(';') + 1)..];   // drop the order number
+
+          var separator = rest.IndexOf(';');
+          var quantity = int.Parse(rest[..separator], CultureInfo.InvariantCulture);
+          var price = decimal.Parse(rest[(separator + 1)..], CultureInfo.InvariantCulture);
+          return quantity * price;
+      }
+
+  - title: A buffer rented from the pool
+    instructions: |
+      `CountLines` counts the line breaks (`\n`) in a stream and rents its buffer from a pool. In tests it seems to work because the shared pool hands out new, clean arrays, but under real load there are two bugs:
+
+      - `Rent` can return an array that is **larger** than requested and **dirty** (still holding the previous user's data). The code scans the whole array instead of the number of bytes read.
+      - If an exception happens while reading, the array never goes back to the pool.
+
+      Fix both. The checks use a test pool (`DirtyPool`) that deliberately hands out large arrays filled with `\n`.
+    checks:
+      - The count is right even when the pool hands out dirty, large arrays
+      - Also correct across several reads
+      - The array goes back to the pool even on an error
+      - Output is 3
+    hints:
+      - |
+        Keep the return value of `Read`: `while ((read = stream.Read(buffer, 0, 4096)) > 0)`. Only `buffer.AsSpan(0, read)` is valid data; the rest is garbage.
+      - |
+        Pair renting and returning with `try`/`finally`: `var buffer = pool.Rent(4096); try { ... } finally { pool.Return(buffer); }`. You can count line breaks with `span.Count((byte)'\n')`.
+    starter: |
+      using System.Buffers;
+      using System.IO;
+
+      var data = "first\nsecond\nthird\n"u8.ToArray();
+      Console.WriteLine(CountLines(new MemoryStream(data), ArrayPool<byte>.Shared));
+
+      static int CountLines(Stream stream, ArrayPool<byte> pool)
+      {
+          var buffer = pool.Rent(4096);
+          var lines = 0;
+
+          while (stream.Read(buffer, 0, 4096) > 0)
+          {
+              foreach (var value in buffer)
+              {
+                  if (value == (byte)'\n')
+                  {
+                      lines++;
+                  }
+              }
+          }
+
+          pool.Return(buffer);
+          return lines;
+      }
+    solution: |
+      using System.Buffers;
+      using System.IO;
+
+      var data = "first\nsecond\nthird\n"u8.ToArray();
+      Console.WriteLine(CountLines(new MemoryStream(data), ArrayPool<byte>.Shared));
+
+      static int CountLines(Stream stream, ArrayPool<byte> pool)
+      {
+          var buffer = pool.Rent(4096);
+          try
+          {
+              var lines = 0;
+              int read;
+              while ((read = stream.Read(buffer, 0, 4096)) > 0)
+              {
+                  lines += buffer.AsSpan(0, read).Count((byte)'\n');
+              }
+
+              return lines;
+          }
+          finally
+          {
+              pool.Return(buffer);
+          }
+      }
+
+  - title: The Turkish I trap
+    instructions: |
+      When the server runs with the Turkish culture (`tr-TR`), a user with the `ADMIN` role isn't treated as an administrator and the program prints `False`. The reason: in Turkish the lowercase of capital `I` is `ı`, so `"ADMIN".ToLower()` returns `"admın"`.
+
+      Fix `HasRole` so it compares role names **independently of culture** and case-insensitively. Don't create string copies (`ToLower`/`ToUpper`); compare directly.
+    checks:
+      - ADMIN and EDITOR are found under the Turkish culture
+      - Different letters don't match
+      - No ToLower/ToUpper copies
+      - Output is True
+    hints:
+      - '**Identifiers** such as role names, keys or file extensions are compared byte by byte (ordinal), not by culture. Culture-aware comparison is only needed when sorting text shown to users.'
+      - '`string.Equals(r, role, StringComparison.OrdinalIgnoreCase)` is culture-independent and doesn''t create new strings.'
+
+  - title: Changing a copy
+    question: |
+      ```csharp
+      var counters = new List<Counter> { new() };
+      counters[0].Increment();
+      Console.WriteLine(counters[0].Value);
+
+      public struct Counter
+      {
+          public int Value;
+          public void Increment() => Value++;
+      }
+      ```
+
+      What does this program print?
+    options:
+      - '1'
+      - '0: the list indexer returns a copy of the struct; Increment increments the copy, which is thrown away immediately.'
+      - It doesn't compile (CS1612).
+      - It throws `InvalidOperationException` at run time.
+    why: |
+      The `List<T>` indexer is a property and returns a **copy** of a value type. `Increment` changes that temporary copy; the element in the list stays 0. The compiler reports CS1612 if you write `counters[0].Value++`, but silently accepts the method call. With arrays (`array[0].Increment()`) the element changes in place; the same code behaving differently depending on the collection is exactly why this is dangerous. The fix is to make the struct `readonly`: then `Increment` doesn't compile and has to return a new value (a `with` expression or a `record struct`).
+
+  - title: A dictionary key that doesn't box
+    instructions: |
+      `GridPoint` is used as a dictionary key. But because it doesn't implement `IEquatable<GridPoint>`, the dictionary **boxes** the struct (copies it to the heap) in the `GetHashCode` and `Equals` calls on every lookup. Its fields are also mutable.
+
+      Make `GridPoint` a small, **immutable** value type that can be compared without boxing:
+
+      - It must still be a `struct`.
+      - It must be `readonly`.
+      - A `ContainsKey` call on the dictionary must allocate 0 bytes.
+    checks:
+      - The most visited point is found
+      - Still a value type
+      - Immutable (readonly)
+      - No boxing on dictionary lookups (0 bytes)
+      - Output is 0,0
+    hints:
+      - The dictionary uses `EqualityComparer<T>.Default` to compare keys. If the type doesn't implement `IEquatable<T>`, `object.Equals(object)` and `ValueType.GetHashCode` are called; both box the struct.
+      - '`public readonly record struct GridPoint(int X, int Y);` generates immutable properties, `IEquatable<GridPoint>`, `Equals` and `GetHashCode` in one line. If you write it by hand, use `readonly struct GridPoint : IEquatable<GridPoint>` and `HashCode.Combine(X, Y)`.'
+
+  - title: Objects that die in middle age
+    question: |
+      A product service keeps each request's result (a small object graph of a few KB) in `MemoryCache` for 5 minutes. Under load, `dotnet-counters` shows Gen 2 collections becoming frequent, and p99 latency spikes exactly at those moments. LOH usage is low.
+
+      What is the most likely explanation?
+    options:
+      - The objects exceed 85,000 bytes, so they go to the LOH.
+      - 'The objects live long enough to survive Gen 0 and Gen 1 collections, get promoted to Gen 2 and die there; reclaiming them takes an expensive full collection.'
+      - The objects live very briefly; Gen 0 collections are expensive, so latency rises.
+      - The fix is to call `GC.Collect()` after every request.
+    why: |
+      The generational hypothesis says "most objects die young". An object that dies in Gen 0 is almost free, and an object that lives forever moves to Gen 2 once and stays there. What is expensive is **dying in middle age**: cache entries that live 5 minutes survive the young collections, get promoted to Gen 2, then become garbage there when they expire, and are only reclaimed by a full collection. Remedies: store raw values or smaller objects in the cache, cap its size with `SizeLimit`, keep lifetimes either very short or long. `GC.Collect()` breaks the GC's own tuning and makes the problem worse.
+
+  - title: Native AOT and JSON
+    question: |
+      To speed up cold start, you publish a Minimal API with Native AOT. During publishing you get a "may be incompatible with AOT" warning for the line `JsonSerializer.Serialize(order)`, and at run time that line throws an `InvalidOperationException` saying reflection-based serialization is disabled.
+
+      What is the right fix?
+    options:
+      - Suppress the warning with `<NoWarn>`; reflection still works at run time.
+      - 'Define a `JsonSerializerContext` marked with `[JsonSerializable(typeof(Order))]` and pass it to the serializer; the serialization code is generated at compile time.'
+      - Drop Native AOT and only turn on `PublishTrimmed`; trimming preserves reflection.
+      - Switch to Newtonsoft.Json.
+    why: |
+      Native AOT can't generate code at run time, and the trimmer may remove types that are only reached through reflection. That's why reflection-based serialization is off by default. The source generator (`partial class AppJsonContext : JsonSerializerContext` with `[JsonSerializable(typeof(Order))]` on it) writes the serialization code at compile time; it works with AOT and is faster too. Suppressing the warning hides the bug. Trimming has the same problem. Newtonsoft.Json relies entirely on reflection.
