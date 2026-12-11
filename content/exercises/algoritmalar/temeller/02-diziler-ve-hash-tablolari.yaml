@@ -1,0 +1,149 @@
+# Verimlilik denetimleri süre ölçmez: setup'taki __trackReads diziye yapılan okumaları sayar.
+exercises:
+  - section: Hash tabloları
+    title: Bileşik anahtar
+    language: typescript
+    instructions: |
+      `distinctPoints(points)` kaç **farklı** nokta olduğunu döndürmeli. Mevcut kod her noktayı sayıyor: `Set` dizileri içeriğe göre değil **kimliğe** göre karşılaştırır, bu yüzden `[1, 2]` ile başka bir `[1, 2]` iki ayrı anahtardır.
+
+      Noktayı dizgiye çevirip anahtar olarak kullan. Ayraç seçimine dikkat: `(1, 23)` ile `(12, 3)` aynı anahtara düşmemeli.
+    starter: |
+      function distinctPoints(points: [number, number][]): number {
+        const seen = new Set<[number, number]>();
+        for (const point of points) seen.add(point);
+        return seen.size;
+      }
+
+      console.log(distinctPoints([[1, 2], [1, 2], [3, 4]])); // 2
+    solution: |
+      function distinctPoints(points: [number, number][]): number {
+        // Diziler kimliğe göre karşılaştırılır; içerik eşitliği için değer tipinde bir anahtar gerekir.
+        const seen = new Set<string>();
+        for (const [x, y] of points) seen.add(`${x},${y}`);
+        return seen.size;
+      }
+
+      console.log(distinctPoints([[1, 2], [1, 2], [3, 4]])); // 2
+    checks:
+      - name: Aynı nokta bir kez sayılıyor
+        test: distinctPoints([[1, 2], [1, 2], [3, 4]]) === 2
+      - name: Negatif koordinatlar
+        test: distinctPoints([[-1, 2], [1, -2], [-1, 2]]) === 2
+      - name: Ayraç anahtarları karıştırmıyor
+        test: distinctPoints([[1, 23], [12, 3]]) === 2
+      - name: Boş girdi
+        test: distinctPoints([]) === 0
+    hints:
+      - 'Şablon dizgi kullan: `` `${x},${y}` ``.'
+      - Ayraçsız `` `${x}${y}` `` yazarsan `(1, 23)` ve `(12, 3)` ikisi de `"123"` olur.
+
+  - section: Hash tablosunun çözdüğü üç soru
+    title: İlk tekrarsız karakter
+    language: typescript
+    instructions: |
+      `firstUnique(s)`, dizgide **yalnızca bir kez** geçen ilk karakterin indeksini döndürmeli; yoksa `-1`.
+
+      Her karakter için dizginin geri kalanını taramak O(n²) olur. Bunun yerine iki geçiş yap: önce bir **frekans tablosu** kur, sonra dizgiyi baştan gezip sayısı 1 olan ilk karakteri bul.
+    starter: |
+      function firstUnique(s: string): number {
+        return -1;
+      }
+
+      console.log(firstUnique('zirvezirveyol')); // 10
+    solution: |
+      function firstUnique(s: string): number {
+        const counts = new Map<string, number>();
+        for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+
+        for (let i = 0; i < s.length; i++) {
+          if (counts.get(s[i]) === 1) return i;
+        }
+        return -1;
+      }
+
+      console.log(firstUnique('zirvezirveyol')); // 10
+    checks:
+      - name: Örnekteki indeks doğru
+        test: firstUnique('zirvezirveyol') === 10
+      - name: İlk karakter tekrarsızsa 0
+        test: firstUnique('abcab') === 2 && firstUnique('x') === 0
+      - name: Tekrarsız karakter yoksa -1
+        test: firstUnique('aabb') === -1 && firstUnique('') === -1
+    hints:
+      - '`counts.set(ch, (counts.get(ch) ?? 0) + 1)` ile say.'
+      - İkinci geçişte sırayı korumak için Map'i değil dizgiyi gez.
+
+  - section: Hash tablosunun çözdüğü üç soru
+    title: Toplamı hedefe eşit çiftleri say
+    language: typescript
+    instructions: |
+      `countPairs(nums, target)`, `i < j` ve `nums[i] + nums[j] === target` olan **indeks çiftlerinin** sayısını döndürmeli. Aynı değer birden çok kez geçebilir: `[3, 3, 3]` ve `6` için yanıt 3'tür.
+
+      Mevcut kod doğru ama bütün çiftleri deniyor: O(n²). Diziyi **tek geçişte** çöz: her eleman için tamamlayıcısının (`target - x`) şimdiye kadar **kaç kez** görüldüğünü bir tabloda tut. Denetimler dizi okumalarını sayar.
+    starter: |
+      function countPairs(nums: number[], target: number): number {
+        let count = 0;
+        for (let i = 0; i < nums.length; i++) {
+          for (let j = i + 1; j < nums.length; j++) {
+            if (nums[i] + nums[j] === target) count++;
+          }
+        }
+        return count;
+      }
+
+      console.log(countPairs([1, 5, 7, -1, 5], 6)); // 3
+    solution: |
+      function countPairs(nums: number[], target: number): number {
+        // Değer -> şimdiye kadar kaç kez görüldüğü. Her x, solundaki bütün tamamlayıcılarla çift oluşturur.
+        const seen = new Map<number, number>();
+        let count = 0;
+        for (const x of nums) {
+          count += seen.get(target - x) ?? 0;
+          seen.set(x, (seen.get(x) ?? 0) + 1);
+        }
+        return count;
+      }
+
+      console.log(countPairs([1, 5, 7, -1, 5], 6)); // 3
+    setup: |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: countPairs([1, 5, 7, -1, 5], 6) === 3
+      - name: Tekrar eden değerler
+        test: countPairs([3, 3, 3], 6) === 3 && countPairs([2, 2], 4) === 1
+      - name: Çift yoksa 0
+        test: countPairs([1, 2], 10) === 0 && countPairs([], 0) === 0
+      - name: Dizi tek geçişte işleniyor
+        test: |-
+          (() => {
+            const tracked = __trackReads(Array.from({ length: 2000 }, (_, i) => i % 100));
+            const result = countPairs(tracked.array, 99);
+            return result === 20000 && tracked.counter.reads <= 2 * 2000 + 10;
+          })()
+    hints:
+      - '`x` için aranan değer `target - x`. O değer şimdiye kadar `k` kez görüldüyse `x`, `k` yeni çift oluşturur.'
+      - Önce sayacı artır (`count += ...`), sonra `x`'i tabloya ekle; tersini yaparsan `x` kendisiyle eşleşir.
+
+  - section: Hash tablosu ne zaman yetmez
+    type: choice
+    title: Fiyat aralığı sorgusu
+    question: |
+      Bir mağazada ürünler sık sık eklenip çıkarılıyor. Sık yapılan sorgu: **"Fiyatı 100 ile 200 TL arasındaki ürünleri fiyat sırasıyla listele."** Ürünleri hangi yapıda tutmak en uygun?
+    options:
+      - Fiyattan ürünlere bir hash tablosu (`Map`); sorguda bütün anahtarları gezmek
+      - Fiyata göre sıralı tutan dengeli bir ağaç (C#'ta `SortedSet` / `SortedDictionary`)
+      - Fiyata göre bir min-heap (`PriorityQueue`)
+      - Sırasız bir dizi; her sorguda süzüp sıralamak
+    answer: 2
+    why: |
+      Hash tablosu anahtarları sıralı tutmaz; aralık sorgusu bütün tabloyu gezmeyi gerektirir (O(n)). Heap yalnızca **tepeyi** garanti eder; aralığı sıralı veremez. Dengeli ağaçta ekleme ve silme O(log n)'dir; aralığın başlangıcını O(log n)'de bulup `k` sonucu sırayla verir: O(log n + k). Sıralı dolaşma, en küçük/en büyük ve aralık soruları dengeli ağacın işidir.

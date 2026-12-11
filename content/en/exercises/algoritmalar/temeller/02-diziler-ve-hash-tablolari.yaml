@@ -1,0 +1,74 @@
+exercises:
+  - title: A composite key
+    instructions: |
+      `distinctPoints(points)` should return how many **distinct** points there are. The current code counts every point: a `Set` compares arrays by **identity**, not by content, so `[1, 2]` and another `[1, 2]` are two separate keys.
+
+      Turn the point into a string and use that as the key. Mind the separator: `(1, 23)` and `(12, 3)` must not end up with the same key.
+    checks:
+      - The same point is counted once
+      - Negative coordinates
+      - The separator keeps keys apart
+      - Empty input
+    hints:
+      - 'Use a template string: `` `${x},${y}` ``.'
+      - Without a separator, `` `${x}${y}` `` turns both `(1, 23)` and `(12, 3)` into `"123"`.
+    solution: |
+      function distinctPoints(points: [number, number][]): number {
+        // Arrays are compared by identity; content equality needs a key of a value type.
+        const seen = new Set<string>();
+        for (const [x, y] of points) seen.add(`${x},${y}`);
+        return seen.size;
+      }
+
+      console.log(distinctPoints([[1, 2], [1, 2], [3, 4]])); // 2
+
+  - title: First unique character
+    instructions: |
+      `firstUnique(s)` should return the index of the first character that appears **only once** in the string, or `-1` if there is none.
+
+      Scanning the rest of the string for every character would be O(n²). Make two passes instead: first build a **frequency table**, then walk the string from the start and find the first character whose count is 1.
+    checks:
+      - The index in the example is correct
+      - 0 when the first character is unique
+      - -1 when there is no unique character
+    hints:
+      - 'Count with `counts.set(ch, (counts.get(ch) ?? 0) + 1)`.'
+      - In the second pass, walk the string rather than the Map to keep the order.
+
+  - title: Count pairs that add up to the target
+    instructions: |
+      `countPairs(nums, target)` should return the number of **index pairs** with `i < j` and `nums[i] + nums[j] === target`. The same value may appear more than once: for `[3, 3, 3]` and `6` the answer is 3.
+
+      The current code is correct but tries every pair: O(n²). Solve it in **a single pass**: for each element, keep in a table **how many times** its complement (`target - x`) has been seen so far. The checks count array reads.
+    checks:
+      - The example's result is correct
+      - Repeated values
+      - 0 when there are no pairs
+      - The array is processed in a single pass
+    hints:
+      - 'The value you need for `x` is `target - x`. If that value has been seen `k` times so far, `x` makes `k` new pairs.'
+      - Increase the counter first (`count += ...`), then add `x` to the table; the other way round, `x` pairs with itself.
+    solution: |
+      function countPairs(nums: number[], target: number): number {
+        // Value -> how many times it has been seen so far. Each x pairs with every complement to its left.
+        const seen = new Map<number, number>();
+        let count = 0;
+        for (const x of nums) {
+          count += seen.get(target - x) ?? 0;
+          seen.set(x, (seen.get(x) ?? 0) + 1);
+        }
+        return count;
+      }
+
+      console.log(countPairs([1, 5, 7, -1, 5], 6)); // 3
+
+  - title: A price range query
+    question: |
+      In a shop, products are added and removed frequently. A common query is: **"List the products priced between 100 and 200, in order of price."** Which structure is best for keeping the products?
+    options:
+      - A hash table (`Map`) from price to products; walk every key for the query
+      - A balanced tree that keeps prices sorted (`SortedSet` / `SortedDictionary` in C#)
+      - A min-heap by price (`PriorityQueue`)
+      - An unsorted array; filter and sort on every query
+    why: |
+      A hash table doesn't keep keys in order; a range query has to walk the whole table (O(n)). A heap only guarantees the **top**; it can't give a range in order. In a balanced tree, inserts and deletes are O(log n); it finds the start of the range in O(log n) and yields the `k` results in order: O(log n + k). Sorted traversal, minimum/maximum and range questions are the job of a balanced tree.

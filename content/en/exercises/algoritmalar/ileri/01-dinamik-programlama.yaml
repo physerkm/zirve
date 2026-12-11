@@ -1,0 +1,83 @@
+exercises:
+  - title: Does storing always help?
+    question: |
+      In which of the following recursive solutions does storing intermediate results (memoization) **not** improve the running time?
+    options:
+      - The `n`th Fibonacci number
+      - The number of paths in a grid from the top left to the bottom right, moving only right and down
+      - Sorting an array with merge sort
+      - Making an amount with the fewest coins
+    why: |
+      For DP to help, subproblems must **overlap**. Merge sort splits the array into two disjoint halves; the same subarray is never sorted a second time, so there is no repetition to store: this is divide and conquer. In Fibonacci, `fib(n-2)` is needed by both `fib(n)` and `fib(n-1)`; in the grid and the coins too, the same cell or amount is computed again and again along many paths.
+
+  - title: Paths in a grid with obstacles
+    instructions: |
+      `countPaths(grid)` should return how many different paths lead from the top-left cell to the bottom-right cell, moving only **right** and **down**. Cells with `1` are obstacles.
+
+      The current code is a correct brute-force recursion but exponential: `paths(r, c)` is called hundreds of times for the same cell. The state is already defined (the number of paths from `(r, c)` to the target); go **top down**: store each cell's result the first time it is computed and return it from there on later calls. The checks count row reads on a 10×10 grid.
+    checks:
+      - The example's result is correct
+      - 0 when the start or the target is blocked
+      - A single cell
+      - Each cell is computed once
+    hints:
+      - Use a `Map<string, number>` with the key `` `${r},${c}` ``, or keep an array of size `rows × cols`.
+      - Look at the stored result **before** reading the grid; save the result you computed before returning it.
+
+  - title: The cost of the knapsack
+    question: |
+      A knapsack problem has `n = 100` items and capacity `W = 10,000`. The state is `(i, remainingCapacity)`; at each state there are two choices: take item `i` or don't. If results are stored, what is the time complexity?
+    options:
+      - O(2ⁿ), i.e. around 2¹⁰⁰
+      - O(n · W), i.e. around 10⁶
+      - O(n²)
+      - O(W²)
+    why: |
+      Time = **number of states × cost of the transition per state**. There are `(n + 1) × (W + 1)` ≈ 10⁶ states, and each transition is just two options: O(1). Total O(n · W). Without storing, a recursion that branches in two at every item would be O(2ⁿ); that is exactly what DP buys you.
+
+  - title: The cheapest tickets
+    instructions: |
+      The days you will travel during the year are given in ascending order in `days` (between 1 and 365). The ticket options are `costs`: a **1-day**, **7-day** and **30-day** pass. A 7-day pass covers 7 consecutive days starting on the day it is bought. `minTicketCost(days, costs)` should return the lowest cost of covering every travel day.
+
+      A greedy choice goes wrong; use DP. State: `best[d]` = the lowest cost of covering every travel day up to and including day `d`. If it isn't a travel day, `best[d] = best[d - 1]`; if it is, the cheapest of three options: a 1-, 7- or 30-day pass ending today.
+    checks:
+      - The example's result is correct
+      - A case where the 30-day pass pays off
+      - Picks a longer pass when it is cheaper than a single day
+      - 0 when there is no travel
+    hints:
+      - 'Make the `best` array of size `lastDay + 1`; `best[0] = 0`.'
+      - 'A 7-day pass covers day `d - 6` to day `d`; the cost before that is `best[Math.max(0, d - 7)]`.'
+    solution: |
+      function minTicketCost(days: number[], costs: [number, number, number]): number {
+        if (days.length === 0) return 0;
+        const lastDay = days[days.length - 1];
+        const travel = new Set(days);
+        // best[d]: the lowest cost of covering every travel day up to and including day d.
+        const best = new Array<number>(lastDay + 1).fill(0);
+        for (let d = 1; d <= lastDay; d++) {
+          if (!travel.has(d)) {
+            best[d] = best[d - 1];
+            continue;
+          }
+          best[d] = Math.min(
+            best[d - 1] + costs[0],
+            best[Math.max(0, d - 7)] + costs[1],
+            best[Math.max(0, d - 30)] + costs[2],
+          );
+        }
+        return best[lastDay];
+      }
+
+      console.log(minTicketCost([1, 4, 6, 7, 8, 20], [2, 7, 15])); // 11
+
+  - title: Defining the state and where the answer is
+    question: |
+      For the longest increasing subsequence, the state is defined as: `lis(i)` = the length of the longest increasing subsequence **ending at element `i`**. Why is the answer the largest of all `lis(i)` values rather than `lis(n - 1)`?
+    options:
+      - The longest increasing subsequence doesn't have to end at the last element; for `[1, 2, 3, 0]`, `lis(3) = 1` but the answer is `3`.
+      - Because `lis(n - 1)` is always `1`.
+      - Because the table is filled from the end to the start.
+      - Only for performance; `lis(n - 1)` gives the right answer too.
+    why: |
+      The "**ending at** `i`" definition makes the transition possible (look at every earlier `j` with `nums[j] < nums[i]` and extend the best of them), but it doesn't guarantee the answer is at the last position. That is why **where** the answer is is a separate step of the five-step method. With definitions like "the first `i` elements" the answer is at the last position; with "ending at `i`" it is the best over all positions.

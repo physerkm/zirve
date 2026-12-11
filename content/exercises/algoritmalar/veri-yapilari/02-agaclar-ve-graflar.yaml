@@ -1,0 +1,187 @@
+# TreeNode setup'ta tanımlıdır (tipi editörün global bildirimlerinden gelir). __tree([1, 2, null, 3]) ağacı
+# seviye sırasıyla kurar; null eksik çocuktur.
+exercises:
+  - section: İkili ağaç
+    title: En küçük derinlik
+    language: typescript
+    instructions: |
+      `minDepth(root)` kökten **en yakın yaprağa** kadar olan yoldaki düğüm sayısını döndürmeli (boş ağaç için `0`). Yaprak, hiç çocuğu olmayan düğümdür.
+
+      Mevcut kod `maxDepth`'i `Math.min` ile çevirmiş ve bir tuzağa düşüyor: yalnızca sol çocuğu olan bir kökte boş sağ alt ağaç `0` döndürür ve kök yaprak sanılır. Tek çocuklu düğümü ayrıca ele al.
+
+      `TreeNode` hazır tanımlı: `new TreeNode(val, left, right)`.
+    starter: |
+      function minDepth(root: TreeNode | null): number {
+        if (root === null) return 0;
+        return 1 + Math.min(minDepth(root.left), minDepth(root.right));
+      }
+    solution: |
+      function minDepth(root: TreeNode | null): number {
+        if (root === null) return 0;
+        // Tek çocuklu düğüm yaprak değildir: yanıt yalnızca var olan çocuktan gelir.
+        if (root.left === null) return 1 + minDepth(root.right);
+        if (root.right === null) return 1 + minDepth(root.left);
+        return 1 + Math.min(minDepth(root.left), minDepth(root.right));
+      }
+    setup: &tree-helpers |
+      class TreeNode {
+        constructor(val = 0, left = null, right = null) {
+          this.val = val;
+          this.left = left;
+          this.right = right;
+        }
+      }
+      function __tree(values) {
+        if (values.length === 0 || values[0] === null) return null;
+        const root = new TreeNode(values[0]);
+        const queue = [root];
+        let i = 1;
+        for (let head = 0; head < queue.length && i < values.length; head++) {
+          const node = queue[head];
+          if (i < values.length && values[i] !== null) queue.push((node.left = new TreeNode(values[i])));
+          i++;
+          if (i < values.length && values[i] !== null) queue.push((node.right = new TreeNode(values[i])));
+          i++;
+        }
+        return root;
+      }
+      function __countingBst(low, high, counter) {
+        if (low > high) return null;
+        const mid = (low + high) >> 1;
+        const node = new TreeNode(mid, __countingBst(low, mid - 1, counter), __countingBst(mid + 1, high, counter));
+        return new Proxy(node, {
+          get(target, key, receiver) {
+            if (key === 'val') counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+      }
+    checks:
+      - name: Dengeli ağaç
+        test: minDepth(__tree([3, 9, 20, null, null, 15, 7])) === 2
+      - name: Tek çocuklu kök yaprak sayılmıyor
+        test: minDepth(__tree([1, 2])) === 2
+      - name: Tek dala dönmüş ağaç
+        test: minDepth(__tree([1, null, 2, null, 3, null, 4])) === 4
+      - name: Boş ağaç ve tek düğüm
+        test: minDepth(null) === 0 && minDepth(__tree([5])) === 1
+    hints:
+      - Sol çocuk yoksa yanıt `1 + minDepth(root.right)`; sağ çocuk yoksa simetriği.
+      - Alternatif olarak BFS kullanabilirsin; karşılaştığın ilk yaprağın seviyesi yanıttır ve ağacın geri kalanını gezmen gerekmez.
+
+  - section: İkili arama ağacı (BST)
+    title: Aralıktaki değerlerin toplamı
+    language: typescript
+    instructions: |
+      `rangeSum(root, low, high)`, bir ikili arama ağacında `low ≤ val ≤ high` olan değerlerin toplamını döndürmeli.
+
+      Mevcut kod doğru ama bütün ağacı geziyor. BST özelliğinden yararlan: `val < low` ise sol alt ağaçtaki her değer de küçüktür, oraya inme; `val > high` ise sağa inme. Denetimler 1023 düğümlü bir ağaçta ziyaret edilen düğümleri sayar.
+    starter: |
+      function rangeSum(root: TreeNode | null, low: number, high: number): number {
+        if (root === null) return 0;
+        const own = low <= root.val && root.val <= high ? root.val : 0;
+        return own + rangeSum(root.left, low, high) + rangeSum(root.right, low, high);
+      }
+    solution: |
+      function rangeSum(root: TreeNode | null, low: number, high: number): number {
+        if (root === null) return 0;
+        // Düğüm aralığın solundaysa sol alt ağacı da öyledir; yalnızca sağa bak (ve tersi).
+        if (root.val < low) return rangeSum(root.right, low, high);
+        if (root.val > high) return rangeSum(root.left, low, high);
+        return root.val + rangeSum(root.left, low, high) + rangeSum(root.right, low, high);
+      }
+    setup: *tree-helpers
+    checks:
+      - name: Küçük ağaçta doğru toplam
+        test: rangeSum(__tree([10, 5, 15, 3, 7, null, 18]), 7, 15) === 32
+      - name: Aralık dışı ve boş ağaç
+        test: rangeSum(__tree([10, 5, 15]), 20, 30) === 0 && rangeSum(null, 1, 2) === 0
+      - name: Gereksiz alt ağaçlara inilmiyor
+        test: |-
+          (() => {
+            const counter = { reads: 0 };
+            const root = __countingBst(1, 1023, counter);
+            return rangeSum(root, 500, 505) === 3015 && counter.reads <= 200;
+          })()
+    hints:
+      - '`root.val < low` ise yanıt tamamen sağ alt ağaçtadır: `return rangeSum(root.right, low, high)`.'
+      - Değer aralıktaysa iki tarafa da inmek gerekir.
+
+  - section: Heap (öncelik kuyruğu)
+    type: choice
+    title: Akıştaki en büyük 100 değer
+    question: |
+      Bir log akışından **10⁹** sayı geliyor ve sonunda **en büyük 100** sayı isteniyor. Bütün sayıları bellekte tutacak yer yok. En uygun yaklaşım hangisi?
+    options:
+      - Hepsini bir diziye toplayıp sıralamak
+      - Boyutu 100 olan bir **min-heap** tutmak; yeni sayı tepeden büyükse tepeyi çıkarıp onu eklemek
+      - Bütün sayıları bir **max-heap**'e ekleyip sonunda 100 kez çekmek
+      - Sayıları bir hash tablosunda saymak
+    answer: 2
+    why: |
+      Min-heap'in tepesi, şimdiye kadarki en büyük 100 sayının **en küçüğüdür**: yeni sayı ondan küçükse ilk 100'e giremez ve atılır. Zaman O(n log k), bellek O(k) = 100 eleman. Sıralamak ve max-heap ikisi de bütün sayıları (O(n) bellek) tutmayı gerektirir; hash tablosu sıra bilgisi vermez.
+
+  - section: Graflar
+    title: En az kenarla yol
+    language: typescript
+    instructions: |
+      `shortestPath(n, edges, start, end)` düğümleri `0..n-1` olan **yönsüz** ve ağırlıksız bir grafta `start`'tan `end`'e giden en kısa yolun **kenar sayısını** döndürmeli; ulaşılamıyorsa `-1`.
+
+      Önce komşuluk listesini kur, sonra BFS yap. BFS bir düğüme ilk ulaştığında en kısa yoldan ulaşmıştır. Grafta döngü olabilir: düğümleri kuyruğa **eklerken** ziyaret edildi diye işaretle. Kuyrukta `shift()` yerine bir baş indeksi kullan.
+    starter: |
+      function shortestPath(n: number, edges: [number, number][], start: number, end: number): number {
+        return -1;
+      }
+
+      console.log(shortestPath(5, [[0, 1], [1, 2], [0, 3], [3, 4], [4, 2]], 0, 2)); // 2
+    solution: |
+      function shortestPath(n: number, edges: [number, number][], start: number, end: number): number {
+        const graph: number[][] = Array.from({ length: n }, () => []);
+        for (const [a, b] of edges) {
+          graph[a].push(b);
+          graph[b].push(a);
+        }
+
+        const distance = new Array<number>(n).fill(-1);
+        distance[start] = 0;
+        const queue = [start];
+        for (let head = 0; head < queue.length; head++) {
+          const node = queue[head];
+          if (node === end) return distance[node];
+          for (const next of graph[node]) {
+            if (distance[next] === -1) {
+              distance[next] = distance[node] + 1; // eklerken işaretle
+              queue.push(next);
+            }
+          }
+        }
+        return -1;
+      }
+
+      console.log(shortestPath(5, [[0, 1], [1, 2], [0, 3], [3, 4], [4, 2]], 0, 2)); // 2
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: shortestPath(5, [[0, 1], [1, 2], [0, 3], [3, 4], [4, 2]], 0, 2) === 2
+      - name: Döngülü grafta takılmıyor
+        test: shortestPath(4, [[0, 1], [1, 2], [2, 0], [2, 3]], 0, 3) === 2
+      - name: Ulaşılamıyorsa -1
+        test: shortestPath(4, [[0, 1], [2, 3]], 0, 3) === -1
+      - name: Başlangıç ve hedef aynıysa 0
+        test: shortestPath(3, [[0, 1]], 2, 2) === 0
+    hints:
+      - '`const graph: number[][] = Array.from({ length: n }, () => []);` ve her kenarı iki yöne ekle.'
+      - '`distance` dizisi hem ziyaret işareti (`-1` değilse ziyaret edildi) hem de uzaklık olarak kullanılabilir.'
+
+  - section: DFS mi, BFS mi?
+    type: choice
+    title: Farklı uzunluktaki yollar
+    question: |
+      Şehirler arasındaki yolların uzunlukları farklı (kilometre olarak veriliyor). İki şehir arasındaki **en kısa mesafe** isteniyor. Hangi yöntem doğru?
+    options:
+      - BFS; hedefe ilk ulaşıldığında durmak
+      - DFS ile bütün yolları deneyip en kısasını seçmek
+      - Dijkstra algoritması (öncelik kuyruğuyla)
+      - Topolojik sıralama
+    answer: 3
+    why: |
+      BFS'in "ilk ulaştığım yol en kısadır" garantisi yalnızca kenarlar eşit ağırlıktayken geçerlidir; BFS **kenar sayısını** en aza indirir, mesafeyi değil. DFS ile bütün yolları denemek üstel zamandır. Topolojik sıralama yalnızca yönlü ve döngüsüz graflarda tanımlıdır. Ağırlıklar negatif değilse doğru araç, her adımda en yakın keşfedilmemiş düğümü heap'ten çeken Dijkstra'dır: O((V + E) log V).

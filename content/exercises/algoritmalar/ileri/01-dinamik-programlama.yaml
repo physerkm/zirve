@@ -1,0 +1,167 @@
+# Verimlilik denetimi süre ölçmez: setup'taki __trackReads ızgaranın satırlarına yapılan okumaları sayar.
+exercises:
+  - section: DP ne zaman işe yarar
+    type: choice
+    title: Saklamak her zaman işe yarar mı?
+    question: |
+      Aşağıdaki özyinelemeli çözümlerin hangisinde ara sonuçları saklamak (memoization) çalışma süresini **iyileştirmez**?
+    options:
+      - '`n`. Fibonacci sayısı'
+      - Izgarada sol üstten sağ alta, yalnızca sağa ve aşağı giden yolların sayısı
+      - Merge sort ile bir diziyi sıralamak
+      - Bir tutarı en az sayıda bozuk parayla oluşturmak
+    answer: 3
+    why: |
+      DP'nin işe yaraması için alt problemlerin **örtüşmesi** gerekir. Merge sort diziyi iki ayrık yarıya böler; aynı alt dizi ikinci kez hiç sıralanmaz, bu yüzden saklanacak tekrar yoktur: bu böl ve yönettir. Fibonacci'de `fib(n-2)` hem `fib(n)` hem `fib(n-1)` tarafından istenir; ızgarada ve bozuk parada da aynı hücre ya da tutar birçok yoldan tekrar tekrar hesaplanır.
+
+  - section: Beş adımlı yöntem
+    title: Engelli ızgarada yollar
+    language: typescript
+    instructions: |
+      `countPaths(grid)` sol üst hücreden sağ alt hücreye, yalnızca **sağa** ve **aşağı** giderek kaç farklı yol olduğunu döndürmeli. `1` olan hücreler engeldir.
+
+      Mevcut kod doğru bir kaba kuvvet özyinelemedir ama üsteldir: `paths(r, c)` aynı hücre için yüzlerce kez çağrılır. Durum zaten tanımlı (`(r, c)`'den hedefe giden yol sayısı); **yukarıdan aşağı** git: her hücrenin sonucunu ilk hesaplandığında sakla ve sonraki çağrılarda oradan döndür. Denetimler 10×10 ızgarada satır okumalarını sayar.
+    starter: |
+      function countPaths(grid: number[][]): number {
+        const rows = grid.length;
+        const cols = grid[0].length;
+
+        function paths(r: number, c: number): number {
+          if (r >= rows || c >= cols || grid[r][c] === 1) return 0;
+          if (r === rows - 1 && c === cols - 1) return 1;
+          return paths(r + 1, c) + paths(r, c + 1);
+        }
+
+        return paths(0, 0);
+      }
+
+      console.log(countPaths([[0, 0, 0], [0, 1, 0], [0, 0, 0]])); // 2
+    solution: |
+      function countPaths(grid: number[][]): number {
+        const rows = grid.length;
+        const cols = grid[0].length;
+        const memo = new Map<string, number>();
+
+        function paths(r: number, c: number): number {
+          if (r >= rows || c >= cols) return 0;
+          const key = `${r},${c}`;
+          const known = memo.get(key);
+          if (known !== undefined) return known;
+
+          let result: number;
+          if (grid[r][c] === 1) result = 0;
+          else if (r === rows - 1 && c === cols - 1) result = 1;
+          else result = paths(r + 1, c) + paths(r, c + 1);
+
+          memo.set(key, result);
+          return result;
+        }
+
+        return paths(0, 0);
+      }
+
+      console.log(countPaths([[0, 0, 0], [0, 1, 0], [0, 0, 0]])); // 2
+    setup: |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: countPaths([[0, 0, 0], [0, 1, 0], [0, 0, 0]]) === 2
+      - name: Başlangıç ya da hedef engelliyse 0
+        test: countPaths([[1, 0], [0, 0]]) === 0 && countPaths([[0, 0], [0, 1]]) === 0
+      - name: Tek hücre
+        test: countPaths([[0]]) === 1
+      - name: Her hücre bir kez hesaplanıyor
+        test: |-
+          (() => {
+            const tracked = __trackReads(Array.from({ length: 10 }, () => new Array(10).fill(0)));
+            const result = countPaths(tracked.array);
+            return result === 48620 && tracked.counter.reads <= 5 * 100;
+          })()
+    hints:
+      - Bir `Map<string, number>` ile `` `${r},${c}` `` anahtarını kullan ya da `rows × cols` boyutunda bir dizi tut.
+      - Saklanmış sonuca, ızgarayı okumadan **önce** bak; hesapladığın sonucu döndürmeden önce kaydet.
+
+  - section: Karmaşıklık nasıl hesaplanır
+    type: choice
+    title: Sırt çantasının maliyeti
+    question: |
+      Sırt çantası probleminde `n = 100` eşya ve `W = 10 000` kapasite var. Durum `(i, kalanKapasite)`; her durumda iki seçim yapılıyor: `i`. eşyayı al ya da alma. Sonuçlar saklanıyorsa zaman karmaşıklığı nedir?
+    options:
+      - O(2ⁿ), yani 2¹⁰⁰ civarı
+      - O(n · W), yani 10⁶ civarı
+      - O(n²)
+      - O(W²)
+    answer: 2
+    why: |
+      Zaman = **durum sayısı × durum başına geçiş maliyeti**. Durum sayısı `(n + 1) × (W + 1)` ≈ 10⁶, her geçiş iki seçenekten ibaret: O(1). Toplam O(n · W). Saklama olmadan her eşyada iki dala ayrılan özyineleme O(2ⁿ) olurdu; DP'nin kazandırdığı tam olarak budur.
+
+  - section: Tipik kalıplar
+    title: En ucuz biletler
+    language: typescript
+    instructions: |
+      Yıl içinde seyahat edeceğin günler `days` dizisinde artan sırayla veriliyor (1 ile 365 arası). Bilet seçenekleri `costs`: **1 günlük**, **7 günlük** ve **30 günlük** geçiş. 7 günlük geçiş, alındığı gün dahil art arda 7 günü kapsar. `minTicketCost(days, costs)` bütün seyahat günlerini kapsamanın en düşük maliyetini döndürmeli.
+
+      Açgözlü seçim yanılır; DP kullan. Durum: `best[d]` = `d`. güne kadar (dahil) bütün seyahat günlerini kapsamanın en düşük maliyeti. Seyahat günü değilse `best[d] = best[d - 1]`; seyahat günüyse üç seçenekten en ucuzu: bugün biten 1, 7 ya da 30 günlük bir geçiş.
+    starter: |
+      function minTicketCost(days: number[], costs: [number, number, number]): number {
+        return days.length * costs[0];
+      }
+
+      console.log(minTicketCost([1, 4, 6, 7, 8, 20], [2, 7, 15])); // 11
+    solution: |
+      function minTicketCost(days: number[], costs: [number, number, number]): number {
+        if (days.length === 0) return 0;
+        const lastDay = days[days.length - 1];
+        const travel = new Set(days);
+        // best[d]: d. güne kadar (dahil) bütün seyahat günlerini kapsamanın en düşük maliyeti.
+        const best = new Array<number>(lastDay + 1).fill(0);
+        for (let d = 1; d <= lastDay; d++) {
+          if (!travel.has(d)) {
+            best[d] = best[d - 1];
+            continue;
+          }
+          best[d] = Math.min(
+            best[d - 1] + costs[0],
+            best[Math.max(0, d - 7)] + costs[1],
+            best[Math.max(0, d - 30)] + costs[2],
+          );
+        }
+        return best[lastDay];
+      }
+
+      console.log(minTicketCost([1, 4, 6, 7, 8, 20], [2, 7, 15])); // 11
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: minTicketCost([1, 4, 6, 7, 8, 20], [2, 7, 15]) === 11
+      - name: 30 günlük geçişin işe yaradığı durum
+        test: minTicketCost([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 31], [2, 7, 15]) === 17
+      - name: Uzun geçiş tek günden ucuzsa onu seçiyor
+        test: minTicketCost([5], [7, 2, 15]) === 2
+      - name: Seyahat yoksa 0
+        test: minTicketCost([], [2, 7, 15]) === 0
+    hints:
+      - '`best` dizisini `lastDay + 1` boyutunda aç; `best[0] = 0`.'
+      - '7 günlük geçiş `d - 6`. günden `d`. güne kadarı kapsar; ondan öncesinin maliyeti `best[Math.max(0, d - 7)]`.'
+
+  - section: Tipik kalıplar
+    type: choice
+    title: Durumun tanımı ve yanıtın yeri
+    question: |
+      En uzun artan alt dizi için durum şöyle tanımlanıyor: `lis(i)` = **`i`. elemanla biten** en uzun artan alt dizinin uzunluğu. Yanıt neden `lis(n - 1)` değil de bütün `lis(i)` değerlerinin en büyüğüdür?
+    options:
+      - En uzun artan alt dizinin son elemanla bitmesi gerekmez; örneğin `[1, 2, 3, 0]` için `lis(3) = 1` ama yanıt `3`.
+      - '`lis(n - 1)` her zaman `1` olduğu için.'
+      - Tablo sondan başa doldurulduğu için.
+      - Yalnızca performans için; `lis(n - 1)` da doğru yanıtı verir.
+    answer: 1
+    why: |
+      "`i` ile **biten**" tanımı geçişi yazmayı mümkün kılar (önceki her `j`'ye bakıp `nums[j] < nums[i]` olanların en iyisine eklemek), ama yanıtın son konumda olacağını garanti etmez. Bu yüzden yanıtın **nerede** olduğu, beş adımlı yöntemin ayrı bir adımıdır. "İlk `i` eleman" gibi tanımlarda yanıt son konumdadır; "`i` ile biten" tanımlarda bütün konumların en iyisidir.

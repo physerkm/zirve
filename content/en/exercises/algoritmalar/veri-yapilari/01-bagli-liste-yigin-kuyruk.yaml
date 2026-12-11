@@ -1,0 +1,105 @@
+exercises:
+  - title: Removing with a dummy node
+    instructions: |
+      `removeAll(head, value)` should remove every `value` node from the list and return the new head. The current code removes nodes in the middle but skips the ones **at the head**: removing the `7`s from `[7, 7, 1, 7]` leaves `[7, 7, 1]`.
+
+      Instead of writing a separate branch for the head, put a **dummy node** in front: then every real node has a predecessor and removal works the same way everywhere. Return `dummy.next` at the end.
+
+      `ListNode` is already defined: `new ListNode(val, next)`, with the fields `val` and `next`.
+    checks:
+      - Nodes in the middle are removed
+      - Nodes at the head are removed too
+      - null when the whole list is removed
+    hints:
+      - '`const dummy = new ListNode(0, head);` and `let current = dummy;`'
+      - The loop works through `current.next`; at the end it returns `dummy.next`, not `head`.
+    solution: |
+      function removeAll(head: ListNode | null, value: number): ListNode | null {
+        // Thanks to the dummy node, the head is just another "next node".
+        const dummy = new ListNode(0, head);
+        let current = dummy;
+        while (current.next !== null) {
+          if (current.next.val === value) current.next = current.next.next;
+          else current = current.next;
+        }
+        return dummy.next;
+      }
+
+  - title: The middle node
+    instructions: |
+      `middleNode(head)` should return the middle node of the list. If the number of nodes is even, return the **second** of the two middles: `3` for `[1, 2, 3, 4]`.
+
+      Counting the length first and then walking half of it also works, but go through the list in a single pass: let `slow` take one step and `fast` two. When `fast` reaches the end, `slow` is in the middle.
+    checks:
+      - An odd number of nodes
+      - The second middle with an even number of nodes
+      - A single node
+    hints:
+      - The condition `while (fast !== null && fast.next !== null)` stops correctly for both odd and even lengths.
+      - '`slow.next` can''t be `null` here; you can tell TypeScript so with `slow.next!`.'
+    solution: |
+      function middleNode(head: ListNode): ListNode {
+        let slow = head;
+        let fast: ListNode | null = head;
+        // slow takes a step as long as fast can take two.
+        while (fast !== null && fast.next !== null) {
+          slow = slow.next!;
+          fast = fast.next.next;
+        }
+        return slow;
+      }
+
+  - title: Stock span
+    instructions: |
+      For each day, `stockSpans(prices)` should return the number of consecutive days ending on that day whose price is **less than or equal to that day's price** (including the day itself).
+
+      `[100, 80, 60, 70, 60, 75, 85]` → `[1, 1, 1, 2, 1, 4, 6]`
+
+      Walking back for every day is O(n²) with rising prices. Use a **monotonic stack** instead: keep the indexes of days in the stack, with prices in decreasing order; pop those whose price is less than or equal to today's. The remaining top is the closest past day that was more expensive than today. The checks count array reads.
+    checks:
+      - The example's result is correct
+      - Equal prices count too
+      - Empty array
+      - Each day enters the stack once
+    hints:
+      - Keep indexes in the stack, not prices; the span is the difference between two indexes.
+      - '`while (stack.length > 0 && prices[top] <= price) stack.pop();` Then the span is `i + 1` if there is no top, otherwise `i - top`.'
+    solution: |
+      function stockSpans(prices: number[]): number[] {
+        const spans: number[] = [];
+        const stack: number[] = []; // indexes; prices strictly decreasing
+        for (let i = 0; i < prices.length; i++) {
+          const price = prices[i];
+          while (stack.length > 0 && prices[stack[stack.length - 1]] <= price) stack.pop();
+          // The day left on top is more expensive than today; if there is none, the whole past counts.
+          spans.push(stack.length === 0 ? i + 1 : i - stack[stack.length - 1]);
+          stack.push(i);
+        }
+        return spans;
+      }
+
+      console.log(stockSpans([100, 80, 60, 70, 60, 75, 85])); // [ 1, 1, 1, 2, 1, 4, 6 ]
+
+  - title: A slow BFS
+    question: |
+      ```typescript
+      const queue = [start];
+      while (queue.length > 0) {
+        const node = queue.shift()!;
+        for (const next of graph[node]) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push(next);
+          }
+        }
+      }
+      ```
+
+      This BFS runs much slower than expected on a wide graph with 10⁵ nodes. What is the most likely cause and fix?
+    options:
+      - '`visited` should be an array, not a `Set`.'
+      - '`shift()` moves every element on each call (O(n)); instead of removing elements, keep a head index.'
+      - BFS should be written recursively.
+      - Nodes should be marked when they are taken out of the queue, not when they are added.
+    why: |
+      In JavaScript `array.shift()` is O(n); while thousands of nodes wait in the queue, every removal shifts the whole array and the total cost approaches O(n²). Using the array without removing from it and reading with `for (let head = 0; head < queue.length; head++)` makes each removal O(1). Marking a node when it is **added** is correct; marking it when it is removed puts the same node into the queue many times.

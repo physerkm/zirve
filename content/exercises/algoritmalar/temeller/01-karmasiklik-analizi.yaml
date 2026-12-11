@@ -1,0 +1,107 @@
+# Verimlilik denetimleri süre ölçmez: setup'taki __trackReads diziye yapılan okumaları sayar.
+exercises:
+  - section: Sık görülen sınıflar
+    type: choice
+    title: Kısıtlar ne söylüyor?
+    question: |
+      Bir problemin kısıtlarında **`n ≤ 20`** yazıyor. Bu kısıt büyük olasılıkla ne anlatıyor?
+    options:
+      - Çözüm mutlaka O(n log n) olmalı.
+      - Üstel bir çözüm (bütün alt kümeleri ya da seçimleri denemek, geri izleme) kabul edilebilir.
+      - Çözüm O(1) olmalı; girdi çok küçük.
+      - Girdinin sıralı geldiği varsayılabilir.
+    answer: 2
+    why: |
+      Saniyede ~10⁸ basit işlem kuralıyla: 2²⁰ ≈ 10⁶, 2²⁰ · 20 ≈ 2 · 10⁷; rahatça sığar. Kısıt bu kadar küçükse soru çoğu zaman **geri izleme** ya da **bit maskesi** ister. Tersine, `n ≤ 10⁵` gördüğünüzde O(n²) (10¹⁰ işlem) geçmez; O(n log n) ya da O(n) aramalısınız.
+
+  - section: Koddan karmaşıklık okumak
+    title: Gizli maliyeti kaldır
+    language: typescript
+    instructions: |
+      `commonCount(a, b)`, `a`'daki elemanlardan kaçının `b`'de de bulunduğunu sayar (`a`'daki tekrarlar ayrı ayrı sayılır). Kod doğru, ama tek satırlık bir çağrı yüzünden **O(a · b)**: `b.includes` her seferinde `b`'yi baştan sona tarar.
+
+      Fonksiyonu **O(a + b)** yap: `b`'yi bir kez gez, sonra her aramayı sabit zamanda yap. Denetimler dizilere yapılan okumaları sayar; her diziyi en fazla bir kez gezmen gerekiyor.
+    starter: |
+      function commonCount(a: number[], b: number[]): number {
+        let count = 0;
+        for (const x of a) {
+          if (b.includes(x)) count++;
+        }
+        return count;
+      }
+
+      console.log(commonCount([1, 2, 2, 5], [2, 3, 5])); // 3
+    solution: |
+      function commonCount(a: number[], b: number[]): number {
+        // Üyelik sorusu: b'yi bir kez gezip kümeye koymak O(b), her arama O(1).
+        const inB = new Set(b);
+        let count = 0;
+        for (const x of a) {
+          if (inB.has(x)) count++;
+        }
+        return count;
+      }
+
+      console.log(commonCount([1, 2, 2, 5], [2, 3, 5])); // 3
+    setup: |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: commonCount([1, 2, 2, 5], [2, 3, 5]) === 3
+      - name: Boş dizilerde 0
+        test: commonCount([], [1, 2]) === 0 && commonCount([1, 2], []) === 0
+      - name: Her dizi yalnızca bir kez geziliyor
+        test: |-
+          (() => {
+            const a = __trackReads(Array.from({ length: 1000 }, (_, i) => i));
+            const b = __trackReads(Array.from({ length: 1000 }, (_, i) => -1 - i));
+            const result = commonCount(a.array, b.array);
+            return result === 0 && a.counter.reads <= 1010 && b.counter.reads <= 1010;
+          })()
+    hints:
+      - Soru "bu değer b'de var mı?" Bunun için hash tablosunun en basit biçimi yeter.
+      - '`const inB = new Set(b);` sonra döngüde `inB.has(x)`.'
+
+  - section: Özyinelemenin analizi
+    type: choice
+    title: Tek dala dönmüş ağaç
+    question: |
+      ```typescript
+      function sum(node: TreeNode | null): number {
+        if (node === null) return 0;
+        return node.val + sum(node.left) + sum(node.right);
+      }
+      ```
+
+      Bu fonksiyon, her düğümün yalnızca sol çocuğu olan (bağlı listeye dönmüş) **n** düğümlü bir ağaçta çağrılıyor. Zaman ve ek alan karmaşıklığı nedir?
+    options:
+      - Zaman O(n), alan O(1)
+      - Zaman O(n), alan O(log n)
+      - Zaman O(n), alan O(n)
+      - Zaman O(2ⁿ), alan O(n)
+    answer: 3
+    why: |
+      Her düğüm bir kez ziyaret edilir: zaman O(n). Fonksiyon hiçbir veri yapısı oluşturmasa da **çağrı yığını** ağacın derinliği kadar büyür; tek dala dönmüş ağaçta derinlik `n`'dir: alan O(n). Dengeli bir ağaçta derinlik log n olurdu. İki çağrı yapılması O(2ⁿ) demek değildir: çağrı ağacının düğüm sayısı ağacın düğüm sayısını (ve boş çocukları) geçmez.
+
+  - section: Amortize analiz
+    type: choice
+    title: Kapasiteyi sabit miktarda büyütmek
+    question: |
+      Bir dinamik dizi, dolduğunda bütün elemanları yeni bir diziye kopyalıyor. Yeni kapasite iki katı yerine **eskisinden 1000 fazla** seçilirse, boş diziye **n** eleman eklemenin toplam maliyeti ne olur?
+    options:
+      - O(n), yani ekleme başına amortize O(1)
+      - O(n log n)
+      - O(n²)
+      - O(1000 · n)
+    answer: 3
+    why: |
+      Kopyalamalar 1000, 2000, 3000, … elemanlık olur; `n/1000` kez kopyalanır ve toplamı ≈ n² / 2000'dir: **O(n²)**. Sabit çarpan (1/2000) bunu değiştirmez. Kapasite **iki katına** çıktığında kopyalamalar 1 + 2 + 4 + … + n < 2n eder ve toplam O(n), ekleme başına amortize O(1) olur. `List<T>` ve JavaScript dizileri bu yüzden çarparak büyür.

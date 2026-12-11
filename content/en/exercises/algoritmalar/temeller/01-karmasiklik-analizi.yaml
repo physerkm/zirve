@@ -1,0 +1,65 @@
+exercises:
+  - title: What do the constraints tell you?
+    question: |
+      A problem's constraints say **`n ≤ 20`**. What is this constraint most likely telling you?
+    options:
+      - The solution must be O(n log n).
+      - An exponential solution (trying every subset or choice, backtracking) is acceptable.
+      - The solution must be O(1); the input is very small.
+      - You can assume the input is sorted.
+    why: |
+      With the ~10⁸ simple operations per second rule: 2²⁰ ≈ 10⁶ and 2²⁰ · 20 ≈ 2 · 10⁷, which fits comfortably. When the constraint is this small, the question usually wants **backtracking** or a **bitmask**. Conversely, when you see `n ≤ 10⁵`, O(n²) (10¹⁰ operations) won't pass; look for O(n log n) or O(n).
+
+  - title: Remove the hidden cost
+    instructions: |
+      `commonCount(a, b)` counts how many elements of `a` are also in `b` (duplicates in `a` count separately). The code is correct, but because of a one-line call it is **O(a · b)**: `b.includes` scans `b` from start to end every time.
+
+      Make the function **O(a + b)**: walk `b` once, then do every lookup in constant time. The checks count reads from the arrays; you may walk each array at most once.
+    checks:
+      - The example's result is correct
+      - 0 for empty arrays
+      - Each array is walked only once
+    hints:
+      - The question is "is this value in b?" The simplest form of a hash table is enough for that.
+      - '`const inB = new Set(b);` then `inB.has(x)` in the loop.'
+    solution: |
+      function commonCount(a: number[], b: number[]): number {
+        // A membership question: putting b into a set once is O(b), every lookup is O(1).
+        const inB = new Set(b);
+        let count = 0;
+        for (const x of a) {
+          if (inB.has(x)) count++;
+        }
+        return count;
+      }
+
+      console.log(commonCount([1, 2, 2, 5], [2, 3, 5])); // 3
+
+  - title: A tree that became a single branch
+    question: |
+      ```typescript
+      function sum(node: TreeNode | null): number {
+        if (node === null) return 0;
+        return node.val + sum(node.left) + sum(node.right);
+      }
+      ```
+
+      The function is called on a tree of **n** nodes in which every node has only a left child (it has turned into a linked list). What are its time and extra space complexity?
+    options:
+      - Time O(n), space O(1)
+      - Time O(n), space O(log n)
+      - Time O(n), space O(n)
+      - Time O(2ⁿ), space O(n)
+    why: |
+      Every node is visited once: time O(n). Even though the function creates no data structure, the **call stack** grows as deep as the tree; in a tree that has become a single branch the depth is `n`: space O(n). In a balanced tree the depth would be log n. Making two calls doesn't mean O(2ⁿ): the call tree has no more nodes than the tree itself (plus the empty children).
+
+  - title: Growing the capacity by a fixed amount
+    question: |
+      A dynamic array copies all its elements into a new array when it fills up. If the new capacity is chosen as **1000 more than the old one** instead of twice as large, what is the total cost of adding **n** elements to an empty array?
+    options:
+      - O(n), i.e. amortized O(1) per insert
+      - O(n log n)
+      - O(n²)
+      - O(1000 · n)
+    why: |
+      The copies are of 1000, 2000, 3000, … elements; there are `n/1000` copies and they add up to ≈ n² / 2000: **O(n²)**. The constant factor (1/2000) doesn't change that. When the capacity **doubles**, the copies add up to 1 + 2 + 4 + … + n < 2n, so the total is O(n) and amortized O(1) per insert. That is why `List<T>` and JavaScript arrays grow by multiplying.
