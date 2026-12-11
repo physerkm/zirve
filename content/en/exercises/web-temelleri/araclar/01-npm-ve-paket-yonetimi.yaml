@@ -1,0 +1,67 @@
+exercises:
+  - title: Does this version satisfy the range?
+    instructions: |
+      `npm install` installs the **highest** version that satisfies the range in `package.json`. Write the two functions that make this decision: `satisfies(version, range)` and `maxSatisfying(versions, range)` (`null` if nothing matches).
+
+      **Version:** `MAJOR.MINOR.PATCH`, with an optional prerelease: `2.0.0-beta.1`. Invalid input throws a `TypeError`. Compare major, minor, patch first, then the prerelease: a version with a prerelease is **lower** than the same version without one (`1.0.0-rc.1 < 1.0.0`). Prerelease parts are split on dots and compared in order: numerically if both are numbers (`beta.2 < beta.10`), a number is lower than text, text is compared lexically; if the shared parts are equal, the one with fewer parts is lower.
+
+      **Range:** sets separated by `||`; a set matches when **all** of its space-separated conditions hold.
+      - `1.4.2` or `=1.4.2`: exactly this version.
+      - `>=`, `>`, `<=`, `<` with a full version. `>=` and `<` also accept a partial version, missing parts are 0: `>=1.4.2 <2`.
+      - `^1.4.2` → `>=1.4.2 <2.0.0`; `^0.4.2` → `>=0.4.2 <0.5.0`; `^0.0.3` → `>=0.0.3 <0.0.4` (the leftmost non-zero part is fixed).
+      - `~1.4.2` → `>=1.4.2 <1.5.0`. `^` and `~` require a full version.
+      - `*`, `x`, empty: any version; `1`, `1.x` → `>=1.0.0 <2.0.0`; `1.4`, `1.4.x` → `>=1.4.0 <1.5.0`.
+      - Anything else throws a `TypeError`.
+
+      **Prerelease rule:** a version with a prerelease can only match a set if one of that set's conditions contains **a prerelease with the same `MAJOR.MINOR.PATCH`**. That way `^1.0.0` never installs `1.5.0-rc.1`, while `>=2.0.0-beta.1 <2.0.0` accepts `2.0.0-beta.3`.
+    checks:
+      - The ^ and ~ examples from the lesson's table
+      - Comparison operators, wildcards and ||
+      - Versions compare numerically and the highest match is chosen
+      - Prereleases are accepted only when asked for explicitly
+      - Invalid versions and ranges throw TypeError
+    hints:
+      - 'First parse a version into `{ major, minor, patch, pre }` and write a `compare(a, b)`; everything else builds on it. Then split each range on `||` and spaces and turn it into `{ op, version }` conditions: `^`, `~` and wildcards all become a lower and an upper bound.'
+      - 'For `^` the upper bound is the leftmost non-zero part plus one. The prerelease rule applies per set: if the target has a prerelease, look in the set for a condition with a prerelease and the same `major.minor.patch`. String sorting puts `1.10.0` below `1.9.3`; pick the highest version with `compare`.'
+
+  - title: Which file does import 'package' load?
+    instructions: |
+      Write the algorithm Node (and bundlers) use to turn a **bare specifier** (`import x from 'debug'`) into a file: `resolvePackage(fromFile, specifier, files)`. The file system is the `files` object: keys are absolute paths (separated by `/`), values are file contents; the values of `package.json` files are parsed objects (`main`, `exports`).
+
+      1. **Split the specifier** into a package name and a subpath. `lodash` → `lodash` + `.`; `lodash/fp.js` → `lodash` + `./fp.js`; scoped packages have two-part names: `@acme/ui/button` → `@acme/ui` + `./button`.
+      2. **Search upwards:** starting at the importing file's folder and going up to the root, check each folder for `<folder>/node_modules/<name>/package.json`. Folders that are themselves named `node_modules` don't get another `node_modules` appended. The first package found is used; even if the file isn't found inside it, the search does **not** continue upwards.
+      3. **Inside the package:**
+         - If there is `exports`, it is the package's **only door**: a string is the target for `.`, an object maps subpaths (`"."`, `"./button"`) to targets. If the subpath isn't listed, throw an `Error` starting with `ERR_PACKAGE_PATH_NOT_EXPORTED`; this is what blocks deep imports into a package's internal files.
+         - Without `exports`: for `.` use `main`, or `index.js` if there is no `main`; for a subpath, that file in the package folder.
+         - Targets start with `./` and resolve relative to the package folder. If the resolved file isn't in `files`, or no package is found at all, throw an `Error` starting with `MODULE_NOT_FOUND`.
+    checks:
+      - main, index.js and searching up through folders
+      - A nested version comes from the closest node_modules
+      - Subpaths and scoped packages
+      - Files outside exports can't be imported
+      - A missing package or file is MODULE_NOT_FOUND
+    hints:
+      - 'Folder loop: start with `dir = dirname(fromFile)`, go up one folder each step with `dirname(dir)`, try `/` too and stop. Skip folders named `node_modules`; that way a search from inside a nested package looks at its own `node_modules` first, then at the parent packages.'
+      - 'If there is `exports`, ignore `main` completely: treat a string as `{ ".": exports }` and throw if the subpath isn''t listed. Once a package is found, return its result (or error) right away; moving on to another copy further up is not what Node does.'
+
+  - title: The package that isn't in package.json
+    question: |
+      The code has `import debug from 'debug'` and it has worked for years, but `debug` isn't in the project's `package.json`. After upgrading `express`, the build broke with "Cannot find module 'debug'". What happened, and what is the right fix?
+    options:
+      - The npm cache got corrupted; `npm cache clean --force` fixes it.
+      - '`debug` was a **phantom dependency**: because npm flattens the tree, the `debug` that `express` brought in sat in the top-level `node_modules` and could be imported. When the new `express` dropped it or moved to another version, the code broke. Every package you use must be listed explicitly in `dependencies` (`npm install debug`); package managers with a strict layout like pnpm and lint rules like `import/no-extraneous-dependencies` catch this from the start.'
+      - Pinning `express` to its old version is the lasting fix.
+      - Adding `debug` to `devDependencies` is enough.
+    why: |
+      Flattening (hoisting) puts indirect dependencies in the root `node_modules`, and Node's resolution algorithm searches folders without looking at `package.json`. So an undeclared package "works" for a while and disappears when the package that brought it changes. The right fix is to declare the dependency. `devDependencies` aren't installed in a production install (`npm ci --omit=dev`), so a package the application code uses doesn't belong there. Clearing the cache or pinning the old version leaves the real problem in place.
+
+  - title: How was the npm token in CI stolen?
+    question: |
+      The team's npm publish token was in a CI environment variable. A new version of a small, recently added dependency sent the token to a remote server during install, and the token was used to publish malicious versions of the team's packages. Which set of measures is the most accurate?
+    options:
+      - Running `npm audit` on every install is enough.
+      - Never updating dependencies.
+      - 'Dependency install scripts (`postinstall`) run with your permissions. In CI, use `npm ci --ignore-scripts` with the lockfile (with exceptions for packages that need a native build), give the publish token only to the publish step and make it short-lived (npm''s trusted publishing and provenance support), turn on 2FA for npm accounts, and check a new dependency''s name, maintainer and download history before adding it.'
+      - Installing packages globally (`npm install -g`).
+    why: |
+      `npm audit` reports known vulnerabilities; it doesn't recognize a freshly published malicious version. Two things make the attack work: scripts that run automatically during install, and a long-lived secret in the same environment. Disabling the scripts and giving the secret only to the step that needs it, short-lived, removes both; the lockfile and `npm ci` stop an unexpected version from being installed silently. Never updating piles up known vulnerabilities; a global install adds privileges.

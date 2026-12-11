@@ -1,0 +1,253 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# HTML alıştırmalarında denetimler önizlemedeki sayfa üzerinde çalışan JavaScript ifadeleridir:
+# $ / $$ (querySelector / querySelectorAll), style, rect, text, viewport, doc, win (bkz. README).
+# Önizlemede Bootstrap CSS'i yüklü değildir; denetimler yalnızca işaretlemeye bakar.
+exercises:
+  - section: Erişilebilirlik notları
+    title: Hatası okunabilen giriş formu
+    language: html
+    instructions: |
+      Sunucu e-postayı geçersiz buldu ve form Bootstrap 5 sınıflarıyla kırmızı görünüyor; ama ekran okuyucu kullanıcısı alanın adını da hatayı da duymuyor. Bootstrap görünümü verir, erişilebilirlik işaretlemesi sizin işinizdir. Düzelt:
+
+      1. İki alanın da görünür bir etiketi olsun: `for`'u alanın `id`'sine eşit, sınıfı `form-label` olan bir `<label>`. Placeholder etiket değildir; yazmaya başlayınca kaybolur.
+      2. E-posta alanı `is-invalid` sınıfını korusun, `aria-invalid="true"` alsın ve hata mesajını `aria-describedby` ile ansın: `.invalid-feedback` öğesine bir `id` ver. Bootstrap mesajı yalnızca alanın **ardından gelen kardeşi** ise gösterir; yerini değiştirme.
+      3. Parola alanı da yardım metnini (`.form-text`) `aria-describedby` ile ansın.
+      4. Yalnızca simgeden oluşan "parolayı göster" düğmesinin erişilebilir bir adı olsun (`aria-label` ya da `.visually-hidden` metin) ve simge `aria-hidden="true"` ile gizlensin.
+      5. "Giriş yap" gerçek bir gönderim düğmesi olsun: `<button type="submit" class="btn btn-primary">`. `div.btn` klavyeyle odaklanamaz ve Enter ile formu göndermez.
+    starter: |
+      <form novalidate>
+        <div class="mb-3">
+          <input type="email" class="form-control is-invalid" id="email" placeholder="E-posta" value="ada@">
+          <div class="invalid-feedback">Geçerli bir e-posta girin.</div>
+        </div>
+        <div class="mb-3">
+          <div class="input-group">
+            <input type="password" class="form-control" id="password" placeholder="Parola">
+            <button type="button" class="btn btn-outline-secondary"><span class="bi bi-eye"></span></button>
+          </div>
+          <div class="form-text">En az 12 karakter.</div>
+        </div>
+        <div class="btn btn-primary">Giriş yap</div>
+      </form>
+    solution: |
+      <form novalidate>
+        <div class="mb-3">
+          <label for="email" class="form-label">E-posta</label>
+          <input type="email" class="form-control is-invalid" id="email" value="ada@" autocomplete="email"
+                 aria-invalid="true" aria-describedby="emailError">
+          <div id="emailError" class="invalid-feedback">Geçerli bir e-posta girin.</div>
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label">Parola</label>
+          <div class="input-group">
+            <input type="password" class="form-control" id="password" autocomplete="current-password"
+                   aria-describedby="passwordHelp">
+            <button type="button" class="btn btn-outline-secondary" aria-label="Parolayı göster" aria-pressed="false">
+              <span class="bi bi-eye" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div id="passwordHelp" class="form-text">En az 12 karakter.</div>
+        </div>
+        <button type="submit" class="btn btn-primary">Giriş yap</button>
+      </form>
+    checks:
+      - name: İki alanın da form-label sınıflı etiketi var
+        test: |
+          ['email', 'password'].every((id) => {
+            const label = $(`label[for="${id}"]`);
+            return label !== null && label.classList.contains('form-label') && label.textContent.trim().length > 0;
+          })
+      - name: E-posta hatası alana bağlı
+        test: |
+          (() => {
+            const input = $('#email');
+            const feedback = $('.invalid-feedback');
+            const ids = (input.getAttribute('aria-describedby') || '').trim().split(/\s+/);
+            return input.classList.contains('is-invalid') && input.getAttribute('aria-invalid') === 'true'
+              && feedback !== null && feedback.id !== '' && ids.includes(feedback.id) && $('#email ~ .invalid-feedback') === feedback;
+          })()
+      - name: Parola yardım metni alana bağlı
+        test: |
+          (() => {
+            const help = $('.form-text');
+            const ids = ($('#password').getAttribute('aria-describedby') || '').trim().split(/\s+/);
+            return help !== null && help.id !== '' && ids.includes(help.id);
+          })()
+      - name: Simge düğmesinin erişilebilir adı var, simge gizli
+        test: |
+          (() => {
+            const icon = $('.bi-eye');
+            const button = icon && icon.closest('button');
+            if (!button || button.type !== 'button') return false;
+            const hidden = button.querySelector('.visually-hidden');
+            const named = (button.getAttribute('aria-label') || '').trim() !== '' || (hidden !== null && hidden.textContent.trim() !== '');
+            return named && icon.getAttribute('aria-hidden') === 'true';
+          })()
+      - name: Gönderim gerçek bir düğme
+        test: $$('div.btn, span.btn').length === 0 && $('form button[type="submit"].btn.btn-primary') !== null
+    hints:
+      - '`aria-describedby` bir ya da birkaç `id` alır (boşlukla ayrılmış); ekran okuyucu alanın adından sonra o öğelerin metnini okur. Hata mesajına ve yardım metnine benzersiz birer `id` ver.'
+      - Simge yazı tipleri ya da SVG'ler ekran okuyucuya anlamsız karakterler okutabilir; simgeyi `aria-hidden="true"` ile gizleyip adı düğmenin kendisine ver.
+
+  - section: "4'ten 5'e geçiş kontrol listesi"
+    title: Bootstrap 4 işaretlemesini 5'e taşı
+    language: html
+    instructions: |
+      Paket Bootstrap 5'e yükseltildi, ama işaretleme hâlâ Bootstrap 4'e göre yazılmış: menü açılmıyor, uyarı kapanmıyor, form dağınık görünüyor. Geçiş kontrol listesine göre güncelle:
+
+      - Data öznitelikleri: `data-toggle`, `data-target`, `data-dismiss` → `data-bs-*` (sayfada eski adla hiç öznitelik kalmasın).
+      - Yön adları: `ml-auto` → `ms-auto`. Diğer adlar: `font-weight-bold` → `fw-bold`, `sr-only` → `visually-hidden`.
+      - Kapatma düğmesi: `.close` → **boş** bir `.btn-close` (içinde `&times;` olmaz, simgeyi CSS çizer); `aria-label` kalsın.
+      - Form: `.form-row` → `row` ve bir gutter sınıfı (`g-3` gibi), `.form-group` kaldırılıp boşluk sınıflarıyla, etiketlere `form-label`, `custom-select` → `form-select`, `custom-switch` → `form-check form-switch` (girdi `form-check-input`, etiket `form-check-label`). Sayfada `custom-` ile başlayan sınıf kalmasın.
+      - `.btn-block` kaldırıldı: tam genişlik düğme için onu `d-grid` sınıflı bir sarmalayıcıya koy.
+
+      Metinleri, `id`'leri ve öğelerin sırasını değiştirme.
+    starter: |
+      <nav class="navbar navbar-expand-lg bg-light">
+        <div class="container">
+          <a class="navbar-brand" href="/">Zirve</a>
+          <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#mainNav"
+                  aria-controls="mainNav" aria-expanded="false" aria-label="Menüyü aç/kapat">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+          <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav ml-auto">
+              <li class="nav-item"><a class="nav-link" href="/kurslar">Kurslar</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+
+      <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span class="font-weight-bold">Bakım:</span> Cumartesi 02.00–04.00 arası.
+        <button type="button" class="close" data-dismiss="alert" aria-label="Kapat">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+
+      <form>
+        <div class="form-row">
+          <div class="form-group col-md-6">
+            <label for="city">Şehir</label>
+            <select id="city" class="custom-select">
+              <option>İstanbul</option>
+              <option>İzmir</option>
+            </select>
+          </div>
+          <div class="form-group col-md-6">
+            <div class="custom-control custom-switch">
+              <input type="checkbox" class="custom-control-input" id="news">
+              <label class="custom-control-label" for="news">Bülten</label>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Kaydet <span class="sr-only">ve devam et</span></button>
+      </form>
+    solution: |
+      <nav class="navbar navbar-expand-lg bg-light">
+        <div class="container">
+          <a class="navbar-brand" href="/">Zirve</a>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                  aria-controls="mainNav" aria-expanded="false" aria-label="Menüyü aç/kapat">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+          <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav ms-auto">
+              <li class="nav-item"><a class="nav-link" href="/kurslar">Kurslar</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+
+      <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span class="fw-bold">Bakım:</span> Cumartesi 02.00–04.00 arası.
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+      </div>
+
+      <form>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="city" class="form-label">Şehir</label>
+            <select id="city" class="form-select">
+              <option>İstanbul</option>
+              <option>İzmir</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch">
+              <input type="checkbox" class="form-check-input" role="switch" id="news">
+              <label class="form-check-label" for="news">Bülten</label>
+            </div>
+          </div>
+        </div>
+        <div class="d-grid">
+          <button type="submit" class="btn btn-primary">Kaydet <span class="visually-hidden">ve devam et</span></button>
+        </div>
+      </form>
+    checks:
+      - name: Data öznitelikleri data-bs-* önekli
+        test: |
+          $$('[data-toggle], [data-target], [data-dismiss], [data-parent]').length === 0
+            && $('.navbar-toggler[data-bs-toggle="collapse"][data-bs-target="#mainNav"]') !== null
+            && $('.alert [data-bs-dismiss="alert"]') !== null
+      - name: Yön ve yardımcı sınıf adları güncel
+        test: |
+          $$('.ml-auto, .font-weight-bold, .sr-only').length === 0
+            && $('.navbar-nav.ms-auto') !== null && $('.alert .fw-bold') !== null && $('button[type="submit"] .visually-hidden') !== null
+      - name: Kapatma düğmesi boş bir btn-close
+        test: |
+          (() => {
+            const close = $('.alert button');
+            return close !== null && close.classList.contains('btn-close') && !close.classList.contains('close')
+              && close.children.length === 0 && close.textContent.trim() === '' && (close.getAttribute('aria-label') || '').trim() !== '';
+          })()
+      - name: Form Bootstrap 5 sınıflarıyla
+        test: |
+          (() => {
+            const row = $('#city').closest('.row');
+            return $$('.form-row, .form-group, [class*="custom-"]').length === 0
+              && row !== null && [...row.classList].some((c) => /^g[xy]?-[0-5]$/.test(c))
+              && $('label[for="city"]').classList.contains('form-label') && $('#city').classList.contains('form-select')
+              && $('.form-check.form-switch > input#news.form-check-input[type="checkbox"]') !== null
+              && $('label[for="news"]').classList.contains('form-check-label');
+          })()
+      - name: Tam genişlik düğme d-grid ile
+        test: $$('.btn-block').length === 0 && $('.d-grid > button[type="submit"].btn.btn-primary') !== null
+    hints:
+      - Önce eski adları arayıp bul (`data-toggle`, `ml-`, `form-group`, `custom-`, `sr-only`, `close`, `btn-block`); her birinin karşılığı dersteki tablodadır.
+      - '`.form-row`''un gutter''ı satıra verilen `g-*` sınıfıyla, `.form-group`''un alt boşluğu `mb-3` gibi yardımcı sınıflarla sağlanır. Anahtar (switch) için `role="switch"` eklemek ekran okuyuculara onu onay kutusu yerine anahtar olarak tanıtır.'
+
+  - section: Sass ile özelleştirme
+    type: choice
+    title: Ana renk değişmiyor
+    question: |
+      `custom.scss` şöyle:
+
+      ```scss
+      @import "bootstrap/scss/bootstrap";
+      $primary: #6f42c1;
+      ```
+
+      Derleme hatasız bitiyor ama düğmeler hâlâ Bootstrap'ın mavisi. Neden ve doğru düzeltme hangisi?
+    options:
+      - 'Bootstrap''ın değişkenleri `!default` ile tanımlıdır ve bileşen sınıfları içe aktarma anında, o anki değerle üretilir. Sonradan atanan `$primary` üretilmiş CSS''i değiştirmez. Değişkeni Bootstrap''ın `variables` dosyasından **önce** (fonksiyonlar içe aktarıldıktan sonra) tanımlamak, ideali yalnızca gereken parçaları içe aktarmak.'
+      - '`$primary: #6f42c1 !important;` yazmak.'
+      - Sass önbelleği bozulmuş; `node_modules`'u silip yeniden kurmak gerekir.
+      - "`.btn-primary { background: #6f42c1 !important; }` eklemek kalıcı ve doğru çözümdür."
+    answer: 1
+    why: |
+      `!default`, "bu değişken zaten tanımlıysa dokunma" demektir; bu yüzden ezme, Bootstrap değişkenleri okunmadan önce yapılmalıdır. Sass'ta `!important` değişkenler için anlamlı değildir. CSS'te `!important` ile tek tek ezmek hover, focus, kenarlık, `.text-primary`, `.bg-primary` ve bağlantı renkleri gibi aynı değişkenden türeyen düzinelerce kuralı atlar ve özgüllük savaşına yol açar.
+
+  - section: CSS değişkenleri
+    type: choice
+    title: Kiracıya özel marka rengi
+    question: |
+      Çok kiracılı bir SaaS'ta her müşterinin marka rengi veritabanından geliyor ve **çalışma anında** uygulanmalı; her kiracı için ayrı Sass derlemesi istenmiyor. Ekip `document.documentElement.style.setProperty('--bs-primary', renk)` yaptı ama `.btn-primary` düğmeler değişmedi. En doğru yaklaşım hangisi?
+    options:
+      - Her kiracı için çalışma anında tarayıcıda Sass derlemek.
+      - '`--bs-primary`''yi `!important` ile atamak.'
+      - 'Bileşenlerin değerleri çoğunlukla derleme anında Sass''tan gelir; `--bs-primary` değişmesi `.btn-primary`''yi etkilemez. Bootstrap 5.2+ bileşen düzeyi değişkenleri kullanmak: kendi CSS''inizde bir kez `.btn-primary { --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand); --bs-btn-hover-bg: var(--brand-hover); ... }` tanımlayıp çalışma anında yalnızca `--brand` ve `--brand-hover`''ı ayarlamak; hover tonunu ve metin rengini kontrast oranını gözeterek hesaplamak.'
+      - 'Her düğmeye `style="background: ..."` satır içi stil vermek.'
+    answer: 3
+    why: |
+      Bootstrap 5'in `:root` değişkenleri her şeyi yönetmez; pek çok bileşen rengini derleme anında Sass değişkeninden alır. 5.2'den itibaren bileşenlerin kendi değişkenleri (`--bs-btn-bg` gibi) vardır ve bunlar çalışma anı teması için doğru kancadır. Tarayıcıda Sass derlemek ağır ve gereksizdir; değişkene `!important` vermek onu kullanmayan kuralları değiştirmez; satır içi stiller hover/focus durumlarını kapsamaz ve bakımı zordur. Kullanıcıdan gelen renkte metin kontrastını ölçmek de erişilebilirlik için gereklidir.

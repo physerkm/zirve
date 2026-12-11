@@ -1,0 +1,330 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Kod bölme
+    title: Hangi modül hangi parçaya girer?
+    language: typescript
+    instructions: |
+      Bir paketleyicinin kod bölme kararını basitleştirilmiş haliyle yaz: `buildChunks(graph, entry)`. `graph` her modülün statik `imports`'unu ve dinamik `import()` ettiği `dynamicImports`'u verir.
+
+      1. **main:** giriş modülünden statik importlarla ulaşılan bütün modüller (döngüler olabilir).
+      2. **Async parçalar:** main'deki ya da başka bir async parçadaki bir modülün dinamik olarak içe aktardığı her hedef için **tek** bir parça; anahtarı hedef modülün adı, içeriği hedeften statik importlarla ulaşılan modüller **eksi main'dekiler** (onlar zaten yüklü). Hedef main'deyse parça oluşturulmaz. Aynı hedef birden fazla yerden içe aktarılsa da parça bir tanedir; async parçaların içindeki dinamik importlar da yeni parçalar doğurur.
+      3. **shared:** iki ya da daha fazla async parçada bulunan modüller o parçalardan çıkarılıp `shared`'e taşınır (`splitChunks`'ın yaptığına benzer). Böylece ortak kod bir kez indirilir.
+
+      Bütün diziler sıralı (`sort()`) olsun. Sonuç: `{ main, async, shared }`.
+    starter: |
+      type Graph = Record<string, { imports: string[]; dynamicImports: string[] }>;
+      type Chunks = { main: string[]; async: Record<string, string[]>; shared: string[] };
+
+      function buildChunks(graph: Graph, entry: string): Chunks {
+        // Her şeyi tek pakete koyuyor: kullanıcı yalnızca ana sayfayı açsa da raporlar ve grafikler iniyor.
+        const seen = new Set<string>();
+        const visit = (module: string) => {
+          if (seen.has(module)) return;
+          seen.add(module);
+          for (const next of [...graph[module].imports, ...graph[module].dynamicImports]) visit(next);
+        };
+        visit(entry);
+        return { main: [...seen].sort(), async: {}, shared: [] };
+      }
+
+      const graph: Graph = {
+        'index.js': { imports: ['App.js'], dynamicImports: [] },
+        'App.js': { imports: [], dynamicImports: ['Reports.js'] },
+        'Reports.js': { imports: ['charts.js'], dynamicImports: [] },
+        'charts.js': { imports: [], dynamicImports: [] },
+      };
+      console.log(buildChunks(graph, 'index.js'));
+      // { main: ['App.js', 'index.js'], async: { 'Reports.js': ['Reports.js', 'charts.js'] }, shared: [] }
+    solution: |
+      type Graph = Record<string, { imports: string[]; dynamicImports: string[] }>;
+      type Chunks = { main: string[]; async: Record<string, string[]>; shared: string[] };
+
+      /** Bir modülden statik importlarla ulaşılan modüller; döngülere karşı ziyaret kümesi tutulur. */
+      function staticClosure(graph: Graph, start: string): Set<string> {
+        const seen = new Set<string>();
+        const stack = [start];
+        while (stack.length > 0) {
+          const module = stack.pop()!;
+          if (seen.has(module)) continue;
+          seen.add(module);
+          stack.push(...graph[module].imports);
+        }
+        return seen;
+      }
+
+      function buildChunks(graph: Graph, entry: string): Chunks {
+        const main = staticClosure(graph, entry);
+        const chunks = new Map<string, Set<string>>();
+
+        // Dinamik importları main'den başlayarak, yeni parçalara girdikçe onların içinden de tara.
+        const queue = [...main];
+        for (let i = 0; i < queue.length; i++) {
+          for (const target of graph[queue[i]].dynamicImports) {
+            if (main.has(target) || chunks.has(target)) continue;
+            const members = new Set([...staticClosure(graph, target)].filter((m) => !main.has(m)));
+            chunks.set(target, members);
+            queue.push(...members);
+          }
+        }
+
+        const count = new Map<string, number>();
+        for (const members of chunks.values()) {
+          for (const m of members) count.set(m, (count.get(m) ?? 0) + 1);
+        }
+
+        const asyncChunks: Record<string, string[]> = {};
+        for (const [name, members] of chunks) {
+          asyncChunks[name] = [...members].filter((m) => count.get(m) === 1).sort();
+        }
+        const shared = [...count].filter(([, n]) => n > 1).map(([m]) => m).sort();
+
+        return { main: [...main].sort(), async: asyncChunks, shared };
+      }
+
+      const graph: Graph = {
+        'index.js': { imports: ['App.js'], dynamicImports: [] },
+        'App.js': { imports: [], dynamicImports: ['Reports.js'] },
+        'Reports.js': { imports: ['charts.js'], dynamicImports: [] },
+        'charts.js': { imports: [], dynamicImports: [] },
+      };
+      console.log(buildChunks(graph, 'index.js'));
+      // { main: ['App.js', 'index.js'], async: { 'Reports.js': ['Reports.js', 'charts.js'] }, shared: [] }
+    setup: |
+      const m = (imports = [], dynamicImports = []) => ({ imports, dynamicImports });
+      /** Rota bazlı bölünmüş bir uygulama; d3 ile d3-scale birbirini içe aktarıyor. */
+      const app = {
+        'index.js': m(['App.js', 'react.js']),
+        'App.js': m(['react.js', 'Header.js'], ['ReportsPage.js', 'SettingsPage.js', 'Header.js']),
+        'Header.js': m(['react.js', 'format.js']),
+        'ReportsPage.js': m(['react.js', 'charts.js', 'table.js'], ['ExportDialog.js']),
+        'SettingsPage.js': m(['react.js', 'table.js', 'forms.js']),
+        'ExportDialog.js': m(['forms.js', 'xlsx.js']),
+        'charts.js': m(['d3.js']),
+        'd3.js': m(['d3-scale.js']),
+        'd3-scale.js': m(['d3.js']),
+        'table.js': m(['format.js']),
+        'forms.js': m(),
+        'xlsx.js': m(),
+        'format.js': m(),
+        'react.js': m(),
+      };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    checks:
+      - name: main yalnızca ilk açılışta gerekenleri içeriyor
+        test: same(buildChunks(app, 'index.js').main, ['App.js', 'Header.js', 'format.js', 'index.js', 'react.js'])
+      - name: Her dinamik hedef için bir async parça, main'dekiler çıkarılmış
+        test: |
+          (() => {
+            const { async } = buildChunks(app, 'index.js');
+            return same(Object.keys(async).sort(), ['ExportDialog.js', 'ReportsPage.js', 'SettingsPage.js'])
+              && same(async['ReportsPage.js'], ['ReportsPage.js', 'charts.js', 'd3-scale.js', 'd3.js']);
+          })()
+      - name: Ortak modüller shared parçaya taşınıyor
+        test: |
+          (() => {
+            const { async, shared } = buildChunks(app, 'index.js');
+            return same(shared, ['forms.js', 'table.js'])
+              && same(async['SettingsPage.js'], ['SettingsPage.js'])
+              && same(async['ExportDialog.js'], ['ExportDialog.js', 'xlsx.js']);
+          })()
+      - name: Döngüler ve aynı hedefin tekrar içe aktarılması
+        test: |
+          (() => {
+            const g = {
+              'a.js': m(['b.js'], ['lazy.js']),
+              'b.js': m(['a.js'], ['lazy.js', 'a.js']),
+              'lazy.js': m(['b.js', 'c.js'], ['lazy.js']),
+              'c.js': m(['lazy.js']),
+            };
+            return same(buildChunks(g, 'a.js'), { main: ['a.js', 'b.js'], async: { 'lazy.js': ['c.js', 'lazy.js'] }, shared: [] });
+          })()
+    hints:
+      - 'Önce yalnızca `imports`''u izleyen, ziyaret kümesi tutan bir `staticClosure(graph, start)` yaz; main ve her async parça bununla bulunur.'
+      - 'Taranacak modüller için bir kuyruk kullan: main''in modülleriyle başla, yeni bir parça oluşturdukça onun modüllerini kuyruğa ekle. En sonda her modülün kaç parçada geçtiğini say; 2 ve üstü `shared`''e gider.'
+
+  - section: Tree shaking ve sideEffects
+    title: Pakete ne girer?
+    language: typescript
+    instructions: |
+      Tree shaking'in ve `sideEffects` bildiriminin kararını basitleştirilmiş bir modelle yaz: `shake(modules, entry)`. Her modül için:
+
+      - `imports`: statik olarak içe aktardığı modüller (`import './x.css'` gibi yalnızca yan etki için yapılanlar dahil).
+      - `exports`: dışa aktarım adı → o dışa aktarımın kullandığı başka dışa aktarımlar (`'dosya#ad'`).
+      - `topLevel`: modül yüklenince çalışan üst düzey kodun kullandığı dışa aktarımlar (yoksa boş).
+      - `sideEffects`: `package.json`'daki bildirime göre modülün yan etkisi olup olmadığı.
+      - `format`: `'esm'` ya da `'cjs'`.
+
+      **Kurallar**
+      1. Giriş modülü pakete girer.
+      2. Kullanılan bir dışa aktarım (`'dosya#ad'`) modülünü pakete sokar ve kendi kullandıklarını da kullanılmış yapar.
+      3. Pakete giren bir modülün `topLevel`'daki dışa aktarımları kullanılmıştır. İçe aktardığı modüllerden `sideEffects: true` olanlar da pakete girer, hiçbir dışa aktarımları kullanılmasa bile; `sideEffects: false` olanlar ise yalnızca dışa aktarımları kullanılırsa girer.
+      4. CommonJS (`'cjs'`) statik analiz edilemez: içe aktarıldığında `sideEffects`'ten bağımsız olarak pakete girer ve pakete giren bir CommonJS modülünün **bütün** dışa aktarımları kullanılmış sayılır.
+
+      Sonuç: `{ included, used }`. `included` pakete giren modüllerin sıralı listesi; `used[modül]` her pakete giren modülün kullanılan dışa aktarımlarının sıralı listesi (hiç yoksa `[]`).
+    starter: |
+      type Module = {
+        imports: string[];
+        exports: Record<string, string[]>;
+        topLevel: string[];
+        sideEffects: boolean;
+        format: 'esm' | 'cjs';
+      };
+      type Result = { included: string[]; used: Record<string, string[]> };
+
+      function shake(modules: Record<string, Module>, entry: string): Result {
+        // Tree shaking yok: içe aktarılan her modül ve her dışa aktarım pakete giriyor.
+        const included = new Set<string>();
+        const visit = (name: string) => {
+          if (included.has(name)) return;
+          included.add(name);
+          modules[name].imports.forEach(visit);
+        };
+        visit(entry);
+        const used: Record<string, string[]> = {};
+        for (const name of included) used[name] = Object.keys(modules[name].exports).sort();
+        return { included: [...included].sort(), used };
+      }
+    solution: |
+      type Module = {
+        imports: string[];
+        exports: Record<string, string[]>;
+        topLevel: string[];
+        sideEffects: boolean;
+        format: 'esm' | 'cjs';
+      };
+      type Result = { included: string[]; used: Record<string, string[]> };
+
+      function shake(modules: Record<string, Module>, entry: string): Result {
+        const included = new Set<string>();
+        const used = new Map<string, Set<string>>();
+        const work: (() => void)[] = [];
+
+        const include = (name: string) => {
+          if (included.has(name)) return;
+          included.add(name);
+          used.set(name, new Set());
+          const module = modules[name];
+          // Yüklenen modülün üst düzey kodu çalışır; yan etkili ya da analiz edilemeyen importlar da yüklenir.
+          for (const ref of module.topLevel) work.push(() => use(ref));
+          for (const dep of module.imports) {
+            if (modules[dep].sideEffects || modules[dep].format === 'cjs') work.push(() => include(dep));
+          }
+          if (module.format === 'cjs') {
+            for (const exported of Object.keys(module.exports)) work.push(() => use(`${name}#${exported}`));
+          }
+        };
+
+        const use = (ref: string) => {
+          const [name, exported] = ref.split('#');
+          include(name);
+          const names = used.get(name)!;
+          if (names.has(exported)) return;
+          names.add(exported);
+          for (const dep of modules[name].exports[exported] ?? []) work.push(() => use(dep));
+        };
+
+        include(entry);
+        while (work.length > 0) work.pop()!();
+
+        const result: Record<string, string[]> = {};
+        for (const name of included) result[name] = [...used.get(name)!].sort();
+        return { included: [...included].sort(), used: result };
+      }
+    setup: |
+      const esm = (imports, exports, { topLevel = [], sideEffects = false } = {}) => ({ imports, exports, topLevel, sideEffects, format: 'esm' });
+      const cjs = (exports) => ({ imports: [], exports, topLevel: [], sideEffects: true, format: 'cjs' });
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+      /** app.js lodash-es'ten yalnızca debounce'u kullanıyor; debounce, now'ı kullanıyor. */
+      const lodashEs = (packageSideEffects) => ({
+        'app.js': esm(['lodash-es/index.js', 'button.css', 'polyfills.js'], {}, { topLevel: ['lodash-es/index.js#debounce'], sideEffects: true }),
+        'lodash-es/index.js': esm(['lodash-es/debounce.js', 'lodash-es/throttle.js', 'lodash-es/chunk.js'], {
+          debounce: ['lodash-es/debounce.js#debounce'],
+          throttle: ['lodash-es/throttle.js#throttle'],
+          chunk: ['lodash-es/chunk.js#chunk'],
+        }, { sideEffects: packageSideEffects }),
+        'lodash-es/debounce.js': esm(['lodash-es/now.js'], { debounce: ['lodash-es/now.js#now'] }, { sideEffects: packageSideEffects }),
+        'lodash-es/throttle.js': esm(['lodash-es/debounce.js'], { throttle: ['lodash-es/debounce.js#debounce'] }, { sideEffects: packageSideEffects }),
+        'lodash-es/chunk.js': esm([], { chunk: [] }, { sideEffects: packageSideEffects }),
+        'lodash-es/now.js': esm([], { now: [], nowIso: [] }, { sideEffects: packageSideEffects }),
+        'button.css': esm([], {}, { sideEffects: true }),
+        'polyfills.js': esm([], {}, { sideEffects: true }),
+      });
+    checks:
+      - name: sideEffects false ile yalnızca kullanılan dışa aktarımlar kalıyor
+        test: |
+          (() => {
+            const r = shake(lodashEs(false), 'app.js');
+            return same(r.included, ['app.js', 'button.css', 'lodash-es/debounce.js', 'lodash-es/index.js', 'lodash-es/now.js', 'polyfills.js'])
+              && same(r.used['lodash-es/index.js'], ['debounce']) && same(r.used['lodash-es/now.js'], ['now']) && same(r.used['app.js'], []);
+          })()
+      - name: Yan etki bildirilmezse kullanılmayan modüller de pakete giriyor
+        test: |
+          (() => {
+            const r = shake(lodashEs(true), 'app.js');
+            return r.included.includes('lodash-es/throttle.js') && r.included.includes('lodash-es/chunk.js')
+              && same(r.used['lodash-es/chunk.js'], []) && same(r.used['lodash-es/throttle.js'], [])
+              && same(r.used['lodash-es/index.js'], ['debounce']);
+          })()
+      - name: CSS sideEffects listesinde değilse stiller kayboluyor
+        test: |
+          (() => {
+            const modules = { ...lodashEs(false), 'button.css': esm([], {}, { sideEffects: false }) };
+            const r = shake(modules, 'app.js');
+            return !r.included.includes('button.css') && r.included.includes('polyfills.js');
+          })()
+      - name: CommonJS kütüphanenin tamamı pakete giriyor
+        test: |
+          (() => {
+            const modules = {
+              'app.js': esm(['lodash.js', 'utils.js'], {}, { topLevel: ['lodash.js#debounce', 'utils.js#slug'], sideEffects: true }),
+              'lodash.js': cjs({ debounce: [], throttle: [], chunk: [] }),
+              'utils.js': esm(['lodash.js', 'lodash-es-like.js'], { slug: [], unused: ['lodash.js#chunk'] }),
+              'lodash-es-like.js': esm([], { pick: [] }),
+            };
+            const r = shake(modules, 'app.js');
+            return same(r.included, ['app.js', 'lodash.js', 'utils.js'])
+              && same(r.used['lodash.js'], ['chunk', 'debounce', 'throttle']) && same(r.used['utils.js'], ['slug']);
+          })()
+      - name: Döngüsel kullanım sonsuz döngüye girmiyor
+        test: |
+          (() => {
+            const modules = {
+              'main.js': esm(['a.js'], {}, { topLevel: ['a.js#isEven'], sideEffects: true }),
+              'a.js': esm(['b.js'], { isEven: ['b.js#isOdd'], unused: [] }),
+              'b.js': esm(['a.js'], { isOdd: ['a.js#isEven'] }),
+            };
+            const r = shake(modules, 'main.js');
+            return same(r.included, ['a.js', 'b.js', 'main.js']) && same(r.used['a.js'], ['isEven']) && same(r.used['b.js'], ['isOdd']);
+          })()
+    hints:
+      - 'İki işlem yaz: `include(modül)` (pakete al, `topLevel`''ı kullan, yan etkili ve CommonJS importları da al) ve `use(''dosya#ad'')` (modülü al, adı işaretle, onun kullandıklarını kullan). İkisi de "zaten yapıldıysa dön" diye başlarsa döngüler sorun olmaz.'
+      - 'Özyineleme yerine bir iş listesi (`work`) kullanmak derin bağımlılık zincirlerinde yığın taşmasını önler. Dışa aktarımı kullanılmayan ama yan etkisi olan bir modül pakete girer; `used` listesi boş kalır.'
+
+  - section: Ortam değişkenleri
+    type: choice
+    title: Önyüz paketinde gizli anahtar
+    question: |
+      Bir geliştirici ödeme sağlayıcısının **gizli** API anahtarını `.env`'e koyup Webpack'te `new DefinePlugin({ 'process.env.PAYMENT_SECRET': JSON.stringify(process.env.PAYMENT_SECRET) })` ile istemci koduna verdi; değer yalnızca bir `fetch` başlığında kullanılıyor ve depo özel. Doğru değerlendirme hangisi?
+    options:
+      - Kod küçültüldüğü ve değişken adları değiştiği için anahtar okunamaz; sorun yoktur.
+      - '`.env` dosyası `.gitignore`''da olduğu sürece anahtar gizli kalır.'
+      - 'DefinePlugin değeri pakete **metin olarak** gömer; paketi indiren herkes anahtarı JS dosyasında ya da Network panelindeki istek başlığında görür. Anahtar sızmış sayılmalı: sağlayıcıda hemen iptal edilip yenilenmeli, gizli anahtar gerektiren çağrılar sunucuya taşınmalı (istemci kendi oturumuyla sunucuya gider, sunucu anahtarla sağlayıcıya). İstemcide yalnızca herkese açık olması tasarlanmış anahtarlar (ör. yayınlanabilir anahtar) kullanılır.'
+      - Anahtarı Base64 ile kodlayıp koda öyle koymak yeterli korumadır.
+    answer: 3
+    why: |
+      Derleme anında koda giren her değer tarayıcıya gönderilir; küçültme ve kodlama bunu gizlemez, Base64 şifreleme değildir. `.env`'in depoda olmaması yalnızca dosyayı korur, ondan üretilen paketi değil. Vite'ın yalnızca `VITE_` önekli değişkenleri istemciye açması bu kazayı azaltır ama önekli bir değişkene konan sır da aynı şekilde açıktır. Paket yayınlandıysa anahtar zaten sızmıştır; iptal edip yenilemek ve çağrıyı sunucuya taşımak gerekir.
+
+  - section: İçerik hash'i ve önbellek
+    type: choice
+    title: Yayından sonra ChunkLoadError
+    question: |
+      Kod bölünmüş bir SPA her yayında `dist/` klasörünü sunucuda tamamen silip yenisini yüklüyor. Yayından birkaç dakika sonra hata izleme aracında `ChunkLoadError: Loading chunk reports failed` artıyor; hepsi, yayından **önce** sayfayı açmış ve sonra Raporlar'a tıklamış kullanıcılardan geliyor. Neden ve en iyi çözüm hangisi?
+    options:
+      - CDN önbelleği bozuk; her yayında bütün CDN önbelleğini temizlemek sorunu çözer.
+      - 'Açık sekmedeki eski `main.[hash].js`, eski `reports.[hash].js`''i istiyor; o dosya yayında silindiği için 404 dönüyor. Eski hash''li dosyaları bir süre (ör. birkaç yayın ya da birkaç gün) sunucuda tutmak, `index.html`''i `no-cache` ve hash''li dosyaları `immutable` sunmak; yine de yükleme başarısız olursa hatayı yakalayıp kullanıcıya yenileme önermek ya da sayfayı bir kez yenilemek.'
+      - '`[contenthash]` yerine `[fullhash]` kullanmak; böylece bütün dosyalar her yayında birlikte değişir.'
+      - Kod bölmeyi kapatıp tek paket üretmek.
+    answer: 2
+    why: |
+      Hash'li dosya adları sayesinde farklı sürümlerin dosyaları yan yana durabilir; sorun, eski sürümün dosyalarının, o sürümü çalıştıran açık sekmeler hâlâ varken silinmesidir. CDN'i temizlemek dosyayı geri getirmez; `[fullhash]` her şeyi her yayında değiştirir ve önbellek avantajını yok eder, eski sekmenin sorununu da çözmez. Tek paket bu hatayı ortadan kaldırır ama kod bölmenin kazancını da götürür. Doğru düzen: eski dosyaları bir süre saklamak, `index.html`'i her seferinde doğrulatmak ve yükleme hatasını kullanıcıya düzgün bir yenileme yoluyla ele almak.

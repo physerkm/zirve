@@ -1,0 +1,228 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Güvenlik: `.html()` ve XSS'
+    title: Güvenli HTML şablonu
+    instructions: |
+      Ekip `$('#list').html(...)` çağrılarını kaldıramıyor, ama içine giden dizgileri güvenli hale getirmek istiyor. İki yardımcı yaz.
+
+      **`` html`...` `` etiketli şablonu**, bir `SafeHtml` nesnesi döndürür (`String(...)` ya da `.toString()` ile HTML metni alınır). Şablon metninin kendisi olduğu gibi kalır; araya giren **değerler** şöyle işlenir:
+      - Metin, sayı ve diğerleri: `String(değer)` alınıp `&`, `<`, `>`, `"`, `'` sırasıyla `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;` olur. Böylece değer öznitelik tırnağından da kaçamaz.
+      - `null`, `undefined` ve `false`: boş metin (`0` boş **değildir**).
+      - Başka bir `` html`...` `` sonucu (`SafeHtml`): kaçışlanmadan eklenir; iç içe şablonlar iki kez kaçışlanmaz.
+      - Dizi: her öğe aynı kurallarla işlenip arka arkaya eklenir.
+
+      **`safeUrl(url)`**, `href`/`src`'ye girecek adresleri süzer: şeması `http`, `https` ya da `mailto` olan ya da şeması olmayan (göreli: `/yol`, `?q=1`, `#bolum`) adresleri olduğu gibi döndürür, diğerlerinde `'about:blank'`. Tarayıcılar şemayı büyük/küçük harf duyarsız okur ve baştaki boşlukları, aradaki sekme ve satır sonlarını yok sayar: `' JaVa\tScRiPt:alert(1)'` de bir `javascript:` adresidir. Şema, bir harfle başlayıp harf, rakam, `+`, `-`, `.` ile devam eden ve `:` ile biten öndeki kısımdır.
+    starter: |
+      class SafeHtml {
+        constructor(value) { this.value = value; }
+        toString() { return this.value; }
+      }
+
+      function html(strings, ...values) {
+        return new SafeHtml(strings.reduce((out, part, i) => out + values[i - 1] + part));
+      }
+
+      function safeUrl(url) {
+        return url;
+      }
+
+      const user = { name: '<img src=x onerror=alert(1)>', site: 'javascript:alert(1)' };
+      console.log(String(html`<a href="${safeUrl(user.site)}">${user.name}</a>`));
+      // <a href="about:blank">&lt;img src=x onerror=alert(1)&gt;</a>
+    solution: |
+      class SafeHtml {
+        constructor(value) { this.value = value; }
+        toString() { return this.value; }
+      }
+
+      const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+
+      function render(value) {
+        if (value === null || value === undefined || value === false) return '';
+        if (value instanceof SafeHtml) return value.value;
+        if (Array.isArray(value)) return value.map(render).join('');
+        return escapeHtml(value);
+      }
+
+      function html(strings, ...values) {
+        let out = strings[0];
+        values.forEach((value, i) => {
+          out += render(value) + strings[i + 1];
+        });
+        return new SafeHtml(out);
+      }
+
+      const ALLOWED_SCHEMES = ['http', 'https', 'mailto'];
+
+      function safeUrl(url) {
+        // Tarayıcının yaptığı gibi: baştaki boşluk/denetim karakterleri ile sekme ve satır sonları yok sayılır.
+        const normalized = String(url).replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '').toLowerCase();
+        const scheme = /^([a-z][a-z0-9+.-]*):/.exec(normalized);
+        return scheme && !ALLOWED_SCHEMES.includes(scheme[1]) ? 'about:blank' : url;
+      }
+
+      const user = { name: '<img src=x onerror=alert(1)>', site: 'javascript:alert(1)' };
+      console.log(String(html`<a href="${safeUrl(user.site)}">${user.name}</a>`));
+      // <a href="about:blank">&lt;img src=x onerror=alert(1)&gt;</a>
+    checks:
+      - name: Metin olarak eklenen değer etiket açamıyor
+        test: String(html`<p>${'<img src=x onerror=alert(1)>'}</p>`) === '<p>&lt;img src=x onerror=alert(1)&gt;</p>'
+      - name: Değer öznitelik tırnağından kaçamıyor
+        test: |
+          String(html`<a title="${'" onmouseover="steal()'}">x</a>`) === '<a title="&quot; onmouseover=&quot;steal()">x</a>'
+            && String(html`<a title='${"' x='1"}'>`) === "<a title='&#39; x=&#39;1'>"
+            && String(html`${'Tom & Jerry'}`) === 'Tom &amp; Jerry'
+      - name: null, undefined ve false boş; 0 korunuyor
+        test: String(html`[${null}|${undefined}|${false}|${0}|${''}]`) === '[|||0|]'
+      - name: İç içe şablonlar ve diziler iki kez kaçışlanmıyor
+        test: |
+          (() => {
+            const items = ['<b>', 'a&b'];
+            const list = html`<ul>${items.map((item) => html`<li>${item}</li>`)}</ul>`;
+            return String(list) === '<ul><li>&lt;b&gt;</li><li>a&amp;b</li></ul>'
+              && String(html`${['<i>', html`<i>`]}`) === '&lt;i&gt;<i>'
+              && String(html`${{ toString: () => '<script>' }}`) === '&lt;script&gt;';
+          })()
+      - name: Güvenli adresler değişmiyor
+        test: |
+          ['https://zirve.dev/a?b=1', 'http://x.com', 'mailto:ada@example.com', '/kurslar', '?q=a:b', '#ust', 'resim.png', 'HTTPS://ZIRVE.DEV']
+            .every((url) => safeUrl(url) === url)
+      - name: Tehlikeli şemalar engelleniyor
+        test: |
+          ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', '  javascript:alert(1)', 'java\tscript:alert(1)', 'java\nscript:alert(1)',
+            '\u0001javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:msgbox(1)']
+            .every((url) => safeUrl(url) === 'about:blank')
+    hints:
+      - 'Etiketli şablon fonksiyonu `strings` (sabit parçalar, değerlerden bir fazla) ve `values` alır: `strings[0] + değer0 + strings[1] + değer1 + ...`. Kaçışlamayı yalnızca değerlere uygula; `&`''i ilk değiştirmek gerekmez, çünkü tek geçişli `replace` her karakteri bir kez işler.'
+      - '`safeUrl`''de izin listesi kullan, yasak listesi değil: yeni bir tehlikeli şema (`data:`, `vbscript:`) listede unutulmuş olabilir. Karşılaştırmadan önce adresi tarayıcının okuyacağı biçime getir, ama döndürürken özgün adresi döndür.'
+
+  - section: jQuery'den çıkış stratejisi
+    title: $.ajax'tan fetch'e geçerken sorgu dizgisi
+    instructions: |
+      `$.ajax({ url, data })` → `fetch` geçişinde sessiz bir fark var: jQuery `data` nesnesini `$.param` ile kodlar ve arka uç (PHP, Rails, ASP.NET MVC model bağlama) bu biçimi bekler. `new URLSearchParams({ tags: ['a', 'b'] })` ise `tags=a%2Cb`, iç içe bir nesne de `[object Object]` üretir; filtreler sessizce bozulur.
+
+      **`param(data)`** jQuery 3'ün `$.param(data)` çıktısını üretsin. Anahtarlar ve değerler `encodeURIComponent` ile kodlanır, çiftler `&` ile birleşir (boşluk `%20` olur):
+      - Metin, sayı, boolean: `anahtar=değer`. `null` ve `undefined`: `anahtar=`. Fonksiyon: çağrılıp dönen değer kullanılır.
+      - Dizi: öğe nesne ya da diziyse `anahtar[i]`, değilse `anahtar[]` ile her öğe ayrı ayrı (`tags[]=a&tags[]=b`, `items[0][id]=1`). Anahtar zaten `[]` ile bitiyorsa öğeler doğrudan o anahtarla eklenir.
+      - Düz nesne (`Object.prototype.toString` sonucu `[object Object]` olan): her alan için `anahtar[alan]` (`filter[status]=open`). Boş dizi ve boş nesne hiçbir şey eklemez.
+
+      **`withQuery(url, data)`** sorgu dizgisini adrese ekler: adreste `?` yoksa `?`, varsa `&` ile (adres `?` ya da `&` ile bitiyorsa ayraç eklenmez); `#` sonrası parça her zaman en sonda kalır. Sorgu boşsa adres değişmez.
+    starter: |
+      function param(data) {
+        return new URLSearchParams(data).toString();
+      }
+
+      function withQuery(url, data) {
+        const query = param(data);
+        return query ? `${url}?${query}` : url;
+      }
+
+      console.log(withQuery('/api/orders', { status: 'open', tags: ['a', 'b'], page: 2 }));
+      // /api/orders?status=open&tags%5B%5D=a&tags%5B%5D=b&page=2
+    solution: |
+      const isPlainObject = (value) => Object.prototype.toString.call(value) === '[object Object]';
+
+      function param(data) {
+        const pairs = [];
+
+        const add = (key, value) => {
+          const resolved = typeof value === 'function' ? value() : value;
+          pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(resolved ?? '')}`);
+        };
+
+        const build = (prefix, value) => {
+          if (Array.isArray(value)) {
+            value.forEach((item, i) => {
+              if (prefix.endsWith('[]')) add(prefix, item);
+              else build(`${prefix}[${typeof item === 'object' && item !== null ? i : ''}]`, item);
+            });
+          } else if (isPlainObject(value)) {
+            for (const name of Object.keys(value)) build(`${prefix}[${name}]`, value[name]);
+          } else {
+            add(prefix, value);
+          }
+        };
+
+        for (const key of Object.keys(data ?? {})) build(key, data[key]);
+        return pairs.join('&');
+      }
+
+      function withQuery(url, data) {
+        const query = param(data);
+        if (!query) return url;
+        const hashAt = url.indexOf('#');
+        const base = hashAt === -1 ? url : url.slice(0, hashAt);
+        const hash = hashAt === -1 ? '' : url.slice(hashAt);
+        const separator = !base.includes('?') ? '?' : base.endsWith('?') || base.endsWith('&') ? '' : '&';
+        return base + separator + query + hash;
+      }
+
+      console.log(withQuery('/api/orders', { status: 'open', tags: ['a', 'b'], page: 2 }));
+      // /api/orders?status=open&tags%5B%5D=a&tags%5B%5D=b&page=2
+    checks:
+      - name: Düz değerler, null ve kodlama
+        test: |
+          param({ q: 'kahve çekirdeği', page: 2, inStock: true, note: null, extra: undefined, sort: () => 'price' })
+            === 'q=kahve%20%C3%A7ekirde%C4%9Fi&page=2&inStock=true&note=&extra=&sort=price'
+            && param({ 'a&b': '1=2' }) === 'a%26b=1%3D2' && param({}) === ''
+      - name: Diziler tags[] biçiminde
+        test: |
+          param({ tags: ['a', 'b'], empty: [] }) === 'tags%5B%5D=a&tags%5B%5D=b'
+            && param({ 'ids[]': [1, 2] }) === 'ids%5B%5D=1&ids%5B%5D=2'
+      - name: İç içe nesneler ve nesne dizileri
+        test: |
+          param({ filter: { status: 'open', price: { min: 10, max: 50 } } })
+            === 'filter%5Bstatus%5D=open&filter%5Bprice%5D%5Bmin%5D=10&filter%5Bprice%5D%5Bmax%5D=50'
+            && param({ items: [{ id: 1, qty: 2 }, { id: 7, qty: 1 }] })
+            === 'items%5B0%5D%5Bid%5D=1&items%5B0%5D%5Bqty%5D=2&items%5B1%5D%5Bid%5D=7&items%5B1%5D%5Bqty%5D=1'
+            && param({ grid: [[1, 2], [3]] }) === 'grid%5B0%5D%5B%5D=1&grid%5B0%5D%5B%5D=2&grid%5B1%5D%5B%5D=3'
+      - name: Sorgu adrese doğru ayraçla ekleniyor
+        test: |
+          withQuery('/api/orders', { page: 2 }) === '/api/orders?page=2'
+            && withQuery('/api/orders?sort=date', { page: 2 }) === '/api/orders?sort=date&page=2'
+            && withQuery('/api/orders?', { page: 2 }) === '/api/orders?page=2'
+            && withQuery('/api/orders?a=1&', { page: 2 }) === '/api/orders?a=1&page=2'
+            && withQuery('/kurslar#liste', { tag: 'js' }) === '/kurslar?tag=js#liste'
+            && withQuery('/kurslar?x=1#liste', { tag: 'js' }) === '/kurslar?x=1&tag=js#liste'
+            && withQuery('/api/orders', { tags: [] }) === '/api/orders'
+    hints:
+      - 'Özyinelemeli bir `build(prefix, value)` yaz: diziyse ve nesneyse önek büyür (`prefix[i]`, `prefix[]`, `prefix[alan]`), düz bir değere gelince `add(prefix, value)` bir çift ekler.'
+      - 'Dizi öğesi için kural: öğe nesne/diziyse indeksli (`[0]`), değilse boş köşeli parantez (`[]`). `encodeURIComponent` köşeli parantezleri de kodlar: `%5B` ve `%5D`.'
+
+  - section: React ile birlikte kullanmak
+    type: choice
+    title: React bileşeninde Select2
+    question: |
+      Bir React bileşeni, render sırasında `$('#city').select2()` çağırıyor ve `<select id="city">` içindeki `<option>`'ları da React'le üretiyor. Şehir listesi güncellendiğinde konsolda "Failed to execute 'removeChild' on 'Node'" görülüyor ve açılır liste kayboluyor; sayfadan çıkılınca da olay dinleyicileri kalıyor. En doğru düzeltme hangisi?
+    options:
+      - '`select2()` çağrısını `setTimeout(..., 0)` içine almak; React render''ı bitirmiş olur.'
+      - 'Eklentiyi tek bir bileşene hapsetmek: öğeye `ref` ile erişip eklentiyi `useEffect` içinde kurmak ve temizleme fonksiyonunda `select2(''destroy'')` ile yok etmek; React''in, eklentinin değiştirdiği alt ağaca render etmesini engellemek (seçenekler değişince eklentiyi yeniden kurmak ya da seçenekleri eklentinin API''siyle vermek); seçim olayını en güncel geri çağrıyı tutan bir ref üzerinden React durumuna aktarmak.'
+      - Bileşene her render'da değişen bir `key` vermek; her seferinde sıfırdan kurulur.
+      - 'jQuery''yi `window.$` yerine `import $ from ''jquery''` ile almak.'
+    answer: 2
+    why: |
+      Aynı DOM ağacının iki sahibi olamaz: Select2 `<select>`'i gizleyip yanına kendi öğelerini ekler, React ise bunlardan habersiz kendi bildiği düğümleri değiştirmeye çalışır ve hata verir. Render saf olmalıdır; yan etkiler `useEffect`'e, temizlik de onun dönüş fonksiyonuna aittir. `setTimeout` yarışı yalnızca erteler, değişen `key` her render'da yeniden kurulum ve daha çok sızıntı demektir; jQuery'yi nasıl içe aktardığınız sahiplik sorununu değiştirmez. Bu yaklaşım bir geçiş köprüsüdür; kalıcı çözüm eklentinin React karşılığına geçmektir.
+
+  - section: Performans
+    type: choice
+    title: 500 satırlık tabloda donma
+    question: |
+      Aşağıdaki kod 500 satırlık bir tabloda sayfayı yaklaşık bir saniye donduruyor; Performance panelinde mor **Layout** olaylarında "Forced reflow" uyarıları görünüyor:
+
+      ```javascript
+      $('.row').each(function () {
+        const h = $(this).find('.content').height();
+        $(this).css('min-height', h + 16);
+      });
+      ```
+
+      En etkili düzeltme hangisi?
+    options:
+      - '`$(this)`''i bir değişkende önbelleğe almak.'
+      - 'Okuma ve yazmaları ayırmak: önce bütün yükseklikleri bir diziye okuyup sonra bütün stilleri yazmak. Her `.height()` okuması, bir önceki turda yazılan stil yüzünden tarayıcıyı yerleşimi eşzamanlı yeniden hesaplamaya zorluyor (layout thrashing); ayrılınca yerleşim bir kez hesaplanır. Mümkünse aynı sonucu JavaScript''siz, CSS ile (`padding`, grid/flex hizalama) elde etmek daha da iyidir.'
+      - Her satırı `requestAnimationFrame` içinde ayrı ayrı okuyup yazmak.
+      - '`.css()` yerine `.animate()` kullanmak.'
+    answer: 2
+    why: |
+      Sorun seçici maliyeti değil, okuma-yazma sırasıdır: stil yazıldıktan sonra yapılan her boyut okuması geçersizleşmiş yerleşimi hemen yeniden hesaplatır, 500 satırda bu 500 yerleşim hesabı demektir. `$(this)`'i önbelleğe almak küçük bir kazançtır. Her satır için ayrı `requestAnimationFrame` içinde yine oku-yaz yapılırsa aynı karelerde aynı zorlamalar sürer. `.animate()` aynı yazmayı birçok kareye yayar ve daha fazla iş yapar.

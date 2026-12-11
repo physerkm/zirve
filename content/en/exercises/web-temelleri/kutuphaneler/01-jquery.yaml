@@ -1,0 +1,72 @@
+exercises:
+  - title: A safe HTML template
+    instructions: |
+      The team can't remove the `$('#list').html(...)` calls, but wants to make the strings that go into them safe. Write two helpers.
+
+      **The `` html`...` `` tagged template** returns a `SafeHtml` object (`String(...)` or `.toString()` gives the HTML text). The template text itself stays as it is; the interpolated **values** are handled like this:
+      - Text, numbers and everything else: take `String(value)` and turn `&`, `<`, `>`, `"`, `'` into `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;` respectively. That way the value can't escape an attribute's quotes either.
+      - `null`, `undefined` and `false`: empty text (`0` is **not** empty).
+      - Another `` html`...` `` result (`SafeHtml`): inserted without escaping; nested templates aren't escaped twice.
+      - Arrays: each item is handled by the same rules and appended one after another.
+
+      **`safeUrl(url)`** filters addresses that go into `href`/`src`: it returns addresses with an `http`, `https` or `mailto` scheme, or with no scheme (relative: `/path`, `?q=1`, `#section`), unchanged, and `'about:blank'` for everything else. Browsers read the scheme case-insensitively and ignore leading spaces and tabs or newlines in between: `' JaVa\tScRiPt:alert(1)'` is a `javascript:` address too. The scheme is the leading part that starts with a letter, continues with letters, digits, `+`, `-`, `.` and ends with `:`.
+    checks:
+      - A value inserted as text can't open a tag
+      - A value can't escape an attribute's quotes
+      - null, undefined and false are empty; 0 is kept
+      - Nested templates and arrays aren't escaped twice
+      - Safe addresses stay unchanged
+      - Dangerous schemes are blocked
+    hints:
+      - 'A tag function receives `strings` (the fixed parts, one more than the values) and `values`: `strings[0] + value0 + strings[1] + value1 + ...`. Escape only the values; you don''t need to replace `&` first, because a single-pass `replace` handles each character once.'
+      - 'Use an allowlist in `safeUrl`, not a denylist: a new dangerous scheme (`data:`, `vbscript:`) may be missing from the list. Bring the address into the form the browser will read before comparing, but return the original address.'
+
+  - title: The query string when moving from $.ajax to fetch
+    instructions: |
+      There is a silent difference when moving from `$.ajax({ url, data })` to `fetch`: jQuery encodes the `data` object with `$.param`, and the backend (PHP, Rails, ASP.NET MVC model binding) expects that format. `new URLSearchParams({ tags: ['a', 'b'] })`, on the other hand, produces `tags=a%2Cb`, and a nested object produces `[object Object]`; filters break silently.
+
+      **`param(data)`** should produce the output of jQuery 3's `$.param(data)`. Keys and values are encoded with `encodeURIComponent` and pairs are joined with `&` (a space becomes `%20`):
+      - Text, numbers, booleans: `key=value`. `null` and `undefined`: `key=`. Functions: called, and the returned value is used.
+      - Arrays: each item separately, with `key[i]` if the item is an object or array, otherwise with `key[]` (`tags[]=a&tags[]=b`, `items[0][id]=1`). If the key already ends with `[]`, the items are added with that key directly.
+      - Plain objects (where `Object.prototype.toString` gives `[object Object]`): `key[field]` for each field (`filter[status]=open`). Empty arrays and empty objects add nothing.
+
+      **`withQuery(url, data)`** appends the query string to the address: with `?` if the address has no `?`, with `&` if it has one (no separator if the address ends with `?` or `&`); the part after `#` always stays at the end. If the query is empty, the address is unchanged.
+    checks:
+      - Plain values, null and encoding
+      - Arrays in tags[] form
+      - Nested objects and arrays of objects
+      - The query is appended with the right separator
+    hints:
+      - 'Write a recursive `build(prefix, value)`: for arrays and objects the prefix grows (`prefix[i]`, `prefix[]`, `prefix[field]`); when it reaches a plain value, `add(prefix, value)` adds a pair.'
+      - 'The rule for array items: indexed (`[0]`) if the item is an object/array, otherwise empty brackets (`[]`). `encodeURIComponent` encodes the brackets too: `%5B` and `%5D`.'
+
+  - title: Select2 in a React component
+    question: |
+      A React component calls `$('#city').select2()` during render and also produces the `<option>`s inside `<select id="city">` with React. When the city list updates, the console shows "Failed to execute 'removeChild' on 'Node'" and the dropdown disappears; the event listeners also stay behind after leaving the page. What is the right fix?
+    options:
+      - Wrap the `select2()` call in `setTimeout(..., 0)`; React will have finished rendering.
+      - 'Confine the plugin to a single component: reach the element with a `ref`, set up the plugin inside `useEffect` and destroy it with `select2(''destroy'')` in the cleanup function; keep React from rendering into the subtree the plugin changes (re-create the plugin when the options change, or pass the options through the plugin''s API); forward the selection event to React state through a ref holding the latest callback.'
+      - Give the component a `key` that changes on every render; it is set up from scratch each time.
+      - Get jQuery with `import $ from 'jquery'` instead of `window.$`.
+    why: |
+      The same DOM tree can't have two owners: Select2 hides the `<select>` and adds its own elements next to it, while React, unaware of them, tries to change the nodes it knows about and fails. Render must be pure; side effects belong in `useEffect`, and cleanup in its return function. `setTimeout` only postpones the race, a changing `key` means a fresh setup on every render and even more leaks, and how you import jQuery doesn't change the ownership problem. This approach is a bridge during migration; the lasting fix is moving to the plugin's React equivalent.
+
+  - title: A 500-row table freezes
+    question: |
+      The code below freezes the page for about a second on a 500-row table; the Performance panel shows "Forced reflow" warnings on purple **Layout** events:
+
+      ```javascript
+      $('.row').each(function () {
+        const h = $(this).find('.content').height();
+        $(this).css('min-height', h + 16);
+      });
+      ```
+
+      What is the most effective fix?
+    options:
+      - Cache `$(this)` in a variable.
+      - 'Separate reads from writes: first read all heights into an array, then write all the styles. Every `.height()` read forces the browser to recalculate layout synchronously because of the style written in the previous iteration (layout thrashing); once separated, layout is calculated once. Getting the same result without JavaScript, with CSS (`padding`, grid/flex alignment), is even better where possible.'
+      - Read and write each row separately inside `requestAnimationFrame`.
+      - Use `.animate()` instead of `.css()`.
+    why: |
+      The problem isn't selector cost but the read-write order: every size read after a style write forces the invalidated layout to be recalculated immediately, which means 500 layout calculations for 500 rows. Caching `$(this)` is a small gain. If each row still reads then writes inside its own `requestAnimationFrame`, the same forced layouts continue in the same frames. `.animate()` spreads the same write over many frames and does more work.

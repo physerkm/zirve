@@ -1,0 +1,187 @@
+exercises:
+  - title: A sign-in form whose error can be heard
+    instructions: |
+      The server found the email invalid and the form looks red with Bootstrap 5 classes; but a screen reader user hears neither the field's name nor the error. Bootstrap provides the look; the accessibility markup is your job. Fix it:
+
+      1. Both fields should have a visible label: a `<label>` whose `for` equals the field's `id` and whose class is `form-label`. A placeholder isn't a label; it disappears once you start typing.
+      2. The email field should keep the `is-invalid` class, get `aria-invalid="true"` and reference the error message with `aria-describedby`: give the `.invalid-feedback` element an `id`. Bootstrap only shows the message if it is a **following sibling** of the field; don't move it.
+      3. The password field should reference its help text (`.form-text`) with `aria-describedby` too.
+      4. The icon-only "show password" button should have an accessible name (`aria-label` or `.visually-hidden` text) and the icon should be hidden with `aria-hidden="true"`.
+      5. "Sign in" should be a real submit button: `<button type="submit" class="btn btn-primary">`. A `div.btn` can't be focused with the keyboard and doesn't submit the form on Enter.
+    checks:
+      - Both fields have a label with the form-label class
+      - The email error is linked to the field
+      - The password help text is linked to the field
+      - The icon button has an accessible name and the icon is hidden
+      - Submitting uses a real button
+    hints:
+      - '`aria-describedby` takes one or more `id`s (separated by spaces); the screen reader reads those elements'' text after the field''s name. Give the error message and the help text a unique `id` each.'
+      - Icon fonts or SVGs can make a screen reader read meaningless characters; hide the icon with `aria-hidden="true"` and give the name to the button itself.
+    starter: |
+      <form novalidate>
+        <div class="mb-3">
+          <input type="email" class="form-control is-invalid" id="email" placeholder="Email" value="ada@">
+          <div class="invalid-feedback">Enter a valid email address.</div>
+        </div>
+        <div class="mb-3">
+          <div class="input-group">
+            <input type="password" class="form-control" id="password" placeholder="Password">
+            <button type="button" class="btn btn-outline-secondary"><span class="bi bi-eye"></span></button>
+          </div>
+          <div class="form-text">At least 12 characters.</div>
+        </div>
+        <div class="btn btn-primary">Sign in</div>
+      </form>
+    solution: |
+      <form novalidate>
+        <div class="mb-3">
+          <label for="email" class="form-label">Email</label>
+          <input type="email" class="form-control is-invalid" id="email" value="ada@" autocomplete="email"
+                 aria-invalid="true" aria-describedby="emailError">
+          <div id="emailError" class="invalid-feedback">Enter a valid email address.</div>
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label">Password</label>
+          <div class="input-group">
+            <input type="password" class="form-control" id="password" autocomplete="current-password"
+                   aria-describedby="passwordHelp">
+            <button type="button" class="btn btn-outline-secondary" aria-label="Show password" aria-pressed="false">
+              <span class="bi bi-eye" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div id="passwordHelp" class="form-text">At least 12 characters.</div>
+        </div>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+      </form>
+
+  - title: Move Bootstrap 4 markup to 5
+    instructions: |
+      The package was upgraded to Bootstrap 5, but the markup is still written for Bootstrap 4: the menu doesn't open, the alert doesn't close, the form looks scattered. Update it following the migration checklist:
+
+      - Data attributes: `data-toggle`, `data-target`, `data-dismiss` → `data-bs-*` (no attribute with an old name should remain on the page).
+      - Direction names: `ml-auto` → `ms-auto`. Other names: `font-weight-bold` → `fw-bold`, `sr-only` → `visually-hidden`.
+      - Close button: `.close` → an **empty** `.btn-close` (no `&times;` inside, CSS draws the icon); keep the `aria-label`.
+      - Form: `.form-row` → `row` plus a gutter class (like `g-3`), remove `.form-group` and use spacing classes, `form-label` on labels, `custom-select` → `form-select`, `custom-switch` → `form-check form-switch` (input `form-check-input`, label `form-check-label`). No class starting with `custom-` should remain on the page.
+      - `.btn-block` was removed: for a full-width button, put it in a wrapper with the `d-grid` class.
+
+      Don't change the texts, the `id`s or the order of the elements.
+    checks:
+      - Data attributes use the data-bs-* prefix
+      - Direction and utility class names are current
+      - The close button is an empty btn-close
+      - The form uses Bootstrap 5 classes
+      - The full-width button uses d-grid
+    hints:
+      - First search for the old names (`data-toggle`, `ml-`, `form-group`, `custom-`, `sr-only`, `close`, `btn-block`); each one's replacement is in the lesson's table.
+      - '`.form-row`''s gutter comes from a `g-*` class on the row, `.form-group`''s bottom spacing from utility classes like `mb-3`. Adding `role="switch"` to the switch makes screen readers announce it as a switch instead of a checkbox.'
+    starter: |
+      <nav class="navbar navbar-expand-lg bg-light">
+        <div class="container">
+          <a class="navbar-brand" href="/">Zirve</a>
+          <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#mainNav"
+                  aria-controls="mainNav" aria-expanded="false" aria-label="Toggle menu">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+          <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav ml-auto">
+              <li class="nav-item"><a class="nav-link" href="/courses">Courses</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+
+      <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span class="font-weight-bold">Maintenance:</span> Saturday 02:00–04:00.
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+
+      <form>
+        <div class="form-row">
+          <div class="form-group col-md-6">
+            <label for="city">City</label>
+            <select id="city" class="custom-select">
+              <option>Istanbul</option>
+              <option>Izmir</option>
+            </select>
+          </div>
+          <div class="form-group col-md-6">
+            <div class="custom-control custom-switch">
+              <input type="checkbox" class="custom-control-input" id="news">
+              <label class="custom-control-label" for="news">Newsletter</label>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save <span class="sr-only">and continue</span></button>
+      </form>
+    solution: |
+      <nav class="navbar navbar-expand-lg bg-light">
+        <div class="container">
+          <a class="navbar-brand" href="/">Zirve</a>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                  aria-controls="mainNav" aria-expanded="false" aria-label="Toggle menu">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+          <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav ms-auto">
+              <li class="nav-item"><a class="nav-link" href="/courses">Courses</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+
+      <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span class="fw-bold">Maintenance:</span> Saturday 02:00–04:00.
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+
+      <form>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="city" class="form-label">City</label>
+            <select id="city" class="form-select">
+              <option>Istanbul</option>
+              <option>Izmir</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch">
+              <input type="checkbox" class="form-check-input" role="switch" id="news">
+              <label class="form-check-label" for="news">Newsletter</label>
+            </div>
+          </div>
+        </div>
+        <div class="d-grid">
+          <button type="submit" class="btn btn-primary">Save <span class="visually-hidden">and continue</span></button>
+        </div>
+      </form>
+
+  - title: The primary color doesn't change
+    question: |
+      `custom.scss` looks like this:
+
+      ```scss
+      @import "bootstrap/scss/bootstrap";
+      $primary: #6f42c1;
+      ```
+
+      The build finishes without errors, but the buttons are still Bootstrap's blue. Why, and what is the right fix?
+    options:
+      - 'Bootstrap''s variables are defined with `!default`, and component classes are generated at import time with the value at that moment. Assigning `$primary` afterwards doesn''t change the generated CSS. Define the variable **before** Bootstrap''s `variables` file (after the functions are imported), ideally importing only the parts you need.'
+      - 'Write `$primary: #6f42c1 !important;`.'
+      - The Sass cache is corrupted; delete `node_modules` and reinstall.
+      - "Adding `.btn-primary { background: #6f42c1 !important; }` is the lasting, correct fix."
+    why: |
+      `!default` means "leave this variable alone if it is already defined"; so the override has to happen before Bootstrap's variables are read. `!important` means nothing for Sass variables. Overriding rules one by one with `!important` in CSS misses dozens of rules derived from the same variable, such as hover, focus, borders, `.text-primary`, `.bg-primary` and link colors, and starts a specificity war.
+
+  - title: A brand color per tenant
+    question: |
+      In a multi-tenant SaaS, each customer's brand color comes from the database and must be applied **at runtime**; a separate Sass build per tenant is not wanted. The team ran `document.documentElement.style.setProperty('--bs-primary', color)`, but the `.btn-primary` buttons didn't change. What is the right approach?
+    options:
+      - Compile Sass in the browser at runtime for each tenant.
+      - Set `--bs-primary` with `!important`.
+      - 'Component values mostly come from Sass at build time; changing `--bs-primary` doesn''t affect `.btn-primary`. Use the component-level variables of Bootstrap 5.2+: define `.btn-primary { --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand); --bs-btn-hover-bg: var(--brand-hover); ... }` once in your own CSS and set only `--brand` and `--brand-hover` at runtime; compute the hover shade and the text color with the contrast ratio in mind.'
+      - 'Give every button an inline `style="background: ..."`.'
+    why: |
+      Bootstrap 5's `:root` variables don't control everything; many components take their color from a Sass variable at build time. Since 5.2 components have their own variables (like `--bs-btn-bg`), and they are the right hook for runtime theming. Compiling Sass in the browser is heavy and unnecessary; `!important` on a variable doesn't change the rules that don't use it; inline styles don't cover hover/focus states and are hard to maintain. Measuring text contrast for a user-supplied color is also needed for accessibility.
