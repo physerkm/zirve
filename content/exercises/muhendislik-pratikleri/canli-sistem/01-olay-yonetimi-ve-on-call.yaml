@@ -1,0 +1,291 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Güvenilirliği ölçmek: SLI, SLO, SLA'
+    title: SLI'yi doğru olaylarla hesapla
+    language: csharp
+    instructions: |
+      Bir SLI "iyi olay / geçerli olay" oranıdır; neyin geçerli ve neyin iyi sayıldığı, ölçümün kullanıcı deneyimini yansıtıp yansıtmadığını belirler. `Sli.Compute(requests, slo, latencyThreshold)`'u yaz:
+
+      - **Geçerli olaylar:** yolu `/health` ile başlayan istekler (yük dengeleyici ve izleme yoklamaları) sayılmaz. 4xx yanıtları da sayılmaz; kullanıcının hatasıdır, servisin değil. **İstisna:** `429`'u biz döndürüyoruz (kapasite yetmedi), bu yüzden geçerlidir.
+      - **Erişilebilirlik SLI'si:** geçerli olaylar içinde durum kodu 500'den küçük ve `429` olmayanların oranı.
+      - **Gecikme SLI'si:** erişilebilirlik açısından iyi olan istekler içinde süresi `latencyThreshold`'dan küçük ya da eşit olanların oranı. Başarısız istekler zaten erişilebilirlikte sayılır; hızlı dönen bir 500 gecikmeyi iyi göstermesin.
+      - **Kalan hata bütçesi (erişilebilirlik için):** izin verilen kötü olay sayısı `(1 − slo) × geçerli`; kalan oran `1 − kötü / izinVerilen`. Bütçe aşıldıysa negatif olur.
+      - Hiç geçerli olay yoksa iki SLI de 1, kalan bütçe de 1'dir (hiç olay yokken bütçe tüketilmez).
+    starter: |
+      var requests = new List<Request>
+      {
+          new("/api/orders", 200, TimeSpan.FromMilliseconds(120)),
+          new("/api/orders", 404, TimeSpan.FromMilliseconds(15)),
+          new("/api/orders", 503, TimeSpan.FromMilliseconds(30)),
+          new("/health", 200, TimeSpan.FromMilliseconds(2)),
+      };
+      var report = Sli.Compute(requests, 0.9, TimeSpan.FromMilliseconds(300));
+      Console.WriteLine($"{report.Availability * 100:F0} {report.Latency * 100:F0}");
+
+      public static class Sli
+      {
+          // Her isteği sayıyor: sağlık yoklamaları ve 404'ler SLI'yi şişiriyor, 429 iyi sayılıyor.
+          public static SliReport Compute(IEnumerable<Request> requests, double slo, TimeSpan latencyThreshold)
+          {
+              var all = requests.ToList();
+              var good = all.Count(r => r.Status < 500);
+              var fast = all.Count(r => r.Duration <= latencyThreshold);
+              var bad = all.Count - good;
+              return new SliReport((double)good / all.Count, (double)fast / all.Count, 1 - bad / ((1 - slo) * all.Count));
+          }
+      }
+    solution: |
+      var requests = new List<Request>
+      {
+          new("/api/orders", 200, TimeSpan.FromMilliseconds(120)),
+          new("/api/orders", 404, TimeSpan.FromMilliseconds(15)),
+          new("/api/orders", 503, TimeSpan.FromMilliseconds(30)),
+          new("/health", 200, TimeSpan.FromMilliseconds(2)),
+      };
+      var report = Sli.Compute(requests, 0.9, TimeSpan.FromMilliseconds(300));
+      Console.WriteLine($"{report.Availability * 100:F0} {report.Latency * 100:F0}");
+
+      public static class Sli
+      {
+          public static SliReport Compute(IEnumerable<Request> requests, double slo, TimeSpan latencyThreshold)
+          {
+              // Kullanıcının deneyimini ölçen olaylar: yoklamalar ve kullanıcı hataları dışarıda, 429 içeride.
+              var valid = requests
+                  .Where(r => !r.Path.StartsWith("/health", StringComparison.Ordinal))
+                  .Where(r => r.Status is < 400 or >= 500 or 429)
+                  .ToList();
+
+              if (valid.Count == 0) return new SliReport(1, 1, 1);
+
+              var available = valid.Where(r => r.Status < 500 && r.Status != 429).ToList();
+              var fast = available.Count(r => r.Duration <= latencyThreshold);
+
+              var allowedBad = (1 - slo) * valid.Count;
+              var bad = valid.Count - available.Count;
+
+              return new SliReport(
+                  (double)available.Count / valid.Count,
+                  available.Count == 0 ? 1 : (double)fast / available.Count,
+                  1 - bad / allowedBad);
+          }
+      }
+    setup: |
+      public sealed record Request(string Path, int Status, TimeSpan Duration);
+      public sealed record SliReport(double Availability, double Latency, double BudgetRemaining);
+
+      public static class Day
+      {
+          public static TimeSpan Ms(int value) => TimeSpan.FromMilliseconds(value);
+
+          public static bool Near(double a, double b) => Math.Abs(a - b) < 1e-9;
+
+          /// <summary>1000 gerçek istek (6'sı 5xx, 2'si 429, 40'ı yavaş), 300 sağlık yoklaması, 150 kullanıcı hatası.</summary>
+          public static List<Request> Sample()
+          {
+              var list = new List<Request>();
+              for (var i = 0; i < 992; i++) list.Add(new("/api/orders", 200, Ms(i < 40 ? 900 : 80)));
+              for (var i = 0; i < 6; i++) list.Add(new("/api/orders", 503, Ms(5)));
+              for (var i = 0; i < 2; i++) list.Add(new("/api/orders", 429, Ms(1)));
+              for (var i = 0; i < 300; i++) list.Add(new("/health/ready", 200, Ms(1)));
+              for (var i = 0; i < 100; i++) list.Add(new("/api/orders/missing", 404, Ms(3)));
+              for (var i = 0; i < 50; i++) list.Add(new("/api/orders", 400, Ms(3)));
+              return list;
+          }
+      }
+    checks:
+      - name: Yoklamalar ve kullanıcı hataları sayılmıyor, 429 kötü sayılıyor
+        test: Day.Near(Sli.Compute(Day.Sample(), 0.99, Day.Ms(300)).Availability, 992.0 / 1000)
+      - name: Gecikme yalnızca başarılı isteklerde ölçülüyor
+        test: Day.Near(Sli.Compute(Day.Sample(), 0.99, Day.Ms(300)).Latency, 952.0 / 992)
+      - name: Kalan hata bütçesi
+        test: |
+          Day.Near(Sli.Compute(Day.Sample(), 0.99, Day.Ms(300)).BudgetRemaining, 1 - 8.0 / 10)
+            && Day.Near(Sli.Compute(Day.Sample(), 0.995, Day.Ms(300)).BudgetRemaining, 1 - 8.0 / 5)
+      - name: Eşik dahil; hızlı 500 gecikmeyi iyi göstermiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var list = new List<Request> { new("/a", 200, Day.Ms(300)), new("/a", 200, Day.Ms(301)), new("/a", 500, Day.Ms(1)), new("/a", 500, Day.Ms(1)) };
+              var r = Sli.Compute(list, 0.9, Day.Ms(300));
+              return Day.Near(r.Latency, 0.5) && Day.Near(r.Availability, 0.5);
+          })()
+      - name: Geçerli olay yoksa bütçe tüketilmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Sli.Compute([new Request("/health", 200, Day.Ms(1)), new Request("/a", 404, Day.Ms(1))], 0.999, Day.Ms(300));
+              var none = Sli.Compute([], 0.999, Day.Ms(300));
+              return r == new SliReport(1, 1, 1) && none == new SliReport(1, 1, 1);
+          })()
+      - name: Çıktı 50 100
+        output: '50 100'
+    hints:
+      - 'Önce geçerli olayları süz: `/health` ile başlayanları ve 4xx''leri at, ama 429''u tut. C#''ta `r.Status is < 400 or >= 500 or 429` bunu tek ifadede söyler.'
+      - 'Gecikme oranının paydası geçerli olayların hepsi değil, erişilebilir (iyi) olanlardır. Kalan bütçe `1 − kötü / ((1 − slo) × geçerli)`; boş listede bölmeden önce erken dön.'
+
+  - section: Alarm tasarımı
+    title: Çok pencereli burn-rate alarmı
+    language: csharp
+    instructions: |
+      Burn rate, hata bütçesinin ne hızla tükendiğidir: bir penceredeki hata oranının izin verilen orana (`1 − slo`) bölümü. Burn rate 1 ise bütçe 30 günlük dönemin sonunda tam biter; 14,4 ise 30 günlük bütçenin %2'si **bir saatte** gider. `BurnRate` sınıfını yaz:
+
+      - `Rate(buckets, now, window, slo)`: başlangıcı `[now − window, now)` aralığında olan dakikalık kovaların toplam hata / toplam istek oranı, `(1 − slo)`'ya bölünmüş. Penceredeki istek sayısı 0 ise 0.
+      - `Evaluate(buckets, now, slo)`: Google SRE çalışma kitabındaki kurallar. Bir kural, **uzun ve kısa pencerenin ikisinde de** burn rate eşiğe ulaştığında (`>=`) tetiklenir:
+
+      | Sonuç | Uzun pencere | Kısa pencere | Eşik |
+      | --- | --- | --- | --- |
+      | `Page` | 1 saat | 5 dakika | 14,4 |
+      | `Page` | 6 saat | 30 dakika | 6 |
+      | `Ticket` | 1 gün | 2 saat | 3 |
+      | `Ticket` | 3 gün | 6 saat | 1 |
+
+      `Page` kurallarından biri tetiklenirse `Page`, değilse `Ticket` kurallarından biri tetiklenirse `Ticket`, yoksa `None`.
+
+      Uzun pencere gürültüyü önler (birkaç dakikalık sıçrama kimseyi uyandırmaz); kısa pencere ise sorun düzeldikten sonra alarmın hızla susmasını sağlar.
+    starter: |
+      var now = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+      var buckets = Traffic.Minutes(now.AddHours(-2), 120, total: 1000, errors: 20);
+      Console.WriteLine($"{BurnRate.Rate(buckets, now, TimeSpan.FromHours(1), 0.999):F0} {BurnRate.Evaluate(buckets, now, 0.999)}");
+
+      public enum Alert { None, Ticket, Page }
+
+      public static class BurnRate
+      {
+          public static double Rate(IReadOnlyList<Bucket> buckets, DateTimeOffset now, TimeSpan window, double slo)
+          {
+              var inWindow = buckets.Where(b => b.Start >= now - window).ToList();
+              return inWindow.Average(b => (double)b.Errors / b.Total) / (1 - slo);
+          }
+
+          // Tek pencere, sabit eşik: birkaç dakikalık sıçramada uyandırıyor, düzelince de susmuyor.
+          public static Alert Evaluate(IReadOnlyList<Bucket> buckets, DateTimeOffset now, double slo) =>
+              Rate(buckets, now, TimeSpan.FromMinutes(5), slo) >= 14.4 ? Alert.Page : Alert.None;
+      }
+    solution: |
+      var now = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+      var buckets = Traffic.Minutes(now.AddHours(-2), 120, total: 1000, errors: 20);
+      Console.WriteLine($"{BurnRate.Rate(buckets, now, TimeSpan.FromHours(1), 0.999):F0} {BurnRate.Evaluate(buckets, now, 0.999)}");
+
+      public enum Alert { None, Ticket, Page }
+
+      public static class BurnRate
+      {
+          private static readonly (Alert Severity, TimeSpan Long, TimeSpan Short, double Threshold)[] Rules =
+          [
+              (Alert.Page, TimeSpan.FromHours(1), TimeSpan.FromMinutes(5), 14.4),
+              (Alert.Page, TimeSpan.FromHours(6), TimeSpan.FromMinutes(30), 6),
+              (Alert.Ticket, TimeSpan.FromDays(1), TimeSpan.FromHours(2), 3),
+              (Alert.Ticket, TimeSpan.FromDays(3), TimeSpan.FromHours(6), 1),
+          ];
+
+          public static double Rate(IReadOnlyList<Bucket> buckets, DateTimeOffset now, TimeSpan window, double slo)
+          {
+              long total = 0, errors = 0;
+              foreach (var b in buckets)
+              {
+                  if (b.Start < now - window || b.Start >= now) continue;
+                  total += b.Total;
+                  errors += b.Errors;
+              }
+              // Oranların ortalaması değil, toplamların oranı: sakin dakikalar yoğun dakikalar kadar ağır basmasın.
+              return total == 0 ? 0 : (double)errors / total / (1 - slo);
+          }
+
+          public static Alert Evaluate(IReadOnlyList<Bucket> buckets, DateTimeOffset now, double slo)
+          {
+              foreach (var severity in new[] { Alert.Page, Alert.Ticket })
+              {
+                  foreach (var rule in Rules.Where(r => r.Severity == severity))
+                  {
+                      if (Rate(buckets, now, rule.Long, slo) >= rule.Threshold && Rate(buckets, now, rule.Short, slo) >= rule.Threshold)
+                      {
+                          return severity;
+                      }
+                  }
+              }
+              return Alert.None;
+          }
+      }
+    setup: |
+      public sealed record Bucket(DateTimeOffset Start, long Total, long Errors);
+
+      public static class Traffic
+      {
+          public static readonly DateTimeOffset Now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+
+          /// <summary>start'tan itibaren count adet dakikalık kova; her birinde total istek, errors hata.</summary>
+          public static List<Bucket> Minutes(DateTimeOffset start, int count, long total, long errors) =>
+              Enumerable.Range(0, count).Select(i => new Bucket(start.AddMinutes(i), total, errors)).ToList();
+
+          /// <summary>Son üç gün sağlıklı arka plan trafiği (%0,01 hata), üzerine verilen dilim yazılır.</summary>
+          public static List<Bucket> With(params (int MinutesAgoStart, int Count, long Total, long Errors)[] slices)
+          {
+              var byStart = Minutes(Now.AddDays(-3), 3 * 24 * 60, 10_000, 1).ToDictionary(b => b.Start);
+              foreach (var (ago, count, total, errors) in slices)
+              {
+                  foreach (var b in Minutes(Now.AddMinutes(-ago), count, total, errors)) byStart[b.Start] = b;
+              }
+              return byStart.Values.OrderBy(b => b.Start).ToList();
+          }
+      }
+    checks:
+      - name: Oran toplamlardan, pencere yarı açık
+        test: |
+          new Func<bool>(() =>
+          {
+              var buckets = new List<Bucket>
+              {
+                  new(Traffic.Now.AddMinutes(-61), 1000, 1000),   // pencere dışında
+                  new(Traffic.Now.AddMinutes(-60), 100, 10),
+                  new(Traffic.Now.AddMinutes(-1), 900, 0),
+                  new(Traffic.Now, 1000, 1000),                   // now dahil değil
+              };
+              var rate = BurnRate.Rate(buckets, Traffic.Now, TimeSpan.FromHours(1), 0.99);
+              return Math.Abs(rate - 1.0) < 1e-9 && BurnRate.Rate([], Traffic.Now, TimeSpan.FromHours(1), 0.99) == 0;
+          })()
+      - name: Hızlı yanma uyandırıyor
+        test: BurnRate.Evaluate(Traffic.With((60, 60, 10_000, 200)), Traffic.Now, 0.999) == Alert.Page
+      - name: Düzelmiş sıçrama ve kısa sıçrama uyandırmıyor
+        test: |
+          BurnRate.Evaluate(Traffic.With((60, 50, 10_000, 300)), Traffic.Now, 0.999) != Alert.Page
+            && BurnRate.Evaluate(Traffic.With((4, 4, 10_000, 1_000)), Traffic.Now, 0.999) != Alert.Page
+      - name: Yavaş ama sürekli yanma da uyandırıyor
+        test: BurnRate.Evaluate(Traffic.With((360, 360, 10_000, 70)), Traffic.Now, 0.999) == Alert.Page
+      - name: Daha yavaş yanma kayıt açıyor, sağlıklı trafik sessiz
+        test: |
+          BurnRate.Evaluate(Traffic.With((1440, 1440, 10_000, 35)), Traffic.Now, 0.999) == Alert.Ticket
+            && BurnRate.Evaluate(Traffic.With((4320, 4320, 10_000, 12)), Traffic.Now, 0.999) == Alert.Ticket
+            && BurnRate.Evaluate(Traffic.With(), Traffic.Now, 0.999) == Alert.None
+      - name: Çıktı 20 Page
+        output: '20 Page'
+    hints:
+      - '`Rate` için pencere içindeki kovaların `Total` ve `Errors` toplamlarını al, sonra böl. Kova başına oranların ortalaması, düşük trafikli dakikaları yoğun olanlarla eşit ağırlıkta sayar.'
+      - 'Kuralları bir tabloda tut (`(önem, uzun, kısa, eşik)`) ve önce `Page`, sonra `Ticket` kurallarını dene. Bir kural ancak iki pencerede birden eşiği geçince tetiklenir.'
+
+  - section: Alarm tasarımı
+    type: choice
+    title: Her gece çalan CPU alarmı
+    question: |
+      On-call ekibi haftada ortalama 9 kez gece "API CPU > %85, 5 dk" alarmıyla uyanıyor. Uyandıklarında çoğu zaman kullanıcıya bir etki görmüyorlar: gece çalışan rapor işi CPU'yu yükseltiyor ve iş 20 dakikada bitiyor. Geçen ay gerçek bir ödeme kesintisinde alarm "yine CPU" diye bir saat görmezden gelindi. En doğru değişiklik hangisi?
+    options:
+      - Eşiği %95'e çıkarmak.
+      - Alarmı gece saatlerinde susturmak.
+      - 'Gece uyandıran alarmları belirtiye göre kurmak: kullanıcıya dönük SLI''lar (hata oranı, gecikme) üzerinde çok pencereli burn-rate alarmı. CPU''yu panoda ve gerekirse iş saatinde bakılacak bir kayıt olarak tutmak; rapor işini kapasite ve zamanlama açısından ayrıca ele almak. Her uyandıran alarmın bir runbook''u olmalı ve gereksiz uyandırmalar nöbet sonrası gözden geçirilmeli.'
+      - Rapor işini durdurmak ve alarmı olduğu gibi bırakmak.
+    answer: 3
+    why: |
+      Sebebe (CPU) göre kurulan alarm, kullanıcı etkilenmeden çalar ve gerçek sorunu kaçırabilir; sık ve boş alarm, alarm yorgunluğu yaratır ve gerçek alarmın görmezden gelinmesine yol açar. Eşiği yükseltmek ya da gece susturmak aynı yanlış sinyali biraz daha seyrek ya da hiç vermez; ödeme kesintisini yine yakalamaz. Belirtiye dayalı burn-rate alarmı hem hızlı hem gürültüsüzdür; CPU bir teşhis aracı olarak panoda kalır.
+
+  - section: 'Olaydan sonra: postmortem'
+    type: choice
+    title: Postmortem eylemleri
+    question: |
+      Bir postmortem'in eylem listesi şöyle: "1. Geliştiriciler üretimde komut çalıştırırken daha dikkatli olacak. 2. Ekip veritabanı konusunda eğitim alacak. 3. Bu konuyu bir sonraki retrospektifte tekrar konuşacağız." Üç ay sonra aynı olay tekrarlandı. Eylem listesinin asıl sorunu ve iyi eylemler hangisi?
+    options:
+      - Eylemler doğru; sorun, ekibin onları uygulamaması. Olaya karışan kişiye uyarı verilmeli.
+      - 'Eylemler insanlardan "daha iyi olmalarını" bekliyor, sistemi değiştirmiyor; sahibi, tarihi ve doğrulanabilir bir bitişi yok. İyi eylemler somut sistem değişiklikleridir ve her birinin sahibi ve tarihi vardır: üretim komutları için onay adımı ya da salt okunur varsayılan erişim, tehlikeli komut için kuru çalıştırma (dry-run) zorunluluğu, sorunu daha önce gösterecek bir alarm, staging''e üretim hacminde veri. Eylemler takip sisteminde izlenir ve kapanışları kontrol edilir.'
+      - Daha uzun bir postmortem belgesi yazmak.
+      - Eylem listesini kaldırıp yalnızca zaman çizelgesini tutmak.
+    answer: 2
+    why: |
+      "Daha dikkatli olmak" insan hatasını kök neden saymaktır; insanlar o anda makul görünen kararı verir ve aynı koşullarda aynı hata tekrar olur. Suçlamak hataların gizlenmesine yol açar. Eylemler hatayı zorlaştıran ya da erken yakalayan sistem değişiklikleri olmalı, sahibi ve tarihiyle izlenmelidir. Aynı olayın tekrarlanması, eylemlerin kapanmadığının ya da yanlış eylemler seçildiğinin işaretidir.

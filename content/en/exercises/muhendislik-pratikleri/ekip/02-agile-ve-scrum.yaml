@@ -1,0 +1,66 @@
+exercises:
+  - title: Flow metrics and aging work
+    instructions: |
+      Compute flow metrics from the status transitions of the cards on a Kanban board: `Flow.Report(items, from, to)`. Every `WorkItem` has a creation time and a list of `Transition(At, To)` that may not be in order. Statuses: `To Do`, `In Progress`, `Code Review`, `QA`, `Done`; the middle three are **active** statuses.
+
+      - The report reflects the view at `to`: transitions with `At < to` are taken into account, later ones are ignored. A card's status is the last of these transitions.
+      - **Finish time:** the time of the last transition if it is to `Done`. Work that was reopened and closed again counts once, using its last close.
+      - **Start time:** the first transition to an active status. Work moved to `Done` without ever entering an active status has no start.
+      - `Throughput`: the number of items whose finish time is in `[from, to)`.
+      - `CycleTimeP85`: the 85th percentile of the cycle time (finish − start) of those items that have a start, using the nearest-rank method (the `⌈0.85 × n⌉`-th element of the sorted array). `null` if there are none. Cycle time is measured from **when work started**, not from creation; time waiting in the backlog is the subject of another metric (lead time).
+      - `Wip`: the number of items in an active status at `to`. Work moved back to the backlog isn't WIP.
+      - `Aging`: the keys of active items whose **age** (`to` − start) exceeds `CycleTimeP85`, sorted by age descending, ties by key (ordinal). Empty if there is no P85.
+
+      The aging list is the best agenda for the daily meeting: "this item has been open longer than 85% of the items we finished; what is it stuck on?"
+    checks:
+      - Items finished in the range are counted once
+      - Cycle time from start to last finish, P85 by nearest rank
+      - WIP follows the status at `to`
+      - Aging items are the ones above P85
+      - With no finishes there is no P85 and no aging work
+      - Output is 6 8 3 ORD-10
+    hints:
+      - 'For each item first sort the transitions with `At < to` by time. The last transition gives the status, the first active transition gives the start. If the last transition is `Done` the item is finished; otherwise, if it is active, it is WIP.'
+      - 'For P85 sort the cycle times and take index `(int)Math.Ceiling(0.85 * n) - 1`. Aging items are those with `to − start > P85`; `OrderByDescending(age).ThenBy(key, StringComparer.Ordinal)`.'
+
+  - title: '"When will it be done?" with Monte Carlo'
+    instructions: |
+      A single number ("done in 4 weeks") hides uncertainty. Produce a probabilistic forecast by resampling the team's past weekly throughput (number of finished items): the `Forecast` class.
+
+      - `WeeksToFinish(remaining, weeklyThroughput, trials, rng)`: run `trials` trials. In each trial, until the total reaches `remaining`, pick a random value from history for each week (`weeklyThroughput[rng.Next(weeklyThroughput.Count)]`) and count the week. The result is the 50th, 85th and 95th percentiles of the trial results: `ForecastResult(P50, P85, P95)`. It reads as "with 85% probability it is done in at most P85 weeks". If `remaining <= 0`, `(0, 0, 0)`.
+      - `ItemsByWeeks(weeks, weeklyThroughput, trials, rng)`: "how many items will be done **at least**, **with 85% confidence**, in `weeks` weeks?" In each trial random values are summed for `weeks` weeks. The answer is the **15th** percentile of the totals: 85% of the trials reach or exceed this value. Giving the median or the average means a promise that holds only half the time.
+      - Percentiles use the nearest-rank method: the `⌈p × n⌉`-th element of the sorted array (at least the 1st).
+      - `ArgumentOutOfRangeException` if `trials < 1`. `ArgumentException` if the history is empty, contains a negative value or is all 0 (otherwise a trial never ends). `ArgumentOutOfRangeException` if `weeks < 0`.
+
+      The random number generator comes as a parameter: the tests get repeatable results with a fixed seed.
+    checks:
+      - An exact result with a constant history
+      - With a volatile history the percentiles differ from the average
+      - At least how many items with 85% confidence
+      - Invalid inputs
+      - Output is 4 4 4 15
+    hints:
+      - 'One loop per trial: `while (done < remaining) { done += history[rng.Next(history.Count)]; weeks++; }`. Put the results in an array, sort it with `Array.Sort` and read the percentiles.'
+      - 'For "at least how many items", high confidence means a low value: sort the totals and take the `⌈0.15 × n⌉`-th element. Validate before the trials to prevent an infinite loop.'
+
+  - title: Urgent work in the middle of a sprint
+    question: |
+      On the sixth day of a two-week sprint a director writes directly to a developer: "The big customer needs a CSV export, squeeze it into this sprint." The work takes about three days and has nothing to do with the sprint goal ("ship the refund flow to production end to end"). According to Scrum, what is the right way?
+    options:
+      - The developer picks the work up immediately; the director's request has priority.
+      - The team works overtime and finishes both the refund flow and the export.
+      - 'The request is redirected to the Product Owner. The PO orders the work in the backlog by its value and urgency; normally it goes into the next sprint. If it really can''t wait, the PO discusses with the developers a scope change that protects the sprint goal; if the goal becomes meaningless, cancelling the sprint is the PO''s decision. In every case the decision and its impact are shared transparently.'
+      - The Scrum Master rejects the request; nothing can change once the sprint has started.
+    why: |
+      The owner and orderer of the product backlog is the PO; assigning work directly to developers silently breaks the sprint goal and makes it unclear who said "yes" to what. Overtime isn't sustainable and doesn't fix the source of the problem. Scrum doesn't forbid change: the sprint backlog can be renegotiated between the PO and the developers while protecting the goal. The Scrum Master's role isn't gatekeeping but making this process work.
+
+  - title: Splitting the payment epic
+    question: |
+      The "customers can pay by card" epic was estimated at 40 points. The team proposes splitting it into these stories: "1. Create the payment tables. 2. Write the payment API. 3. Build the payment screen. 4. Write the tests." Why is this split problematic, and what is better?
+    options:
+      - It's fine; splitting by layer makes it easier to distribute work by expertise.
+      - 'Horizontal (layer) slices don''t give the user value on their own, can''t be tested separately, and the real risks only surface at the final integration; "write the tests" isn''t a separate story but part of every story''s Definition of Done. Vertical slices are better: "pay with a single saved card in a single currency" works end to end and can be verified in production; then come slices like "3D Secure", "saving a card" and "partial refund", each giving end-to-end value.'
+      - Take the epic unsplit as a single 40-point story.
+      - Write all the tests first, then develop the layers.
+    why: |
+      The "valuable" and "testable" items of the INVEST criteria aren't met by layer slices: a database table alone gives nobody anything, and no demonstrable increment exists at the end of the sprint. Vertical slicing runs the riskiest part (the payment provider integration) end to end in the first slice and brings feedback earlier. Tests live inside every slice; a separate "test story" is another name for counting unfinished work as done.

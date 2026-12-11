@@ -1,0 +1,64 @@
+exercises:
+  - title: merge-base, ahead/behind and a..b
+    instructions: |
+      Git's history is a directed acyclic graph in which every commit points to its parents; branches are just labels. "ahead 1, behind 4" in `git status`, `git log main..feature` and `git merge-base` are all **reachability** questions on this graph. `graph` gives each commit's list of parents (a merge commit has two parents). Write:
+
+      - `range(graph, from, to)`: `git log from..to`. The commits reachable from `to` but not from `from` (a commit counts as reachable from itself), sorted with `sort()`.
+      - `aheadBehind(graph, local, upstream)`: `{ ahead, behind }`. `ahead` is the number of commits in local but not in upstream, `behind` the number in upstream but not in local.
+      - `mergeBases(graph, a, b)`: the **best** common ancestors: among the commits reachable from both, those that are **not** an ancestor of another common ancestor, sorted. With criss-cross merges there can be more than one; with unrelated histories there are none.
+
+      A history can be tens of thousands of commits long: walk it with a stack or a queue instead of recursion.
+    checks:
+      - Commits brought in by a merge drop out of the range
+      - ahead and behind
+      - The best common ancestor
+      - Two bases in a criss-cross merge, none in unrelated histories
+      - A long history doesn't overflow the stack
+    hints:
+      - 'Everything rests on one helper: `ancestors(graph, commit)` returns the commit and all its ancestors as a `Set`. Follow every parent, not only the first; a merge commit brings in the other branch''s commits too.'
+      - 'Best common ancestors: find the common ancestors, then mark everything reachable from each common ancestor''s **parents** as "eliminated". The ones not eliminated are the best common ancestors.'
+
+  - title: The next version from Conventional Commits
+    instructions: |
+      In teams that use Conventional Commits, the version number is generated from commit messages. Write two functions.
+
+      **`parseCommit(message)`**: if the first line has the form `type(scope)!: description`, returns `{ type, scope, breaking, description }`, otherwise `null`.
+      - `type` consists only of letters and is case-insensitive (`Feat` is valid); it is returned in lower case.
+      - `(scope)` is optional; if present it can't be empty and can't contain parentheses. If missing, `scope` is `null`.
+      - `!` is optional and means a breaking change. It is followed by `: ` and a non-empty description.
+      - It is also breaking if one of the lines after the first starts with `BREAKING CHANGE: ` or `BREAKING-CHANGE: `. This token must be written in **upper case**.
+
+      **`nextVersion(current, messages)`**: bumps the `MAJOR.MINOR.PATCH` version according to the commits. A breaking change bumps **major**, `feat` **minor**, `fix` and `perf` **patch**; other types and messages that don't fit the format don't change the version. The largest bump is applied and the lower parts are reset. In `0.x` versions (not yet stable) a breaking change bumps **minor** instead of major: `0.4.2` → `0.5.0`.
+
+      The test messages' descriptions are in Turkish; only the structure matters.
+    checks:
+      - The header is parsed
+      - Messages that don't fit the format give null
+      - The BREAKING CHANGE footer in upper case
+      - The largest bump is applied, lower parts are reset
+      - No change keeps the version; in 0.x a breaking change is minor
+    hints:
+      - 'A single regular expression is enough for the header: `^([A-Za-z]+)(?:\(([^()]+)\))?(!)?: (.*\S.*)$`. For the footer split the message into lines and look for `^BREAKING[ -]CHANGE: ` in the lines after the first.'
+      - 'Turn each message into a bump type (`none` < `patch` < `minor` < `major`) and take the largest. Apply the 0.x rule after the bump has been chosen.'
+
+  - title: A pushed secret key
+    question: |
+      A developer wrote the payment provider's live API key into `appsettings.Development.json`, committed it and pushed to the main branch; it was noticed 20 minutes later. The repository is internal and private. What must be done first?
+    options:
+      - 'Undo the commit with `git revert`; the key is no longer in the file, so there is no problem.'
+      - Nothing needs to be done since the repository is private.
+      - 'Rewrite history with `git filter-repo` and force push; then consider the job done.'
+      - 'Treat the key as **leaked**: revoke it at the provider right away, generate a new one and keep the new one in a vault (Key Vault, a secret manager), and check the provider''s logs for misuse. Cleaning the history is a secondary step; to prevent a repeat, add a pre-commit/CI check like gitleaks and GitHub push protection.'
+    why: |
+      A pushed secret exists in every clone that pulled it, in CI caches, forks and PR views; `revert` leaves it in history, and rewriting history doesn't delete it from the other copies either. "Private repository" means everyone with access, and every tool that accesses the repository, can see the key. That's why the first job is invalidating the key; cleanup and preventive checks come after.
+
+  - title: A three-week feature branch
+    question: |
+      The team develops every feature on branches that live 2–3 weeks; merge days are spent resolving conflicts for half a day, and merged branches break each other's behaviour. The team wants to move to continuous delivery. What is the most suitable change?
+    options:
+      - Add a `develop` branch and switch to GitFlow.
+      - Reduce merges to once a month and dedicate the whole team to merging that day.
+      - 'Move towards trunk-based development: split branches into small PRs that merge within hours or a few days, merge unfinished features into the main branch behind feature flags, have CI run the build and tests on every merge; make large changes gradually with branch by abstraction.'
+      - Forbid `git rebase main` on branches.
+    why: |
+      The size of conflicts grows with a branch's lifetime; merging less often makes the problem bigger. GitFlow suits planned releases, and for continuous delivery it adds more long-lived branches. A rebase ban doesn't reduce conflicts. Short-lived branches and feature flags turn integration into a small task done every day; DORA research also shows that trunk-based development is associated with high delivery performance.

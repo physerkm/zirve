@@ -1,0 +1,70 @@
+exercises:
+  - title: Compute the SLI from the right events
+    instructions: |
+      An SLI is a "good events / valid events" ratio; what counts as valid and what counts as good decides whether the measurement reflects the user's experience. Write `Sli.Compute(requests, slo, latencyThreshold)`:
+
+      - **Valid events:** requests whose path starts with `/health` (load balancer and monitoring probes) don't count. 4xx responses don't count either; they are the user's mistake, not the service's. **Exception:** `429` is returned by us (we ran out of capacity), so it is valid.
+      - **Availability SLI:** among valid events, the share with a status code below 500 that isn't `429`.
+      - **Latency SLI:** among requests that are good for availability, the share with a duration less than or equal to `latencyThreshold`. Failed requests are already counted in availability; a fast 500 must not make latency look good.
+      - **Remaining error budget (for availability):** the allowed number of bad events is `(1 − slo) × valid`; the remaining share is `1 − bad / allowed`. It becomes negative once the budget is exceeded.
+      - If there are no valid events, both SLIs are 1 and the remaining budget is 1 too (no budget is consumed when nothing happens).
+    checks:
+      - Probes and user errors aren't counted, 429 counts as bad
+      - Latency is measured only on successful requests
+      - Remaining error budget
+      - The threshold is inclusive; a fast 500 doesn't make latency look good
+      - No budget is consumed without valid events
+      - Output is 50 100
+    hints:
+      - 'First filter the valid events: drop paths starting with `/health` and 4xx responses, but keep 429. In C# `r.Status is < 400 or >= 500 or 429` says this in a single expression.'
+      - 'The denominator of the latency ratio isn''t all valid events but the available (good) ones. The remaining budget is `1 − bad / ((1 − slo) × valid)`; return early for an empty list before dividing.'
+
+  - title: Multi-window burn-rate alert
+    instructions: |
+      The burn rate is how fast the error budget is being consumed: the error rate in a window divided by the allowed rate (`1 − slo`). With a burn rate of 1 the budget runs out exactly at the end of a 30-day period; with 14.4, 2% of the 30-day budget is gone **in one hour**. Write the `BurnRate` class:
+
+      - `Rate(buckets, now, window, slo)`: the total errors / total requests of the minute buckets whose start is in `[now − window, now)`, divided by `(1 − slo)`. 0 if the window has no requests.
+      - `Evaluate(buckets, now, slo)`: the rules from the Google SRE workbook. A rule fires when the burn rate reaches the threshold (`>=`) in **both the long and the short window**:
+
+      | Result | Long window | Short window | Threshold |
+      | --- | --- | --- | --- |
+      | `Page` | 1 hour | 5 minutes | 14.4 |
+      | `Page` | 6 hours | 30 minutes | 6 |
+      | `Ticket` | 1 day | 2 hours | 3 |
+      | `Ticket` | 3 days | 6 hours | 1 |
+
+      If one of the `Page` rules fires the result is `Page`; otherwise, if one of the `Ticket` rules fires, `Ticket`; otherwise `None`.
+
+      The long window prevents noise (a spike of a few minutes wakes nobody up); the short window makes the alert go quiet quickly once the problem is fixed.
+    checks:
+      - The rate comes from totals, the window is half-open
+      - Fast burn pages
+      - A recovered spike and a short spike don't page
+      - A slow but sustained burn pages too
+      - A slower burn opens a ticket, healthy traffic is silent
+      - Output is 20 Page
+    hints:
+      - 'For `Rate` sum the `Total` and `Errors` of the buckets in the window, then divide. Averaging per-bucket ratios weighs low-traffic minutes the same as busy ones.'
+      - 'Keep the rules in a table (`(severity, long, short, threshold)`) and try the `Page` rules first, then the `Ticket` rules. A rule fires only when both windows exceed the threshold.'
+
+  - title: The CPU alert that rings every night
+    question: |
+      The on-call team gets woken up about 9 times a week at night by the "API CPU > 85%, 5 min" alert. When they wake up they usually see no user impact: a nightly report job raises the CPU and finishes in 20 minutes. Last month, during a real payment outage, the alert was ignored for an hour as "the CPU again". What is the right change?
+    options:
+      - Raise the threshold to 95%.
+      - Silence the alert during the night.
+      - 'Base the alerts that wake people up on symptoms: multi-window burn-rate alerts on user-facing SLIs (error rate, latency). Keep CPU on the dashboard and, if needed, as a ticket to look at during working hours; handle the report job separately in terms of capacity and scheduling. Every alert that wakes someone up needs a runbook, and unnecessary pages are reviewed after each on-call shift.'
+      - Stop the report job and leave the alert as it is.
+    why: |
+      An alert based on a cause (CPU) fires without users being affected and can miss the real problem; frequent, empty alerts create alert fatigue and lead to the real alert being ignored. Raising the threshold or silencing it at night gives the same wrong signal less often or not at all; it still doesn't catch the payment outage. A symptom-based burn-rate alert is both fast and quiet; CPU stays on the dashboard as a diagnostic tool.
+
+  - title: Postmortem actions
+    question: |
+      A postmortem's action list reads: "1. Developers will be more careful when running commands in production. 2. The team will get database training. 3. We will discuss this again at the next retrospective." Three months later the same incident happened again. What is the real problem with the action list, and what do good actions look like?
+    options:
+      - The actions are right; the problem is that the team didn't apply them. The person involved in the incident should be warned.
+      - 'The actions expect people to "be better" instead of changing the system; they have no owner, no date and no verifiable completion. Good actions are concrete system changes, each with an owner and a date: an approval step or read-only default access for production commands, a mandatory dry-run for dangerous commands, an alert that would show the problem earlier, production-sized data in staging. Actions are tracked in the issue tracker and their completion is checked.'
+      - Write a longer postmortem document.
+      - Drop the action list and keep only the timeline.
+    why: |
+      "Being more careful" treats human error as the root cause; people make the decision that looks reasonable at the time, and under the same conditions the same mistake happens again. Blame leads to mistakes being hidden. Actions should be system changes that make the mistake harder or catch it early, tracked with an owner and a date. The same incident repeating is a sign that the actions weren't closed or that the wrong actions were chosen.

@@ -1,0 +1,255 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Veri modeli
+    title: merge-base, ahead/behind ve a..b
+    language: typescript
+    instructions: |
+      Git'in geçmişi, her commit'in ebeveynlerine işaret ettiği bir yönlü döngüsüz graftır; dallar yalnızca etikettir. `git status`'taki "ahead 1, behind 4", `git log main..feature` ve `git merge-base` hep bu graf üzerinde **erişilebilirlik** sorularıdır. `graph` her commit'in ebeveyn listesini verir (birleştirme commit'inin iki ebeveyni vardır). Yaz:
+
+      - `range(graph, from, to)`: `git log from..to`. `to`'dan erişilebilen ama `from`'dan erişilemeyen commit'ler (bir commit kendisinden erişilebilir sayılır), `sort()` ile sıralı.
+      - `aheadBehind(graph, local, upstream)`: `{ ahead, behind }`. `ahead` yerelde olup upstream'de olmayan, `behind` upstream'de olup yerelde olmayan commit sayısı.
+      - `mergeBases(graph, a, b)`: **en iyi** ortak atalar: ikisinden de erişilebilen commit'lerden, başka bir ortak atanın atası **olmayanlar**, sıralı. Çapraz birleştirmelerde birden fazla olabilir; ilgisiz geçmişlerde boştur.
+
+      Geçmiş on binlerce commit uzunluğunda olabilir: özyineleme yerine yığın ya da kuyrukla gez.
+    starter: |
+      type Graph = Record<string, string[]>;
+
+      // Yalnızca ilk ebeveyni izliyor: birleştirmeyle gelen commit'leri görmüyor.
+      function firstParentChain(graph: Graph, commit: string): string[] {
+        const chain: string[] = [];
+        for (let c: string | undefined = commit; c !== undefined; c = graph[c][0]) chain.push(c);
+        return chain;
+      }
+
+      function range(graph: Graph, from: string, to: string): string[] {
+        const exclude = new Set(firstParentChain(graph, from));
+        return firstParentChain(graph, to).filter((c) => !exclude.has(c)).sort();
+      }
+
+      function aheadBehind(graph: Graph, local: string, upstream: string) {
+        return { ahead: range(graph, upstream, local).length, behind: range(graph, local, upstream).length };
+      }
+
+      function mergeBases(graph: Graph, a: string, b: string): string[] {
+        const other = new Set(firstParentChain(graph, b));
+        const found = firstParentChain(graph, a).find((c) => other.has(c));
+        return found ? [found] : [];
+      }
+
+      const graph: Graph = { c1: [], c2: ['c1'], f1: ['c2'], c3: ['c2'], c4: ['c3', 'f1'], f2: ['f1'] };
+      console.log(range(graph, 'c4', 'f2'), aheadBehind(graph, 'f2', 'c4'), mergeBases(graph, 'c4', 'f2'));
+      // [ 'f2' ] { ahead: 1, behind: 2 } [ 'f1' ]
+    solution: |
+      type Graph = Record<string, string[]>;
+
+      /** Commit ve bütün ataları; yığınla gezilir, derin geçmişte yığın taşmaz. */
+      function ancestors(graph: Graph, commit: string): Set<string> {
+        const seen = new Set<string>();
+        const stack = [commit];
+        while (stack.length > 0) {
+          const c = stack.pop()!;
+          if (seen.has(c)) continue;
+          seen.add(c);
+          for (const parent of graph[c]) stack.push(parent);
+        }
+        return seen;
+      }
+
+      function range(graph: Graph, from: string, to: string): string[] {
+        const exclude = ancestors(graph, from);
+        return [...ancestors(graph, to)].filter((c) => !exclude.has(c)).sort();
+      }
+
+      function aheadBehind(graph: Graph, local: string, upstream: string) {
+        const mine = ancestors(graph, local);
+        const theirs = ancestors(graph, upstream);
+        let ahead = 0;
+        let behind = 0;
+        for (const c of mine) if (!theirs.has(c)) ahead++;
+        for (const c of theirs) if (!mine.has(c)) behind++;
+        return { ahead, behind };
+      }
+
+      function mergeBases(graph: Graph, a: string, b: string): string[] {
+        const fromB = ancestors(graph, b);
+        const common = [...ancestors(graph, a)].filter((c) => fromB.has(c));
+
+        // Başka bir ortak atanın (kendisi hariç) atası olan ortak ata "en iyi" değildir.
+        const dominated = new Set<string>();
+        for (const c of common) {
+          if (dominated.has(c)) continue;
+          for (const parent of graph[c]) for (const older of ancestors(graph, parent)) dominated.add(older);
+        }
+        return common.filter((c) => !dominated.has(c)).sort();
+      }
+
+      const graph: Graph = { c1: [], c2: ['c1'], f1: ['c2'], c3: ['c2'], c4: ['c3', 'f1'], f2: ['f1'] };
+      console.log(range(graph, 'c4', 'f2'), aheadBehind(graph, 'f2', 'c4'), mergeBases(graph, 'c4', 'f2'));
+      // [ 'f2' ] { ahead: 1, behind: 2 } [ 'f1' ]
+    setup: |
+      /**
+       * main: c1 ← c2 ← c3 ← c4 ← m1 ← c5   (m1, feature'ı f2'de birleştirdi)
+       * feature: c2 ← f1 ← f2 ← f3
+       */
+      const repo = {
+        c1: [], c2: ['c1'], c3: ['c2'], c4: ['c3'], f1: ['c2'], f2: ['f1'],
+        m1: ['c4', 'f2'], f3: ['f2'], c5: ['m1'],
+      };
+      /** Çapraz birleştirme: a2 ve b2 birbirlerinin dallarını birleştirdi. */
+      const crissCross = { x1: [], a1: ['x1'], b1: ['x1'], a2: ['a1', 'b1'], b2: ['b1', 'a1'] };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    checks:
+      - name: Birleştirmeyle gelen commit'ler aralıktan çıkıyor
+        test: |
+          same(range(repo, 'c5', 'f3'), ['f3']) && same(range(repo, 'f3', 'c5'), ['c3', 'c4', 'c5', 'm1'])
+            && same(range(repo, 'c5', 'c5'), []) && same(range(repo, 'c1', 'c2'), ['c2'])
+      - name: ahead ve behind
+        test: |
+          same(aheadBehind(repo, 'f3', 'c5'), { ahead: 1, behind: 4 }) && same(aheadBehind(repo, 'c5', 'c5'), { ahead: 0, behind: 0 })
+            && same(aheadBehind(repo, 'f1', 'c3'), { ahead: 1, behind: 1 })
+      - name: En iyi ortak ata
+        test: |
+          same(mergeBases(repo, 'c5', 'f3'), ['f2']) && same(mergeBases(repo, 'c4', 'f3'), ['c2'])
+            && same(mergeBases(repo, 'c2', 'c5'), ['c2']) && same(mergeBases(repo, 'f3', 'f3'), ['f3'])
+      - name: Çapraz birleştirmede iki taban, ilgisiz geçmişte hiç
+        test: |
+          same(mergeBases(crissCross, 'a2', 'b2'), ['a1', 'b1'])
+            && same(mergeBases({ r1: [], s1: [] }, 'r1', 's1'), [])
+      - name: Uzun geçmişte yığın taşmıyor
+        test: |
+          (() => {
+            const g = { n0: [] };
+            for (let i = 1; i <= 50_000; i++) g['n' + i] = ['n' + (i - 1)];
+            g.side = ['n10'];
+            return same(aheadBehind(g, 'side', 'n50000'), { ahead: 1, behind: 49_990 }) && same(mergeBases(g, 'side', 'n50000'), ['n10']);
+          })()
+    hints:
+      - 'Her şey tek bir yardımcıya dayanır: `ancestors(graph, commit)`, commit''i ve bütün atalarını bir `Set` olarak döndürür. Bütün ebeveynleri izle, yalnızca ilkini değil; birleştirme commit''i diğer dalın commit''lerini de getirir.'
+      - 'En iyi ortak atalar: ortak ataları bul, sonra her ortak atanın **ebeveynlerinden** erişilebilenleri "elendi" diye işaretle. Elenmeyenler en iyi ortak atalardır.'
+
+  - section: İyi commit ve PR
+    title: Conventional Commits'ten sonraki sürüm
+    language: typescript
+    instructions: |
+      Conventional Commits kullanan ekiplerde sürüm numarası commit mesajlarından üretilir. İki fonksiyon yaz.
+
+      **`parseCommit(message)`**: ilk satır `tür(kapsam)!: açıklama` biçimindeyse `{ type, scope, breaking, description }`, değilse `null`.
+      - `tür` yalnızca harflerden oluşur ve büyük/küçük harf duyarsızdır (`Feat` geçerli); küçük harfe çevrilip döndürülür.
+      - `(kapsam)` isteğe bağlıdır; varsa boş olamaz ve parantez içeremez. Yoksa `scope` `null`.
+      - `!` isteğe bağlıdır ve kırıcı değişiklik demektir. Ardından `: ` ve boş olmayan bir açıklama gelir.
+      - İlk satırdan sonraki satırlardan biri `BREAKING CHANGE: ` ya da `BREAKING-CHANGE: ` ile başlıyorsa da kırıcıdır. Bu belirteç **büyük harfle** yazılmalıdır.
+
+      **`nextVersion(current, messages)`**: `MAJOR.MINOR.PATCH` sürümünü commit'lere göre artırır. Kırıcı değişiklik **major**, `feat` **minor**, `fix` ve `perf` **patch**; diğer türler ve biçime uymayan mesajlar sürümü değiştirmez. En büyük artış uygulanır ve alt parçalar sıfırlanır. `0.x` sürümlerinde (henüz kararlı değil) kırıcı değişiklik major yerine **minor** artırır: `0.4.2` → `0.5.0`.
+    starter: |
+      function parseCommit(message: string) {
+        const [type, description] = message.split(': ');
+        if (!description) return null;
+        return { type, scope: null as string | null, breaking: type.endsWith('!'), description };
+      }
+
+      function nextVersion(current: string, messages: string[]): string {
+        const [major, minor, patch] = current.split('.').map(Number);
+        if (messages.some((m) => m.startsWith('feat'))) return `${major}.${minor + 1}.${patch}`;
+        if (messages.some((m) => m.startsWith('fix'))) return `${major}.${minor}.${patch + 1}`;
+        return current;
+      }
+
+      console.log(nextVersion('1.4.2', ['docs: README', 'fix(api): null kontrolü', 'feat: cursor sayfalama']));   // 1.5.0
+    solution: |
+      const HEADER = /^([A-Za-z]+)(?:\(([^()]+)\))?(!)?: (.*\S.*)$/;
+      const BREAKING_FOOTER = /^BREAKING[ -]CHANGE: /;
+
+      function parseCommit(message: string) {
+        const [header, ...rest] = message.split('\n');
+        const m = HEADER.exec(header);
+        if (!m) return null;
+        const breaking = m[3] === '!' || rest.some((line) => BREAKING_FOOTER.test(line));
+        return { type: m[1].toLowerCase(), scope: m[2] ?? null, breaking, description: m[4].trim() };
+      }
+
+      const RANK = { none: 0, patch: 1, minor: 2, major: 3 } as const;
+      type Bump = keyof typeof RANK;
+
+      function bumpOf(message: string): Bump {
+        const commit = parseCommit(message);
+        if (commit === null) return 'none';
+        if (commit.breaking) return 'major';
+        if (commit.type === 'feat') return 'minor';
+        if (commit.type === 'fix' || commit.type === 'perf') return 'patch';
+        return 'none';
+      }
+
+      function nextVersion(current: string, messages: string[]): string {
+        const [major, minor, patch] = current.split('.').map(Number);
+        let bump = messages.map(bumpOf).reduce<Bump>((a, b) => (RANK[b] > RANK[a] ? b : a), 'none');
+        // 0.x henüz kararlı değil: kırıcı değişiklik minor'ı artırır.
+        if (bump === 'major' && major === 0) bump = 'minor';
+
+        switch (bump) {
+          case 'major': return `${major + 1}.0.0`;
+          case 'minor': return `${major}.${minor + 1}.0`;
+          case 'patch': return `${major}.${minor}.${patch + 1}`;
+          default: return current;
+        }
+      }
+
+      console.log(nextVersion('1.4.2', ['docs: README', 'fix(api): null kontrolü', 'feat: cursor sayfalama']));   // 1.5.0
+    setup: |
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    checks:
+      - name: Başlık ayrıştırılıyor
+        test: |
+          same(parseCommit('feat(api): cursor sayfalama ekle'), { type: 'feat', scope: 'api', breaking: false, description: 'cursor sayfalama ekle' })
+            && same(parseCommit('Fix: boş sepet'), { type: 'fix', scope: null, breaking: false, description: 'boş sepet' })
+            && same(parseCommit('refactor(orders)!: Order kurucusunu değiştir'), { type: 'refactor', scope: 'orders', breaking: true, description: 'Order kurucusunu değiştir' })
+      - name: Biçime uymayan mesajlar null
+        test: |
+          ['Merge branch main', 'feat: ', 'feat:eksik boşluk', 'feat(): kapsam boş', 'feat(a(b)): iç içe', 'feat 2: rakam', '']
+            .every((m) => parseCommit(m) === null)
+      - name: BREAKING CHANGE alt bilgisi büyük harfle
+        test: |
+          parseCommit('refactor: ayarları taşı\n\nBREAKING CHANGE: Db anahtarı ConnectionStrings altına taşındı').breaking
+            && parseCommit('fix: x\n\nBREAKING-CHANGE: y').breaking
+            && !parseCommit('fix: x\n\nbreaking change: y').breaking
+            && !parseCommit('fix: x\n\nNot: BREAKING CHANGE: satır başında değil').breaking
+      - name: En büyük artış uygulanıyor, alt parçalar sıfırlanıyor
+        test: |
+          nextVersion('1.4.2', ['docs: x', 'fix: y']) === '1.4.3' && nextVersion('1.4.2', ['perf: y']) === '1.4.3'
+            && nextVersion('1.4.2', ['fix: y', 'feat: z']) === '1.5.0'
+            && nextVersion('1.4.2', ['feat: z', 'fix!: eski API kaldırıldı']) === '2.0.0'
+            && nextVersion('1.9.9', ['feat: z']) === '1.10.0'
+      - name: Değişiklik yoksa aynı sürüm; 0.x'te kırıcı değişiklik minor
+        test: |
+          nextVersion('1.4.2', ['docs: x', 'chore: y', 'Merge pull request #12', 'feature: z']) === '1.4.2' && nextVersion('1.4.2', []) === '1.4.2'
+            && nextVersion('0.4.2', ['feat!: yeni şema']) === '0.5.0' && nextVersion('0.4.2', ['fix: x']) === '0.4.3'
+    hints:
+      - 'Başlık için tek bir düzenli ifade yeter: `^([A-Za-z]+)(?:\(([^()]+)\))?(!)?: (.*\S.*)$`. Alt bilgi için mesajı satırlara böl ve ilk satırdan sonrakilerde `^BREAKING[ -]CHANGE: ` ara.'
+      - 'Her mesajı bir artış türüne çevir (`none` < `patch` < `minor` < `major`) ve en büyüğünü al. 0.x kuralını artış seçildikten sonra uygula.'
+
+  - section: İyi commit ve PR
+    type: choice
+    title: Push edilmiş gizli anahtar
+    question: |
+      Bir geliştirici `appsettings.Development.json`'a ödeme sağlayıcısının canlı API anahtarını yazıp commit'ledi ve ana dala push etti; 20 dakika sonra fark edildi. Depo şirket içi ve özel. İlk yapılması gereken hangisi?
+    options:
+      - '`git revert` ile commit''i geri almak; anahtar artık dosyada olmadığı için sorun kalmaz.'
+      - Depo özel olduğu için bir şey yapmaya gerek yok.
+      - '`git filter-repo` ile geçmişi yeniden yazıp force push yapmak; sonra işi bitmiş saymak.'
+      - 'Anahtarı **sızmış** saymak: hemen sağlayıcıda iptal edip yenisini üretmek ve yenisini kasada (Key Vault, secret yöneticisi) tutmak, sağlayıcı loglarında kötüye kullanım olup olmadığına bakmak. Geçmişten temizlemek ikincil bir adımdır; tekrarı önlemek için gitleaks gibi bir pre-commit/CI denetimi ve GitHub push protection eklemek.'
+    answer: 4
+    why: |
+      Push edilen bir sır, onu çeken her kopyada, CI önbelleklerinde, fork'larda ve PR görünümlerinde vardır; `revert` onu geçmişte bırakır, geçmişi yeniden yazmak da diğer kopyalardan silmez. "Özel depo" erişimi olan herkesin ve depoya erişen her aracın anahtarı görebildiği anlamına gelir. Bu yüzden ilk iş anahtarı geçersiz kılmaktır; temizlik ve önleyici denetimler ondan sonra gelir.
+
+  - section: Dal stratejileri
+    type: choice
+    title: Üç haftalık özellik dalı
+    question: |
+      Ekip her özelliği 2–3 hafta süren dallarda geliştiriyor; birleştirme günleri yarım gün çakışma çözmekle geçiyor ve birleşen dallar birbirinin davranışını bozuyor. Ekip sürekli teslime geçmek istiyor. En uygun değişiklik hangisi?
+    options:
+      - Bir `develop` dalı ekleyip GitFlow'a geçmek.
+      - Birleştirmeleri ayda bire indirip o gün bütün ekibi birleştirmeye ayırmak.
+      - 'Trunk-based geliştirmeye yaklaşmak: dalları saatler ya da birkaç gün içinde birleşen küçük PR''lara bölmek, yarım kalan özellikleri feature flag arkasında ana dala almak, her birleştirmede CI''ın derleme ve testleri çalıştırması; büyük değişiklikleri soyutlama arkasından dallama (branch by abstraction) ile kademeli yapmak.'
+      - Dallarda `git rebase main`'i yasaklamak.
+    answer: 3
+    why: |
+      Çakışmanın büyüklüğü dalın ömrüyle büyür; seyrek birleştirmek sorunu büyütür. GitFlow planlı sürümler için uygundur, sürekli teslim için uzun ömürlü dalları artırır. Rebase yasağı çakışmayı azaltmaz. Kısa ömürlü dallar ve feature flag'ler entegrasyonu her gün yapılan küçük bir iş haline getirir; DORA araştırmaları da trunk-based geliştirmenin yüksek teslim performansıyla ilişkili olduğunu gösterir.
