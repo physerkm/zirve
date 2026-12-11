@@ -1,0 +1,241 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Aşama 6: başarısızlık modları'
+    title: Redis düşünce sınırlayıcı ne yapar?
+    language: csharp
+    instructions: |
+      Sınırlayıcı her isteğin yolunda; Redis yavaşladığında ya da düştüğünde API'yi de düşürmemeli. Uzak sınırlayıcıyı (`IRemoteLimiter`; Redis'teki Lua betiği) saran `ResilientLimiter(remote, options, time)`'ı yaz. Saat `TimeProvider` ile okunur; `Check(key)` bir `Outcome` döndürür. Tek iş parçacığından çağrıldığını varsayabilirsin.
+
+      **Yerel "engellendi" önbelleği:** uzak sınırlayıcı bir anahtarı `RetryAfter` ile reddederse, `now + RetryAfter` anına kadar o anahtar için uzağa **hiç sorulmaz**, doğrudan `Denied` döner. Kötüye kullanan bir istemci Redis'i boğamaz.
+
+      **Uzak çağrı başarısız olursa** (herhangi bir istisna) `options.Mode`'a göre davranılır:
+      - `Closed` (ör. giriş uç noktası): `Unavailable` (503).
+      - `Open`: süreç içi bir yedek sınır uygulanır: anahtar başına, saniye sınırlarına hizalı sabit pencerede (`ToUnixTimeSeconds()`) en fazla `FallbackPerSecond` istek `Allowed`, fazlası `Denied`. Bu değer gerçek sınırın örnek sayısına bölümüdür.
+
+      **Devre kesici:**
+      - Art arda `BreakerThreshold` başarısız çağrıdan sonra devre **açılır**: `BreakerCooldown` boyunca uzağa hiç sorulmaz, doğrudan başarısızlık davranışı uygulanır.
+      - Süre dolunca gelen ilk istek bir **deneme** çağrısıdır. Başarılıysa devre kapanır ve hata sayacı sıfırlanır; başarısızsa devre yeniden `BreakerCooldown` kadar açılır.
+      - Her başarılı uzak çağrı art arda hata sayacını sıfırlar.
+    starter: |
+      var remote = new FakeRemote { Answer = _ => new RemoteResult(false, TimeSpan.FromSeconds(5)) };
+      var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Open, 3, TimeSpan.FromSeconds(10), 2), TimeProvider.System);
+      var first = limiter.Check("ip-1");
+      var second = limiter.Check("ip-1");
+      Console.WriteLine($"{first} {second} {remote.Calls}");
+
+      public enum FailureMode { Open, Closed }
+      public enum Outcome { Allowed, Denied, Unavailable }
+      public sealed record LimiterOptions(FailureMode Mode, int BreakerThreshold, TimeSpan BreakerCooldown, int FallbackPerSecond);
+
+      public sealed class ResilientLimiter(IRemoteLimiter remote, LimiterOptions options, TimeProvider time)
+      {
+          public Outcome Check(string key) => remote.Check(key).Allowed ? Outcome.Allowed : Outcome.Denied;
+      }
+    solution: |
+      var remote = new FakeRemote { Answer = _ => new RemoteResult(false, TimeSpan.FromSeconds(5)) };
+      var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Open, 3, TimeSpan.FromSeconds(10), 2), TimeProvider.System);
+      var first = limiter.Check("ip-1");
+      var second = limiter.Check("ip-1");
+      Console.WriteLine($"{first} {second} {remote.Calls}");
+
+      public enum FailureMode { Open, Closed }
+      public enum Outcome { Allowed, Denied, Unavailable }
+      public sealed record LimiterOptions(FailureMode Mode, int BreakerThreshold, TimeSpan BreakerCooldown, int FallbackPerSecond);
+
+      public sealed class ResilientLimiter(IRemoteLimiter remote, LimiterOptions options, TimeProvider time)
+      {
+          private readonly Dictionary<string, DateTimeOffset> blockedUntil = [];
+          private readonly Dictionary<string, (long Window, int Count)> fallback = [];
+          private int consecutiveFailures;
+          private DateTimeOffset? openUntil;
+
+          public Outcome Check(string key)
+          {
+              var now = time.GetUtcNow();
+              if (blockedUntil.TryGetValue(key, out var until))
+              {
+                  if (now < until) return Outcome.Denied;   // uzağa sormadan reddet
+                  blockedUntil.Remove(key);
+              }
+
+              if (openUntil is { } open && now < open)
+              {
+                  return Fail(key, now);   // devre açık: uzağı hiç deneme
+              }
+
+              RemoteResult result;
+              try
+              {
+                  result = remote.Check(key);
+              }
+              catch (Exception)
+              {
+                  if (openUntil is not null)
+                  {
+                      openUntil = now + options.BreakerCooldown;   // deneme başarısız: yeniden aç
+                  }
+                  else if (++consecutiveFailures >= options.BreakerThreshold)
+                  {
+                      openUntil = now + options.BreakerCooldown;
+                  }
+
+                  return Fail(key, now);
+              }
+
+              consecutiveFailures = 0;
+              openUntil = null;
+              if (result.Allowed) return Outcome.Allowed;
+
+              if (result.RetryAfter > TimeSpan.Zero) blockedUntil[key] = now + result.RetryAfter;
+              return Outcome.Denied;
+          }
+
+          private Outcome Fail(string key, DateTimeOffset now)
+          {
+              if (options.Mode == FailureMode.Closed) return Outcome.Unavailable;
+
+              var window = now.ToUnixTimeSeconds();
+              var (current, count) = fallback.GetValueOrDefault(key);
+              if (current != window) count = 0;
+              if (count >= options.FallbackPerSecond)
+              {
+                  fallback[key] = (window, count);
+                  return Outcome.Denied;
+              }
+
+              fallback[key] = (window, count + 1);
+              return Outcome.Allowed;
+          }
+      }
+    setup: |
+      public sealed record RemoteResult(bool Allowed, TimeSpan RetryAfter);
+
+      public interface IRemoteLimiter
+      {
+          RemoteResult Check(string key);
+      }
+
+      /// <summary>Redis'teki Lua betiğinin yerine geçer; Down iken zaman aşımı fırlatır.</summary>
+      public sealed class FakeRemote : IRemoteLimiter
+      {
+          public int Calls { get; private set; }
+
+          public bool Down { get; set; }
+
+          public Func<string, RemoteResult> Answer { get; set; } = _ => new RemoteResult(true, TimeSpan.Zero);
+
+          public RemoteResult Check(string key)
+          {
+              Calls++;
+              if (Down) throw new TimeoutException("Redis zaman aşımı");
+              return Answer(key);
+          }
+      }
+
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Reddedilen anahtar için süre dolana kadar Redis'e sorulmuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var remote = new FakeRemote { Answer = key => new RemoteResult(key != "kötü", TimeSpan.FromSeconds(2)) };
+              var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Open, 3, TimeSpan.FromSeconds(10), 5), time);
+              var denied = Enumerable.Range(0, 50).Select(_ => limiter.Check("kötü")).ToList();
+              var callsWhileBlocked = remote.Calls;
+              var good = limiter.Check("iyi");
+              time.Advance(TimeSpan.FromSeconds(2));
+              var again = limiter.Check("kötü");
+              return denied.All(o => o == Outcome.Denied) && callsWhileBlocked == 1
+                  && good == Outcome.Allowed && again == Outcome.Denied && remote.Calls == 3;
+          })()
+      - name: Kapalı modda Redis hatası 503 oluyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var remote = new FakeRemote { Down = true };
+              var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Closed, 100, TimeSpan.FromSeconds(10), 5), new ManualTime());
+              var outcomes = Enumerable.Range(0, 3).Select(_ => limiter.Check("giriş")).ToList();
+              remote.Down = false;
+              return outcomes.All(o => o == Outcome.Unavailable) && limiter.Check("giriş") == Outcome.Allowed;
+          })()
+      - name: Açık modda yerel yedek sınır uygulanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var remote = new FakeRemote { Down = true };
+              var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Open, 100, TimeSpan.FromSeconds(10), 3), time);
+              var first = Enumerable.Range(0, 5).Select(_ => limiter.Check("a")).ToList();
+              var other = limiter.Check("b");
+              time.Advance(TimeSpan.FromMilliseconds(999));
+              var sameWindow = limiter.Check("a");
+              time.Advance(TimeSpan.FromMilliseconds(1));
+              var nextWindow = Enumerable.Range(0, 4).Count(_ => limiter.Check("a") == Outcome.Allowed);
+              return first.Count(o => o == Outcome.Allowed) == 3 && first[3] == Outcome.Denied
+                  && other == Outcome.Allowed && sameWindow == Outcome.Denied && nextWindow == 3;
+          })()
+      - name: Devre kesici açılıyor, denemeyle kapanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var remote = new FakeRemote { Down = true };
+              var limiter = new ResilientLimiter(remote, new LimiterOptions(FailureMode.Closed, 3, TimeSpan.FromSeconds(10), 5), time);
+              for (var i = 0; i < 8; i++) limiter.Check("k");
+              var afterOpen = remote.Calls;
+              time.Advance(TimeSpan.FromSeconds(10));
+              var failedTrial = limiter.Check("k");
+              limiter.Check("k");
+              var afterReopen = remote.Calls;
+              time.Advance(TimeSpan.FromSeconds(10));
+              remote.Down = false;
+              var trial = limiter.Check("k");
+              remote.Down = true;
+              limiter.Check("k");
+              limiter.Check("k");
+              remote.Down = false;
+              var stillClosed = limiter.Check("k");
+              return afterOpen == 3 && failedTrial == Outcome.Unavailable && afterReopen == 4
+                  && trial == Outcome.Allowed && stillClosed == Outcome.Allowed && remote.Calls == 8;
+          })()
+      - name: Çıktı Denied Denied 1
+        output: 'Denied Denied 1'
+    hints:
+      - 'Üç durum tut: anahtar başına `blockedUntil`, art arda hata sayısı ve devrenin açık kalacağı an (`DateTimeOffset?`). Sırayla bak: önce engellendi önbelleği, sonra devre açık mı, ancak sonra uzak çağrı.'
+      - 'Uzak çağrıyı `try/catch` içine al. Hata yakalandığında devre zaten açıksa (`openUntil` doluysa) bu bir deneme çağrısıdır: yeniden aç. Yerel yedek sınır için anahtar başına `(pencere, sayı)` tut; pencere değiştiyse sayıyı sıfırla. Gerçek servis birden çok iş parçacığıyla çalışır: durumu kilitle koru ama ağ çağrısını kilit tutarken yapma.'
+
+  - section: 'Aşama 4: token bucket ve kayan pencere sayacı (Lua)'
+    type: choice
+    title: Redis Cluster'da CROSSSLOT hatası
+    question: |
+      Saniye, dakika ve gün kurallarını tek Lua betiğinde denetliyorsun; anahtarlar `rl:kullanici:42:saniye`, `rl:kullanici:42:dakika`, `rl:kullanici:42:gun`. Tek Redis'te her şey çalışıyordu; Redis Cluster'a geçince betik `CROSSSLOT Keys in request don't hash to the same slot` hatası veriyor. Doğru düzeltme hangisi?
+    options:
+      - Betiği üç ayrı çağrıya bölmek; üç kuralın birlikte denetlenmesi önemli değil.
+      - 'Anahtarlarda hash etiketi kullanmak: `rl:{kullanici:42}:saniye`, `rl:{kullanici:42}:dakika`, `rl:{kullanici:42}:gun`. Küme yalnızca süslü parantez içindeki kısmı hash''ler; aynı kullanıcının anahtarları aynı slota düşer ve betik atomik kalır. Farklı kullanıcılar hâlâ slotlara dağılır.'
+      - Bütün anahtarları `{rl}` etiketiyle aynı slota koymak.
+      - Redis Cluster'dan vazgeçip tek bir büyük Redis'e dönmek.
+    answer: 2
+    why: |
+      Redis Cluster'da bir betik ya da çok anahtarlı komut yalnızca aynı slottaki anahtarlara dokunabilir; slot, anahtarın CRC16 değerinden hesaplanır. Hash etiketi, slot hesabını anahtarın seçilen kısmıyla sınırlar. Etiket olarak **kullanıcıyı** seçmek doğru tanecikliktir: bir kullanıcının kuralları birlikte kalır, kullanıcılar ise kümeye yayılır. Bütün anahtarlara aynı etiketi vermek her şeyi tek düğüme yığar ve kümeyi anlamsızlaştırır. Betiği bölmek ise "ya hep ya hiç" atomikliğini kaybettirir: bir kurala jeton harcanıp diğeri reddedebilir.
+
+  - section: 'Aşama 4: token bucket ve kayan pencere sayacı (Lua)'
+    type: choice
+    title: Saati kim söylüyor?
+    question: |
+      Token bucket betiği şimdiki zamanı uygulama sunucusundan parametre olarak alıyor (`ARGV[1] = DateTime.UtcNow`). Sunucuların saatleri arasında 300 ms'ye varan fark var. Yük altında bazı anahtarlarda beklenenden çok istek geçiyor, bazılarında geçen süre negatif hesaplanıyor. Doğru düzeltme hangisi?
+    options:
+      - Bütün sunuculara NTP kurmak sorunu kesin olarak çözer.
+      - Negatif süreleri sıfıra yuvarlayıp devam etmek.
+      - 'Zamanı betiğin içinde Redis''ten almak (`redis.call(''TIME'')`): bir anahtarın bütün okuma ve yazmaları tek bir saate göre hesaplanır. Sunucu saatleri birbirinden ne kadar saparsa sapsın kova tutarlı dolar.'
+      - Kovayı her sunucuda ayrı tutmak.
+    answer: 3
+    why: |
+      Paylaşılan bir durumu farklı saatlere göre güncellemek tutarsızlık üretir: önde giden saatli sunucu kovayı fazla doldurur, geride kalan negatif süre görür. NTP farkı küçültür ama sıfırlamaz; dağıtık sistemlerde makinelerin saatlerinin aynı olduğu varsayılamaz. Durumun bulunduğu yerin (Redis) saatini kullanmak, bütün güncellemeleri tek bir zaman kaynağına bağlar. Negatif süreyi sıfıra yuvarlamak belirtiyi gizler, sapmayı gidermez; kovayı sunucuya taşımak ise dağıtık sınırlamayı bozar.

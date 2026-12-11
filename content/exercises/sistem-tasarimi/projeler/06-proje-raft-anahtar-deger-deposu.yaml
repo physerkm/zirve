@@ -1,0 +1,386 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Aşama 1: lider seçimi'
+    title: Raft'ta oy verme ve lider seçimi
+    language: csharp
+    instructions: |
+      Raft makalesinin Şekil 2'sindeki seçim kurallarını tek bir düğüm için yaz: `RaftNode(id, clusterSize, log)`. Günlük indeksleri 1'den başlar; düğümün son girdisinin indeksi `log.Count`, dönemi son girdinin dönemidir (günlük boşsa ikisi de 0). Düğüm `Follower` olarak, `CurrentTerm = 0` ve `VotedFor = null` ile başlar.
+
+      **Dönem kuralı (her mesajda):** gelen mesajın dönemi `CurrentTerm`'den büyükse düğüm dönemini ona eşitler, `VotedFor`'u sıfırlar ve `Follower` olur.
+
+      **`HandleRequestVote(request)` → `VoteReply(Term, Granted)`:**
+      - İsteğin dönemi `CurrentTerm`'den küçükse reddedilir.
+      - Oy yalnızca düğüm bu dönemde henüz kimseye oy vermediyse ya da **aynı adaya** verdiyse (yeniden gönderilen istek) ve adayın günlüğü en az kendisininki kadar **güncelse** verilir. Güncellik: adayın son dönemi büyükse güncel; eşitse adayın son indeksi büyük ya da eşit olmalı.
+      - Oy verilirse `VotedFor = CandidateId`. Yanıt her zaman güncel `CurrentTerm`'i taşır.
+
+      **`StartElection()`:** seçim zaman aşımı doldu: düğüm `Candidate` olur, dönemini 1 artırır, kendine oy verir ve diğerlerine gönderilecek `VoteRequest`'i döndürür.
+
+      **`ReceiveVote(from, reply)`:**
+      - Yanıtın dönemi büyükse dönem kuralı uygulanır (aday geri çekilir).
+      - Düğüm `Candidate` değilse ya da yanıt eski bir döneme aitse yok sayılır.
+      - Olumlu oylar **farklı düğümlerden** sayılır (aynı oyun yinelenmesi iki kez sayılmaz); kendi oyuyla birlikte çoğunluğa (`> clusterSize / 2`) ulaşınca `Leader` olur.
+    starter: |
+      var node = new RaftNode("s1", 3, [new LogEntry(1, "x"), new LogEntry(2, "y")]);
+      var a = node.HandleRequestVote(new VoteRequest(3, "s2", 2, 2));
+      var b = node.HandleRequestVote(new VoteRequest(3, "s3", 5, 2));
+      var c = node.HandleRequestVote(new VoteRequest(2, "s3", 9, 9));
+      Console.WriteLine($"{a.Granted} {b.Granted} {c.Granted} {node.CurrentTerm} {node.VotedFor}");
+
+      public enum Role { Follower, Candidate, Leader }
+      public sealed record LogEntry(int Term, string Command);
+      public sealed record VoteRequest(int Term, string CandidateId, int LastLogIndex, int LastLogTerm);
+      public sealed record VoteReply(int Term, bool Granted);
+
+      public sealed class RaftNode(string id, int clusterSize, IEnumerable<LogEntry> log)
+      {
+          public int CurrentTerm { get; private set; }
+          public string? VotedFor { get; private set; }
+          public Role Role { get; private set; } = Role.Follower;
+
+          public VoteReply HandleRequestVote(VoteRequest request)
+          {
+              CurrentTerm = request.Term;
+              VotedFor = request.CandidateId;
+              return new VoteReply(CurrentTerm, true);
+          }
+
+          public VoteRequest StartElection() => new(CurrentTerm, id, 0, 0);
+
+          public void ReceiveVote(string from, VoteReply reply) { }
+      }
+    solution: |
+      var node = new RaftNode("s1", 3, [new LogEntry(1, "x"), new LogEntry(2, "y")]);
+      var a = node.HandleRequestVote(new VoteRequest(3, "s2", 2, 2));
+      var b = node.HandleRequestVote(new VoteRequest(3, "s3", 5, 2));
+      var c = node.HandleRequestVote(new VoteRequest(2, "s3", 9, 9));
+      Console.WriteLine($"{a.Granted} {b.Granted} {c.Granted} {node.CurrentTerm} {node.VotedFor}");
+
+      public enum Role { Follower, Candidate, Leader }
+      public sealed record LogEntry(int Term, string Command);
+      public sealed record VoteRequest(int Term, string CandidateId, int LastLogIndex, int LastLogTerm);
+      public sealed record VoteReply(int Term, bool Granted);
+
+      public sealed class RaftNode(string id, int clusterSize, IEnumerable<LogEntry> log)
+      {
+          private readonly List<LogEntry> entries = [.. log];
+          private readonly HashSet<string> votes = [];
+
+          public int CurrentTerm { get; private set; }
+          public string? VotedFor { get; private set; }
+          public Role Role { get; private set; } = Role.Follower;
+
+          private int LastIndex => entries.Count;
+          private int LastTerm => entries.Count == 0 ? 0 : entries[^1].Term;
+
+          public VoteReply HandleRequestVote(VoteRequest request)
+          {
+              if (request.Term < CurrentTerm) return new VoteReply(CurrentTerm, false);
+              ObserveTerm(request.Term);
+
+              var canVote = VotedFor is null || VotedFor == request.CandidateId;
+              var upToDate = request.LastLogTerm > LastTerm
+                  || (request.LastLogTerm == LastTerm && request.LastLogIndex >= LastIndex);
+              var granted = canVote && upToDate;
+              if (granted) VotedFor = request.CandidateId;   // gerçekte yanıttan önce diske yazılır
+              return new VoteReply(CurrentTerm, granted);
+          }
+
+          public VoteRequest StartElection()
+          {
+              CurrentTerm++;
+              Role = Role.Candidate;
+              VotedFor = id;
+              votes.Clear();
+              votes.Add(id);
+              return new VoteRequest(CurrentTerm, id, LastIndex, LastTerm);
+          }
+
+          public void ReceiveVote(string from, VoteReply reply)
+          {
+              ObserveTerm(reply.Term);
+              if (Role != Role.Candidate || reply.Term != CurrentTerm || !reply.Granted) return;
+
+              votes.Add(from);
+              if (votes.Count > clusterSize / 2) Role = Role.Leader;
+          }
+
+          // Daha büyük bir dönem gören düğüm, dönemini günceller ve takipçiye döner.
+          private void ObserveTerm(int term)
+          {
+              if (term <= CurrentTerm) return;
+              CurrentTerm = term;
+              VotedFor = null;
+              Role = Role.Follower;
+          }
+      }
+    checks:
+      - name: Bir dönemde en fazla bir adaya oy veriliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var node = new RaftNode("s1", 5, []);
+              var first = node.HandleRequestVote(new VoteRequest(1, "s2", 0, 0));
+              var other = node.HandleRequestVote(new VoteRequest(1, "s3", 0, 0));
+              var retry = node.HandleRequestVote(new VoteRequest(1, "s2", 0, 0));
+              var nextTerm = node.HandleRequestVote(new VoteRequest(2, "s3", 0, 0));
+              return first.Granted && !other.Granted && retry.Granted && nextTerm.Granted
+                  && node.VotedFor == "s3" && node.CurrentTerm == 2;
+          })()
+      - name: Eski dönem reddediliyor, büyük dönem lideri geri çekiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var node = new RaftNode("s1", 3, []);
+              node.StartElection();
+              node.StartElection();
+              node.ReceiveVote("s2", new VoteReply(2, true));
+              var wasLeader = node.Role == Role.Leader;
+              var stale = node.HandleRequestVote(new VoteRequest(1, "s3", 9, 9));
+              var newer = node.HandleRequestVote(new VoteRequest(5, "s3", 0, 0));
+              return wasLeader && !stale.Granted && stale.Term == 2
+                  && newer.Granted && newer.Term == 5 && node.Role == Role.Follower && node.VotedFor == "s3";
+          })()
+      - name: Günlüğü geride kalan adaya oy verilmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new[] { new LogEntry(1, "a"), new LogEntry(1, "b"), new LogEntry(2, "c") };
+              bool Vote(int lastIndex, int lastTerm) =>
+                  new RaftNode("s1", 3, log).HandleRequestVote(new VoteRequest(3, "s2", lastIndex, lastTerm)).Granted;
+
+              var node = new RaftNode("s1", 3, log);
+              var rejected = node.HandleRequestVote(new VoteRequest(3, "s2", 2, 2));
+              var accepted = node.HandleRequestVote(new VoteRequest(3, "s3", 3, 2));
+              return !Vote(5, 1) && !Vote(2, 2) && Vote(3, 2) && Vote(4, 2) && Vote(1, 3)
+                  && !rejected.Granted && accepted.Granted && node.VotedFor == "s3" && node.CurrentTerm == 3;
+          })()
+      - name: Çoğunluk oyu lider yapıyor, yinelenen oy sayılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var node = new RaftNode("s1", 5, [new LogEntry(1, "a")]);
+              var request = node.StartElection();
+              node.ReceiveVote("s2", new VoteReply(1, true));
+              node.ReceiveVote("s2", new VoteReply(1, true));
+              node.ReceiveVote("s3", new VoteReply(1, false));
+              var afterDuplicate = node.Role;
+              node.ReceiveVote("s4", new VoteReply(1, true));
+              var leader = node.Role;
+
+              var loser = new RaftNode("s9", 5, []);
+              loser.StartElection();
+              loser.ReceiveVote("s2", new VoteReply(4, false));
+              return request == new VoteRequest(1, "s1", 1, 1) && node.VotedFor == "s1"
+                  && afterDuplicate == Role.Candidate && leader == Role.Leader
+                  && loser.Role == Role.Follower && loser.CurrentTerm == 4 && loser.VotedFor is null;
+          })()
+      - name: Eski seçimin geç gelen oyu yeni seçimde sayılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var node = new RaftNode("s1", 3, []);
+              node.StartElection();
+              node.StartElection();
+              node.ReceiveVote("s2", new VoteReply(1, true));
+              return node.Role == Role.Candidate && node.CurrentTerm == 2;
+          })()
+      - name: Çıktı True False False 3 s2
+        output: 'True False False 3 s2'
+    hints:
+      - 'Dönem kuralını tek bir yardımcıda topla (`ObserveTerm`): büyük dönem görülünce dönemi güncelle, `VotedFor = null`, `Follower`. `HandleRequestVote`''da önce eski dönemi reddet, sonra bu yardımcıyı çağır, ardından iki koşula bak: oy hakkı ve günlük güncelliği.'
+      - 'Oyları bir `HashSet<string>` içinde say ve `StartElection`''da temizleyip kendi kimliğini ekle. `ReceiveVote`''da yanıtın dönemi `CurrentTerm`''e eşit değilse oyu sayma: önceki bir seçimin geç kalan oyu yeni seçimde geçersizdir.'
+
+  - section: 'Aşama 2: günlük kopyalama'
+    title: AppendEntries ve kesinleştirme kuralı
+    language: csharp
+    instructions: |
+      Günlük kopyalamanın iki ucunu yaz. Günlük indeksleri 1'den başlar. (Dönem denetimi düğüm katmanında yapılmış varsay; burada yalnızca günlük işlemleri var.)
+
+      **Takipçi: `RaftLog(entries)`.** `Entries` ve `CommitIndex` (başta 0).
+
+      `AppendEntries(prevLogIndex, prevLogTerm, entries, leaderCommit)` → `bool`:
+      1. **Tutarlılık denetimi:** `prevLogIndex` günlükten uzunsa ya da (`prevLogIndex > 0` iken) o indeksteki girdinin dönemi `prevLogTerm` değilse `false`; günlük değişmez. Lider o takipçi için daha geriden yeniden dener.
+      2. Yeni girdiler `prevLogIndex + 1`'den itibaren yerleştirilir. Aynı indekste **dönemi farklı** bir girdi varsa o girdi ve **sonrasındaki her şey** silinir, yenileri eklenir. Aynı indeks ve aynı dönemdeki girdi zaten vardır: dokunulmaz.
+      3. Dikkat: ağ eski bir isteği geç teslim edebilir. Günlük `[1,1,1,1]` iken gelen "`prev = 0`, girdiler `[1,1]`" isteği **hiçbir şeyi silmemeli**; çakışma yoksa sondaki girdiler korunur.
+      4. `leaderCommit > CommitIndex` ise `CommitIndex = min(leaderCommit, bu istekteki son yeni girdinin indeksi)`. `CommitIndex` asla azalmaz.
+
+      **Lider: `RaftLog.LeaderCommitIndex(leaderLog, matchIndex, currentTerm, commitIndex)`.** `matchIndex` her takipçinin liderle eşleştiği bilinen son indekstir; küme boyutu `matchIndex.Count + 1` (lider kendi günlüğünün tamamına sahiptir). Sonuç, şu koşulları sağlayan **en büyük** `N`'dir: `N > commitIndex`, düğümlerin çoğunluğunda `matchIndex ≥ N` ve `leaderLog[N].Term == currentTerm`. Böyle bir `N` yoksa `commitIndex`.
+
+      Son koşul makalenin Şekil 8'idir: lider, **önceki dönemlerden** kalan bir girdiyi çoğunluğa kopyalanmış diye kesinleştiremez; bu girdiler ancak kendi dönemindeki bir girdi kesinleşince dolaylı olarak kesinleşir.
+    starter: |
+      var log = new RaftLog([new LogEntry(1, "a"), new LogEntry(1, "b"), new LogEntry(2, "c")]);
+      var ok = log.AppendEntries(2, 1, [new LogEntry(3, "d")], leaderCommit: 3);
+      var leaderCommit = RaftLog.LeaderCommitIndex([new(1, "a"), new(2, "b"), new(4, "c")], [2, 2, 1, 0], 4, 1);
+      Console.WriteLine($"{ok} {string.Join(",", log.Entries.Select(e => e.Command))} {log.CommitIndex} {leaderCommit}");
+
+      public sealed record LogEntry(int Term, string Command);
+
+      public sealed class RaftLog(IEnumerable<LogEntry> initial)
+      {
+          private readonly List<LogEntry> entries = [.. initial];
+
+          public IReadOnlyList<LogEntry> Entries => entries;
+          public int CommitIndex { get; private set; }
+
+          public bool AppendEntries(int prevLogIndex, int prevLogTerm, IReadOnlyList<LogEntry> newEntries, int leaderCommit)
+          {
+              entries.RemoveRange(prevLogIndex, entries.Count - prevLogIndex);
+              entries.AddRange(newEntries);
+              CommitIndex = leaderCommit;
+              return true;
+          }
+
+          public static int LeaderCommitIndex(IReadOnlyList<LogEntry> leaderLog, IReadOnlyList<int> matchIndex, int currentTerm, int commitIndex)
+          {
+              var sorted = matchIndex.Append(leaderLog.Count).OrderDescending().ToList();
+              return sorted[sorted.Count / 2];
+          }
+      }
+    solution: |
+      var log = new RaftLog([new LogEntry(1, "a"), new LogEntry(1, "b"), new LogEntry(2, "c")]);
+      var ok = log.AppendEntries(2, 1, [new LogEntry(3, "d")], leaderCommit: 3);
+      var leaderCommit = RaftLog.LeaderCommitIndex([new(1, "a"), new(2, "b"), new(4, "c")], [2, 2, 1, 0], 4, 1);
+      Console.WriteLine($"{ok} {string.Join(",", log.Entries.Select(e => e.Command))} {log.CommitIndex} {leaderCommit}");
+
+      public sealed record LogEntry(int Term, string Command);
+
+      public sealed class RaftLog(IEnumerable<LogEntry> initial)
+      {
+          private readonly List<LogEntry> entries = [.. initial];
+
+          public IReadOnlyList<LogEntry> Entries => entries;
+          public int CommitIndex { get; private set; }
+
+          public bool AppendEntries(int prevLogIndex, int prevLogTerm, IReadOnlyList<LogEntry> newEntries, int leaderCommit)
+          {
+              // 1. Tutarlılık denetimi.
+              if (prevLogIndex > entries.Count) return false;
+              if (prevLogIndex > 0 && entries[prevLogIndex - 1].Term != prevLogTerm) return false;
+
+              // 2–3. Yalnızca gerçek bir çakışmada kes; eski ve geç gelen istek bir şey silmez.
+              for (var i = 0; i < newEntries.Count; i++)
+              {
+                  var index = prevLogIndex + 1 + i;   // 1 tabanlı
+                  if (index <= entries.Count)
+                  {
+                      if (entries[index - 1].Term == newEntries[i].Term) continue;
+                      entries.RemoveRange(index - 1, entries.Count - (index - 1));
+                  }
+
+                  entries.Add(newEntries[i]);
+              }
+
+              // 4. Kesinleşme, bu istekle doğrulanan son girdiyi aşamaz.
+              var lastNew = prevLogIndex + newEntries.Count;
+              if (leaderCommit > CommitIndex) CommitIndex = Math.Max(CommitIndex, Math.Min(leaderCommit, lastNew));
+              return true;
+          }
+
+          public static int LeaderCommitIndex(IReadOnlyList<LogEntry> leaderLog, IReadOnlyList<int> matchIndex, int currentTerm, int commitIndex)
+          {
+              var clusterSize = matchIndex.Count + 1;
+              for (var n = leaderLog.Count; n > commitIndex; n--)
+              {
+                  if (leaderLog[n - 1].Term != currentTerm) continue;   // Şekil 8: yalnızca kendi dönemi
+                  var replicas = 1 + matchIndex.Count(m => m >= n);
+                  if (replicas > clusterSize / 2) return n;
+              }
+
+              return commitIndex;
+          }
+      }
+    setup: |
+      public static class Terms
+      {
+          public static LogEntry[] Of(params int[] terms) => terms.Select((t, i) => new LogEntry(t, $"k{i + 1}")).ToArray();
+
+          public static string Show(RaftLog log) => string.Join(",", log.Entries.Select(e => e.Term));
+      }
+    checks:
+      - name: Tutarlılık denetimi uyuşmayan isteği reddediyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new RaftLog(Terms.Of(1, 1, 2));
+              var tooFar = log.AppendEntries(5, 2, Terms.Of(3), 0);
+              var wrongTerm = log.AppendEntries(3, 1, Terms.Of(3), 0);
+              var fromStart = new RaftLog([]).AppendEntries(0, 0, Terms.Of(1, 1), 0);
+              return !tooFar && !wrongTerm && Terms.Show(log) == "1,1,2" && fromStart;
+          })()
+      - name: Çakışan girdiler ve sonrası siliniyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new RaftLog(Terms.Of(1, 1, 2, 2, 2));
+              var ok = log.AppendEntries(2, 1, Terms.Of(3, 3), 0);
+              return ok && Terms.Show(log) == "1,1,3,3";
+          })()
+      - name: Geç gelen eski istek sondaki girdileri silmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new RaftLog([]);
+              log.AppendEntries(0, 0, Terms.Of(1, 1, 1, 1), 0);
+              var stale = log.AppendEntries(0, 0, Terms.Of(1, 1), 0);
+              var overlapping = log.AppendEntries(1, 1, Terms.Of(1, 1, 1, 1), 0);
+              return stale && overlapping && Terms.Show(log) == "1,1,1,1,1";
+          })()
+      - name: CommitIndex son yeni girdiyi aşmıyor ve azalmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new RaftLog([]);
+              log.AppendEntries(0, 0, Terms.Of(1, 1, 1), 10);
+              var first = log.CommitIndex;
+              log.AppendEntries(3, 1, Terms.Of(1, 1), 1);
+              var notLower = log.CommitIndex;
+              log.AppendEntries(1, 1, [], 4);
+              var heartbeat = log.CommitIndex;
+              log.AppendEntries(5, 1, [], 5);
+              return first == 3 && notLower == 3 && heartbeat == 3 && log.CommitIndex == 5;
+          })()
+      - name: Lider yalnızca kendi dönemindeki girdiyi çoğunlukla kesinleştiriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var leaderLog = Terms.Of(1, 2, 4);
+              var figure8 = RaftLog.LeaderCommitIndex(leaderLog, [2, 2, 1, 0], 4, 1);
+              var ownTerm = RaftLog.LeaderCommitIndex(leaderLog, [3, 3, 1, 0], 4, 1);
+              var noMajority = RaftLog.LeaderCommitIndex(leaderLog, [3, 1, 1, 0], 4, 1);
+              var single = RaftLog.LeaderCommitIndex(Terms.Of(1, 1), [], 1, 0);
+              var even = RaftLog.LeaderCommitIndex(Terms.Of(5, 5, 5), [3, 0, 0], 5, 0);
+              return figure8 == 1 && ownTerm == 3 && noMajority == 1 && single == 2 && even == 0;
+          })()
+      - name: Çıktı True a,b,d 3 1
+        output: 'True a,b,d 3 1'
+    hints:
+      - 'Yeni girdileri tek tek dolaş: indeks günlükte varsa ve dönem aynıysa `continue`; dönem farklıysa `RemoveRange(index - 1, entries.Count - (index - 1))` ile o noktadan sonrasını sil ve eklemeye devam et. Günlüğü baştan kesip yeniden eklemek, geç gelen eski bir istekte kesinleşmiş girdileri silebilir.'
+      - 'Liderde `N`''yi günlüğün sonundan `commitIndex + 1`''e kadar geriye doğru dene; dönemi `currentTerm` olmayanları atla. Kopya sayısı `1 + matchIndex.Count(m => m >= N)`; çoğunluk `> clusterSize / 2`. Çift sayılı kümede (4 düğüm) çoğunluk 3''tür.'
+
+  - section: 'Aşama 3: kalıcılık'
+    type: choice
+    title: Diske yazmayı geciktirmek
+    question: |
+      Raft uygulamanın yazma gecikmesini düşürmek için ekip bir değişiklik öneriyor: `currentTerm`, `votedFor` ve yeni günlük girdileri diske hemen değil, arka planda 100 ms'de bir toplu yazılsın; RPC yanıtları beklemeden gönderilsin. Bu değişikliğin sonucu hangisi?
+    options:
+      - Yalnızca performansı artırır; Raft çökmelere zaten dayanıklıdır.
+      - Yalnızca yeniden başlayan düğümün yetişmesi biraz uzar.
+      - 'Güvenlik bozulur. Oy verip diske yazamadan çöken bir düğüm, yeniden başladığında aynı dönemde başka bir adaya da oy verebilir: aynı dönemde iki lider. Takipçi bir girdiyi "aldım" deyip kaybederse lider o girdiyi çoğunlukta sanıp kesinleştirir; ardından girdi kaybolabilir. Durum yanıttan **önce** kalıcı yazılmalı; gecikme, birden çok isteği tek `fsync`''te toplayarak (grup commit) düşürülür.'
+      - Yalnızca anlık görüntü (snapshot) alma sıklığını etkiler.
+    answer: 3
+    why: |
+      Raft'ın doğruluk kanıtı, bir düğümün verdiği sözü (oy, "bu girdiyi aldım") çökmeden sonra da hatırladığını varsayar. Yanıtı kalıcı yazmadan göndermek bu varsayımı bozar ve sorun nadir bir zamanlamada ortaya çıkar; yani testlerde zor yakalanır, üretimde veri kaybı olarak görünür. Doğru optimizasyon, dayanıklılığı bozmadan maliyeti paylaştırmaktır: birden çok isteği tek bir disk senkronizasyonunda toplamak ve bunun için yanıtları bekletmek. etcd ve diğer üretim Raft uygulamaları bunu yapar.
+
+  - section: 'Aşama 5: anahtar–değer servisi'
+    type: choice
+    title: Liderin yerel okuması
+    question: |
+      Okumaları hızlandırmak için `Get` isteklerini lider Raft günlüğüne yazmadan, doğrudan kendi durum makinesinden yanıtlıyor. Jepsen tarzı bir testte, ağ bölünmesi sırasında bir istemci `Put(x, 2)` için onay aldıktan **sonra** başka bir istemcinin `Get(x)` isteği `1` döndürüyor. Sebep ve doğru düzeltme hangisi?
+    options:
+      - Durum makinesinde bir hata var; `Put` yanlış uygulanıyor.
+      - 'Azınlık tarafında kalan eski lider hâlâ kendini lider sanıyor ve bayat durumundan okuma yapıyor; çoğunluk tarafı ise yeni lider seçip `x = 2` yazdı. Okuma doğrusallaştırılabilir olmalıysa ya günlükten geçmeli ya da lider okumadan önce hâlâ lider olduğunu çoğunluktan bir kalp atışı turuyla doğrulamalı (read index). Lider kiraları (lease) da bir seçenektir, ama saat sapmasına sınır koyan bir varsayıma dayanır.'
+      - İstemcinin önbelleği eski değeri tutuyor; önbellek kapatılmalı.
+      - Seçim zaman aşımını uzatmak sorunu çözer.
+    answer: 2
+    why: |
+      Bir düğümün kendini lider sanması onun lider olduğunu kanıtlamaz: ağdan kopmuş eski lider, yeni liderin varlığından habersizdir. Yazmalar çoğunluk onayı gerektirdiği için güvenlidir, ama yerel okuma bu korumayı atlar. Read index, okumayı yeni bir günlük girdisi yazmadan çoğunluk onayına bağlar; kiralar ise ağ gidiş dönüşünü de kaldırır ama saatlerin belirli bir sınırın üstünde sapmayacağını varsayar. Seçim zaman aşımını uzatmak yalnızca bayat okuma penceresini uzatır.

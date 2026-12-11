@@ -1,0 +1,44 @@
+exercises:
+  - title: A coordination-free counter (PN-Counter CRDT)
+    instructions: |
+      The essence of the Gossip Glomers counter puzzle: every node can increment and decrement the counter **on its own**, nodes send their state to each other by gossip, and even if messages are delayed, duplicated or arrive in a different order, everyone reaches the same value. Do it with a **CRDT** (conflict-free replicated data type): `PNCounter(nodeId)`.
+
+      - Each node keeps two tables: `P[node]` (that node's total increments) and `N[node]` (its total decrements). A node changes **only its own** row.
+      - `Add(delta)`: if positive, `P[nodeId]` grows by `|delta|`; if negative, `N[nodeId]` does; zero changes nothing.
+      - `Value`: `ΣP − ΣN`.
+      - `Merge(other)`: for each node, take the **maximum of `P` and `N` separately**. This makes merging commutative, associative and **idempotent** (merging the same state twice changes nothing): duplicated or reordered gossip doesn't break the result.
+      - `Snapshot()`: the state to send; it returns a **copy** so the receiver can't change your counter. `Merge` takes another counter's snapshot.
+
+      Why "the maximum"? A node's row only grows; a larger value is newer information. Merging a single integer with "the largest wins", by contrast, loses concurrent increments.
+    checks:
+      - Increments and decrements are counted correctly on a single node
+      - Concurrent increments aren't lost when merging
+      - Merging is order-independent and idempotent
+      - An old state doesn't undo newer information, and the snapshot is a copy
+      - With random gossip, everyone eventually meets at the same value
+      - Output is 6 6 6
+    hints:
+      - 'Keep two `Dictionary<string, long>`s: `p` and `n`. `Add` only updates the `nodeId` key; the value is the difference of the two dictionaries'' sums. For `Snapshot`, copy with `new Dictionary<string, long>(p)`.'
+      - 'In `Merge`, for each incoming `(node, count)` write `Math.Max(mine.GetValueOrDefault(node), count)`. Adding would be wrong: if the same state arrives twice, the count is added twice.'
+
+  - title: Is "12 ms on average" enough?
+    question: |
+      A project README says: "After adding the cache, average response time dropped to 12 ms; the system is fast." If an interviewer heard this sentence, what would they ask about?
+    options:
+      - Nothing; the average is the most accurate way to summarise latency.
+      - 'At what load it was measured (how many requests per second, with which access distribution) and the tail latency (p99, p99.9). The average hides a few very slow requests; some users always live in that tail. The right sentence looks like "at 2,000 requests/second p50 = 3 ms, p99 = 14 ms, errors 0.1%; in the previous version p99 = 41 ms", and includes a before/after measurement.'
+      - Only the time of the fastest request.
+      - How many lines of code were written.
+    why: |
+      Latency distributions are skewed: the average melts requests that take seconds into the milliseconds. If a page depends on dozens of requests, the user hits p99 on almost every page. A measurement is also meaningless without the load it was taken at: an idle system is always fast. Load + percentiles + error rate + a before/after comparison is the concrete form of the "measure" rule, and in an interview it's the strongest proof of experience.
+
+  - title: The docs say "strongly consistent"
+    question: |
+      A database's documentation promises "strong consistency", and in your design you want to use it to hold locks and balances. What is the most solid way to evaluate this claim?
+    options:
+      - If the docs say so, it's true; nothing else is needed.
+      - Trying a few writes and reads on a single-node local setup is enough.
+      - 'Find out exactly which consistency model the guarantee is (linearizable? snapshot isolation?) and under which conditions it holds (which configuration, network partitions, clock skew, node crashes); read the Jepsen analysis of that version if there is one; and test the critical path yourself with fault injection (latency, partitions, crashes).'
+      - Replace the database with the alternative that has the most GitHub stars.
+    why: |
+      The word "consistent" describes different models in different systems, and guarantees often hold only in certain configurations. Jepsen analyses have documented many popular databases breaking their promised guarantees under network partitions or clock skew. Bugs show up during failures, not under normal conditions, so a single-node test proves nothing. The Maelstrom and Jepsen approach (inject faults, record the history, check it against the model) is the way to test these claims.

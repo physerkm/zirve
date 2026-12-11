@@ -1,0 +1,273 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Aşama 4: orkestrasyonlu saga'
+    title: Sipariş saga'sının orkestratörü
+    language: csharp
+    instructions: |
+      Sipariş servisindeki orkestratörün çekirdeğini yaz: `SagaOrchestrator(time, paymentTimeout)`. Gönderilecek komutlar doğrudan aracıya değil `Outbox` listesine eklenir (gerçekte durum değişikliğiyle aynı transaction'da). Saat `TimeProvider` ile okunur.
+
+      - `Start(orderId)`: sipariş `StokBekleniyor` durumunda başlar, outbox'a `ReserveStock` eklenir. Aynı sipariş ikinci kez başlatılırsa `ArgumentException`.
+      - `Handle(message)`: gelen olayı işler; durum değiştiyse ya da komut üretildiyse `true`, yok sayıldıysa `false`. Geçişler **koşulludur**; yalnızca aşağıdaki durumlarda geçerlidir:
+
+        | Olay | Beklenen durum | Sonuç |
+        | --- | --- | --- |
+        | `StockReserved` | `StokBekleniyor` | `OdemeBekleniyor`, outbox'a `ChargePayment`; ödeme son tarihi `now + paymentTimeout` |
+        | `StockRejected` | `StokBekleniyor` | `Iptal` |
+        | `PaymentSucceeded` | `OdemeBekleniyor` | `Onaylandi` |
+        | `PaymentFailed` | `OdemeBekleniyor` | `StokGeriBirakiliyor`, outbox'a `ReleaseStock` |
+        | `StockReleased` | `StokGeriBirakiliyor` | `Iptal` |
+        | `PaymentSucceeded` | `StokGeriBirakiliyor` ya da `Iptal` | durum değişmez, outbox'a `RefundPayment` |
+
+        Son satır zaman aşımından sonra gelen ödemedir: para alınmış ama sipariş iptal yolundadır, iade edilmelidir.
+      - **Yinelenen mesajlar:** teslim en az bir kezdir. Daha önce **işlenmiş** bir `MessageId` yeniden gelirse yok sayılır. Bilinmeyen siparişin olayı ve beklenmeyen durumda gelen olay da yok sayılır.
+      - `Tick()`: `OdemeBekleniyor` durumunda son tarihi geçmiş (`now ≥ son tarih`) her sipariş `StokGeriBirakiliyor` olur ve outbox'a `ReleaseStock` eklenir. Zaman aşımına uğrayan sipariş sayısını döndürür.
+      - `StatusOf(orderId)`: durum, bilinmeyen sipariş için `null`.
+    starter: |
+      var saga = new SagaOrchestrator(TimeProvider.System, TimeSpan.FromSeconds(30));
+      var order = Guid.NewGuid();
+      saga.Start(order);
+      saga.Handle(new Message(Guid.NewGuid(), order, "StockReserved"));
+      saga.Handle(new Message(Guid.NewGuid(), order, "PaymentSucceeded"));
+      Console.WriteLine($"{string.Join(",", saga.Outbox.Select(c => c.Type))} {saga.StatusOf(order)}");
+
+      public enum OrderStatus { StokBekleniyor, OdemeBekleniyor, Onaylandi, StokGeriBirakiliyor, Iptal }
+      public sealed record Message(Guid MessageId, Guid OrderId, string Type);
+      public sealed record Command(Guid OrderId, string Type);
+
+      public sealed class SagaOrchestrator(TimeProvider time, TimeSpan paymentTimeout)
+      {
+          private readonly Dictionary<Guid, OrderStatus> orders = [];
+          private readonly List<Command> outbox = [];
+
+          public IReadOnlyList<Command> Outbox => outbox;
+
+          public void Start(Guid orderId)
+          {
+              orders[orderId] = OrderStatus.StokBekleniyor;
+              outbox.Add(new Command(orderId, "ReserveStock"));
+          }
+
+          public bool Handle(Message message) => false;
+
+          public int Tick() => 0;
+
+          public OrderStatus? StatusOf(Guid orderId) => orders.TryGetValue(orderId, out var status) ? status : null;
+      }
+    solution: |
+      var saga = new SagaOrchestrator(TimeProvider.System, TimeSpan.FromSeconds(30));
+      var order = Guid.NewGuid();
+      saga.Start(order);
+      saga.Handle(new Message(Guid.NewGuid(), order, "StockReserved"));
+      saga.Handle(new Message(Guid.NewGuid(), order, "PaymentSucceeded"));
+      Console.WriteLine($"{string.Join(",", saga.Outbox.Select(c => c.Type))} {saga.StatusOf(order)}");
+
+      public enum OrderStatus { StokBekleniyor, OdemeBekleniyor, Onaylandi, StokGeriBirakiliyor, Iptal }
+      public sealed record Message(Guid MessageId, Guid OrderId, string Type);
+      public sealed record Command(Guid OrderId, string Type);
+
+      public sealed class SagaOrchestrator(TimeProvider time, TimeSpan paymentTimeout)
+      {
+          private sealed class Saga
+          {
+              public OrderStatus Status { get; set; } = OrderStatus.StokBekleniyor;
+              public DateTimeOffset PaymentDeadline { get; set; }
+          }
+
+          private readonly Dictionary<Guid, Saga> orders = [];
+          private readonly HashSet<Guid> processed = [];   // inbox
+          private readonly List<Command> outbox = [];
+
+          public IReadOnlyList<Command> Outbox => outbox;
+
+          public void Start(Guid orderId)
+          {
+              if (!orders.TryAdd(orderId, new Saga()))
+              {
+                  throw new ArgumentException("Bu sipariş zaten başlatıldı.", nameof(orderId));
+              }
+
+              outbox.Add(new Command(orderId, "ReserveStock"));
+          }
+
+          public bool Handle(Message message)
+          {
+              if (processed.Contains(message.MessageId) || !orders.TryGetValue(message.OrderId, out var saga))
+              {
+                  return false;
+              }
+
+              var handled = (message.Type, saga.Status) switch
+              {
+                  ("StockReserved", OrderStatus.StokBekleniyor) => Move(saga, message.OrderId, OrderStatus.OdemeBekleniyor, "ChargePayment"),
+                  ("StockRejected", OrderStatus.StokBekleniyor) => Move(saga, message.OrderId, OrderStatus.Iptal, null),
+                  ("PaymentSucceeded", OrderStatus.OdemeBekleniyor) => Move(saga, message.OrderId, OrderStatus.Onaylandi, null),
+                  ("PaymentFailed", OrderStatus.OdemeBekleniyor) => Move(saga, message.OrderId, OrderStatus.StokGeriBirakiliyor, "ReleaseStock"),
+                  ("StockReleased", OrderStatus.StokGeriBirakiliyor) => Move(saga, message.OrderId, OrderStatus.Iptal, null),
+                  // Zaman aşımından sonra gelen ödeme: para alındı, iade et.
+                  ("PaymentSucceeded", OrderStatus.StokGeriBirakiliyor or OrderStatus.Iptal) => Move(saga, message.OrderId, saga.Status, "RefundPayment"),
+                  _ => false,
+              };
+
+              if (handled) processed.Add(message.MessageId);
+              return handled;
+          }
+
+          public int Tick()
+          {
+              var now = time.GetUtcNow();
+              var expired = orders.Where(o => o.Value.Status == OrderStatus.OdemeBekleniyor && now >= o.Value.PaymentDeadline).ToList();
+              foreach (var (orderId, saga) in expired)
+              {
+                  Move(saga, orderId, OrderStatus.StokGeriBirakiliyor, "ReleaseStock");
+              }
+
+              return expired.Count;
+          }
+
+          public OrderStatus? StatusOf(Guid orderId) => orders.TryGetValue(orderId, out var saga) ? saga.Status : null;
+
+          private bool Move(Saga saga, Guid orderId, OrderStatus next, string? command)
+          {
+              if (next == OrderStatus.OdemeBekleniyor) saga.PaymentDeadline = time.GetUtcNow() + paymentTimeout;
+              saga.Status = next;
+              if (command is not null) outbox.Add(new Command(orderId, command));
+              return true;
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Bus
+      {
+          public static Message Event(Guid orderId, string type) => new(Guid.NewGuid(), orderId, type);
+
+          public static string Commands(SagaOrchestrator saga, Guid orderId) =>
+              string.Join(",", saga.Outbox.Where(c => c.OrderId == orderId).Select(c => c.Type));
+      }
+    checks:
+      - name: Mutlu yol siparişi onaylıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var saga = new SagaOrchestrator(new ManualTime(), TimeSpan.FromSeconds(30));
+              var order = Guid.NewGuid();
+              saga.Start(order);
+              var afterStart = Bus.Commands(saga, order);
+              var reserved = saga.Handle(Bus.Event(order, "StockReserved"));
+              var paid = saga.Handle(Bus.Event(order, "PaymentSucceeded"));
+              return afterStart == "ReserveStock" && reserved && paid
+                  && Bus.Commands(saga, order) == "ReserveStock,ChargePayment"
+                  && saga.StatusOf(order) == OrderStatus.Onaylandi;
+          })()
+      - name: Stok yoksa iptal, ödeme başarısızsa telafi
+        test: |
+          new Func<bool>(() =>
+          {
+              var saga = new SagaOrchestrator(new ManualTime(), TimeSpan.FromSeconds(30));
+              var noStock = Guid.NewGuid();
+              var noMoney = Guid.NewGuid();
+              saga.Start(noStock);
+              saga.Start(noMoney);
+              saga.Handle(Bus.Event(noStock, "StockRejected"));
+              saga.Handle(Bus.Event(noMoney, "StockReserved"));
+              saga.Handle(Bus.Event(noMoney, "PaymentFailed"));
+              var compensating = saga.StatusOf(noMoney);
+              saga.Handle(Bus.Event(noMoney, "StockReleased"));
+              return saga.StatusOf(noStock) == OrderStatus.Iptal && Bus.Commands(saga, noStock) == "ReserveStock"
+                  && compensating == OrderStatus.StokGeriBirakiliyor
+                  && Bus.Commands(saga, noMoney) == "ReserveStock,ChargePayment,ReleaseStock"
+                  && saga.StatusOf(noMoney) == OrderStatus.Iptal;
+          })()
+      - name: Yinelenen, geç ve bilinmeyen olaylar yok sayılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var saga = new SagaOrchestrator(new ManualTime(), TimeSpan.FromSeconds(30));
+              var order = Guid.NewGuid();
+              saga.Start(order);
+              var reserved = Bus.Event(order, "StockReserved");
+              var first = saga.Handle(reserved);
+              var duplicate = saga.Handle(reserved);
+              var sameTypeNewId = saga.Handle(Bus.Event(order, "StockReserved"));
+              var rejectedTooLate = saga.Handle(Bus.Event(order, "StockRejected"));
+              var unknown = saga.Handle(Bus.Event(Guid.NewGuid(), "PaymentSucceeded"));
+              return first && !duplicate && !sameTypeNewId && !rejectedTooLate && !unknown
+                  && Bus.Commands(saga, order) == "ReserveStock,ChargePayment"
+                  && saga.StatusOf(order) == OrderStatus.OdemeBekleniyor;
+          })()
+      - name: Ödeme zaman aşımı telafiyi başlatıyor, geç gelen ödeme iade ediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var saga = new SagaOrchestrator(time, TimeSpan.FromSeconds(30));
+              var slow = Guid.NewGuid();
+              var fast = Guid.NewGuid();
+              saga.Start(slow);
+              saga.Start(fast);
+              saga.Handle(Bus.Event(slow, "StockReserved"));
+              saga.Handle(Bus.Event(fast, "StockReserved"));
+              saga.Handle(Bus.Event(fast, "PaymentSucceeded"));
+              time.Advance(TimeSpan.FromSeconds(29));
+              var early = saga.Tick();
+              time.Advance(TimeSpan.FromSeconds(1));
+              var expired = saga.Tick();
+              var again = saga.Tick();
+              var latePayment = Bus.Event(slow, "PaymentSucceeded");
+              var refunded = saga.Handle(latePayment);
+              var refundedTwice = saga.Handle(latePayment);
+              saga.Handle(Bus.Event(slow, "StockReleased"));
+              return early == 0 && expired == 1 && again == 0 && refunded && !refundedTwice
+                  && Bus.Commands(saga, slow) == "ReserveStock,ChargePayment,ReleaseStock,RefundPayment"
+                  && saga.StatusOf(slow) == OrderStatus.Iptal && saga.StatusOf(fast) == OrderStatus.Onaylandi;
+          })()
+      - name: Çift başlatma reddediliyor, bilinmeyen sipariş null
+        test: |
+          new Func<bool>(() =>
+          {
+              var saga = new SagaOrchestrator(new ManualTime(), TimeSpan.FromSeconds(30));
+              var order = Guid.NewGuid();
+              saga.Start(order);
+              try { saga.Start(order); return false; } catch (ArgumentException) { }
+              return saga.StatusOf(Guid.NewGuid()) is null && saga.Outbox.Count == 1;
+          })()
+      - name: Çıktı ReserveStock,ChargePayment Onaylandi
+        output: 'ReserveStock,ChargePayment Onaylandi'
+    hints:
+      - 'Sipariş başına durum ve ödeme son tarihi tut; işlenen mesaj kimlikleri için bir `HashSet<Guid>` (inbox). `(message.Type, saga.Status)` üzerinde bir `switch` ifadesi tablodaki satırları birebir yazmanı sağlar; `_ => false` dalı beklenmeyen her şeyi yok sayar.'
+      - 'Geçişi ve komut eklemeyi tek bir yardımcıda topla (`Move`); `OdemeBekleniyor`''a geçerken son tarihi orada yaz. Mesaj kimliğini yalnızca işlendiğinde kaydet. `Tick` içinde önce süresi dolanları bir listeye al, sonra dolaş: sözlüğü dolaşırken değiştirme.'
+
+  - section: 'Aşama 2: transactional outbox'
+    type: choice
+    title: İptal olayı oluşturma olayından önce geldi
+    question: |
+      Yükü karşılamak için outbox yayıncısını 4 örneğe çıkardın; satırları `FOR UPDATE SKIP LOCKED` ile paylaşıyorlar. Kısa süre sonra stok servisi bazen aynı sipariş için `OrderCancelled` olayını `OrderCreated`'dan **önce** almaya başladı. Sebep ve doğru düzeltme hangisi?
+    options:
+      - '`SKIP LOCKED` hatalı çalışıyor; `NOWAIT` kullanılmalı.'
+      - 'Yayıncılar birbirinden bağımsız ilerlediği için aynı siparişin olayları farklı yayıncılara düşüp farklı hızlarda gönderilebiliyor; `SKIP LOCKED` yalnızca çift gönderimi önler, sırayı korumaz. Sıra aynı **sipariş (aggregate) içinde** korunmalı: olaylar `aggregate_id`''ye göre bölümlenip her bölümü tek bir yayıncı işlemeli ve aracıda da aynı anahtarla aynı bölüme yazılmalı (Kafka''da mesaj anahtarı). Tüketici de sürüm numarasıyla eski olayı tanıyabilmeli.'
+      - Tüketicide olayları zaman damgasına göre sıralamak yeterlidir.
+      - Yayıncı sayısını 4'te bırakıp `LIMIT 100` değerini 1'e düşürmek.
+    answer: 2
+    why: |
+      Paralel yayıncılar iş hacmini artırır ama genel sıralamayı bozar. İş açısından gereken çoğu zaman tek bir aggregate'in olaylarının sırasıdır; bu da aggregate kimliğine göre bölümlemeyle korunur: aynı siparişin olayları hep aynı yayıncıdan ve aracıda aynı bölümden geçer, farklı siparişler paralel ilerler. Tüketici tarafında zaman damgasına güvenmek saat farkları ve geç gelen olaylar yüzünden yanıltıcıdır; aggregate sürüm numarası ise kesin bir sıra verir. `LIMIT 1` sorunu yalnızca seyrekleştirir.
+
+  - section: 'Aşama 4: orkestrasyonlu saga'
+    type: choice
+    title: Ödeme beklenirken "tükendi"
+    question: |
+      Saga stoku ayırdı ve ödemeyi bekliyor. Bu sırada başka bir kullanıcı ürünü "tükendi" olarak görüyor; 30 saniye sonra ödeme başarısız oluyor ve stok geri bırakılıyor. Ürün sahibi "bu bir hata, düzeltin" diyor. En doğru mühendislik yanıtı hangisi?
+    options:
+      - Üç servisi iki aşamalı işlemle (2PC) tek bir dağıtık transaction'a bağlamak.
+      - Stoku ayırmayı ödemeden sonraya almak; böylece hiç ayırma olmaz.
+      - 'Saga''lar izolasyon sağlamaz: ara durumlar başkalarına görünür. Bu ödünleşim kabul edilip etkisi azaltılır: ayrılmış stok "geçici olarak ayrıldı" diye ayrı gösterilir (anlamsal kilit), ödeme zaman aşımı kısa tutulur ve ayırmalar süreli olur. Bu davranış belgelenir; ürün ekibiyle birlikte karar verilir.'
+      - Ödeme servisini daha hızlı bir sağlayıcıyla değiştirmek sorunu ortadan kaldırır.
+    answer: 3
+    why: |
+      Saga, ACID'deki "I"yı (izolasyon) feda ederek servisleri bağımsız tutar; adımlar ayrı ayrı commit edildiği için ara durumlar görünür. Bunun karşı önlemleri anlamsal kilit (kaydın "işlemde" olduğunu gösteren durum), kısa ve süreli ayırmalar ve adımların doğru sıralanmasıdır. 2PC servisleri birbirine kilitler ve koordinatör çökünce kaynakları bloke eder. Stoku ödemeden sonra ayırmak ise ödemesi alınmış ama stoku olmayan siparişler üretir: daha kötü bir telafi (iade) gerektirir.

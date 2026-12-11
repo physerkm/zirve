@@ -1,0 +1,76 @@
+exercises:
+  - title: Voting and leader election in Raft
+    instructions: |
+      Write the election rules from Figure 2 of the Raft paper for a single node: `RaftNode(id, clusterSize, log)`. Log indices start at 1; the index of the node's last entry is `log.Count`, and its term is the last entry's term (both are 0 if the log is empty). The node starts as a `Follower` with `CurrentTerm = 0` and `VotedFor = null`.
+
+      **The term rule (on every message):** if the incoming message's term is greater than `CurrentTerm`, the node sets its term to it, resets `VotedFor` and becomes a `Follower`.
+
+      **`HandleRequestVote(request)` → `VoteReply(Term, Granted)`:**
+      - If the request's term is less than `CurrentTerm`, it's rejected.
+      - A vote is granted only if the node hasn't voted for anyone in this term yet, or voted for **the same candidate** (a resent request), and the candidate's log is at least as **up to date** as its own. Up to date: if the candidate's last term is greater, it's up to date; if equal, the candidate's last index must be greater than or equal.
+      - If the vote is granted, `VotedFor = CandidateId`. The reply always carries the current `CurrentTerm`.
+
+      **`StartElection()`:** the election timeout has expired: the node becomes a `Candidate`, increments its term, votes for itself and returns the `VoteRequest` to send to the others.
+
+      **`ReceiveVote(from, reply)`:**
+      - If the reply's term is greater, the term rule applies (the candidate steps down).
+      - If the node isn't a `Candidate`, or the reply belongs to an old term, it's ignored.
+      - Positive votes are counted from **distinct nodes** (a duplicated vote isn't counted twice); once it reaches a majority (`> clusterSize / 2`) together with its own vote, it becomes `Leader`.
+    checks:
+      - At most one candidate gets a vote in a term
+      - An old term is rejected, and a higher term makes a leader step down
+      - A candidate with an outdated log doesn't get a vote
+      - A majority of votes makes a leader, and duplicate votes don't count
+      - A late vote from an old election isn't counted in the new one
+      - Output is True False False 3 s2
+    hints:
+      - 'Put the term rule into a single helper (`ObserveTerm`): when a higher term is seen, update the term, `VotedFor = null`, `Follower`. In `HandleRequestVote`, first reject an old term, then call this helper, then look at two conditions: the right to vote and how up to date the log is.'
+      - 'Count votes in a `HashSet<string>`; in `StartElection` clear it and add your own ID. In `ReceiveVote`, don''t count the vote if the reply''s term isn''t equal to `CurrentTerm`: a late vote from an earlier election is invalid in the new one.'
+
+  - title: AppendEntries and the commit rule
+    instructions: |
+      Write both ends of log replication. Log indices start at 1. (Assume the term checks were done at the node layer; here there are only log operations.)
+
+      **Follower: `RaftLog(entries)`.** `Entries` and `CommitIndex` (initially 0).
+
+      `AppendEntries(prevLogIndex, prevLogTerm, entries, leaderCommit)` → `bool`:
+      1. **Consistency check:** if `prevLogIndex` is beyond the end of the log, or (when `prevLogIndex > 0`) the entry at that index doesn't have term `prevLogTerm`, `false`; the log doesn't change. The leader retries from further back for that follower.
+      2. New entries are placed starting at `prevLogIndex + 1`. If an entry with a **different term** exists at the same index, that entry and **everything after it** is deleted and the new ones are appended. An entry with the same index and the same term is already there: it's left alone.
+      3. Careful: the network can deliver an old request late. With the log at `[1,1,1,1]`, a request "`prev = 0`, entries `[1,1]`" must **delete nothing**; if there's no conflict, the trailing entries are kept.
+      4. If `leaderCommit > CommitIndex`, then `CommitIndex = min(leaderCommit, index of the last new entry in this request)`. `CommitIndex` never decreases.
+
+      **Leader: `RaftLog.LeaderCommitIndex(leaderLog, matchIndex, currentTerm, commitIndex)`.** `matchIndex` is the last index known to match the leader for each follower; the cluster size is `matchIndex.Count + 1` (the leader has its whole log). The result is the **largest** `N` that satisfies: `N > commitIndex`, `matchIndex ≥ N` on a majority of the nodes, and `leaderLog[N].Term == currentTerm`. If no such `N` exists, `commitIndex`.
+
+      The last condition is Figure 8 of the paper: a leader can't commit an entry left over from **earlier terms** just because it's on a majority; such entries are committed only indirectly, once an entry from its own term is committed.
+    checks:
+      - The consistency check rejects a mismatched request
+      - Conflicting entries and everything after them are deleted
+      - A late old request doesn't delete trailing entries
+      - CommitIndex doesn't exceed the last new entry and doesn't decrease
+      - The leader commits by majority only an entry from its own term
+      - Output is True a,b,d 3 1
+    hints:
+      - 'Walk the new entries one by one: if the index exists in the log with the same term, `continue`; if the term differs, delete from that point with `RemoveRange(index - 1, entries.Count - (index - 1))` and keep appending. Truncating the log from the start and re-appending can delete committed entries when an old request arrives late.'
+      - 'On the leader, try `N` backwards from the end of the log down to `commitIndex + 1`; skip those whose term isn''t `currentTerm`. The number of copies is `1 + matchIndex.Count(m => m >= N)`; the majority is `> clusterSize / 2`. In an even-sized cluster (4 nodes) the majority is 3.'
+
+  - title: Delaying disk writes
+    question: |
+      To reduce the write latency of your Raft implementation, the team proposes a change: write `currentTerm`, `votedFor` and new log entries to disk not immediately but in a batch every 100 ms in the background, and send RPC replies without waiting. What is the consequence of this change?
+    options:
+      - It only improves performance; Raft is already resilient to crashes.
+      - It only makes a restarted node take a bit longer to catch up.
+      - 'Safety breaks. A node that votes and crashes before writing to disk can, after restarting, vote for another candidate in the same term: two leaders in the same term. If a follower says "I received this entry" and loses it, the leader commits the entry believing it is on a majority; the entry can then be lost. State must be written durably **before** replying; latency is reduced by gathering several requests into one `fsync` (group commit).'
+      - It only affects how often snapshots are taken.
+    why: |
+      Raft's correctness proof assumes that a node remembers the promises it made (a vote, "I received this entry") after a crash too. Sending the reply before writing durably breaks this assumption, and the problem appears only in a rare timing; so it's hard to catch in tests and shows up in production as data loss. The right optimisation spreads the cost without breaking durability: gather several requests into a single disk sync and hold the replies for it. etcd and other production Raft implementations do this.
+
+  - title: The leader's local read
+    question: |
+      To speed up reads, the leader answers `Get` requests directly from its own state machine without writing them to the Raft log. In a Jepsen-style test, during a network partition, a client's `Get(x)` returns `1` **after** another client received an acknowledgement for `Put(x, 2)`. What is the cause and the right fix?
+    options:
+      - The state machine has a bug; `Put` is applied incorrectly.
+      - 'An old leader left on the minority side still believes it''s the leader and reads from its stale state, while the majority side elected a new leader and wrote `x = 2`. If reads must be linearizable, they must either go through the log, or the leader must confirm it''s still the leader with a round of heartbeats to a majority before reading (read index). Leader leases are an option too, but they rely on an assumption that bounds clock drift.'
+      - The client's cache holds the old value; the cache should be turned off.
+      - Making the election timeout longer solves the problem.
+    why: |
+      A node believing it's the leader doesn't prove it is: an old leader cut off from the network doesn't know a new leader exists. Writes are safe because they require majority acknowledgement, but a local read skips that protection. Read index ties the read to majority confirmation without writing a new log entry; leases also remove the network round trip, but assume clocks won't drift beyond a certain bound. A longer election timeout only lengthens the stale-read window.

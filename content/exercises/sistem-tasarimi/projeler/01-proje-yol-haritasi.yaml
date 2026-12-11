@@ -1,0 +1,206 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Dışarıdaki en iyi pratik kaynaklar
+    title: Koordinasyonsuz sayaç (PN-Counter CRDT)
+    language: csharp
+    instructions: |
+      Gossip Glomers'ın sayaç bulmacasının özü: her düğüm sayacı **kendi başına** artırıp azaltabilsin, düğümler durumlarını dedikoduyla (gossip) birbirine göndersin ve mesajlar gecikse, yinelense, farklı sırayla gelse de herkes aynı değere ulaşsın. Bunu bir **CRDT** (çakışmasız kopyalanan veri türü) ile yap: `PNCounter(nodeId)`.
+
+      - Her düğüm iki tablo tutar: `P[düğüm]` (o düğümün toplam artışları) ve `N[düğüm]` (toplam azalışları). Bir düğüm **yalnızca kendi** satırını değiştirir.
+      - `Add(delta)`: pozitifse `P[nodeId]`, negatifse `N[nodeId]` `|delta|` kadar artar; sıfır bir şey değiştirmez.
+      - `Value`: `ΣP − ΣN`.
+      - `Merge(other)`: her düğüm için `P` ve `N` değerlerinin **ayrı ayrı en büyüğü** alınır. Böylece birleştirme değişmeli, birleşmeli ve **eş güçlüdür** (aynı durumu iki kez birleştirmek bir şey değiştirmez): dedikodunun yinelenmesi ya da sırasının karışması sonucu bozmaz.
+      - `Snapshot()`: gönderilecek durum; alıcı kendi kopyasını değiştiremesin diye **kopya** döndürür. `Merge` başka bir sayacın anlık görüntüsünü alır.
+
+      Neden "en büyüğü"? Bir düğümün satırı yalnızca büyür; daha büyük değer daha yeni bilgidir. Tek bir tam sayıyı "en büyüğü kazansın" diye birleştirmek ise eşzamanlı artışları kaybeder.
+    starter: |
+      var a = new PNCounter("a");
+      var b = new PNCounter("b");
+      var c = new PNCounter("c");
+      a.Add(5);
+      b.Add(3);
+      c.Add(-2);
+      foreach (var node in new[] { a, b, c })
+      {
+          foreach (var other in new[] { a, b, c }) node.Merge(other.Snapshot());
+      }
+
+      Console.WriteLine($"{a.Value} {b.Value} {c.Value}");
+
+      public sealed record CounterState(Dictionary<string, long> P, Dictionary<string, long> N);
+
+      public sealed class PNCounter(string nodeId)
+      {
+          private long value;
+
+          public long Value => value;
+
+          public void Add(long delta) => value += delta;
+
+          public CounterState Snapshot() => new(new() { [nodeId] = value }, []);
+
+          public void Merge(CounterState other) => value = Math.Max(value, other.P.Values.Sum());
+      }
+    solution: |
+      var a = new PNCounter("a");
+      var b = new PNCounter("b");
+      var c = new PNCounter("c");
+      a.Add(5);
+      b.Add(3);
+      c.Add(-2);
+      foreach (var node in new[] { a, b, c })
+      {
+          foreach (var other in new[] { a, b, c }) node.Merge(other.Snapshot());
+      }
+
+      Console.WriteLine($"{a.Value} {b.Value} {c.Value}");
+
+      public sealed record CounterState(Dictionary<string, long> P, Dictionary<string, long> N);
+
+      public sealed class PNCounter(string nodeId)
+      {
+          private readonly Dictionary<string, long> p = [];
+          private readonly Dictionary<string, long> n = [];
+
+          public long Value => p.Values.Sum() - n.Values.Sum();
+
+          public void Add(long delta)
+          {
+              if (delta > 0) p[nodeId] = p.GetValueOrDefault(nodeId) + delta;
+              else if (delta < 0) n[nodeId] = n.GetValueOrDefault(nodeId) - delta;
+          }
+
+          public CounterState Snapshot() => new(new(p), new(n));
+
+          public void Merge(CounterState other)
+          {
+              MergeInto(p, other.P);
+              MergeInto(n, other.N);
+          }
+
+          // Her düğümün satırı yalnızca büyür: büyük olan daha yeni bilgidir.
+          private static void MergeInto(Dictionary<string, long> mine, Dictionary<string, long> theirs)
+          {
+              foreach (var (node, count) in theirs)
+              {
+                  mine[node] = Math.Max(mine.GetValueOrDefault(node), count);
+              }
+          }
+      }
+    checks:
+      - name: Tek düğümde artış ve azalış doğru sayılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var counter = new PNCounter("a");
+              counter.Add(10);
+              counter.Add(-4);
+              counter.Add(0);
+              counter.Add(2);
+              return counter.Value == 8;
+          })()
+      - name: Eşzamanlı artışlar birleştirmede kaybolmuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new PNCounter("a");
+              var b = new PNCounter("b");
+              a.Add(4);
+              b.Add(4);
+              a.Merge(b.Snapshot());
+              b.Merge(a.Snapshot());
+              return a.Value == 8 && b.Value == 8;
+          })()
+      - name: Birleştirme sıradan bağımsız ve eş güçlü
+        test: |
+          new Func<bool>(() =>
+          {
+              var nodes = new[] { new PNCounter("a"), new PNCounter("b"), new PNCounter("c") };
+              nodes[0].Add(7);
+              nodes[1].Add(-3);
+              nodes[2].Add(5);
+              nodes[2].Add(-1);
+              var states = nodes.Select(x => x.Snapshot()).ToArray();
+
+              var forward = new PNCounter("x");
+              foreach (var s in states) forward.Merge(s);
+              var backwardTwice = new PNCounter("y");
+              foreach (var s in states.Reverse().Concat(states)) backwardTwice.Merge(s);
+              return forward.Value == 8 && backwardTwice.Value == 8;
+          })()
+      - name: Eski bir durum yeni bilgiyi geri almıyor ve anlık görüntü bir kopya
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new PNCounter("a");
+              var b = new PNCounter("b");
+              a.Add(3);
+              var old = a.Snapshot();
+              a.Add(2);
+              b.Merge(a.Snapshot());
+              b.Merge(old);
+              old.P["a"] = 1_000;
+              return b.Value == 5 && a.Value == 5;
+          })()
+      - name: Rastgele dedikodu sonunda herkes aynı değerde buluşuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var random = new Random(42);
+              var nodes = Enumerable.Range(0, 5).Select(i => new PNCounter($"n{i}")).ToArray();
+              long expected = 0;
+              for (var step = 0; step < 2_000; step++)
+              {
+                  var node = nodes[random.Next(nodes.Length)];
+                  if (random.Next(3) == 0)
+                  {
+                      node.Merge(nodes[random.Next(nodes.Length)].Snapshot());
+                  }
+                  else
+                  {
+                      var delta = random.Next(-5, 6);
+                      node.Add(delta);
+                      expected += delta;
+                  }
+              }
+
+              foreach (var x in nodes)
+              {
+                  foreach (var y in nodes) x.Merge(y.Snapshot());
+              }
+
+              return nodes.All(x => x.Value == expected);
+          })()
+      - name: Çıktı 6 6 6
+        output: '6 6 6'
+    hints:
+      - 'İki `Dictionary<string, long>` tut: `p` ve `n`. `Add` yalnızca `nodeId` anahtarını günceller; değer, iki sözlüğün toplamlarının farkıdır. `Snapshot` için `new Dictionary<string, long>(p)` ile kopya al.'
+      - '`Merge` içinde gelen her `(düğüm, sayı)` için `Math.Max(mine.GetValueOrDefault(düğüm), sayı)` yaz. Toplamak yanlış olur: aynı durum iki kez gelirse sayı iki kez eklenir.'
+
+  - section: Her proje için çalışma kuralları
+    type: choice
+    title: '"Ortalama 12 ms" yeterli mi?'
+    question: |
+      Proje README'sinde şu cümle var: "Önbellekten sonra ortalama yanıt süresi 12 ms'ye düştü, sistem hızlı." Bir mülakatçı bu cümleyi duysa hangi eksikleri sorar?
+    options:
+      - Hiçbirini; ortalama, gecikmeyi özetlemenin en doğru yoludur.
+      - 'Hangi yükte ölçüldüğü (saniyede kaç istek, hangi erişim dağılımıyla) ve kuyruk gecikmesi (p99, p99.9). Ortalama birkaç çok yavaş isteği gizler; kullanıcıların bir kısmı hep o kuyrukta yaşar. Doğru cümle "2.000 istek/saniyede p50 = 3 ms, p99 = 14 ms, hata %0,1; önceki sürümde p99 = 41 ms" gibidir ve önce/sonra ölçümünü içerir.'
+      - Yalnızca en hızlı isteğin süresi.
+      - Kaç satır kod yazıldığı.
+    answer: 2
+    why: |
+      Gecikme dağılımı çarpıktır: ortalama, birkaç saniye süren istekleri milisaniyelerin içinde eritir. Bir sayfa onlarca isteğe dayanıyorsa kullanıcı neredeyse her sayfada p99'a takılır. Ayrıca bir ölçüm, hangi yükte alındığı söylenmeden anlamsızdır: boştaki bir sistem her zaman hızlıdır. Yük + yüzdelikler + hata oranı + önce/sonra karşılaştırması, "ölç" kuralının somut halidir ve mülakatta deneyimin en güçlü kanıtıdır.
+
+  - section: Dışarıdaki en iyi pratik kaynaklar
+    type: choice
+    title: Belgede "güçlü tutarlı" yazıyor
+    question: |
+      Bir veritabanının belgesinde "güçlü tutarlılık" garantisi yazıyor ve tasarımında bu veritabanını kilit ve bakiye tutmak için kullanmak istiyorsun. Bu iddiayı değerlendirmenin en sağlam yolu hangisi?
+    options:
+      - Belge yazıyorsa doğrudur; başka bir şey gerekmez.
+      - Tek düğümlü yerel bir kurulumda birkaç yazma ve okuma denemek yeterlidir.
+      - 'Garantinin tam olarak hangi tutarlılık modeli olduğunu (doğrusallaştırılabilir mi, anlık görüntü izolasyonu mu) ve hangi koşullarda (hangi yapılandırma, ağ bölünmesi, saat kayması, düğüm çöküşü) geçerli olduğunu araştırmak; varsa o sürümün Jepsen analizini okumak ve kritik yolu hata enjeksiyonlu bir testle (gecikme, bölünme, çökme) kendin denemek.'
+      - Veritabanını en çok yıldızı olan alternatifle değiştirmek.
+    answer: 3
+    why: |
+      "Tutarlı" kelimesi farklı sistemlerde farklı modelleri anlatır ve garantiler çoğu zaman yalnızca belirli yapılandırmalarda geçerlidir. Jepsen analizleri pek çok popüler veritabanının ağ bölünmesi ya da saat kayması altında vaat ettiği garantiyi bozduğu durumları belgelemiştir. Hatalar normal koşullarda değil, arızalar sırasında ortaya çıkar; bu yüzden tek düğümlü deneme hiçbir şey kanıtlamaz. Maelstrom ve Jepsen'in yaklaşımı (arıza enjekte et, geçmişi kaydet, modele uygunluğu denetle) bu iddiaları sınamanın yoludur.

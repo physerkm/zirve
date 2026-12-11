@@ -1,0 +1,193 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Aşama 2: ilk ölçüm'
+    title: Yük testi raporu ve koordineli ihmal
+    language: csharp
+    instructions: |
+      k6'nın ölçüm tablosunu dolduran raporu kendin yaz. Her istek için üç an kaydedilir: **planlanan** başlangıç (sabit gelen istek hızında isteğin gönderilmesi gereken an), **gerçek** başlangıç (istemci ya da sunucu onu gerçekten işlemeye başladığında) ve bitiş.
+
+      **`LoadReport.Percentile(values, p)`:** en yakın sıra yöntemi. Değerler küçükten büyüğe sıralanır; sıra `⌈p / 100 × n⌉`, sonuç o sıradaki (1 tabanlı) değerdir. `p` `(0, 100]` aralığında değilse `ArgumentOutOfRangeException`, liste boşsa `InvalidOperationException`. Girdi listesi değiştirilmez.
+
+      **`LoadReport.Summarize(samples, duration)`** → `Summary`:
+      - `AchievedRps`: istek sayısı / `duration` saniyesi. `duration` sıfır ya da negatifse `ArgumentOutOfRangeException`; örnek yoksa `InvalidOperationException`.
+      - `P50Ms`, `P99Ms`: gecikme **planlanan başlangıçtan bitişe** ölçülür (milisaniye). Sistem takıldığında kuyrukta bekleyen isteklerin süresi de böylece sayılır.
+      - `ServiceP99Ms`: gerçek başlangıçtan bitişe ölçülen p99. Kapalı döngülü bir yük aracı (sabit sayıda kullanıcı, her biri yanıtı bekleyip sonra gönderen) yalnızca bunu görür.
+      - `ErrorRate`: durum kodu 200–399 aralığı dışında olan isteklerin oranı (zaman aşımı `0` ile kaydedilir).
+
+      İki p99 arasındaki fark **koordineli ihmaldir** (coordinated omission): sistem takıldığında kapalı döngülü araç istek göndermeyi de bırakır; yavaş anlar ölçümde neredeyse hiç görünmez.
+    starter: |
+      var values = Enumerable.Range(1, 100).Select(i => (double)i).ToList();
+      Console.WriteLine($"{LoadReport.Percentile(values, 50)} {LoadReport.Percentile(values, 99)} {LoadReport.Percentile(values, 100)}");
+
+      public sealed record Sample(DateTimeOffset Scheduled, DateTimeOffset Started, DateTimeOffset Finished, int Status);
+      public sealed record Summary(double AchievedRps, double P50Ms, double P99Ms, double ServiceP99Ms, double ErrorRate);
+
+      public static class LoadReport
+      {
+          public static double Percentile(IReadOnlyList<double> values, double p) => values.Average();
+
+          public static Summary Summarize(IReadOnlyList<Sample> samples, TimeSpan duration)
+          {
+              var service = samples.Select(s => (s.Finished - s.Started).TotalMilliseconds).ToList();
+              var average = service.Average();
+              return new Summary(samples.Count / duration.TotalSeconds, average, average, average, 0);
+          }
+      }
+    solution: |
+      var values = Enumerable.Range(1, 100).Select(i => (double)i).ToList();
+      Console.WriteLine($"{LoadReport.Percentile(values, 50)} {LoadReport.Percentile(values, 99)} {LoadReport.Percentile(values, 100)}");
+
+      public sealed record Sample(DateTimeOffset Scheduled, DateTimeOffset Started, DateTimeOffset Finished, int Status);
+      public sealed record Summary(double AchievedRps, double P50Ms, double P99Ms, double ServiceP99Ms, double ErrorRate);
+
+      public static class LoadReport
+      {
+          public static double Percentile(IReadOnlyList<double> values, double p)
+          {
+              if (p <= 0 || p > 100) throw new ArgumentOutOfRangeException(nameof(p));
+              if (values.Count == 0) throw new InvalidOperationException("Ölçüm yok.");
+
+              var sorted = values.Order().ToArray();
+              var rank = (int)Math.Ceiling(p / 100 * sorted.Length);
+              return sorted[Math.Max(rank, 1) - 1];
+          }
+
+          public static Summary Summarize(IReadOnlyList<Sample> samples, TimeSpan duration)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(duration, TimeSpan.Zero);
+              if (samples.Count == 0) throw new InvalidOperationException("Ölçüm yok.");
+
+              // Kullanıcının gördüğü gecikme: isteğin gönderilmesi gereken andan bitişe.
+              var latency = samples.Select(s => (s.Finished - s.Scheduled).TotalMilliseconds).ToList();
+              // Kapalı döngülü aracın gördüğü: yalnızca hizmet süresi.
+              var service = samples.Select(s => (s.Finished - s.Started).TotalMilliseconds).ToList();
+              var errors = samples.Count(s => s.Status is < 200 or > 399);
+
+              return new Summary(
+                  samples.Count / duration.TotalSeconds,
+                  Percentile(latency, 50),
+                  Percentile(latency, 99),
+                  Percentile(service, 99),
+                  (double)errors / samples.Count);
+          }
+      }
+    setup: |
+      public static class Sim
+      {
+          public static readonly DateTimeOffset T0 = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          /// <summary>
+          /// Saniyede `rps` istek, tek işçi, her istek `serviceMs` sürer.
+          /// İşçi [stallFrom, stallTo) saniyeleri arasında takılır (ör. GC duraklaması).
+          /// </summary>
+          public static List<Sample> ConstantArrival(int rps, int seconds, double serviceMs, double stallFrom, double stallTo)
+          {
+              var samples = new List<Sample>();
+              var freeAt = 0.0;
+              for (var i = 0; i < rps * seconds; i++)
+              {
+                  var scheduled = (double)i / rps;
+                  var start = Math.Max(scheduled, freeAt);
+                  if (start >= stallFrom && start < stallTo) start = stallTo;
+                  var end = start + serviceMs / 1000;
+                  freeAt = end;
+                  samples.Add(new Sample(At(scheduled), At(start), At(end), 302));
+              }
+
+              return samples;
+          }
+
+          public static DateTimeOffset At(double seconds) => T0.AddTicks((long)Math.Round(seconds * TimeSpan.TicksPerSecond));
+
+          public static Sample At(double scheduledMs, double startedMs, double finishedMs, int status = 302) =>
+              new(At(scheduledMs / 1000), At(startedMs / 1000), At(finishedMs / 1000), status);
+
+          public static bool Near(double actual, double expected, double tolerance = 0.01) => Math.Abs(actual - expected) <= tolerance;
+      }
+    checks:
+      - name: En yakın sıra yöntemiyle yüzdelik
+        test: |
+          new Func<bool>(() =>
+          {
+              var hundred = Enumerable.Range(1, 100).Select(i => (double)(101 - i)).ToList();
+              var small = new List<double> { 30, 10, 20 };
+              return LoadReport.Percentile(hundred, 50) == 50
+                  && LoadReport.Percentile(hundred, 99) == 99
+                  && LoadReport.Percentile(hundred, 99.9) == 100
+                  && LoadReport.Percentile(small, 1) == 10
+                  && LoadReport.Percentile(small, 50) == 20
+                  && LoadReport.Percentile(small, 100) == 30
+                  && small[0] == 30;
+          })()
+      - name: Geçersiz girdiler reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var values = new List<double> { 1, 2, 3 };
+              foreach (var p in new[] { 0.0, -5, 100.5 })
+              {
+                  try { LoadReport.Percentile(values, p); return false; } catch (ArgumentOutOfRangeException) { }
+              }
+
+              try { LoadReport.Percentile(new List<double>(), 50); return false; } catch (InvalidOperationException) { }
+              try { LoadReport.Summarize([], TimeSpan.FromSeconds(1)); return false; } catch (InvalidOperationException) { }
+              try { LoadReport.Summarize([Sim.At(0, 0, 1)], TimeSpan.Zero); return false; } catch (ArgumentOutOfRangeException) { }
+              return true;
+          })()
+      - name: Gecikme planlanan andan ölçülüyor, hata oranı ve hız doğru
+        test: |
+          new Func<bool>(() =>
+          {
+              var samples = new List<Sample>
+              {
+                  Sim.At(0, 0, 5),
+                  Sim.At(10, 40, 50, 200),
+                  Sim.At(20, 20, 30, 404),
+                  Sim.At(30, 30, 1_030, 0),
+              };
+              var s = LoadReport.Summarize(samples, TimeSpan.FromSeconds(2));
+              return Sim.Near(s.AchievedRps, 2) && Sim.Near(s.P50Ms, 10) && Sim.Near(s.P99Ms, 1_000)
+                  && Sim.Near(s.ServiceP99Ms, 1_000) && Sim.Near(s.ErrorRate, 0.5);
+          })()
+      - name: İki saniyelik takılma yalnızca açık döngülü ölçümde görünüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var samples = Sim.ConstantArrival(rps: 100, seconds: 10, serviceMs: 2, stallFrom: 3, stallTo: 5);
+              var s = LoadReport.Summarize(samples, TimeSpan.FromSeconds(10));
+              return Sim.Near(s.AchievedRps, 100) && Sim.Near(s.P50Ms, 2, 0.1)
+                  && Sim.Near(s.ServiceP99Ms, 2, 0.1) && s.P99Ms > 1_500 && s.ErrorRate == 0;
+          })()
+      - name: Çıktı 50 99 100
+        output: '50 99 100'
+    hints:
+      - '`values.Order().ToArray()` ile sıralı bir kopya al (girdiye dokunma). Sıra `(int)Math.Ceiling(p / 100 * n)`; dizide indeks `sıra − 1`. Çok küçük `p` için sıra 0 çıkabilir; en az 1 olsun.'
+      - 'İki ayrı gecikme listesi oluştur: `Finished − Scheduled` ve `Finished − Started`, ikisi de `TotalMilliseconds`. Hata için `Status is < 200 or > 399` desenini kullan.'
+
+  - section: 'Aşama 4: yatay ölçek'
+    type: choice
+    title: Üç örnek, tükenen bağlantılar
+    question: |
+      Tek API örneğiyle her şey yolundaydı. Örnek sayısını 3'e, ardından otomatik ölçeklemeyle 6'ya çıkarınca yük testinde `FATAL: sorry, too many clients already` hataları başladı. Her örnekte `Maximum Pool Size=50`, PostgreSQL'de `max_connections=100`. Doğru değerlendirme ve düzeltme hangisi?
+    options:
+      - PostgreSQL'de `max_connections` değerini 5.000'e çıkarmak yeterlidir.
+      - 'Bağlantı havuzlarının toplamı (örnek sayısı × havuz boyutu: 150, sonra 300) veritabanının kaldırabileceğini aşıyor; her PostgreSQL bağlantısı ayrı bir süreçtir ve bellek tüketir. Örneklerle veritabanı arasına PgBouncer koyup transaction modunda az sayıda gerçek bağlantıyı paylaştırmak ve havuz boyutlarını ölçeklemeyle birlikte hesaplamak gerekir.'
+      - API örneklerini yeniden tek örneğe indirmek.
+      - Her istekte yeni bir bağlantı açıp kapatmak.
+    answer: 2
+    why: |
+      Durumsuz servisleri yatay ölçeklemek kolaydır, ama her örnek paylaşılan kaynağa kendi havuzuyla gelir. PostgreSQL bağlantı başına bir süreç açar; binlerce bağlantı belleği ve bağlam değişimini patlatır, yani `max_connections` değerini büyütmek sorunu ileri iter. PgBouncer gibi bir bağlantı havuzlayıcı, birçok istemci bağlantısını az sayıda veritabanı bağlantısına çoğullar. Her istekte bağlantı açmak ise kurulum maliyetini her isteğe ekler. Bu, gerçek sistemlerde yatay ölçeklemenin en sık rastlanan darboğazlarından biridir.
+
+  - section: 'Aşama 7: kaos ve gözlemlenebilirlik'
+    type: choice
+    title: Redis durunca her şey duruyor
+    question: |
+      `docker compose stop redis` sonrası yönlendirmeler hata vermiyor ama her biri ~5 saniye sürüyor; birkaç dakika sonra iş parçacığı havuzu tükeniyor ve servis yanıt vermez hale geliyor. Önbellek yalnızca bir hızlandırıcı olmalıydı. Hangi değişiklikler doğru?
+    options:
+      - Redis'i asla durmayacak şekilde daha büyük bir makineye taşımak.
+      - 'Redis çağrılarına kısa bir zaman aşımı (ör. 20–50 ms) koymak ve art arda hatalarda devre kesiciyi açıp Redis''i bir süre hiç denememek; önbellek kaçırılmış gibi veritabanına gitmek, ama veritabanını korumak için oraya giden eşzamanlı istek sayısını sınırlamak. Önbellek hatası kullanıcıya hata olarak yansımamalı.'
+      - Redis hatasında kullanıcıya `503` döndürmek.
+      - İstemci kütüphanesinin varsayılan zaman aşımlarını olduğu gibi bırakıp yeniden deneme sayısını artırmak.
+    answer: 2
+    why: |
+      Kritik olmayan bir bağımlılık, varsayılan uzun zaman aşımlarıyla kritik hale gelir: her istek beklerken kaynak tutar ve bütün servis kilitlenir. Kısa zaman aşımı beklemeyi sınırlar, devre kesici bozuk bağımlılığı denemeyi bırakarak gecikmeyi sıfıra yakın indirir. Önbellek düşünce bütün yükün veritabanına binmesi ikinci bir çöküşe yol açabileceği için veritabanına giden eşzamanlılık da sınırlanır. Yeniden denemeyi artırmak yükü çoğaltır; `503` ise hızlandırıcının kaybını kesintiye çevirir.

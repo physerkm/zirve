@@ -1,0 +1,278 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Aşama 1: TCP sunucusu ve RESP'
+    title: Parçalı veriye dayanıklı RESP ayrıştırıcısı
+    language: csharp
+    instructions: |
+      TCP bir bayt akışıdır: bir komut iki okumaya bölünebilir, tek okumada birden çok komut gelebilir (boru hattı). Sunucunun istemciden gelen baytları komutlara çeviren parçasını yaz.
+
+      **`RespParser.Feed(chunk)`:** okunan baytları alır ve bu baytlarla **tamamlanan** komutları sırayla döndürür (hiç yoksa boş liste). Tamamlanmayan kısım bir sonraki `Feed` çağrısını bekler. Bir komut, bulk string'lerden oluşan bir RESP dizisidir:
+
+      ```text
+      *<eleman sayısı>\r\n  ve her eleman için  $<bayt uzunluğu>\r\n<baytlar>\r\n
+      ```
+
+      - Elemanlar UTF-8 olarak çözülür. Uzunluk **bayt** cinsindendir ("Ayşe" 4 karakter, 5 bayt); çok baytlı bir karakter iki parçaya bölünmüş gelebilir.
+      - Sayılar yalnızca ASCII rakamlarından oluşur (işaret, boşluk yok). Eleman sayısı 1 ile 1 048 576, bayt uzunluğu 0 ile 536 870 912 (512 MB) arasında olmalı; Redis de saldırgan bir istemcinin dev bir tampon ayırtmasını böyle engeller.
+      - Dizi `*` ile, eleman `$` ile başlamıyorsa, sayı geçersizse ya da veriden sonra `\r\n` gelmiyorsa `FormatException`. Hatadan sonra bağlantı kapatılır; ayrıştırıcının durumu önemli değildir.
+      - Binlerce komutluk bir boru hattı tek parça halinde gelebilir: her komuttan sonra tamponun başını silmek ikinci dereceden maliyet demektir.
+
+      **`Resp.Bulk(value)`:** yanıt için bulk string kodlar: `$<bayt uzunluğu>\r\n<baytlar>\r\n`; `null` için `$-1\r\n`.
+    starter: |
+      var parser = new RespParser();
+      var first = parser.Feed(Bytes.Of("*2\r\n$3\r\nGET\r\n$12\r\nkullan"));
+      var second = parser.Feed(Bytes.Of("ici:42\r\n*1\r\n$4\r\nPING\r\n"));
+      Console.WriteLine($"{first.Count} {second.Count} {string.Join("|", second.SelectMany(c => c))} {Resp.Bulk("Ayşe").Length}");
+
+      public sealed class RespParser
+      {
+          public IReadOnlyList<string[]> Feed(byte[] chunk)
+          {
+              var parts = Encoding.UTF8.GetString(chunk).Split("\r\n").Where(p => p.Length > 0 && p[0] is not '*' and not '$').ToArray();
+              return parts.Length == 0 ? new List<string[]>() : new List<string[]> { parts };
+          }
+      }
+
+      public static class Resp
+      {
+          public static byte[] Bulk(string? value) => Encoding.UTF8.GetBytes($"${value?.Length ?? -1}\r\n{value}\r\n");
+      }
+    solution: |
+      var parser = new RespParser();
+      var first = parser.Feed(Bytes.Of("*2\r\n$3\r\nGET\r\n$12\r\nkullan"));
+      var second = parser.Feed(Bytes.Of("ici:42\r\n*1\r\n$4\r\nPING\r\n"));
+      Console.WriteLine($"{first.Count} {second.Count} {string.Join("|", second.SelectMany(c => c))} {Resp.Bulk("Ayşe").Length}");
+
+      public sealed class RespParser
+      {
+          private const int MaxElements = 1_048_576;
+          private const int MaxBulkLength = 536_870_912;
+
+          private byte[] buffer = new byte[4096];
+          private int start;   // okunmamış verinin başı
+          private int end;     // okunmamış verinin sonu
+
+          public IReadOnlyList<string[]> Feed(byte[] chunk)
+          {
+              Append(chunk);
+              var commands = new List<string[]>();
+              while (TryParse(out var command, out var consumed))
+              {
+                  commands.Add(command);
+                  start += consumed;   // baştan silmek yerine konumu ilerlet
+              }
+
+              Compact();
+              return commands;
+          }
+
+          private bool TryParse(out string[] command, out int consumed)
+          {
+              command = [];
+              consumed = 0;
+              var pos = start;
+
+              if (!TryReadLine(ref pos, (byte)'*', out var count)) return false;
+              if (count is < 1 or > MaxElements) throw new FormatException("Geçersiz eleman sayısı.");
+
+              var parts = new string[count];
+              for (var i = 0; i < count; i++)
+              {
+                  if (!TryReadLine(ref pos, (byte)'$', out var length)) return false;
+                  if (length > MaxBulkLength) throw new FormatException("Bulk string çok uzun.");
+                  if (end - pos < length + 2) return false;   // veri henüz tamamlanmadı
+                  if (buffer[pos + length] != '\r' || buffer[pos + length + 1] != '\n')
+                  {
+                      throw new FormatException("Veriden sonra CRLF bekleniyordu.");
+                  }
+
+                  parts[i] = Encoding.UTF8.GetString(buffer, pos, length);
+                  pos += length + 2;
+              }
+
+              command = parts;
+              consumed = pos - start;
+              return true;
+          }
+
+          // "<önek><sayı>\r\n" satırını okur; satır tamamlanmadıysa false.
+          private bool TryReadLine(ref int pos, byte prefix, out int value)
+          {
+              value = 0;
+              if (pos >= end) return false;
+              if (buffer[pos] != prefix) throw new FormatException($"'{(char)prefix}' bekleniyordu.");
+
+              var lineEnd = Array.IndexOf(buffer, (byte)'\r', pos, end - pos);
+              if (lineEnd < 0 || lineEnd + 1 >= end) return false;
+              if (buffer[lineEnd + 1] != '\n') throw new FormatException("CRLF bekleniyordu.");
+
+              var digits = Encoding.ASCII.GetString(buffer, pos + 1, lineEnd - pos - 1);
+              if (!int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value))
+              {
+                  throw new FormatException("Geçersiz sayı.");
+              }
+
+              pos = lineEnd + 2;
+              return true;
+          }
+
+          private void Append(byte[] chunk)
+          {
+              if (end + chunk.Length > buffer.Length)
+              {
+                  Compact();
+                  if (end + chunk.Length > buffer.Length)
+                  {
+                      Array.Resize(ref buffer, Math.Max(buffer.Length * 2, end + chunk.Length));
+                  }
+              }
+
+              chunk.CopyTo(buffer, end);
+              end += chunk.Length;
+          }
+
+          private void Compact()
+          {
+              if (start == 0) return;
+              Array.Copy(buffer, start, buffer, 0, end - start);
+              end -= start;
+              start = 0;
+          }
+      }
+
+      public static class Resp
+      {
+          public static byte[] Bulk(string? value)
+          {
+              if (value is null) return Encoding.ASCII.GetBytes("$-1\r\n");
+              var data = Encoding.UTF8.GetBytes(value);
+              return [.. Encoding.ASCII.GetBytes($"${data.Length}\r\n"), .. data, (byte)'\r', (byte)'\n'];
+          }
+      }
+    setup: |
+      public static class Bytes
+      {
+          public static byte[] Of(string text) => Encoding.UTF8.GetBytes(text);
+
+          public static string Command(params string[] parts)
+          {
+              var sb = new StringBuilder($"*{parts.Length}\r\n");
+              foreach (var part in parts) sb.Append($"${Encoding.UTF8.GetByteCount(part)}\r\n{part}\r\n");
+              return sb.ToString();
+          }
+
+          public static bool Fails(RespParser parser, string text)
+          {
+              try { parser.Feed(Of(text)); return false; } catch (FormatException) { return true; }
+          }
+      }
+    checks:
+      - name: Tek parçada gelen boru hattı sırayla ayrıştırılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var parser = new RespParser();
+              var commands = parser.Feed(Bytes.Of("*1\r\n$4\r\nPING\r\n*3\r\n$3\r\nSET\r\n$1\r\na\r\n$0\r\n\r\n*2\r\n$3\r\nGET\r\n$1\r\na\r\n"));
+              return commands.Count == 3
+                  && commands[0].SequenceEqual(new[] { "PING" })
+                  && commands[1].SequenceEqual(new[] { "SET", "a", "" })
+                  && commands[2].SequenceEqual(new[] { "GET", "a" })
+                  && parser.Feed([]).Count == 0;
+          })()
+      - name: Bayt bayt gelen veri ve bölünmüş UTF-8 karakterleri
+        test: |
+          new Func<bool>(() =>
+          {
+              var parser = new RespParser();
+              var data = Bytes.Of(Bytes.Command("SET", "şehir", "İstanbul") + Bytes.Command("GET", "şehir"));
+              var results = new List<string[]>();
+              var emptyFeeds = 0;
+              foreach (var b in data)
+              {
+                  var got = parser.Feed([b]);
+                  if (got.Count == 0) emptyFeeds++;
+                  results.AddRange(got);
+              }
+
+              return results.Count == 2 && emptyFeeds == data.Length - 2
+                  && results[0].SequenceEqual(new[] { "SET", "şehir", "İstanbul" })
+                  && results[1].SequenceEqual(new[] { "GET", "şehir" });
+          })()
+      - name: Uzunluk bayt cinsinden okunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ok = new RespParser().Feed(Bytes.Of("*1\r\n$5\r\nAyşe\r\n"));
+              return ok.Count == 1 && ok[0][0] == "Ayşe"
+                  && Bytes.Fails(new RespParser(), "*1\r\n$4\r\nAyşe\r\n");
+          })()
+      - name: Protokol hataları reddediliyor
+        test: |
+          new[]
+          {
+              "GET a\r\n",
+              "*1\r\n:5\r\n",
+              "*1\r\n$-1\r\n",
+              "*0\r\n",
+              "*x\r\n",
+              "*+1\r\n$1\r\na\r\n",
+              "*1\r\n$3\r\nabcde",
+              "*1\r\n$536870913\r\n",
+              "*1048577\r\n",
+          }.All(text => Bytes.Fails(new RespParser(), text))
+      - name: Bulk string kodlaması bayt uzunluğu kullanıyor
+        test: |
+          Resp.Bulk("Ayşe").SequenceEqual(Bytes.Of("$5\r\nAyşe\r\n"))
+              && Resp.Bulk("").SequenceEqual(Bytes.Of("$0\r\n\r\n"))
+              && Resp.Bulk(null).SequenceEqual(Bytes.Of("$-1\r\n"))
+      - name: Büyük boru hattı parçalar halinde ayrıştırılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var sb = new StringBuilder();
+              for (var i = 0; i < 20_000; i++) sb.Append(Bytes.Command("SET", $"anahtar:{i}", new string('x', i % 50)));
+              var data = Bytes.Of(sb.ToString());
+              var parser = new RespParser();
+              var commands = new List<string[]>();
+              for (var offset = 0; offset < data.Length; offset += 4096)
+              {
+                  commands.AddRange(parser.Feed(data[offset..Math.Min(offset + 4096, data.Length)]));
+              }
+
+              commands.AddRange(parser.Feed(Bytes.Of(sb.ToString())));
+              return commands.Count == 40_000 && commands[19_999][1] == "anahtar:19999"
+                  && commands[39_999][2] == new string('x', 19_999 % 50);
+          })()
+      - name: Çıktı 0 2 GET|kullanici:42|PING 11
+        output: '0 2 GET|kullanici:42|PING 11'
+    hints:
+      - 'Tamponu bir `byte[]` ve iki konumla (`start`, `end`) tut. Bir komutu ayrıştırmayı dene; eksik veri görürsen **hiçbir şey tüketmeden** `false` döndür ve sonraki `Feed`''i bekle. Başarılıysa `start`''ı ilerlet; döngü bitince kalan baytları bir kez başa kaydır.'
+      - 'Satır başlığı için `\r` ara, ardından `\n` gelmeli; aradaki baytları `int.TryParse(..., NumberStyles.None, CultureInfo.InvariantCulture, ...)` ile oku. Bulk veride ise önce `length + 2` baytın gelmiş olduğunu kontrol et, sonra `Encoding.UTF8.GetString(buffer, pos, length)` ile çöz. `Resp.Bulk` için uzunluğu `Encoding.UTF8.GetBytes(value).Length` ile hesapla.'
+
+  - section: 'Aşama 2: eşzamanlılık modeli'
+    type: choice
+    title: Üretimde KEYS komutu
+    question: |
+      Bir yönetim panelindeki "aktif oturumları listele" düğmesi, 12 milyon anahtarlı üretim Redis'inde `KEYS oturum:*` çalıştırıyor. Düğmeye her basıldığında bütün uygulamaların Redis gecikmesi birkaç saniyeliğine yükseliyor ve zaman aşımları başlıyor. Sebep ve doğru düzeltme hangisi?
+    options:
+      - Redis'in CPU'su yetersiz; daha çok çekirdekli bir makine alınmalı.
+      - 'Redis komutları tek bir iş parçacığında sırayla yürütür; `KEYS` bütün anahtar uzayını tek seferde tarayan O(N) bir komuttur ve bitene kadar başka hiçbir komut çalışmaz. `SCAN` ile imleçli ve küçük adımlarla taramak (aradaki komutlar çalışabilir) ya da oturumları ayrıca bir kümede (`SADD`/`SREM`) tutmak gerekir. Büyük anahtarları silmek için de `DEL` yerine arka planda serbest bırakan `UNLINK` kullanılır.'
+      - Panel isteklerini bir okuma kopyasına yönlendirmek sorunu tamamen çözer.
+      - '`KEYS` komutunu boru hattıyla (pipelining) göndermek.'
+    answer: 2
+    why: |
+      Tek iş parçacıklı model her komutu atomik ve kilitsiz yapar; bedeli, tek bir yavaş komutun herkesi bekletmesidir. Bu yüzden Redis'te O(N) komutlar (`KEYS`, büyük kümelerde `SMEMBERS`, büyük anahtarda `DEL`) üretimde tehlikelidir. `SCAN` aynı işi küçük parçalara böler; ikincil bir küme ise taramayı hiç gerektirmez. Daha çok çekirdek tek iş parçacığını hızlandırmaz; okuma kopyası ana sunucuyu kurtarır ama kopyanın kendi istemcilerini aynı şekilde kilitler.
+
+  - section: 'Aşama 6: lider–takipçi kopyalama'
+    type: choice
+    title: OK dendi, veri kayboldu
+    question: |
+      Bakiye benzeri bir sayaç Redis'te tutuluyor: lider + 2 takipçi, Sentinel ile otomatik yük devri. Lider bir `INCRBY` için `OK` döndürdükten hemen sonra çöktü; yeni lider seçildi ve o artış yok. Ekip "her yazmadan sonra `WAIT 1 100` çağıralım, sorun biter" diyor. En doğru değerlendirme hangisi?
+    options:
+      - Doğru; `WAIT` Redis'i tam tutarlı (doğrusallaştırılabilir) yapar.
+      - Kopyalamayı kapatıp tek Redis kullanmak veri kaybını önler.
+      - AOF `appendfsync always` açmak, yük devrinde de kaybı önler.
+      - '`WAIT` yazmanın en az bir takipçiye ulaştığını bildirir ve kayıp penceresini daraltır, ama Redis''i doğrusallaştırılabilir yapmaz: yük devrinde yazmayı almamış başka bir takipçi seçilebilir ve `WAIT` zaman aşımına uğrarsa yazma zaten uygulanmıştır. Kaybedilmemesi gereken veri için gerçeğin kaynağı uzlaşma temelli bir depoda ya da veritabanında tutulmalı; Redis bunun önbelleği ya da hızlı bir yan kopyası olmalı.'
+    answer: 4
+    why: |
+      Redis kopyalaması eşzamansızdır: lider yazmayı onaylar, takipçilere sonra gönderir. Çöküş bu aralığa denk gelirse onaylanmış yazma kaybolur. `WAIT` bu aralığı istemcinin isteğine göre daraltır ama yük devri kararını yazmayı alan takipçiye bağlamaz; Redis belgeleri de `WAIT`'in Redis'i güçlü tutarlı bir depo yapmadığını açıkça söyler. `appendfsync always` yalnızca o düğümün diskini korur; yeni lider başka bir düğümdür. Kayıp kabul edilemiyorsa Raft gibi çoğunluk onaylı bir kopyalama gerekir.
