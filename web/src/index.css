@@ -185,8 +185,9 @@
   line-height: 1.75;
 }
 
+/* Başlığın üst boşluğu typography eklentisinin ölçeğinden gelir (prose: 2em, prose-sm: 1.6em). Burada
+   margin-top verilmez: katmansız bu kural eklentininkileri ezer, "ilk öğenin üst boşluğu yok" kuralı da dahil. */
 .prose-zirve :where(h2):not(:where([class~='not-prose'] *)) {
-  margin-top: 2.25em;
   padding-bottom: 0.35em;
   border-bottom: 1px solid var(--border);
   letter-spacing: -0.015em;

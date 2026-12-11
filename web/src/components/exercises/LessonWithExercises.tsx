@@ -167,19 +167,15 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
           {renderHeader(indicator, split)}
 
           {/* İki sütunlu düzende ders metni, yanındaki alıştırmayla aynı (küçük) ölçekte yazılır; sütun dar olduğu
-              için satır başına düşen sözcük sayısı da okunur aralıkta kalır. Tek sütunda tam okuma ölçeği korunur. */}
-          {step.chunks.map((chunk, index) =>
-            chunks[chunk] ? (
-              <Markdown
-                key={`${current}-${chunk}`}
-                playground
-                size={split ? 'sm' : 'base'}
-                className={index === 0 ? (split ? 'mt-6' : 'mt-8') : split ? 'mt-10' : 'mt-12'}
-              >
-                {chunks[chunk]}
-              </Markdown>
-            ) : null,
-          )}
+              için satır başına düşen sözcük sayısı da okunur aralıkta kalır. Tek sütunda tam okuma ölçeği korunur.
+              Adımın bölümleri tek bir metin olarak çizilir: bölümler arasındaki boşluğu yalnızca başlıkların kendi
+              boşluğu belirler, ayrı kutular arasına fazladan boşluk girmez. */}
+          <Markdown key={current} playground size={split ? 'sm' : 'base'} className={split ? 'mt-5' : 'mt-8'}>
+            {step.chunks
+              .map((chunk) => chunks[chunk])
+              .filter(Boolean)
+              .join('\n\n')}
+          </Markdown>
 
           {!split && <div className="mt-8">{panel('inline')}</div>}
 
