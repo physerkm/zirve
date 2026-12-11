@@ -1,0 +1,444 @@
+exercises:
+  - title: A checkout that picks the best discount
+    instructions: |
+      The checkout (`Checkout`) receives its discount rules through the `IDiscountStrategy` interface, but for now it only applies the first discount in the list. `BulkDiscount` hasn't been written yet either.
+
+      - `BulkDiscount(minItems, amount)`: a discount of `amount` if the cart has at least `minItems` items, otherwise 0.
+      - `Checkout.Total`: discounts **don't stack**; only the **largest** discount is subtracted from the subtotal. With no discounts, the subtotal is returned. The total never drops below 0.
+
+      `Checkout` must not know the concrete discount classes: a new kind of discount added tomorrow must work without changing `Checkout` (one of the checks tests this with a strategy you haven't seen).
+    checks:
+      - BulkDiscount applies its threshold correctly
+      - Only the largest discount is applied
+      - With no discounts, the subtotal
+      - The total doesn't drop below 0
+      - A new kind of discount works without changing Checkout
+      - Checkout doesn't test for concrete discount types
+      - Output is 350
+    hints:
+      - Hand the cart to each strategy, ask for its discount, then take the largest. `Max` throws on an empty list; `DefaultIfEmpty(0m)` turns an empty sequence into a single 0.
+      - '`Math.Max(0m, cart.Subtotal - best)` keeps the total at zero or above. As long as `Checkout` only calls `IDiscountStrategy.Discount`, every new kind of discount works without changing it.'
+    starter: |
+      var checkout = new Checkout([new PercentageDiscount(10m), new BulkDiscount(minItems: 5, amount: 50m)]);
+      Console.WriteLine(checkout.Total(new Cart(Subtotal: 400m, ItemCount: 6)));
+
+      public sealed record Cart(decimal Subtotal, int ItemCount);
+
+      public interface IDiscountStrategy
+      {
+          decimal Discount(Cart cart);
+      }
+
+      public sealed class PercentageDiscount(decimal percent) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.Subtotal * percent / 100m;
+      }
+
+      public sealed class BulkDiscount(int minItems, decimal amount) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => throw new NotImplementedException();
+      }
+
+      public sealed class Checkout(IReadOnlyList<IDiscountStrategy> discounts)
+      {
+          // For now it only applies the first discount.
+          public decimal Total(Cart cart) => cart.Subtotal - discounts[0].Discount(cart);
+      }
+    solution: |
+      var checkout = new Checkout([new PercentageDiscount(10m), new BulkDiscount(minItems: 5, amount: 50m)]);
+      Console.WriteLine(checkout.Total(new Cart(Subtotal: 400m, ItemCount: 6)));
+
+      public sealed record Cart(decimal Subtotal, int ItemCount);
+
+      public interface IDiscountStrategy
+      {
+          decimal Discount(Cart cart);
+      }
+
+      public sealed class PercentageDiscount(decimal percent) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.Subtotal * percent / 100m;
+      }
+
+      public sealed class BulkDiscount(int minItems, decimal amount) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.ItemCount >= minItems ? amount : 0m;
+      }
+
+      public sealed class Checkout(IReadOnlyList<IDiscountStrategy> discounts)
+      {
+          public decimal Total(Cart cart)
+          {
+              var best = discounts.Select(discount => discount.Discount(cart)).DefaultIfEmpty(0m).Max();
+              return Math.Max(0m, cart.Subtotal - best);
+          }
+      }
+
+  - title: A new HttpClient on every request
+    question: |
+      A service connects to its payment provider like this on every request:
+
+      ```csharp
+      public async Task<PaymentResult> ChargeAsync(Payment payment)
+      {
+          using var client = new HttpClient { BaseAddress = new Uri("https://api.payments.example") };
+          var response = await client.PostAsJsonAsync("/charges", payment);
+          return await response.Content.ReadFromJsonAsync<PaymentResult>();
+      }
+      ```
+
+      At peak hours, `SocketException` errors start. What is the best fix?
+    options:
+      - 'Remove the `using` and never dispose the client.'
+      - Use a single `static readonly HttpClient` for the whole application; no other setting is needed.
+      - 'Get clients from `IHttpClientFactory` (e.g. a typed client with `AddHttpClient<PaymentClient>()`); the factory pools the connection handlers and renews them periodically.'
+      - 'Create a new `WebRequest` on every request instead of `HttpClient`.'
+    why: |
+      Each `HttpClient` opens new connections with its own handler. The sockets of disposed connections linger in `TIME_WAIT` for a while, and under load the sockets run out. A single static client solves the socket problem, but because its connections live forever it doesn't notice DNS changes (unless `SocketsHttpHandler.PooledConnectionLifetime` is set). `IHttpClientFactory` gathers the creation decision in one place: it pools and renews handlers and lets you define the base address, timeouts and handlers such as retries once, at registration. That is exactly the value of the factory pattern.
+
+  - title: A builder for three settings
+    question: |
+      A teammate wrote a builder for a class with three settings:
+
+      ```csharp
+      var options = new RetryOptionsBuilder()
+          .WithMaxAttempts(5)
+          .WithDelay(TimeSpan.FromSeconds(1))
+          .WithJitter(true)
+          .Build();
+      ```
+
+      `Build` validates no rules; it only copies the values into a new `RetryOptions`. What is the best assessment?
+    options:
+      - A builder is always better than a constructor; it should stay as it is.
+      - 'Unnecessary: an object initializer with `required` and `init` members gives the same readability and immutability with less code. A builder pays off when construction has several steps or when rules across parts must be validated.'
+      - A Singleton should be used instead of a builder; settings should have a single instance.
+      - 'Adding a three-parameter constructor to `RetryOptions` is best in every case.'
+    why: |
+      `new RetryOptions { MaxAttempts = 5, Delay = TimeSpan.FromSeconds(1), Jitter = true }` says the same thing; `required` turns a forgotten setting into a compile error, and `init` makes the object immutable after creation. A builder that validates nothing is just a second class to maintain. A builder earns its keep where construction is staged, like `WebApplication.CreateBuilder`, or where cross-part rules such as "at least one address must be given" are checked at `Build`. A positional constructor, on the other hand, hides which value belongs to what when there are three parameters of the same type.
+
+  - title: Inject the clock
+    instructions: |
+      `CouponService` looks at the clock directly with `DateTime.UtcNow`, which is **hidden global state**. That's why the "expired coupon" behaviour can't be tested: the tests depend on the real clock. A `TimeProvider` is already passed to the constructor but isn't used.
+
+      Fix the class so it uses the injected clock:
+
+      - `IsValid`: valid if the current instant is **before** the expiry (`ExpiresAt`); at exactly the expiry instant it is no longer valid.
+      - `DaysLeft`: the number of days left, **rounded up**; 0 if it has expired.
+
+      No direct access to the system clock (`DateTime.UtcNow`, `DateTimeOffset.Now`, etc.) should remain. In the application `TimeProvider.System` is passed as the single instance; in tests, a fixed clock.
+    checks:
+      - An expired coupon is invalid
+      - Invalid at exactly the expiry instant, valid a moment before
+      - Days left are rounded up, 0 in the past
+      - No direct access to the system clock
+      - Output is True
+    hints:
+      - '`time.GetUtcNow()` reads the injected clock. In the application it is the real clock, in a test a fixed clock like `FixedTime`; the class doesn''t know the difference.'
+      - 'Use a strict comparison so it is invalid at the expiry instant: `time.GetUtcNow() < coupon.ExpiresAt`.'
+
+  - title: An adapter for the SMS SDK
+    instructions: |
+      The application sends notifications through its own interface, `INotifier`. The SMS provider's SDK, which we can't change, looks like this:
+
+      ```csharp
+      public sealed class AcmeSmsClient
+      {
+          public AcmeResponse SendText(string msisdn, string body, bool unicode);
+      }
+      public sealed record AcmeResponse(bool Ok, int ErrorCode);
+      ```
+
+      Write the `AcmeSmsNotifier` adapter. The translation between the two interfaces is:
+
+      - **Number:** the SDK wants digits only, including the country code, without `+`, spaces, dashes or parentheses. `+90 (532) 123-45 67` → `905321234567`.
+      - **Encoding:** if the message has a non-ASCII character (e.g. `ş`, `ğ`), `unicode: true`, otherwise `false` (plain SMS is cheaper).
+      - **Error:** if `Ok` is false, throw a `NotificationFailedException` carrying the SDK's error code.
+
+      The rest of the application must never see the SDK; if the provider changes, only this class is rewritten.
+    checks:
+      - The number is converted to the SDK's format
+      - Unicode if there are Turkish characters, plain SMS otherwise
+      - A provider error is turned into NotificationFailedException
+      - Output is 1
+    hints:
+      - 'Take only the digits from the number: `string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit))`. For the ASCII check, `message.All(char.IsAscii)`.'
+      - Since the SDK is synchronous, `async` isn't needed; do the work and return `Task.CompletedTask`. Don't swallow the error code; translate it into the application's language with `NotificationFailedException(response.ErrorCode)`.
+    starter: |
+      var sdk = new AcmeSmsClient();
+      INotifier notifier = new AcmeSmsNotifier(sdk);
+      await notifier.NotifyAsync(new User("Jane", "+90 532 123 45 67"), "Your order has shipped.");
+      Console.WriteLine(sdk.Sent.Count);
+
+      public sealed record User(string Name, string PhoneNumber);
+
+      public interface INotifier
+      {
+          Task NotifyAsync(User user, string message);
+      }
+
+      public sealed class NotificationFailedException(int errorCode)
+          : Exception($"The notification could not be sent (code {errorCode}).")
+      {
+          public int ErrorCode { get; } = errorCode;
+      }
+
+      public sealed class AcmeSmsNotifier(AcmeSmsClient client) : INotifier
+      {
+          public Task NotifyAsync(User user, string message) => throw new NotImplementedException();
+      }
+    solution: |
+      var sdk = new AcmeSmsClient();
+      INotifier notifier = new AcmeSmsNotifier(sdk);
+      await notifier.NotifyAsync(new User("Jane", "+90 532 123 45 67"), "Your order has shipped.");
+      Console.WriteLine(sdk.Sent.Count);
+
+      public sealed record User(string Name, string PhoneNumber);
+
+      public interface INotifier
+      {
+          Task NotifyAsync(User user, string message);
+      }
+
+      public sealed class NotificationFailedException(int errorCode)
+          : Exception($"The notification could not be sent (code {errorCode}).")
+      {
+          public int ErrorCode { get; } = errorCode;
+      }
+
+      public sealed class AcmeSmsNotifier(AcmeSmsClient client) : INotifier
+      {
+          public Task NotifyAsync(User user, string message)
+          {
+              var msisdn = string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit));
+              var unicode = !message.All(char.IsAscii);
+
+              var response = client.SendText(msisdn, message, unicode);
+              if (!response.Ok)
+              {
+                  throw new NotificationFailedException(response.ErrorCode);
+              }
+
+              return Task.CompletedTask;
+          }
+      }
+
+  - title: A time-limited price cache
+    instructions: |
+      The price service is slow. To add caching without changing either the service or the code that uses it, write the `CachingPriceProvider` decorator. It implements the same interface (`IPriceProvider`) and holds the real service (`inner`) inside.
+
+      - For the same product code (`sku`), if `ttl` **hasn't elapsed** since the last fetch, return the cached price; don't call the inner service.
+      - If it has elapsed (the time passed is equal to or greater than `ttl`), fetch again.
+      - Different product codes are kept separately.
+      - If the inner service fails, the error must reach the caller and **nothing must be written to the cache**; the next call must try again.
+
+      The clock is read through the `TimeProvider` from the constructor; the checks advance the clock by hand.
+    checks:
+      - Within the period the inner service is called once
+      - Fetched again when the period has elapsed
+      - Product codes are cached separately
+      - Errors aren't cached; the next call tries again
+      - Output is True
+    hints:
+      - For each product code, store the price and the instant it was fetched, e.g. `ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)>`. Check freshness with `time.GetUtcNow() - entry.FetchedAt < ttl`.
+      - Put the cache write **after** the line `await inner.GetPriceAsync(sku)`. If the inner service fails, the exception comes out of that line and the write never runs.
+    starter: |
+      IPriceProvider prices = new CachingPriceProvider(new CatalogPriceProvider(), TimeProvider.System, TimeSpan.FromMinutes(5));
+      Console.WriteLine(await prices.GetPriceAsync("PEN") == await prices.GetPriceAsync("PEN"));
+
+      public interface IPriceProvider
+      {
+          Task<decimal> GetPriceAsync(string sku);
+      }
+
+      public sealed class CatalogPriceProvider : IPriceProvider
+      {
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              await Task.Delay(10);   // a slow service call
+              return sku == "PEN" ? 12.5m : 40m;
+          }
+      }
+
+      public sealed class CachingPriceProvider(IPriceProvider inner, TimeProvider time, TimeSpan ttl) : IPriceProvider
+      {
+          public Task<decimal> GetPriceAsync(string sku) => inner.GetPriceAsync(sku);
+      }
+    solution: |
+      using System.Collections.Concurrent;
+
+      IPriceProvider prices = new CachingPriceProvider(new CatalogPriceProvider(), TimeProvider.System, TimeSpan.FromMinutes(5));
+      Console.WriteLine(await prices.GetPriceAsync("PEN") == await prices.GetPriceAsync("PEN"));
+
+      public interface IPriceProvider
+      {
+          Task<decimal> GetPriceAsync(string sku);
+      }
+
+      public sealed class CatalogPriceProvider : IPriceProvider
+      {
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              await Task.Delay(10);   // a slow service call
+              return sku == "PEN" ? 12.5m : 40m;
+          }
+      }
+
+      public sealed class CachingPriceProvider(IPriceProvider inner, TimeProvider time, TimeSpan ttl) : IPriceProvider
+      {
+          private readonly ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)> cache = new();
+
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              if (cache.TryGetValue(sku, out var entry) && time.GetUtcNow() - entry.FetchedAt < ttl)
+              {
+                  return entry.Price;
+              }
+
+              // If this fails, the exception comes out here and nothing is written to the cache.
+              var price = await inner.GetPriceAsync(sku);
+              cache[sku] = (price, time.GetUtcNow());
+              return price;
+          }
+      }
+
+  - title: A publisher you can unsubscribe from
+    instructions: |
+      `PriceTicker` notifies subscribers of price changes. `Subscribe` returns an `IDisposable`, but disposing it does nothing: the subscriber stays in the list, the publisher keeps it alive forever, and notifications keep arriving. This is the classic event leak in .NET.
+
+      - Disposing the returned subscription must remove **only that** subscription.
+      - Disposing the same subscription twice must be safe; it must not remove another subscription (even if the same handler subscribed twice).
+      - A subscriber must be able to dispose its own subscription during a notification; this must not break publishing, and the other subscribers must still receive that notification.
+
+      The program prints `Fiyat: 10` ("Price: 10").
+    checks:
+      - A disposed subscription receives no notifications
+      - Disposing twice doesn't remove another subscription
+      - Leaving during a notification doesn't break publishing
+      - Output is only the first price
+    hints:
+      - The subscription needs to know which handler to remove from which publisher. Give `Subscription` the publisher and the handler; have `Dispose` remove it from the list. Ignore the second call with a `disposed` flag.
+      - Removing from the list during a notification breaks the `foreach` with a "collection was modified" error. Iterate over a snapshot such as `handlers.ToArray()`; .NET events (`event`) behave the same way.
+
+  - title: Undo and redo
+    instructions: |
+      Every change in the text editor is a command object (`IEditorCommand`). `InsertText` is ready. What's missing:
+
+      - `DeleteText(document, position, length)`: `Execute` deletes the text; `Undo` puts **the deleted text** back in the same place. The deleted text must be taken from the document at the moment the command runs.
+      - `Editor`:
+        - `Execute(command)` runs the command and makes it undoable.
+        - `Undo()` undoes the last command, `Redo()` runs the most recently undone one again. If there's nothing to do, both return `false`.
+        - Running a new command clears the redo history.
+
+      The program prints `Merhaba` ("Hello").
+    checks:
+      - Undoing a delete brings the deleted text back
+      - Undo and redo run in the right order
+      - A new command clears the redo history
+      - Undo and Redo return false on an empty history
+      - Output is Merhaba
+    hints:
+      - '`DeleteText` should store the text returned by `document.Delete` in a field during `Execute`; `Undo` inserts it back at the same position. The command carries everything it needs to be undone.'
+      - 'Keep two stacks: `undo` and `redo`. An undone command moves to `redo`, a redone command moves back to `undo`; when a new command arrives, `redo.Clear()`. `Stack<T>.TryPop` returns `false` on an empty stack.'
+
+  - title: A middleware pipeline
+    instructions: |
+      Build a small look-alike of the ASP.NET Core middleware pipeline. Each middleware (`Middleware`) receives the request and the next handler in the chain (`next`): it can pass the request on, change the response, or short-circuit the chain and respond itself.
+
+      - `Pipeline.Build(middlewares, terminal)`: connects the middlewares **in list order** and returns a single `Handler`. The first middleware is outermost; `terminal` runs innermost. If the list is empty, `terminal` is returned directly. The built pipeline must be callable again and again.
+      - `Middlewares.RequireApiKey`: if the request has no `X-Api-Key` header, short-circuit the chain and return `401`; otherwise pass the request on.
+    checks:
+      - The first middleware runs outermost
+      - Without a key the chain is short-circuited (the terminal handler doesn't run)
+      - With a key the request is passed on
+      - The pipeline can be called again; an empty list is the terminal handler directly
+      - Output is 401 and 200
+    hints:
+      - Build the pipeline **from the inside out**. Start with `next = terminal` and walk the list from the end to the start; at each step replace `next` with a new handler that calls that middleware.
+      - |
+        Copy the loop variables into locals before capturing them in the lambda: `var middleware = middlewares[i]; var inner = next; next = request => middleware(request, inner);`. Otherwise every lambda sees the same (last) value.
+    starter: |
+      var app = Pipeline.Build([Middlewares.RequireApiKey], request => new Response(200, $"Hello {request.Path}"));
+      Console.WriteLine(app(new Request("/orders", new Dictionary<string, string>())).StatusCode);
+      Console.WriteLine(app(new Request("/orders", new Dictionary<string, string> { ["X-Api-Key"] = "secret" })).StatusCode);
+
+      public sealed record Request(string Path, IReadOnlyDictionary<string, string> Headers);
+      public sealed record Response(int StatusCode, string Body);
+
+      public delegate Response Handler(Request request);
+      public delegate Response Middleware(Request request, Handler next);
+
+      public static class Middlewares
+      {
+          public static Response RequireApiKey(Request request, Handler next) => next(request);
+      }
+
+      public static class Pipeline
+      {
+          public static Handler Build(IReadOnlyList<Middleware> middlewares, Handler terminal) => terminal;
+      }
+    solution: |
+      var app = Pipeline.Build([Middlewares.RequireApiKey], request => new Response(200, $"Hello {request.Path}"));
+      Console.WriteLine(app(new Request("/orders", new Dictionary<string, string>())).StatusCode);
+      Console.WriteLine(app(new Request("/orders", new Dictionary<string, string> { ["X-Api-Key"] = "secret" })).StatusCode);
+
+      public sealed record Request(string Path, IReadOnlyDictionary<string, string> Headers);
+      public sealed record Response(int StatusCode, string Body);
+
+      public delegate Response Handler(Request request);
+      public delegate Response Middleware(Request request, Handler next);
+
+      public static class Middlewares
+      {
+          public static Response RequireApiKey(Request request, Handler next) =>
+              request.Headers.ContainsKey("X-Api-Key")
+                  ? next(request)
+                  : new Response(401, "An API key is required.");
+      }
+
+      public static class Pipeline
+      {
+          public static Handler Build(IReadOnlyList<Middleware> middlewares, Handler terminal)
+          {
+              // Wrap from the inside out: the last middleware wraps terminal, the first wraps them all.
+              var next = terminal;
+              for (var i = middlewares.Count - 1; i >= 0; i--)
+              {
+                  var middleware = middlewares[i];
+                  var inner = next;
+                  next = request => middleware(request, inner);
+              }
+
+              return next;
+          }
+      }
+
+  - title: A single-implementation strategy and its factory
+    question: |
+      In a code review you see this structure:
+
+      ```csharp
+      public interface IOrderNumberFormatStrategy
+      {
+          string Format(int id);
+      }
+
+      public sealed class DefaultOrderNumberFormat : IOrderNumberFormatStrategy
+      {
+          public string Format(int id) => $"ORD-{id:D6}";
+      }
+
+      public sealed class OrderNumberFormatFactory
+      {
+          public IOrderNumberFormatStrategy Create() => new DefaultOrderNumberFormat();
+      }
+      ```
+
+      The project has a single order number format and no concrete need for another. What is the best comment?
+    options:
+      - Good design; it will be ready if a new format comes along later.
+      - 'Needless indirection: a single-implementation strategy and a factory that always produces the same class make the code harder to read. A plain method is enough; add a strategy (or a `Func<int, string>`) when a second format is actually needed.'
+      - A Singleton should be used instead of the factory.
+      - The strategy should stay, but the factory should become an Abstract Factory.
+    why: |
+      Every pattern buys flexibility against a particular **change** and pays for it with indirection. Nothing changes here: the reader goes through three types to reach a one-line format. When a real second format appears, turning an `OrderNumber.Format(id)` method into a strategy is a refactoring of a few minutes. In interviews, too, what's expected is being able to say which change you're guarding against with a pattern; if you can't say it, you don't need the pattern.

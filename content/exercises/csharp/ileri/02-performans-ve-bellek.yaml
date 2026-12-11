@@ -1,0 +1,429 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Tahsis denetimleri setup'taki Allocations.PerCall ile yapılır: ısınmadan sonra çağrı başına ayrılan bayt.
+exercises:
+  - section: 'Kural bir: önce ölç'
+    type: choice
+    title: Tek çağrılık ölçüm
+    question: |
+      Bir geliştirici iki ayrıştırma yöntemini şöyle karşılaştırıyor:
+
+      ```csharp
+      var sw = Stopwatch.StartNew();
+      var a = ParseWithSplit(line);
+      Console.WriteLine($"Split: {sw.Elapsed.TotalMicroseconds} µs");
+
+      sw.Restart();
+      var b = ParseWithSpan(line);
+      Console.WriteLine($"Span: {sw.Elapsed.TotalMicroseconds} µs");
+      ```
+
+      Debug derlemede Split 850 µs, Span 40 µs çıkıyor ve "Span 20 kat hızlı" sonucuna varıyor. Bu ölçüm hakkında en doğru değerlendirme hangisi?
+    options:
+      - Sonuç güvenilir; fark o kadar büyük ki gürültünün önemi yok.
+      - 'Güvenilmez: tek çağrı JIT derlemesini ve ilk kullanım maliyetlerini ölçüyor, Debug derleme iyileştirme yapmıyor ve tahsis hiç ölçülmüyor. Release modunda BenchmarkDotNet ve [MemoryDiagnoser] ile ölçülmeli.'
+      - '`Stopwatch` yerine `DateTime.Now` farkı kullanılırsa sonuç doğru olur.'
+      - Ölçümü on kez tekrarlayıp ortalamasını almak yeterli; Debug ya da Release olması fark etmez.
+    answer: 2
+    why: |
+      İlk çağrı, metodun JIT ile derlenmesini ve ortak yolların (ör. `decimal.Parse`, kültür bilgisi) ilk kullanım maliyetini de içerir. Split önce ölçüldüğü için bu bedeli o öder. Debug derlemede iyileştirmeler kapalıdır, katmanlı derleme ve GC de tek ölçümü bozar. BenchmarkDotNet ısınma turları atar, binlerce yineleme yapar, istatistik verir ve `[MemoryDiagnoser]` ile asıl farkı, yani **tahsisi** gösterir. Daha da önce şu sorulmalıdır: bu kod gerçekten sıcak yolda mı? Bunu profil söyler.
+
+  - section: Span ve Memory
+    title: Tahsissiz satır ayrıştırma
+    language: csharp
+    instructions: |
+      `LineTotal`, `tarih;sipariş;adet;birim fiyat` biçimindeki bir satırdan satır toplamını (adet × birim fiyat) hesaplıyor. Saniyede binlerce satır işleyen bir yolda çalışıyor ve `Split` yüzünden her çağrıda dört dizgi ve bir dizi tahsis ediyor.
+
+      Aynı sonucu **hiç tahsis yapmadan** hesapla: satırı `ReadOnlySpan<char>` olarak dilimle ve sayıları doğrudan dilimden ayrıştır. Denetim, çağrı başına ayrılan baytı `GC.GetAllocatedBytesForCurrentThread()` ile ölçüyor; hedef 0.
+    starter: |
+      using System.Globalization;
+
+      Console.WriteLine(LineTotal("2026-11-24;ORD-8412;3;249.90") == 749.70m);
+
+      static decimal LineTotal(string line)
+      {
+          var parts = line.Split(';');
+          var quantity = int.Parse(parts[2], CultureInfo.InvariantCulture);
+          var price = decimal.Parse(parts[3], CultureInfo.InvariantCulture);
+          return quantity * price;
+      }
+    solution: |
+      using System.Globalization;
+
+      Console.WriteLine(LineTotal("2026-11-24;ORD-8412;3;249.90") == 749.70m);
+
+      static decimal LineTotal(string line)
+      {
+          ReadOnlySpan<char> rest = line;
+          rest = rest[(rest.IndexOf(';') + 1)..];   // tarihi at
+          rest = rest[(rest.IndexOf(';') + 1)..];   // sipariş numarasını at
+
+          var separator = rest.IndexOf(';');
+          var quantity = int.Parse(rest[..separator], CultureInfo.InvariantCulture);
+          var price = decimal.Parse(rest[(separator + 1)..], CultureInfo.InvariantCulture);
+          return quantity * price;
+      }
+    setup: |
+      public static class Allocations
+      {
+          /// <summary>Bir ısınma çağrısından sonra, çağrı başına ortalama tahsis edilen bayt.</summary>
+          public static long PerCall(Action action, int iterations = 1_000)
+          {
+              action();
+              var before = GC.GetAllocatedBytesForCurrentThread();
+              for (var i = 0; i < iterations; i++)
+              {
+                  action();
+              }
+
+              return (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
+          }
+      }
+    checks:
+      - name: Satır toplamı doğru
+        test: LineTotal("2026-11-24;ORD-8412;3;249.90") == 749.70m && LineTotal("2026-11-25;ORD-9;12;0.5") == 6m
+      - name: Çağrı başına 0 bayt tahsis
+        test: Allocations.PerCall(() => LineTotal("2026-11-24;ORD-8412;3;249.90")) == 0
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - |
+        `ReadOnlySpan<char> rest = line;` ile başla. Her alanı `rest = rest[(rest.IndexOf(';') + 1)..];` ile at; iki kez atınca geriye `adet;fiyat` kalır.
+      - |
+        `int.Parse` ve `decimal.Parse`'ın `ReadOnlySpan<char>` alan aşırı yüklemeleri var: `decimal.Parse(rest[(separator + 1)..], CultureInfo.InvariantCulture)`. Dilim yeni dizgi oluşturmaz, yalnızca bakar.
+
+  - section: stackalloc ve ArrayPool
+    title: Havuzdan kiralanan tampon
+    language: csharp
+    instructions: |
+      `CountLines`, bir akıştaki satır sonlarını (`\n`) sayıyor ve tamponu havuzdan kiralıyor. Testlerde paylaşılan havuz yeni ve temiz diziler verdiği için çalışıyor gibi görünüyor, ama gerçek yükte iki hata var:
+
+      - `Rent` istenenden **büyük** ve **kirli** (önceki kullanıcının verisini taşıyan) bir dizi dönebilir. Kod okunan bayt sayısını değil, dizinin tamamını tarıyor.
+      - Okuma sırasında istisna olursa dizi havuza hiç dönmüyor.
+
+      İkisini de düzelt. Denetimler, kasıtlı olarak büyük ve `\n` ile dolu diziler veren bir test havuzu (`DirtyPool`) kullanıyor.
+    starter: |
+      using System.Buffers;
+      using System.IO;
+
+      var data = "birinci\nikinci\nüçüncü\n"u8.ToArray();
+      Console.WriteLine(CountLines(new MemoryStream(data), ArrayPool<byte>.Shared));
+
+      static int CountLines(Stream stream, ArrayPool<byte> pool)
+      {
+          var buffer = pool.Rent(4096);
+          var lines = 0;
+
+          while (stream.Read(buffer, 0, 4096) > 0)
+          {
+              foreach (var value in buffer)
+              {
+                  if (value == (byte)'\n')
+                  {
+                      lines++;
+                  }
+              }
+          }
+
+          pool.Return(buffer);
+          return lines;
+      }
+    solution: |
+      using System.Buffers;
+      using System.IO;
+
+      var data = "birinci\nikinci\nüçüncü\n"u8.ToArray();
+      Console.WriteLine(CountLines(new MemoryStream(data), ArrayPool<byte>.Shared));
+
+      static int CountLines(Stream stream, ArrayPool<byte> pool)
+      {
+          var buffer = pool.Rent(4096);
+          try
+          {
+              var lines = 0;
+              int read;
+              while ((read = stream.Read(buffer, 0, 4096)) > 0)
+              {
+                  lines += buffer.AsSpan(0, read).Count((byte)'\n');
+              }
+
+              return lines;
+          }
+          finally
+          {
+              pool.Return(buffer);
+          }
+      }
+    setup: |
+      using System.Buffers;
+      using System.IO;
+
+      /// <summary>Gerçek havuzun en kötü hâli: istenenden büyük, önceki veriyle dolu diziler verir ve iadeleri sayar.</summary>
+      public sealed class DirtyPool : ArrayPool<byte>
+      {
+          public int Outstanding { get; private set; }
+
+          public override byte[] Rent(int minimumLength)
+          {
+              Outstanding++;
+              var array = new byte[minimumLength + 512];
+              Array.Fill(array, (byte)'\n');
+              return array;
+          }
+
+          public override void Return(byte[] array, bool clearArray = false) => Outstanding--;
+      }
+
+      /// <summary>İlk okumada tek bir satır sonu verir, ikinci okumada bağlantı kopmuş gibi hata fırlatır.</summary>
+      public sealed class FailingStream : Stream
+      {
+          private bool first = true;
+
+          public override int Read(byte[] buffer, int offset, int count)
+          {
+              if (!first)
+              {
+                  throw new IOException("Bağlantı koptu.");
+              }
+
+              first = false;
+              buffer[offset] = (byte)'\n';
+              return 1;
+          }
+
+          public override bool CanRead => true;
+          public override bool CanSeek => false;
+          public override bool CanWrite => false;
+          public override long Length => throw new NotSupportedException();
+          public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+          public override void Flush() { }
+          public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+          public override void SetLength(long value) => throw new NotSupportedException();
+          public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+      }
+    checks:
+      - name: Havuz kirli ve büyük dizi verse de sayım doğru
+        test: CountLines(new System.IO.MemoryStream("a\nb\nc\n"u8.ToArray()), new DirtyPool()) == 3
+      - name: Birden çok okumada da doğru
+        test: CountLines(new System.IO.MemoryStream(Enumerable.Repeat((byte)'\n', 10_000).ToArray()), new DirtyPool()) == 10_000
+      - name: Hata olsa bile dizi havuza dönüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var pool = new DirtyPool();
+              try { CountLines(new FailingStream(), pool); return false; }
+              catch (System.IO.IOException) { return pool.Outstanding == 0; }
+          })()
+      - name: Çıktı 3
+        output: '3'
+    hints:
+      - |
+        `Read`'in dönüş değerini sakla: `while ((read = stream.Read(buffer, 0, 4096)) > 0)`. Yalnızca `buffer.AsSpan(0, read)` geçerli veridir; gerisi çöptür.
+      - |
+        Kiralama ile iadeyi `try`/`finally` ile eşle: `var buffer = pool.Rent(4096); try { ... } finally { pool.Return(buffer); }`. Satır sonlarını `span.Count((byte)'\n')` ile sayabilirsin.
+
+  - section: Dizgiler
+    title: Türkçe I tuzağı
+    language: csharp
+    instructions: |
+      Sunucu Türkçe kültürle (`tr-TR`) çalışınca `ADMIN` rolü olan kullanıcı yönetici sayılmıyor ve program `False` yazıyor. Sebep: Türkçede büyük `I`'nın küçüğü `ı`'dır, yani `"ADMIN".ToLower()` sonucu `"admın"` olur.
+
+      `HasRole`'u, rol adlarını **kültürden bağımsız** ve büyük-küçük harf duyarsız karşılaştıracak biçimde düzelt. Dizgi kopyası (`ToLower`/`ToUpper`) oluşturma; doğrudan karşılaştır.
+    starter: |
+      using System.Globalization;
+
+      CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+      Console.WriteLine(HasRole(["editor", "ADMIN"], "admin"));
+
+      static bool HasRole(IEnumerable<string> roles, string role) =>
+          roles.Any(r => r.ToLower() == role.ToLower());
+    solution: |
+      using System.Globalization;
+
+      CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+      Console.WriteLine(HasRole(["editor", "ADMIN"], "admin"));
+
+      static bool HasRole(IEnumerable<string> roles, string role) =>
+          roles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+    setup: |
+      using System.Globalization;
+
+      public static class Turkish
+      {
+          /// <summary>Gövdeyi tr-TR kültüründe çalıştırır, sonra önceki kültürü geri yükler.</summary>
+          public static T Run<T>(Func<T> body)
+          {
+              var previous = CultureInfo.CurrentCulture;
+              CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+              try
+              {
+                  return body();
+              }
+              finally
+              {
+                  CultureInfo.CurrentCulture = previous;
+              }
+          }
+      }
+    checks:
+      - name: Türkçe kültürde ADMIN ve EDITOR bulunuyor
+        test: Turkish.Run(() => HasRole(["ADMIN"], "admin") && HasRole(["Editor"], "EDITOR"))
+      - name: Farklı harfler eşleşmiyor
+        test: Turkish.Run(() => !HasRole(["admın"], "admin") && !HasRole(["editor"], "admin"))
+      - name: ToLower/ToUpper kopyası yok
+        pattern: '^(?![\s\S]*\.To(Lower|Upper)(Invariant)?\s*\()'
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - Rol adı, anahtar ya da dosya uzantısı gibi **tanımlayıcılar** kültüre göre değil, bayt bayt (ordinal) karşılaştırılır. Kültürlü karşılaştırma yalnızca kullanıcıya gösterilen metni sıralarken gerekir.
+      - '`string.Equals(r, role, StringComparison.OrdinalIgnoreCase)` hem kültürden bağımsızdır hem de yeni dizgi oluşturmaz.'
+
+  - section: Kutulama ve struct tasarımı
+    type: choice
+    title: Kopya üzerinde değişiklik
+    question: |
+      ```csharp
+      var counters = new List<Counter> { new() };
+      counters[0].Increment();
+      Console.WriteLine(counters[0].Value);
+
+      public struct Counter
+      {
+          public int Value;
+          public void Increment() => Value++;
+      }
+      ```
+
+      Bu program ne yazdırır?
+    options:
+      - '1'
+      - '0: liste indeksleyicisi yapının bir kopyasını döner; Increment kopyayı artırır ve kopya hemen atılır.'
+      - Derlenmez (CS1612).
+      - Çalışma zamanında `InvalidOperationException` fırlatır.
+    answer: 2
+    why: |
+      `List<T>` indeksleyicisi bir özelliktir ve değer tipinde **kopya** döner. `Increment` o geçici kopyayı değiştirir; listedeki eleman 0 kalır. Derleyici `counters[0].Value++` yazılırsa CS1612 hatası verir, ama metot çağrısını sessizce kabul eder. Dizilerde (`array[0].Increment()`) ise eleman yerinde değişir; aynı kodun koleksiyona göre farklı davranması tam da bu yüzden tehlikelidir. Çözüm struct'ı `readonly` yapmaktır: o zaman `Increment` derlenmez ve yeni değer döndürmek zorunda kalır (`with` ifadesi ya da `record struct`).
+
+  - section: Kutulama ve struct tasarımı
+    title: Kutulamayan sözlük anahtarı
+    language: csharp
+    instructions: |
+      `GridPoint` bir sözlüğün anahtarı olarak kullanılıyor. Ama `IEquatable<GridPoint>` uygulamadığı için sözlük her aramada `GetHashCode` ve `Equals` çağrılarında yapıyı **kutuluyor** (heap'e kopyalıyor). Ayrıca alanları değişebilir.
+
+      `GridPoint`'i küçük, **değişmez** ve kutulamadan karşılaştırılabilen bir değer tipi yap:
+
+      - Hâlâ `struct` olmalı.
+      - `readonly` olmalı.
+      - Sözlükte `ContainsKey` çağrısı 0 bayt tahsis etmeli.
+    starter: |
+      var path = new[] { new GridPoint(0, 0), new GridPoint(1, 0), new GridPoint(0, 0), new GridPoint(2, 3), new GridPoint(0, 0) };
+      var most = MostVisited(path);
+      Console.WriteLine($"{most.X},{most.Y}");
+
+      static GridPoint MostVisited(IReadOnlyList<GridPoint> path)
+      {
+          var visits = new Dictionary<GridPoint, int>();
+          foreach (var point in path)
+          {
+              visits[point] = visits.GetValueOrDefault(point) + 1;
+          }
+
+          return visits.MaxBy(pair => pair.Value).Key;
+      }
+
+      public struct GridPoint
+      {
+          public int X;
+          public int Y;
+
+          public GridPoint(int x, int y)
+          {
+              X = x;
+              Y = y;
+          }
+      }
+    solution: |
+      var path = new[] { new GridPoint(0, 0), new GridPoint(1, 0), new GridPoint(0, 0), new GridPoint(2, 3), new GridPoint(0, 0) };
+      var most = MostVisited(path);
+      Console.WriteLine($"{most.X},{most.Y}");
+
+      static GridPoint MostVisited(IReadOnlyList<GridPoint> path)
+      {
+          var visits = new Dictionary<GridPoint, int>();
+          foreach (var point in path)
+          {
+              visits[point] = visits.GetValueOrDefault(point) + 1;
+          }
+
+          return visits.MaxBy(pair => pair.Value).Key;
+      }
+
+      // record struct, IEquatable<GridPoint>, Equals, GetHashCode ve == işlecini üretir.
+      public readonly record struct GridPoint(int X, int Y);
+    setup: |
+      public static class Allocations
+      {
+          /// <summary>Bir ısınma çağrısından sonra, çağrı başına ortalama tahsis edilen bayt.</summary>
+          public static long PerCall(Action action, int iterations = 1_000)
+          {
+              action();
+              var before = GC.GetAllocatedBytesForCurrentThread();
+              for (var i = 0; i < iterations; i++)
+              {
+                  action();
+              }
+
+              return (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
+          }
+      }
+    checks:
+      - name: En çok ziyaret edilen nokta bulunuyor
+        test: MostVisited([new GridPoint(0, 0), new GridPoint(1, 0), new GridPoint(1, 0)]).Equals(new GridPoint(1, 0))
+      - name: Hâlâ bir değer tipi
+        test: typeof(GridPoint).IsValueType
+      - name: Değişmez (readonly)
+        pattern: '\breadonly\s+(record\s+)?struct\s+GridPoint\b'
+      - name: Sözlük aramasında kutulama yok (0 bayt)
+        test: |
+          new Func<bool>(() =>
+          {
+              var visits = new Dictionary<GridPoint, int> { [new GridPoint(3, 4)] = 1 };
+              var key = new GridPoint(3, 4);
+              return Allocations.PerCall(() => visits.ContainsKey(key)) == 0;
+          })()
+      - name: Çıktı 0,0
+        output: '0,0'
+    hints:
+      - Sözlük anahtarı karşılaştırmak için `EqualityComparer<T>.Default` kullanır. Tip `IEquatable<T>` uygulamıyorsa `object.Equals(object)` ve `ValueType.GetHashCode` çağrılır; ikisi de yapıyı kutular.
+      - '`public readonly record struct GridPoint(int X, int Y);` tek satırda değişmez özellikler, `IEquatable<GridPoint>`, `Equals` ve `GetHashCode` üretir. Elle yazarsan `readonly struct GridPoint : IEquatable<GridPoint>` ve `HashCode.Combine(X, Y)` kullan.'
+
+  - section: Çöp toplayıcı
+    type: choice
+    title: Orta yaşta ölen nesneler
+    question: |
+      Bir ürün servisi her isteğin sonucunu (birkaç KB'lık küçük bir nesne grafiği) 5 dakika boyunca `MemoryCache`'te tutuyor. Yük altında `dotnet-counters`, Gen 2 toplamalarının sıklaştığını gösteriyor ve p99 gecikme tam bu anlarda sıçrıyor. LOH kullanımı düşük.
+
+      En olası açıklama hangisi?
+    options:
+      - Nesneler 85 000 baytı aştığı için LOH'a gidiyor.
+      - 'Nesneler Gen 0 ve Gen 1 toplamalarından sağ çıkacak kadar uzun yaşıyor, Gen 2''ye terfi ediyor ve orada ölüyor; onları geri almak pahalı tam toplama gerektiriyor.'
+      - Nesneler çok kısa yaşıyor; Gen 0 toplamaları pahalı olduğu için gecikme artıyor.
+      - Çözüm her istekten sonra `GC.Collect()` çağırmaktır.
+    answer: 2
+    why: |
+      Nesil hipotezi "çoğu nesne genç ölür" der. Gen 0'da ölen nesne neredeyse bedavadır, sonsuza dek yaşayan nesne de bir kez Gen 2'ye geçer ve orada kalır. Pahalı olan **orta yaşta ölmektir**: 5 dakika yaşayan önbellek girdileri genç toplamalardan sağ çıkar, Gen 2'ye terfi eder, sonra süresi dolunca orada çöp olur ve ancak tam toplama ile geri alınır. Çareler: önbelleğe ham değerleri ya da daha küçük nesneleri koymak, `SizeLimit` ile boyutu sınırlamak, ömrü ya çok kısa ya da uzun tutmak. `GC.Collect()` GC'nin kendi ayarlarını bozar ve sorunu büyütür.
+
+  - section: Derleme zamanı optimizasyonları
+    type: choice
+    title: Native AOT ve JSON
+    question: |
+      Soğuk açılışı hızlansın diye bir Minimal API'yi Native AOT ile yayınlıyorsunuz. Yayın sırasında `JsonSerializer.Serialize(order)` satırı için "AOT ile uyumsuz olabilir" uyarısı çıkıyor ve uygulama çalışırken bu satır, yansıma tabanlı serileştirmenin kapalı olduğunu söyleyen bir `InvalidOperationException` fırlatıyor.
+
+      Doğru çözüm hangisi?
+    options:
+      - Uyarıyı `<NoWarn>` ile bastırmak; çalışma zamanında yansıma yine çalışır.
+      - '`[JsonSerializable(typeof(Order))]` işaretli bir `JsonSerializerContext` tanımlayıp serileştiriciye vermek; serileştirme kodu derleme zamanında üretilir.'
+      - Native AOT'u bırakıp yalnızca `PublishTrimmed` açmak; kırpma yansımayı korur.
+      - Newtonsoft.Json'a geçmek.
+    answer: 2
+    why: |
+      Native AOT'ta çalışma zamanında kod üretilemez ve kırpıcı, yalnızca yansıma ile erişilen tipleri atabilir. Bu yüzden yansıma tabanlı serileştirme varsayılan olarak kapalıdır. Kaynak üreteci (`partial class AppJsonContext : JsonSerializerContext` ve üzerinde `[JsonSerializable(typeof(Order))]`) serileştirme kodunu derleme zamanında yazar; hem AOT ile çalışır hem de daha hızlıdır. Uyarıyı bastırmak hatayı gizler. Kırpma da aynı sorunu taşır. Newtonsoft.Json tamamen yansımaya dayanır.

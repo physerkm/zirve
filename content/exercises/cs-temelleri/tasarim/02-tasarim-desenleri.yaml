@@ -1,0 +1,990 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Strategy
+    title: En iyi indirimi seçen kasa
+    language: csharp
+    instructions: |
+      Kasa (`Checkout`) indirim kurallarını `IDiscountStrategy` arayüzü üzerinden alıyor, ama şimdilik yalnızca listedeki ilk indirimi uyguluyor. `BulkDiscount` da henüz yazılmamış.
+
+      - `BulkDiscount(minItems, amount)`: sepette en az `minItems` ürün varsa `amount` kadar, yoksa 0 indirim.
+      - `Checkout.Total`: indirimler **birleşmez**; ara toplamdan yalnızca **en büyük** indirim düşülür. İndirim yoksa ara toplam döner. Toplam hiçbir zaman 0'ın altına inmez.
+
+      `Checkout` somut indirim sınıflarını tanımamalı: yarın eklenecek yeni bir indirim türü, `Checkout` değişmeden çalışmalı (denetimlerden biri bunu senin görmediğin bir stratejiyle sınıyor).
+    starter: |
+      var checkout = new Checkout([new PercentageDiscount(10m), new BulkDiscount(minItems: 5, amount: 50m)]);
+      Console.WriteLine(checkout.Total(new Cart(Subtotal: 400m, ItemCount: 6)));
+
+      public sealed record Cart(decimal Subtotal, int ItemCount);
+
+      public interface IDiscountStrategy
+      {
+          decimal Discount(Cart cart);
+      }
+
+      public sealed class PercentageDiscount(decimal percent) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.Subtotal * percent / 100m;
+      }
+
+      public sealed class BulkDiscount(int minItems, decimal amount) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => throw new NotImplementedException();
+      }
+
+      public sealed class Checkout(IReadOnlyList<IDiscountStrategy> discounts)
+      {
+          // Şimdilik yalnızca ilk indirimi uyguluyor.
+          public decimal Total(Cart cart) => cart.Subtotal - discounts[0].Discount(cart);
+      }
+    solution: |
+      var checkout = new Checkout([new PercentageDiscount(10m), new BulkDiscount(minItems: 5, amount: 50m)]);
+      Console.WriteLine(checkout.Total(new Cart(Subtotal: 400m, ItemCount: 6)));
+
+      public sealed record Cart(decimal Subtotal, int ItemCount);
+
+      public interface IDiscountStrategy
+      {
+          decimal Discount(Cart cart);
+      }
+
+      public sealed class PercentageDiscount(decimal percent) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.Subtotal * percent / 100m;
+      }
+
+      public sealed class BulkDiscount(int minItems, decimal amount) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => cart.ItemCount >= minItems ? amount : 0m;
+      }
+
+      public sealed class Checkout(IReadOnlyList<IDiscountStrategy> discounts)
+      {
+          public decimal Total(Cart cart)
+          {
+              var best = discounts.Select(discount => discount.Discount(cart)).DefaultIfEmpty(0m).Max();
+              return Math.Max(0m, cart.Subtotal - best);
+          }
+      }
+    setup: |
+      /// <summary>Öğrencinin görmediği, sonradan eklenmiş bir indirim türü.</summary>
+      public sealed class FixedDiscount(decimal amount) : IDiscountStrategy
+      {
+          public decimal Discount(Cart cart) => amount;
+      }
+    checks:
+      - name: BulkDiscount eşiği doğru uyguluyor
+        test: new BulkDiscount(5, 50m).Discount(new Cart(100m, 5)) == 50m && new BulkDiscount(5, 50m).Discount(new Cart(100m, 4)) == 0m
+      - name: Yalnızca en büyük indirim uygulanıyor
+        test: |
+          new Checkout([new PercentageDiscount(10m), new BulkDiscount(5, 50m)]).Total(new Cart(400m, 6)) == 350m
+          && new Checkout([new BulkDiscount(5, 50m), new PercentageDiscount(20m)]).Total(new Cart(400m, 6)) == 320m
+      - name: İndirim yoksa ara toplam
+        test: new Checkout([]).Total(new Cart(80m, 1)) == 80m
+      - name: Toplam 0'ın altına inmiyor
+        test: new Checkout([new BulkDiscount(1, 500m)]).Total(new Cart(120m, 2)) == 0m
+      - name: Yeni bir indirim türü Checkout değişmeden çalışıyor
+        test: new Checkout([new PercentageDiscount(5m), new FixedDiscount(70m)]).Total(new Cart(400m, 1)) == 330m
+      - name: Checkout somut indirim tiplerini sınamıyor
+        pattern: '^(?![\s\S]*\b(is|as)\s+(PercentageDiscount|BulkDiscount)\b)'
+      - name: Çıktı 350
+        output: '350'
+    hints:
+      - Her stratejiye sepeti verip indirimini sor, sonra bunların en büyüğünü al. Boş listede `Max` hata fırlatır; `DefaultIfEmpty(0m)` boş diziyi tek bir 0'a çevirir.
+      - '`Math.Max(0m, cart.Subtotal - best)` toplamı sıfırda tutar. `Checkout` yalnızca `IDiscountStrategy.Discount` çağırdığı sürece her yeni indirim türü onu değiştirmeden çalışır.'
+
+  - section: Factory
+    type: choice
+    title: Her istekte yeni HttpClient
+    question: |
+      Bir servis, ödeme sağlayıcısına her istekte şöyle bağlanıyor:
+
+      ```csharp
+      public async Task<PaymentResult> ChargeAsync(Payment payment)
+      {
+          using var client = new HttpClient { BaseAddress = new Uri("https://api.odeme.example") };
+          var response = await client.PostAsJsonAsync("/charges", payment);
+          return await response.Content.ReadFromJsonAsync<PaymentResult>();
+      }
+      ```
+
+      Yoğun saatlerde `SocketException` hataları başlıyor. En iyi çözüm hangisi?
+    options:
+      - '`using`''i kaldırıp istemciyi hiç atmamak.'
+      - Tek bir `static readonly HttpClient`'ı uygulama boyunca kullanmak; başka bir ayar gerekmez.
+      - '`IHttpClientFactory` ile istemci almak (ör. `AddHttpClient<PaymentClient>()` ile tipli istemci); fabrika bağlantı işleyicilerini havuzlar ve belirli aralıklarla yeniler.'
+      - '`HttpClient` yerine her istekte yeni bir `WebRequest` oluşturmak.'
+    answer: 3
+    why: |
+      Her `HttpClient` kendi bağlantı işleyicisiyle yeni bağlantılar açar. Atılan bağlantıların soketleri bir süre `TIME_WAIT` durumunda kalır ve yük altında soketler tükenir. Tek bir statik istemci soket sorununu çözer, ama bağlantılar sonsuza dek yaşadığı için DNS değişikliklerini görmez (ancak `SocketsHttpHandler.PooledConnectionLifetime` ayarlanırsa çözülür). `IHttpClientFactory` oluşturma kararını tek yerde toplar: işleyicileri havuzlar ve yeniler, temel adresi, zaman aşımını ve yeniden deneme gibi işleyicileri de kayıtta bir kez tanımlatır. Fabrika deseninin değeri tam olarak budur.
+
+  - section: Builder
+    type: choice
+    title: Üç ayar için builder
+    question: |
+      Bir ekip arkadaşı üç ayarlı bir sınıf için builder yazmış:
+
+      ```csharp
+      var options = new RetryOptionsBuilder()
+          .WithMaxAttempts(5)
+          .WithDelay(TimeSpan.FromSeconds(1))
+          .WithJitter(true)
+          .Build();
+      ```
+
+      `Build` hiçbir kural doğrulamıyor; yalnızca değerleri yeni bir `RetryOptions`'a kopyalıyor. En iyi değerlendirme hangisi?
+    options:
+      - Builder her zaman yapıcıdan iyidir; olduğu gibi kalmalı.
+      - 'Gereksiz: `required` ve `init` üyeli bir nesne başlatıcısı aynı okunabilirliği ve değişmezliği daha az kodla sağlar. Builder, kurulum çok adımlı olduğunda ya da parçalar arasında doğrulanacak kurallar olduğunda değerlidir.'
+      - Builder yerine Singleton kullanılmalı; ayarlar tek örnek olmalı.
+      - '`RetryOptions`''a üç parametreli bir yapıcı eklemek her durumda en iyisidir.'
+    answer: 2
+    why: |
+      `new RetryOptions { MaxAttempts = 5, Delay = TimeSpan.FromSeconds(1), Jitter = true }` aynı şeyi söyler; `required` unutulan ayarı derleme hatasına çevirir, `init` nesneyi oluşturulduktan sonra değişmez kılar. Doğrulama yapmayan bir builder yalnızca bakımı gereken ikinci bir sınıftır. Builder; `WebApplication.CreateBuilder` gibi kurulumun aşamalı olduğu ya da "en az bir adres verilmeli" gibi parçalar arası kuralların `Build` anında denetlendiği yerlerde kendini öder. Pozisyonel yapıcı ise üç aynı tipli parametrede hangi değerin neye ait olduğunu gizler.
+
+  - section: Singleton
+    title: Saati enjekte et
+    language: csharp
+    instructions: |
+      `CouponService` saate `DateTime.UtcNow` ile, yani **gizli bir küresel duruma** doğrudan bakıyor. Bu yüzden "süresi geçmiş kupon" davranışı test edilemiyor: testler gerçek saate bağlı. Yapıcıya `TimeProvider` zaten veriliyor ama kullanılmıyor.
+
+      Sınıfı enjekte edilen saati kullanacak biçimde düzelt:
+
+      - `IsValid`: şimdiki an bitiş anından (`ExpiresAt`) **önceyse** geçerli; tam bitiş anında artık geçersiz.
+      - `DaysLeft`: kalan gün sayısı, **yukarı yuvarlanmış**; süresi geçmişse 0.
+
+      Kodda sistem saatine doğrudan erişim (`DateTime.UtcNow`, `DateTimeOffset.Now` vb.) kalmamalı. Uygulamada `TimeProvider.System` tek örnek olarak verilir, testlerde ise sabit bir saat.
+    starter: |
+      var coupons = new CouponService(TimeProvider.System);
+      Console.WriteLine(coupons.IsValid(new Coupon("YAZ10", new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero))));
+
+      public sealed record Coupon(string Code, DateTimeOffset ExpiresAt);
+
+      public sealed class CouponService(TimeProvider time)
+      {
+          public bool IsValid(Coupon coupon) => DateTime.UtcNow < coupon.ExpiresAt;
+
+          public int DaysLeft(Coupon coupon) =>
+              Math.Max(0, (int)Math.Ceiling((coupon.ExpiresAt - DateTimeOffset.UtcNow).TotalDays));
+      }
+    solution: |
+      var coupons = new CouponService(TimeProvider.System);
+      Console.WriteLine(coupons.IsValid(new Coupon("YAZ10", new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero))));
+
+      public sealed record Coupon(string Code, DateTimeOffset ExpiresAt);
+
+      public sealed class CouponService(TimeProvider time)
+      {
+          public bool IsValid(Coupon coupon) => time.GetUtcNow() < coupon.ExpiresAt;
+
+          public int DaysLeft(Coupon coupon) =>
+              Math.Max(0, (int)Math.Ceiling((coupon.ExpiresAt - time.GetUtcNow()).TotalDays));
+      }
+    setup: |
+      /// <summary>Testler için durdurulmuş saat.</summary>
+      public sealed class FixedTime(DateTimeOffset now) : TimeProvider
+      {
+          public override DateTimeOffset GetUtcNow() => now;
+      }
+
+      public static class Moments
+      {
+          public static DateTimeOffset At(int year, int month, int day, int hour = 0) => new(year, month, day, hour, 0, 0, TimeSpan.Zero);
+      }
+    checks:
+      - name: Süresi geçmiş kupon geçersiz
+        test: '!new CouponService(new FixedTime(Moments.At(2100, 6, 1))).IsValid(new Coupon("ESKI", Moments.At(2100, 5, 31)))'
+      - name: Tam bitiş anında geçersiz, bir an önce geçerli
+        test: |
+          !new CouponService(new FixedTime(Moments.At(2100, 1, 1))).IsValid(new Coupon("SINIR", Moments.At(2100, 1, 1)))
+          && new CouponService(new FixedTime(Moments.At(2099, 12, 31, 23))).IsValid(new Coupon("SINIR", Moments.At(2100, 1, 1)))
+      - name: Kalan gün yukarı yuvarlanıyor, geçmişte 0
+        test: |
+          new CouponService(new FixedTime(Moments.At(2100, 1, 1))).DaysLeft(new Coupon("A", Moments.At(2100, 1, 2, 12))) == 2
+          && new CouponService(new FixedTime(Moments.At(2100, 1, 5))).DaysLeft(new Coupon("B", Moments.At(2100, 1, 2))) == 0
+      - name: Sistem saatine doğrudan erişim yok
+        pattern: '^(?![\s\S]*\b(DateTime|DateTimeOffset)\.(UtcNow|Now|Today)\b)'
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - '`time.GetUtcNow()` enjekte edilen saati okur. Uygulamada bu gerçek saattir, testte `FixedTime` gibi sabit bir saattir; sınıf farkı bilmez.'
+      - 'Bitiş anında geçersiz olması için katı karşılaştırma kullan: `time.GetUtcNow() < coupon.ExpiresAt`.'
+
+  - section: Adapter
+    title: SMS SDK'sı için adaptör
+    language: csharp
+    instructions: |
+      Uygulama bildirimleri kendi arayüzü `INotifier` üzerinden gönderiyor. SMS sağlayıcısının değiştiremediğimiz SDK'sı ise şöyle:
+
+      ```csharp
+      public sealed class AcmeSmsClient
+      {
+          public AcmeResponse SendText(string msisdn, string body, bool unicode);
+      }
+      public sealed record AcmeResponse(bool Ok, int ErrorCode);
+      ```
+
+      `AcmeSmsNotifier` adaptörünü yaz. İki arayüz arasındaki çeviri şu:
+
+      - **Numara:** SDK yalnızca rakam ister, ülke kodu dahil, `+`, boşluk, tire ve parantez olmadan. `+90 (532) 123-45 67` → `905321234567`.
+      - **Kodlama:** mesajda ASCII dışı bir karakter (ör. `ş`, `ğ`) varsa `unicode: true`, yoksa `false` (düz SMS daha ucuz).
+      - **Hata:** `Ok` false ise SDK'nın hata kodunu taşıyan `NotificationFailedException` fırlat.
+
+      Uygulamanın geri kalanı SDK'yı hiç görmemeli; sağlayıcı değişirse yalnızca bu sınıf yeniden yazılır.
+    starter: |
+      var sdk = new AcmeSmsClient();
+      INotifier notifier = new AcmeSmsNotifier(sdk);
+      await notifier.NotifyAsync(new User("Ayşe", "+90 532 123 45 67"), "Siparişiniz kargoda.");
+      Console.WriteLine(sdk.Sent.Count);
+
+      public sealed record User(string Name, string PhoneNumber);
+
+      public interface INotifier
+      {
+          Task NotifyAsync(User user, string message);
+      }
+
+      public sealed class NotificationFailedException(int errorCode)
+          : Exception($"Bildirim gönderilemedi (kod {errorCode}).")
+      {
+          public int ErrorCode { get; } = errorCode;
+      }
+
+      public sealed class AcmeSmsNotifier(AcmeSmsClient client) : INotifier
+      {
+          public Task NotifyAsync(User user, string message) => throw new NotImplementedException();
+      }
+    solution: |
+      var sdk = new AcmeSmsClient();
+      INotifier notifier = new AcmeSmsNotifier(sdk);
+      await notifier.NotifyAsync(new User("Ayşe", "+90 532 123 45 67"), "Siparişiniz kargoda.");
+      Console.WriteLine(sdk.Sent.Count);
+
+      public sealed record User(string Name, string PhoneNumber);
+
+      public interface INotifier
+      {
+          Task NotifyAsync(User user, string message);
+      }
+
+      public sealed class NotificationFailedException(int errorCode)
+          : Exception($"Bildirim gönderilemedi (kod {errorCode}).")
+      {
+          public int ErrorCode { get; } = errorCode;
+      }
+
+      public sealed class AcmeSmsNotifier(AcmeSmsClient client) : INotifier
+      {
+          public Task NotifyAsync(User user, string message)
+          {
+              var msisdn = string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit));
+              var unicode = !message.All(char.IsAscii);
+
+              var response = client.SendText(msisdn, message, unicode);
+              if (!response.Ok)
+              {
+                  throw new NotificationFailedException(response.ErrorCode);
+              }
+
+              return Task.CompletedTask;
+          }
+      }
+    setup: |
+      /// <summary>Değiştiremediğimiz üçüncü taraf SDK. Testler için gönderimleri kaydeder.</summary>
+      public sealed class AcmeSmsClient
+      {
+          public List<(string Msisdn, string Body, bool Unicode)> Sent { get; } = [];
+
+          /// <summary>0 değilse sağlayıcı bu hata koduyla reddeder.</summary>
+          public int FailWith { get; set; }
+
+          public AcmeResponse SendText(string msisdn, string body, bool unicode)
+          {
+              if (FailWith != 0)
+              {
+                  return new AcmeResponse(false, FailWith);
+              }
+
+              if (msisdn.Length == 0 || !msisdn.All(char.IsAsciiDigit))
+              {
+                  return new AcmeResponse(false, 21);   // geçersiz numara
+              }
+
+              Sent.Add((msisdn, body, unicode));
+              return new AcmeResponse(true, 0);
+          }
+      }
+
+      public sealed record AcmeResponse(bool Ok, int ErrorCode);
+    checks:
+      - name: Numara SDK biçimine çevriliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var sdk = new AcmeSmsClient();
+              await new AcmeSmsNotifier(sdk).NotifyAsync(new User("Can", "+90 (532) 123-45 67"), "Kod 1234");
+              return sdk.Sent.Count == 1 && sdk.Sent[0].Msisdn == "905321234567" && sdk.Sent[0].Body == "Kod 1234";
+          })()
+      - name: Türkçe karakter varsa unicode, yoksa düz SMS
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var sdk = new AcmeSmsClient();
+              var notifier = new AcmeSmsNotifier(sdk);
+              await notifier.NotifyAsync(new User("Can", "905321234567"), "Kod 1234");
+              await notifier.NotifyAsync(new User("Can", "905321234567"), "Şifreniz değişti");
+              return !sdk.Sent[0].Unicode && sdk.Sent[1].Unicode;
+          })()
+      - name: Sağlayıcı hatası NotificationFailedException'a çevriliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var sdk = new AcmeSmsClient { FailWith = 42 };
+              try
+              {
+                  await new AcmeSmsNotifier(sdk).NotifyAsync(new User("Can", "905321234567"), "Kod 1234");
+                  return false;
+              }
+              catch (NotificationFailedException e)
+              {
+                  return e.ErrorCode == 42;
+              }
+          })()
+      - name: Çıktı 1
+        output: '1'
+    hints:
+      - 'Numaradan yalnızca rakamları al: `string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit))`. ASCII denetimi için `message.All(char.IsAscii)`.'
+      - SDK eşzamanlı olduğu için `async` gerekmez; işi yapıp `Task.CompletedTask` döndürebilirsin. Hata kodunu yutma; `NotificationFailedException(response.ErrorCode)` ile uygulamanın diline çevir.
+
+  - section: Decorator
+    title: Süreli fiyat önbelleği
+    language: csharp
+    instructions: |
+      Fiyat servisi yavaş. Ne servisi ne de onu kullanan kodu değiştirmeden önbellek eklemek için `CachingPriceProvider` decorator'ını yaz. Aynı arayüzü (`IPriceProvider`) uygular ve asıl servisi (`inner`) içinde tutar.
+
+      - Aynı ürün kodu (`sku`) için, son çekimden bu yana `ttl` süresi **dolmadıysa** önbellekteki fiyatı dön; iç servisi çağırma.
+      - Süre dolduysa (geçen süre `ttl`'ye eşit ya da büyükse) yeniden çek.
+      - Farklı ürün kodları ayrı tutulur.
+      - İç servis hata verirse hata çağırana ulaşmalı ve **önbelleğe hiçbir şey yazılmamalı**; sonraki çağrı yeniden denemeli.
+
+      Saat yapıcıdan gelen `TimeProvider` ile okunur; denetimler saati elle ilerletiyor.
+    starter: |
+      IPriceProvider prices = new CachingPriceProvider(new CatalogPriceProvider(), TimeProvider.System, TimeSpan.FromMinutes(5));
+      Console.WriteLine(await prices.GetPriceAsync("KALEM") == await prices.GetPriceAsync("KALEM"));
+
+      public interface IPriceProvider
+      {
+          Task<decimal> GetPriceAsync(string sku);
+      }
+
+      public sealed class CatalogPriceProvider : IPriceProvider
+      {
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              await Task.Delay(10);   // yavaş bir servis çağrısı
+              return sku == "KALEM" ? 12.5m : 40m;
+          }
+      }
+
+      public sealed class CachingPriceProvider(IPriceProvider inner, TimeProvider time, TimeSpan ttl) : IPriceProvider
+      {
+          public Task<decimal> GetPriceAsync(string sku) => inner.GetPriceAsync(sku);
+      }
+    solution: |
+      using System.Collections.Concurrent;
+
+      IPriceProvider prices = new CachingPriceProvider(new CatalogPriceProvider(), TimeProvider.System, TimeSpan.FromMinutes(5));
+      Console.WriteLine(await prices.GetPriceAsync("KALEM") == await prices.GetPriceAsync("KALEM"));
+
+      public interface IPriceProvider
+      {
+          Task<decimal> GetPriceAsync(string sku);
+      }
+
+      public sealed class CatalogPriceProvider : IPriceProvider
+      {
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              await Task.Delay(10);   // yavaş bir servis çağrısı
+              return sku == "KALEM" ? 12.5m : 40m;
+          }
+      }
+
+      public sealed class CachingPriceProvider(IPriceProvider inner, TimeProvider time, TimeSpan ttl) : IPriceProvider
+      {
+          private readonly ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)> cache = new();
+
+          public async Task<decimal> GetPriceAsync(string sku)
+          {
+              if (cache.TryGetValue(sku, out var entry) && time.GetUtcNow() - entry.FetchedAt < ttl)
+              {
+                  return entry.Price;
+              }
+
+              // Hata olursa buradan istisna çıkar ve önbelleğe hiçbir şey yazılmaz.
+              var price = await inner.GetPriceAsync(sku);
+              cache[sku] = (price, time.GetUtcNow());
+              return price;
+          }
+      }
+    setup: |
+      /// <summary>Çağrıları sayan sahte fiyat servisi. FailNext true ise bir sonraki çağrı hata verir.</summary>
+      public sealed class CountingPriceProvider : IPriceProvider
+      {
+          public int Calls { get; private set; }
+          public bool FailNext { get; set; }
+
+          public Task<decimal> GetPriceAsync(string sku)
+          {
+              Calls++;
+              if (FailNext)
+              {
+                  FailNext = false;
+                  return Task.FromException<decimal>(new InvalidOperationException("Fiyat servisi yanıt vermedi."));
+              }
+
+              return Task.FromResult(10m + Calls);
+          }
+      }
+
+      /// <summary>Elle ilerletilen saat.</summary>
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Süre içinde iç servis bir kez çağrılıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var inner = new CountingPriceProvider();
+              var time = new ManualTime();
+              var prices = new CachingPriceProvider(inner, time, TimeSpan.FromMinutes(5));
+              var first = await prices.GetPriceAsync("KALEM");
+              time.Advance(TimeSpan.FromMinutes(4));
+              var second = await prices.GetPriceAsync("KALEM");
+              return first == second && inner.Calls == 1;
+          })()
+      - name: Süre dolunca yeniden çekiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var inner = new CountingPriceProvider();
+              var time = new ManualTime();
+              var prices = new CachingPriceProvider(inner, time, TimeSpan.FromMinutes(5));
+              await prices.GetPriceAsync("KALEM");
+              time.Advance(TimeSpan.FromMinutes(5));
+              var refreshed = await prices.GetPriceAsync("KALEM");
+              return inner.Calls == 2 && refreshed == 12m;
+          })()
+      - name: Ürün kodları ayrı önbelleğe alınıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var inner = new CountingPriceProvider();
+              var prices = new CachingPriceProvider(inner, new ManualTime(), TimeSpan.FromMinutes(5));
+              var a = await prices.GetPriceAsync("A");
+              var b = await prices.GetPriceAsync("B");
+              var again = await prices.GetPriceAsync("A");
+              return inner.Calls == 2 && a == again && a != b;
+          })()
+      - name: Hata önbelleğe alınmıyor, sonraki çağrı yeniden deniyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var inner = new CountingPriceProvider { FailNext = true };
+              var prices = new CachingPriceProvider(inner, new ManualTime(), TimeSpan.FromMinutes(5));
+              try
+              {
+                  await prices.GetPriceAsync("KALEM");
+                  return false;
+              }
+              catch (InvalidOperationException)
+              {
+              }
+
+              var price = await prices.GetPriceAsync("KALEM");
+              var cached = await prices.GetPriceAsync("KALEM");
+              return price == 12m && cached == 12m && inner.Calls == 2;
+          })()
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - Her ürün kodu için fiyatı ve çekildiği anı sakla, ör. `ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)>`. Taze mi diye `time.GetUtcNow() - entry.FetchedAt < ttl` ile bak.
+      - Önbelleğe yazmayı `await inner.GetPriceAsync(sku)` satırının **arkasına** koy. İç servis hata verirse istisna o satırdan çıkar ve yazma hiç çalışmaz.
+
+  - section: Observer
+    title: Abonelikten çıkılabilen yayıncı
+    language: csharp
+    instructions: |
+      `PriceTicker` fiyat değişikliklerini abonelere bildiriyor. `Subscribe` bir `IDisposable` dönüyor, ama onu atmak hiçbir şey yapmıyor: abone listede kalıyor, yayıncı onu sonsuza dek canlı tutuyor ve bildirimler gitmeye devam ediyor. Bu, .NET'teki klasik olay sızıntısıdır.
+
+      - Dönen aboneliği atmak (`Dispose`) yalnızca **o** aboneliği kaldırmalı.
+      - Aynı aboneliği iki kez atmak güvenli olmalı; başka bir aboneliği kaldırmamalı (aynı işleyici iki kez abone olmuş olsa bile).
+      - Bir abone, bildirim sırasında kendi aboneliğini atabilmeli; bu yayını bozmamalı ve diğer aboneler o bildirimi yine almalı.
+    starter: |
+      var ticker = new PriceTicker();
+      using (ticker.Subscribe(price => Console.WriteLine($"Fiyat: {price}")))
+      {
+          ticker.Publish(10m);
+      }
+
+      ticker.Publish(12m);   // abonelik bittiği için yazılmamalı
+
+      public sealed class PriceTicker
+      {
+          private readonly List<Action<decimal>> handlers = [];
+
+          public int SubscriberCount => handlers.Count;
+
+          public IDisposable Subscribe(Action<decimal> handler)
+          {
+              handlers.Add(handler);
+              return new Subscription();
+          }
+
+          public void Publish(decimal price)
+          {
+              foreach (var handler in handlers)
+              {
+                  handler(price);
+              }
+          }
+      }
+
+      public sealed class Subscription : IDisposable
+      {
+          public void Dispose()
+          {
+          }
+      }
+    solution: |
+      var ticker = new PriceTicker();
+      using (ticker.Subscribe(price => Console.WriteLine($"Fiyat: {price}")))
+      {
+          ticker.Publish(10m);
+      }
+
+      ticker.Publish(12m);   // abonelik bittiği için yazılmamalı
+
+      public sealed class PriceTicker
+      {
+          private readonly List<Action<decimal>> handlers = [];
+
+          public int SubscriberCount => handlers.Count;
+
+          public IDisposable Subscribe(Action<decimal> handler)
+          {
+              handlers.Add(handler);
+              return new Subscription(this, handler);
+          }
+
+          public void Publish(decimal price)
+          {
+              // Anlık kopya üzerinde dolaş: bir abone bildirim sırasında ayrılsa da liste bozulmaz.
+              foreach (var handler in handlers.ToArray())
+              {
+                  handler(price);
+              }
+          }
+
+          private sealed class Subscription(PriceTicker ticker, Action<decimal> handler) : IDisposable
+          {
+              private bool disposed;
+
+              public void Dispose()
+              {
+                  if (disposed)
+                  {
+                      return;
+                  }
+
+                  disposed = true;
+                  ticker.handlers.Remove(handler);
+              }
+          }
+      }
+    checks:
+      - name: Atılan abonelik bildirim almıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ticker = new PriceTicker();
+              var received = new List<decimal>();
+              var subscription = ticker.Subscribe(received.Add);
+              ticker.Publish(1m);
+              subscription.Dispose();
+              ticker.Publish(2m);
+              return received.Count == 1 && received[0] == 1m && ticker.SubscriberCount == 0;
+          })()
+      - name: İki kez atmak başka aboneliği kaldırmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ticker = new PriceTicker();
+              var count = 0;
+              Action<decimal> handler = _ => count++;
+              var first = ticker.Subscribe(handler);
+              ticker.Subscribe(handler);
+              first.Dispose();
+              first.Dispose();
+              ticker.Publish(1m);
+              return ticker.SubscriberCount == 1 && count == 1;
+          })()
+      - name: Bildirim sırasında ayrılmak yayını bozmuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ticker = new PriceTicker();
+              var log = new List<string>();
+              IDisposable? self = null;
+              self = ticker.Subscribe(_ => { log.Add("a"); self!.Dispose(); });
+              ticker.Subscribe(_ => log.Add("b"));
+              ticker.Publish(1m);
+              ticker.Publish(2m);
+              return string.Join(",", log) == "a,b,b";
+          })()
+      - name: Çıktı yalnızca ilk fiyat
+        output: 'Fiyat: 10'
+    hints:
+      - Aboneliğin hangi yayıncıdan hangi işleyiciyi kaldıracağını bilmesi gerekir. `Subscription`'a yayıncıyı ve işleyiciyi ver; `Dispose` içinde listeden çıkarsın. İkinci çağrıyı bir `disposed` bayrağıyla yok say.
+      - Bildirim sırasında listeden çıkarmak `foreach`'i "koleksiyon değişti" hatasıyla bozar. `handlers.ToArray()` gibi anlık bir kopya üzerinde dolaş; .NET olayları da (`event`) böyle davranır.
+
+  - section: Command
+    title: Geri al ve yinele
+    language: csharp
+    instructions: |
+      Metin düzenleyicideki her değişiklik bir komut nesnesi (`IEditorCommand`). `InsertText` hazır. Eksikler:
+
+      - `DeleteText(document, position, length)`: `Execute` metni siler; `Undo` **silinen metni** aynı yere geri koyar. Silinen metin, komut çalıştığı anda belgeden alınmalı.
+      - `Editor`:
+        - `Execute(command)` komutu çalıştırır ve geri alınabilir yapar.
+        - `Undo()` son komutu geri alır, `Redo()` en son geri alınanı yeniden çalıştırır. Yapacak iş yoksa ikisi de `false` döner.
+        - Yeni bir komut çalıştırılınca yinele geçmişi silinir.
+    starter: |
+      var editor = new Editor();
+      editor.Execute(new InsertText(editor.Document, 0, "Merhaba"));
+      editor.Execute(new InsertText(editor.Document, 7, " dünya"));
+      editor.Undo();
+      Console.WriteLine(editor.Document.Text);
+
+      public sealed class Document
+      {
+          private readonly StringBuilder text = new();
+
+          public string Text => text.ToString();
+
+          public void Insert(int position, string value) => text.Insert(position, value);
+
+          /// <summary>Metni siler ve silinen parçayı döner.</summary>
+          public string Delete(int position, int length)
+          {
+              var removed = text.ToString(position, length);
+              text.Remove(position, length);
+              return removed;
+          }
+      }
+
+      public interface IEditorCommand
+      {
+          void Execute();
+          void Undo();
+      }
+
+      public sealed class InsertText(Document document, int position, string value) : IEditorCommand
+      {
+          public void Execute() => document.Insert(position, value);
+          public void Undo() => document.Delete(position, value.Length);
+      }
+
+      public sealed class DeleteText(Document document, int position, int length) : IEditorCommand
+      {
+          public void Execute() => throw new NotImplementedException();
+          public void Undo() => throw new NotImplementedException();
+      }
+
+      public sealed class Editor
+      {
+          public Document Document { get; } = new();
+
+          public void Execute(IEditorCommand command) => command.Execute();
+
+          public bool Undo() => false;
+
+          public bool Redo() => false;
+      }
+    solution: |
+      var editor = new Editor();
+      editor.Execute(new InsertText(editor.Document, 0, "Merhaba"));
+      editor.Execute(new InsertText(editor.Document, 7, " dünya"));
+      editor.Undo();
+      Console.WriteLine(editor.Document.Text);
+
+      public sealed class Document
+      {
+          private readonly StringBuilder text = new();
+
+          public string Text => text.ToString();
+
+          public void Insert(int position, string value) => text.Insert(position, value);
+
+          /// <summary>Metni siler ve silinen parçayı döner.</summary>
+          public string Delete(int position, int length)
+          {
+              var removed = text.ToString(position, length);
+              text.Remove(position, length);
+              return removed;
+          }
+      }
+
+      public interface IEditorCommand
+      {
+          void Execute();
+          void Undo();
+      }
+
+      public sealed class InsertText(Document document, int position, string value) : IEditorCommand
+      {
+          public void Execute() => document.Insert(position, value);
+          public void Undo() => document.Delete(position, value.Length);
+      }
+
+      public sealed class DeleteText(Document document, int position, int length) : IEditorCommand
+      {
+          private string removed = "";
+
+          public void Execute() => removed = document.Delete(position, length);
+          public void Undo() => document.Insert(position, removed);
+      }
+
+      public sealed class Editor
+      {
+          private readonly Stack<IEditorCommand> undo = new();
+          private readonly Stack<IEditorCommand> redo = new();
+
+          public Document Document { get; } = new();
+
+          public void Execute(IEditorCommand command)
+          {
+              command.Execute();
+              undo.Push(command);
+              redo.Clear();
+          }
+
+          public bool Undo()
+          {
+              if (!undo.TryPop(out var command))
+              {
+                  return false;
+              }
+
+              command.Undo();
+              redo.Push(command);
+              return true;
+          }
+
+          public bool Redo()
+          {
+              if (!redo.TryPop(out var command))
+              {
+                  return false;
+              }
+
+              command.Execute();
+              undo.Push(command);
+              return true;
+          }
+      }
+    checks:
+      - name: Silme geri alınınca silinen metin geri geliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var editor = new Editor();
+              editor.Execute(new InsertText(editor.Document, 0, "Merhaba dünya"));
+              editor.Execute(new DeleteText(editor.Document, 7, 6));
+              var afterDelete = editor.Document.Text;
+              editor.Undo();
+              return afterDelete == "Merhaba" && editor.Document.Text == "Merhaba dünya";
+          })()
+      - name: Geri al ve yinele doğru sırada çalışıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var editor = new Editor();
+              editor.Execute(new InsertText(editor.Document, 0, "a"));
+              editor.Execute(new InsertText(editor.Document, 1, "b"));
+              editor.Execute(new InsertText(editor.Document, 2, "c"));
+              var undone = editor.Undo() && editor.Undo() && editor.Document.Text == "a";
+              var redoneOnce = editor.Redo() && editor.Document.Text == "ab";
+              var redoneTwice = editor.Redo() && editor.Document.Text == "abc";
+              return undone && redoneOnce && redoneTwice && !editor.Redo();
+          })()
+      - name: Yeni komut yinele geçmişini siliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var editor = new Editor();
+              editor.Execute(new InsertText(editor.Document, 0, "a"));
+              editor.Execute(new InsertText(editor.Document, 1, "b"));
+              editor.Undo();
+              editor.Execute(new InsertText(editor.Document, 1, "x"));
+              return !editor.Redo() && editor.Document.Text == "ax";
+          })()
+      - name: Boş geçmişte Undo ve Redo false dönüyor
+        test: '!new Editor().Undo() && !new Editor().Redo()'
+      - name: Çıktı Merhaba
+        output: Merhaba
+    hints:
+      - '`DeleteText`, `Execute` sırasında `document.Delete`''in döndürdüğü metni bir alanda saklamalı; `Undo` onu aynı konuma geri ekler. Komut, geri alınması için gereken her şeyi kendisi taşır.'
+      - 'İki yığın tut: `undo` ve `redo`. Geri alınan komut `redo`''ya, yinelenen komut tekrar `undo`''ya geçer; yeni komut gelince `redo.Clear()`. `Stack<T>.TryPop` boş yığında `false` döner.'
+
+  - section: Chain of Responsibility
+    title: Ara katman hattı
+    language: csharp
+    instructions: |
+      ASP.NET Core'un middleware hattının küçük bir benzerini kur. Her ara katman (`Middleware`) isteği ve zincirdeki bir sonraki işleyiciyi (`next`) alır: isteği iletebilir, yanıtı değiştirebilir ya da zinciri kesip kendisi yanıt verebilir.
+
+      - `Pipeline.Build(middlewares, terminal)`: ara katmanları **listedeki sırayla** bağlayıp tek bir `Handler` döner. İlk ara katman en dıştadır; en içte `terminal` çalışır. Liste boşsa doğrudan `terminal` döner. Kurulan hat tekrar tekrar çağrılabilmeli.
+      - `Middlewares.RequireApiKey`: istekte `X-Api-Key` başlığı yoksa zinciri keserek `401` dönsün; varsa isteği iletsin.
+    starter: |
+      var app = Pipeline.Build([Middlewares.RequireApiKey], request => new Response(200, $"Merhaba {request.Path}"));
+      Console.WriteLine(app(new Request("/siparisler", new Dictionary<string, string>())).StatusCode);
+      Console.WriteLine(app(new Request("/siparisler", new Dictionary<string, string> { ["X-Api-Key"] = "gizli" })).StatusCode);
+
+      public sealed record Request(string Path, IReadOnlyDictionary<string, string> Headers);
+      public sealed record Response(int StatusCode, string Body);
+
+      public delegate Response Handler(Request request);
+      public delegate Response Middleware(Request request, Handler next);
+
+      public static class Middlewares
+      {
+          public static Response RequireApiKey(Request request, Handler next) => next(request);
+      }
+
+      public static class Pipeline
+      {
+          public static Handler Build(IReadOnlyList<Middleware> middlewares, Handler terminal) => terminal;
+      }
+    solution: |
+      var app = Pipeline.Build([Middlewares.RequireApiKey], request => new Response(200, $"Merhaba {request.Path}"));
+      Console.WriteLine(app(new Request("/siparisler", new Dictionary<string, string>())).StatusCode);
+      Console.WriteLine(app(new Request("/siparisler", new Dictionary<string, string> { ["X-Api-Key"] = "gizli" })).StatusCode);
+
+      public sealed record Request(string Path, IReadOnlyDictionary<string, string> Headers);
+      public sealed record Response(int StatusCode, string Body);
+
+      public delegate Response Handler(Request request);
+      public delegate Response Middleware(Request request, Handler next);
+
+      public static class Middlewares
+      {
+          public static Response RequireApiKey(Request request, Handler next) =>
+              request.Headers.ContainsKey("X-Api-Key")
+                  ? next(request)
+                  : new Response(401, "API anahtarı gerekli.");
+      }
+
+      public static class Pipeline
+      {
+          public static Handler Build(IReadOnlyList<Middleware> middlewares, Handler terminal)
+          {
+              // İçten dışa sar: son ara katman terminal'i, ilki hepsini sarar.
+              var next = terminal;
+              for (var i = middlewares.Count - 1; i >= 0; i--)
+              {
+                  var middleware = middlewares[i];
+                  var inner = next;
+                  next = request => middleware(request, inner);
+              }
+
+              return next;
+          }
+      }
+    checks:
+      - name: İlk ara katman en dışta çalışıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new List<string>();
+              Middleware Trace(string name) => (request, next) =>
+              {
+                  log.Add(name + ">");
+                  var response = next(request);
+                  log.Add("<" + name);
+                  return response;
+              };
+
+              var app = Pipeline.Build([Trace("a"), Trace("b")], _ => { log.Add("son"); return new Response(200, ""); });
+              app(new Request("/", new Dictionary<string, string>()));
+              return string.Join(" ", log) == "a> b> son <b <a";
+          })()
+      - name: Anahtar yoksa zincir kesiliyor (son işleyici çalışmıyor)
+        test: |
+          new Func<bool>(() =>
+          {
+              var reached = false;
+              var app = Pipeline.Build([Middlewares.RequireApiKey], _ => { reached = true; return new Response(200, ""); });
+              var response = app(new Request("/", new Dictionary<string, string>()));
+              return response.StatusCode == 401 && !reached;
+          })()
+      - name: Anahtar varsa istek iletiliyor
+        test: |
+          Pipeline.Build([Middlewares.RequireApiKey], _ => new Response(200, "tamam"))
+              (new Request("/", new Dictionary<string, string> { ["X-Api-Key"] = "k" })).Body == "tamam"
+      - name: Hat tekrar çağrılabiliyor, boş liste doğrudan son işleyici
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new List<string>();
+              var app = Pipeline.Build([(request, next) => { log.Add("a"); return next(request); }], _ => { log.Add("son"); return new Response(204, ""); });
+              app(new Request("/", new Dictionary<string, string>()));
+              app(new Request("/", new Dictionary<string, string>()));
+              var empty = Pipeline.Build([], _ => new Response(204, ""))(new Request("/", new Dictionary<string, string>()));
+              return string.Join(" ", log) == "a son a son" && empty.StatusCode == 204;
+          })()
+      - name: Çıktı 401 ve 200
+        output: |
+          401
+          200
+    hints:
+      - Hattı **içten dışa** kur. `next = terminal` ile başla ve listeyi sondan başa dolaş; her adımda `next`'i, o ara katmanı çağıran yeni bir işleyiciyle değiştir.
+      - |
+        Döngü değişkenini lambda'da yakalamadan önce yerel kopyaya al: `var middleware = middlewares[i]; var inner = next; next = request => middleware(request, inner);`. Yoksa bütün lambda'lar aynı (son) değeri görür.
+
+  - section: Desenleri ne zaman kullanmamalı
+    type: choice
+    title: Tek uygulamalı strateji ve fabrikası
+    question: |
+      Bir kod incelemesinde şu yapıyı görüyorsunuz:
+
+      ```csharp
+      public interface IOrderNumberFormatStrategy
+      {
+          string Format(int id);
+      }
+
+      public sealed class DefaultOrderNumberFormat : IOrderNumberFormatStrategy
+      {
+          public string Format(int id) => $"ORD-{id:D6}";
+      }
+
+      public sealed class OrderNumberFormatFactory
+      {
+          public IOrderNumberFormatStrategy Create() => new DefaultOrderNumberFormat();
+      }
+      ```
+
+      Projede tek bir sipariş numarası biçimi var ve başka bir biçim için somut bir ihtiyaç yok. En iyi yorum hangisi?
+    options:
+      - İyi tasarım; ileride yeni biçim gelirse hazır olur.
+      - 'Gereksiz dolaylılık: tek uygulamalı strateji ve hep aynı sınıfı üreten fabrika kodu okumayı zorlaştırır. Basit bir metot yeterli; ikinci biçim gerçekten gerektiğinde strateji (ya da bir `Func<int, string>`) eklenir.'
+      - Fabrika yerine Singleton kullanılmalı.
+      - Strateji kalmalı, ama fabrika bir Abstract Factory'ye dönüştürülmeli.
+    answer: 2
+    why: |
+      Her desen belirli bir **değişime** karşı esneklik satın alır ve bedelini dolaylılıkla öder. Burada değişen bir şey yok: okuyucu üç tipten geçip sonunda tek satırlık bir biçimlendirmeye ulaşıyor. Gerçek bir ikinci biçim ortaya çıktığında `OrderNumber.Format(id)` metodunu stratejiye çevirmek birkaç dakikalık bir yeniden düzenlemedir. Mülakatta da beklenen, deseni hangi değişime karşı koyduğunu söyleyebilmektir; söyleyemiyorsan desene gerek yoktur.
