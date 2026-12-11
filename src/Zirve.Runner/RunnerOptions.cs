@@ -45,6 +45,13 @@ public sealed class RunnerOptions
 
     public string NodePath { get; set; } = "node";
 
+    /// <summary>Dart SDK'sının <c>dart</c> aracı (yalnızca Dart alıştırmaları için; bulunamazsa bu alıştırmalar çalışmaz).</summary>
+    public string DartPath { get; set; } = "dart";
+
+    /// <summary>Dart alıştırmalarında derleme adımının (dart compile kernel) süre sınırı.</summary>
+    [Range(5, 120)]
+    public int DartCompileTimeoutSeconds { get; set; } = 30;
+
     /// <summary>Geçici çalışma klasörlerinin kökü. Boşsa sistemin geçici klasörü kullanılır.</summary>
     public string? WorkDirectory { get; set; }
 
@@ -92,6 +99,14 @@ public sealed class IsolationOptions
     /// </summary>
     [Range(768, 8192)]
     public int NodeProcessMemoryMb { get; set; } = 1024;
+
+    /// <summary>
+    /// Bir Dart derleme ya da çalıştırmasının en fazla veri belleği (RLIMIT_DATA, MB). Derleyici (dart compile kernel)
+    /// ve VM'nin kendi payı için Node ile aynı tutulur; programın nesne yığınını ayrıca MemoryLimitMb sınırlar
+    /// (--old_gen_heap_size). Değer CI'daki uçtan uca yalıtım denemesiyle (tests/isolation) doğrulanır.
+    /// </summary>
+    [Range(512, 8192)]
+    public int DartProcessMemoryMb { get; set; } = 1024;
 
     public string SetprivPath { get; set; } = "/usr/bin/setpriv";
 

@@ -125,7 +125,7 @@ public sealed class ExerciseExecutionTests(RunnerFixture runner) : IClassFixture
     }
 
     [Fact]
-    public async Task Exercise_mode_is_csharp_only()
+    public async Task Exercise_mode_is_for_server_languages_only()
     {
         await Assert.ThrowsAsync<Zirve.Runner.Execution.InvalidExecutionRequestException>(() => runner.Service.ExecuteAsync(
             new ExecutionRequest { Language = Languages.JavaScript, Mode = ExecutionMode.Exercise, Code = "1", Checks = ["true"] },

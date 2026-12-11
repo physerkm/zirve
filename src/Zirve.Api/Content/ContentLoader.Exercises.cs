@@ -25,6 +25,7 @@ public static partial class ContentLoader
         ["html"] = ["test", "pattern"],
         ["sql"] = ["test", "pattern", "result", "fails"],
         ["csharp"] = ["test", "output", "pattern"],
+        ["dart"] = ["test", "output", "pattern"],
     };
 
     private static List<TrackContent> AttachExercises(string root, List<TrackContent> tracks, List<string> errors)
@@ -181,7 +182,7 @@ public static partial class ContentLoader
             errors.Add($"{where}: language {string.Join(", ", ExerciseCheckKinds.Keys)} değerlerinden biri olmalı.");
         }
 
-        // HTML önizlemesinde çalışan gizli bir kod yoktur; hazırlık yalnızca betik, C# ve SQL alıştırmalarında anlamlı.
+        // HTML önizlemesinde çalışan gizli bir kod yoktur; hazırlık yalnızca betik, C#, Dart ve SQL alıştırmalarında anlamlı.
         if (exercise.Language == "html" && !string.IsNullOrWhiteSpace(exercise.Setup))
         {
             errors.Add($"{where}: html alıştırmalarında setup kullanılmaz.");

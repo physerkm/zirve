@@ -153,7 +153,7 @@ public sealed class ExerciseContentTests : IDisposable
         var error = Assert.Throws<ContentException>(() => ContentLoader.Load(_root));
 
         Assert.Contains(error.Errors, e => e.Contains("'## Olmayan bölüm' başlığı yok", StringComparison.Ordinal));
-        Assert.Contains(error.Errors, e => e.Contains("language javascript, typescript, html, sql, csharp değerlerinden biri olmalı", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("language javascript, typescript, html, sql, csharp, dart değerlerinden biri olmalı", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında setup kullanılmaz", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("html alıştırmalarında 'output' denetimi kullanılamaz", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("result 'ordered' (sıra önemli) ya da 'unordered' olmalı", StringComparison.Ordinal));

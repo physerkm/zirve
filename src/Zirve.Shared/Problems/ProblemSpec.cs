@@ -6,9 +6,19 @@ public static class Languages
     public const string JavaScript = "javascript";
     public const string TypeScript = "typescript";
 
+    /// <summary>Yalnızca ders alıştırmalarında (ExecutionMode.Exercise) kullanılır; problem ve deneme alanı dili değildir.</summary>
+    public const string Dart = "dart";
+
+    /// <summary>Problemlerin ve deneme alanının dilleri.</summary>
     public static readonly IReadOnlyList<string> All = [CSharp, JavaScript, TypeScript];
 
+    /// <summary>Sunucudaki Runner'da çalışan ders alıştırması dilleri.</summary>
+    public static readonly IReadOnlyList<string> ServerExercises = [CSharp, Dart];
+
     public static bool IsSupported(string? language) => language is not null && All.Contains(language);
+
+    /// <summary>Runner'ın çalıştırabildiği bir dil: problem dilleri ve yalnızca alıştırmada kullanılan diller.</summary>
+    public static bool IsRunnable(string? language) => IsSupported(language) || language == Dart;
 }
 
 public static class ProblemKinds
