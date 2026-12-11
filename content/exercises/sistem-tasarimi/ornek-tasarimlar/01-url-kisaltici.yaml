@@ -1,0 +1,245 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 5. Kısa kodu nasıl üretmeli
+    title: Aralık dağıtımlı, karıştırılmış base62 kodlar
+    language: csharp
+    instructions: |
+      Önerilen tasarımı kur: **aralık dağıtımlı sayaç + karıştırma + base62**.
+
+      **`ShortCode`** (alfabe `0-9a-zA-Z`, yani `0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ`; kod uzunluğu 7; uzay `Space = 62⁷`)
+      - `Encode(value)`: 0 ≤ `value` < `Space` olmalı (değilse `ArgumentOutOfRangeException`); base62'ye çevrilip soldan `0` ile 7 karaktere tamamlanır.
+      - `Decode(code)`: tam 7 karakter ve yalnızca alfabe karakterleri; değilse `FormatException`.
+      - `Scramble(id) = (id × 1 580 030 173 + 982 451 653) mod Space`. Çarpan `Space` ile aralarında asal olduğu için bu bir birebir eşlemedir: ardışık kimlikler birbirine benzemeyen kodlara dönüşür, ama çakışma olmaz. Çarpım `long`'a sığmaz; `UInt128` ya da `Math.BigMul` kullan.
+      - `Unscramble(value)`: `Scramble`'ın tersi. Çarpanın `Space`'e göre modüler tersini (genişletilmiş Öklid) bir kez hesapla.
+
+      **`CodeGenerator(store, blockSize)`**
+      - Paylaşılan `RangeStore` (sağlanır) `ReserveBlock(size)` ile her çağrıda ardışık, çakışmayan bir kimlik aralığının başlangıcını verir.
+      - `Next()`: kendi aralığından sıradaki kimliği alır ve `Encode(Scramble(id))` döner. `RangeStore`'a **yalnızca aralık bitince** gidilir.
+      - Aynı üreteç birden çok iş parçacığından çağrılabilir.
+    starter: |
+      Console.WriteLine($"{ShortCode.Encode(62)} {ShortCode.Decode("0000010")}");
+
+      public static class ShortCode
+      {
+          private const string Alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+          public const long Space = 3_521_614_606_208;   // 62^7
+
+          public static string Encode(long value)
+          {
+              var code = "";
+              while (value > 0)
+              {
+                  code = Alphabet[(int)(value % 62)] + code;
+                  value /= 62;
+              }
+
+              return code;
+          }
+
+          public static long Decode(string code) => code.Aggregate(0L, (acc, c) => acc * 62 + Alphabet.IndexOf(c));
+
+          public static long Scramble(long id) => id;
+
+          public static long Unscramble(long value) => value;
+      }
+
+      public sealed class CodeGenerator(RangeStore store, int blockSize)
+      {
+          public string Next() => ShortCode.Encode(ShortCode.Scramble(store.ReserveBlock(1)));
+      }
+    solution: |
+      Console.WriteLine($"{ShortCode.Encode(62)} {ShortCode.Decode("0000010")}");
+
+      public static class ShortCode
+      {
+          private const string Alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+          private const int Length = 7;
+          private const long Multiplier = 1_580_030_173;
+          private const long Offset = 982_451_653;
+
+          public const long Space = 3_521_614_606_208;   // 62^7
+
+          private static readonly long Inverse = ModInverse(Multiplier, Space);
+
+          public static string Encode(long value)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegative(value);
+              ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, Space);
+
+              Span<char> code = stackalloc char[Length];
+              for (var i = Length - 1; i >= 0; i--)
+              {
+                  code[i] = Alphabet[(int)(value % 62)];
+                  value /= 62;
+              }
+
+              return new string(code);
+          }
+
+          public static long Decode(string code)
+          {
+              if (code.Length != Length)
+              {
+                  throw new FormatException($"Kod {Length} karakter olmalı.");
+              }
+
+              long value = 0;
+              foreach (var c in code)
+              {
+                  var digit = Alphabet.IndexOf(c);
+                  if (digit < 0) throw new FormatException($"Geçersiz karakter: {c}");
+                  value = value * 62 + digit;
+              }
+
+              return value;
+          }
+
+          public static long Scramble(long id) =>
+              (long)(((UInt128)(ulong)id * Multiplier + Offset) % (ulong)Space);
+
+          public static long Unscramble(long value)
+          {
+              var shifted = (value - Offset % Space + Space) % Space;
+              return (long)((UInt128)(ulong)shifted * (ulong)Inverse % (ulong)Space);
+          }
+
+          private static long ModInverse(long a, long m)
+          {
+              // Genişletilmiş Öklid: a·x ≡ 1 (mod m)
+              long oldR = a, r = m, oldS = 1, s = 0;
+              while (r != 0)
+              {
+                  var q = oldR / r;
+                  (oldR, r) = (r, oldR - q * r);
+                  (oldS, s) = (s, oldS - q * s);
+              }
+
+              return (oldS % m + m) % m;
+          }
+      }
+
+      public sealed class CodeGenerator(RangeStore store, int blockSize)
+      {
+          private readonly System.Threading.Lock gate = new();
+          private long next;
+          private long end;   // aralık [next, end)
+
+          public string Next()
+          {
+              long id;
+              lock (gate)
+              {
+                  if (next == end)
+                  {
+                      next = store.ReserveBlock(blockSize);   // koordinasyon yalnızca aralık bitince
+                      end = next + blockSize;
+                  }
+
+                  id = next++;
+              }
+
+              return ShortCode.Encode(ShortCode.Scramble(id));
+          }
+      }
+    setup: |
+      /// <summary>Paylaşılan kimlik aralığı deposu (gerçekte veritabanı ya da ZooKeeper).</summary>
+      public sealed class RangeStore
+      {
+          private long next = 1;
+          private int calls;
+
+          public int Calls => System.Threading.Volatile.Read(ref calls);
+
+          public long ReserveBlock(int size)
+          {
+              System.Threading.Interlocked.Increment(ref calls);
+              return System.Threading.Interlocked.Add(ref next, size) - size;
+          }
+      }
+    checks:
+      - name: Base62 kodlama ve çözme
+        test: |
+          ShortCode.Encode(0) == "0000000" && ShortCode.Encode(61) == "000000Z" && ShortCode.Encode(62) == "0000010"
+              && ShortCode.Encode(ShortCode.Space - 1) == "ZZZZZZZ" && ShortCode.Decode("ZZZZZZZ") == ShortCode.Space - 1
+              && ShortCode.Decode("00000aZ") == 10 * 62 + 61
+      - name: Geçersiz değer ve kod reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              foreach (var bad in new[] { -1L, ShortCode.Space })
+              {
+                  try { ShortCode.Encode(bad); return false; } catch (ArgumentOutOfRangeException) { }
+              }
+
+              foreach (var bad in new[] { "abc", "abc-def", "00000000" })
+              {
+                  try { ShortCode.Decode(bad); return false; } catch (FormatException) { }
+              }
+
+              return true;
+          })()
+      - name: Karıştırma birebir ve tersinir, ardışık kodlar benzemiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ids = Enumerable.Range(0, 10_000).Select(i => (long)i).Concat(new[] { ShortCode.Space - 1, 3_000_000_000_000L }).ToList();
+              var scrambled = ids.Select(ShortCode.Scramble).ToList();
+              return scrambled.All(s => s >= 0 && s < ShortCode.Space)
+                  && scrambled.Distinct().Count() == ids.Count
+                  && ids.Zip(scrambled).All(p => ShortCode.Unscramble(p.Second) == p.First)
+                  && Enumerable.Range(0, 1_000).All(i => Math.Abs(ShortCode.Scramble(i + 1) - ShortCode.Scramble(i)) > 1_000_000)
+                  && ShortCode.Scramble(1) == 2_562_481_826;
+          })()
+      - name: Üreteçler çakışmıyor, depoya yalnızca aralık bitince gidiliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new RangeStore();
+              var generators = Enumerable.Range(0, 3).Select(_ => new CodeGenerator(store, 1_000)).ToList();
+              var codes = generators.SelectMany(g => Enumerable.Range(0, 2_500).Select(_ => g.Next())).ToList();
+              return codes.Count == 7_500 && codes.Distinct().Count() == 7_500 && codes.All(c => c.Length == 7) && store.Calls == 9;
+          })()
+      - name: Üreteç iş parçacığı güvenli
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new RangeStore();
+              var generator = new CodeGenerator(store, 100);
+              var codes = new System.Collections.Concurrent.ConcurrentBag<string>();
+              Parallel.For(0, 20_000, _ => codes.Add(generator.Next()));
+              return codes.Distinct().Count() == 20_000 && store.Calls == 200;
+          })()
+      - name: Çıktı 0000010 62
+        output: '0000010 62'
+    hints:
+      - '`Encode`''da 7 elemanlı bir karakter dizisini sağdan sola doldur: her adımda `value % 62` karakteri, sonra `value /= 62`. `Decode`''da soldan sağa `value = value * 62 + basamak`; bilinmeyen karakterde `FormatException`.'
+      - 'Çarpımı `(UInt128)(ulong)id * Multiplier` ile yap. Ters için genişletilmiş Öklid algoritmasıyla `Multiplier · x ≡ 1 (mod Space)` denklemini çöz; `Unscramble(v) = ((v − Offset) mod Space) · x mod Space`. Üreteçte `next` ve `end` alanlarını bir `lock` içinde güncelle.'
+
+  - section: 7. Derinleşme
+    type: choice
+    title: Yönlendirme yolunda tıklama kaydı
+    question: |
+      Analitik için her yönlendirmede `INSERT INTO clicks (...)` eşzamanlı olarak çalıştırılıyor ve ardından `302` dönülüyor. Bir kampanya sırasında analitik veritabanı yavaşlıyor ve yönlendirmelerin p99'u 40 ms'den 3 saniyeye çıkıyor. Doğru tasarım hangisi?
+    options:
+      - Analitik veritabanını daha büyük bir makineye taşımak.
+      - 'Tıklamayı kritik yoldan çıkarmak: yönlendirme servisi küçük bir olayı kuyruğa (ya da yerel bir tampona) bırakıp hemen yönlendirir; ayrı bir tüketici olayları toplu olarak işler. Kuyruk erişilemezse yönlendirme yine çalışır; birkaç tıklamanın kaybı kabul edilebilir.'
+      - Tıklamayı yönlendirmeden sonra aynı istek içinde, `302` gönderildikten sonra yazmak; kullanıcı beklemez.
+      - Analitiği kaldırıp `301` ile tarayıcı önbelleğine güvenmek.
+    answer: 2
+    why: |
+      Yönlendirme servisin varlık sebebidir; onun gecikmesini ve erişilebilirliğini kritik olmayan bir işe (analitik) bağlamak, analitikteki her sorunu kullanıcıya taşır. Kuyruk iki sistemi ayırır: üretici yalnızca küçük bir olay bırakır, tüketici kendi hızında ve toplu yazar. Sistem kuyruk erişilemezken de çalışmaya devam etmeli; bu yüzden olay bırakma kısa zaman aşımlı ve hatayı yutan bir işlem olur. Yanıttan sonra aynı sunucuda yazmak, iş parçacığını ve bağlantıyı yine meşgul eder; veritabanı yavaşladığında sunucuyu tıkar.
+
+  - section: 5. Kısa kodu nasıl üretmeli
+    type: choice
+    title: Aynı özel takma adı iki kişi istiyor
+    question: |
+      Özel takma ad özelliği şöyle yazılmış: `SELECT 1 FROM links WHERE code = @alias` boş dönerse `INSERT INTO links (code, long_url) VALUES (@alias, @url)`. Bir kampanya günü aynı takma adı iki kullanıcı aynı anda istedi ve ikisi de "başarılı" yanıtı aldı. Doğru düzeltme hangisi?
+    options:
+      - SELECT ile INSERT arasına kısa bir bekleme koymak.
+      - 'Kontrolü veritabanının benzersizlik kısıtına bırakmak: `code` birincil anahtar (ya da `UNIQUE`) olur, doğrudan `INSERT` yapılır; benzersizlik ihlali alan istek "bu ad alınmış" (`409 Conflict`) yanıtı döner. Ön SELECT yalnızca kullanıcıya erken bilgi vermek içindir, karar kısıttadır.'
+      - Takma adları önce Redis'te tutup gece veritabanına aktarmak.
+      - Takma ad isteklerini tek bir uygulama sunucusuna yönlendirip orada `lock` kullanmak.
+    answer: 2
+    why: |
+      "Var mı diye bak, yoksa ekle" iki ayrı işlemdir; arasındaki pencerede başka bir istek aynı kararı verir. Benzersizlik kısıtı denetimi ve yazmayı veritabanı içinde atomik yapar: iki INSERT'ten yalnızca biri başarılı olur. Bu, sistem gerçekten büyüdüğünde de çalışır (parçalı bir depoda koşullu yazma ile). Bekleme koymak yarışı yalnızca seyrekleştirir; tek sunucuya yönlendirmek tek hata noktası ve darboğaz yaratır; gece aktarımı ise çakışmayı kullanıcıya "başarılı" dendikten sonra fark eder.

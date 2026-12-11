@@ -1,0 +1,257 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 6. Sıralama ve teslim garantileri
+    title: Sıra numarası, idempotent gönderim ve istemci eşitlemesi
+    language: csharp
+    instructions: |
+      Sohbetin teslim modelini iki uçta kur: **en az bir kez teslim + istemcide tekilleştirme**.
+
+      **Sunucu: `MessageLog`**
+      - `Send(chatId, clientMsgId, from, text)`: mesaja sohbet başına 1'den başlayan, artan bir **sıra numarası** (`Seq`) verir, saklar ve döner. Ağ kopunca istemci aynı mesajı yeniden gönderebilir: aynı `(chatId, clientMsgId)` ikinci kez gelirse yeni numara verilmez, **ilk kaydedilen** mesaj döner.
+      - `Since(chatId, afterSeq, limit)`: o sohbette `afterSeq`'ten büyük numaralı mesajlardan en fazla `limit` tanesi, artan sırayla.
+      - Birden çok iş parçacığından çağrılabilir; numaralarda boşluk ya da tekrar olmamalı.
+
+      **İstemci: `ChatSync(lastSeq)`** (bir cihazdaki bir sohbet)
+      - `AckUpTo`: kesintisiz alınmış en büyük numara (başlangıçta `lastSeq`). Sunucuya `ack` ve yeniden bağlanırken "bundan sonrasını ver" olarak bu gönderilir.
+      - `Receive(message)`: mesajı **ekrana verilebilecek** hâle gelen mesajlarla birlikte, sırayla döner.
+        - Sıradaki numaraysa (`AckUpTo + 1`) o ve arkasında tamponda bekleyen ardışık mesajlar döner.
+        - Daha ileriki bir numaraysa tamponda bekletilir ve boş liste döner.
+        - `AckUpTo`'dan küçük ya da eşit, ya da zaten tamponda olan numara **tekrardır**: yok sayılır, boş liste döner.
+      - `Gaps()`: `AckUpTo` ile tampondaki en büyük numara arasındaki eksik aralıklar, `(From, To)` olarak artan sırada. İstemci bu aralıkları sunucudan ister.
+    starter: |
+      var log = new MessageLog();
+      log.Send("ch-91", "c-1", "ayşe", "Merhaba");
+      log.Send("ch-91", "c-2", "bora", "Selam");
+      log.Send("ch-91", "c-1", "ayşe", "Merhaba");   // ağ koptu, yeniden gönderildi
+      var client = new ChatSync(0);
+      var shown = log.Since("ch-91", 0, 10).SelectMany(client.Receive).Select(m => m.Seq);
+      Console.WriteLine($"{string.Join(",", shown)} {client.AckUpTo}");
+
+      public sealed record ChatMessage(string ChatId, long Seq, string From, string Text);
+
+      public sealed class MessageLog
+      {
+          private readonly List<ChatMessage> messages = [];
+
+          public ChatMessage Send(string chatId, string clientMsgId, string from, string text)
+          {
+              var message = new ChatMessage(chatId, messages.Count + 1, from, text);
+              messages.Add(message);
+              return message;
+          }
+
+          public IReadOnlyList<ChatMessage> Since(string chatId, long afterSeq, int limit) =>
+              messages.Where(m => m.ChatId == chatId && m.Seq > afterSeq).Take(limit).ToList();
+      }
+
+      public sealed class ChatSync(long lastSeq)
+      {
+          public long AckUpTo { get; private set; } = lastSeq;
+
+          public IReadOnlyList<ChatMessage> Receive(ChatMessage message)
+          {
+              AckUpTo = Math.Max(AckUpTo, message.Seq);
+              return [message];
+          }
+
+          public IReadOnlyList<(long From, long To)> Gaps() => [];
+      }
+    solution: |
+      var log = new MessageLog();
+      log.Send("ch-91", "c-1", "ayşe", "Merhaba");
+      log.Send("ch-91", "c-2", "bora", "Selam");
+      log.Send("ch-91", "c-1", "ayşe", "Merhaba");   // ağ koptu, yeniden gönderildi
+      var client = new ChatSync(0);
+      var shown = log.Since("ch-91", 0, 10).SelectMany(client.Receive).Select(m => m.Seq);
+      Console.WriteLine($"{string.Join(",", shown)} {client.AckUpTo}");
+
+      public sealed record ChatMessage(string ChatId, long Seq, string From, string Text);
+
+      public sealed class MessageLog
+      {
+          private readonly Dictionary<string, List<ChatMessage>> chats = [];   // indeks = seq - 1
+          private readonly Dictionary<(string ChatId, string ClientMsgId), ChatMessage> byClientId = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public ChatMessage Send(string chatId, string clientMsgId, string from, string text)
+          {
+              lock (gate)
+              {
+                  if (byClientId.TryGetValue((chatId, clientMsgId), out var existing))
+                  {
+                      return existing;   // yeniden gönderim: aynı mesaj, aynı numara
+                  }
+
+                  if (!chats.TryGetValue(chatId, out var log))
+                  {
+                      log = [];
+                      chats[chatId] = log;
+                  }
+
+                  var message = new ChatMessage(chatId, log.Count + 1, from, text);
+                  log.Add(message);
+                  byClientId[(chatId, clientMsgId)] = message;
+                  return message;
+              }
+          }
+
+          public IReadOnlyList<ChatMessage> Since(string chatId, long afterSeq, int limit)
+          {
+              lock (gate)
+              {
+                  if (!chats.TryGetValue(chatId, out var log) || afterSeq >= log.Count)
+                  {
+                      return [];
+                  }
+
+                  var start = (int)Math.Max(0, afterSeq);
+                  return log.GetRange(start, Math.Min(limit, log.Count - start));
+              }
+          }
+      }
+
+      public sealed class ChatSync(long lastSeq)
+      {
+          private readonly SortedDictionary<long, ChatMessage> pending = [];
+
+          public long AckUpTo { get; private set; } = lastSeq;
+
+          public IReadOnlyList<ChatMessage> Receive(ChatMessage message)
+          {
+              if (message.Seq <= AckUpTo || pending.ContainsKey(message.Seq))
+              {
+                  return [];   // tekrar
+              }
+
+              pending[message.Seq] = message;
+              var ready = new List<ChatMessage>();
+              while (pending.Remove(AckUpTo + 1, out var next))
+              {
+                  ready.Add(next);
+                  AckUpTo++;
+              }
+
+              return ready;
+          }
+
+          public IReadOnlyList<(long From, long To)> Gaps()
+          {
+              var gaps = new List<(long From, long To)>();
+              var expected = AckUpTo + 1;
+              foreach (var seq in pending.Keys)
+              {
+                  if (seq > expected) gaps.Add((expected, seq - 1));
+                  expected = seq + 1;
+              }
+
+              return gaps;
+          }
+      }
+    setup: |
+      public static class Msg
+      {
+          public static ChatMessage At(long seq) => new("ch", seq, "ayşe", $"m{seq}");
+
+          public static long[] Seqs(IEnumerable<ChatMessage> messages) => messages.Select(m => m.Seq).ToArray();
+      }
+    checks:
+      - name: Sunucu sohbet başına numara veriyor, yeniden gönderimi tekilleştiriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new MessageLog();
+              var a = log.Send("ch1", "c1", "ayşe", "ilk");
+              var b = log.Send("ch1", "c2", "bora", "ikinci");
+              var again = log.Send("ch1", "c1", "ayşe", "değişmiş metin");
+              var other = log.Send("ch2", "c1", "ayşe", "başka sohbet");
+              return a.Seq == 1 && b.Seq == 2 && again == a && other.Seq == 1
+                  && Msg.Seqs(log.Since("ch1", 0, 10)).SequenceEqual(new long[] { 1, 2 })
+                  && log.Since("ch1", 1, 10).Single().Text == "ikinci" && log.Since("yok", 0, 10).Count == 0;
+          })()
+      - name: Since sınır ve başlangıç noktasına uyuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new MessageLog();
+              for (var i = 0; i < 30; i++) log.Send("ch", $"c{i}", "ayşe", $"m{i}");
+              return Msg.Seqs(log.Since("ch", 10, 5)).SequenceEqual(new long[] { 11, 12, 13, 14, 15 })
+                  && Msg.Seqs(log.Since("ch", 28, 50)).SequenceEqual(new long[] { 29, 30 })
+                  && log.Since("ch", 30, 10).Count == 0;
+          })()
+      - name: İstemci sırayla gösteriyor ve tekrarları atıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var client = new ChatSync(0);
+              var first = client.Receive(Msg.At(1));
+              var second = client.Receive(Msg.At(2));
+              var duplicate = client.Receive(Msg.At(2));
+              var old = client.Receive(Msg.At(1));
+              return Msg.Seqs(first).SequenceEqual(new long[] { 1 }) && Msg.Seqs(second).SequenceEqual(new long[] { 2 })
+                  && duplicate.Count == 0 && old.Count == 0 && client.AckUpTo == 2;
+          })()
+      - name: Sırasız gelenler tamponlanıyor, boşluklar bildiriliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var client = new ChatSync(0);
+              var r1 = client.Receive(Msg.At(1));
+              var r3 = client.Receive(Msg.At(3));
+              client.Receive(Msg.At(5));
+              client.Receive(Msg.At(6));
+              var buffered = client.Receive(Msg.At(6));
+              var gaps = client.Gaps();
+              var r2 = client.Receive(Msg.At(2));
+              var r4 = client.Receive(Msg.At(4));
+              return r1.Count == 1 && r3.Count == 0 && buffered.Count == 0
+                  && gaps.SequenceEqual(new[] { (2L, 2L), (4L, 4L) })
+                  && Msg.Seqs(r2).SequenceEqual(new long[] { 2, 3 }) && Msg.Seqs(r4).SequenceEqual(new long[] { 4, 5, 6 })
+                  && client.AckUpTo == 6 && client.Gaps().Count == 0;
+          })()
+      - name: Eşzamanlı gönderim ve yeniden bağlanınca eşitleme
+        test: |
+          new Func<bool>(() =>
+          {
+              var log = new MessageLog();
+              Parallel.For(0, 200, i => log.Send("ch", $"c{i % 50}", "ayşe", $"m{i % 50}"));
+              var client = new ChatSync(0);
+              foreach (var message in log.Since("ch", 0, 20)) client.Receive(message);
+              var resumedFrom = client.AckUpTo;
+              foreach (var message in log.Since("ch", client.AckUpTo, 100)) client.Receive(message);
+              var all = log.Since("ch", 0, 1_000);
+              return all.Count == 50 && Msg.Seqs(all).SequenceEqual(Enumerable.Range(1, 50).Select(i => (long)i))
+                  && all.Select(m => m.Text).Distinct().Count() == 50 && resumedFrom == 20 && client.AckUpTo == 50;
+          })()
+      - name: Çıktı 1,2 2
+        output: '1,2 2'
+    hints:
+      - 'Sunucuda sohbet başına bir liste (indeks = `Seq − 1`) ve `(chatId, clientMsgId) → mesaj` sözlüğü tut; ikisini aynı `lock` altında güncelle. Yeniden gönderimde sözlükteki mesajı olduğu gibi döndür.'
+      - 'İstemcide bekleyenleri `SortedDictionary<long, ChatMessage>` içinde tut. Yeni mesajı ekledikten sonra `pending.Remove(AckUpTo + 1, out var next)` başarılı oldukça mesajı listeye ekle ve `AckUpTo`''yu artır. Boşluklar için beklenen numarayı `AckUpTo + 1`''den başlatıp tampondaki anahtarları sırayla dolaş.'
+
+  - section: 7. Mesaj deposu
+    type: choice
+    title: Bölüm anahtarındaki "bucket"
+    question: |
+      Mesaj tablosunun birincil anahtarı `PRIMARY KEY ((chat_id), seq)` olarak tasarlandı. Bir yıl sonra bazı çok kalabalık grup sohbetlerinde okuma ve onarım (repair) işlemleri çok yavaşladı, bir düğümün diski diğerlerinden çok daha dolu. Sebep ve düzeltme hangisi?
+    options:
+      - Cassandra bu ölçek için uygun değil; ilişkisel veritabanına geçilmeli.
+      - '`seq` sütununa ikincil indeks eklemek.'
+      - 'Bir sohbetin bütün geçmişi tek bir bölümde (partition) sınırsız büyüyor; dev bölümler tek düğüm takımına yük bindiriyor ve sıkıştırma, onarım gibi işlemleri yavaşlatıyor. Bölüm anahtarına bir zaman ya da sıra aralığı (`bucket`: ör. ay ya da her 10 000 mesaj) eklenir: `PRIMARY KEY ((chat_id, bucket), seq)`. "Son 50 mesaj" yine tek bölümden okunur; eski mesajlar önceki bölümlerden sayfalanır.'
+      - Sohbet başına mesaj sayısını sınırlamak ve eskileri silmek.
+    answer: 3
+    why: |
+      Geniş sütunlu depolarda bölüm, dağıtımın ve birçok iç işlemin birimidir. Sınırsız büyüyen bir bölüm hem sıcak noktadır hem de sıkıştırma, onarım ve okuma sırasında belleği ve diski zorlar. Bölüm anahtarına bir aralık eklemek, bölümleri sınırlı boyutta tutar ama erişim desenini bozmaz: en sık okunan son mesajlar en yeni bölümdedir. Discord'un mesaj deposu da `(channel_id, bucket)` ile aynı yöntemi kullanır. İkincil indeks bölüm boyutunu değiştirmez; mesaj silmek ise bir ürün gereksinimini çiğner.
+
+  - section: 9. Çevrimiçi durumu (presence)
+    type: choice
+    title: Çevrimiçi durumunu herkese yaymak
+    question: |
+      Her kullanıcının ortalama 400, bazılarının 20 000 kişisi var. Tasarımda her bağlanma ve kopma olayı, kullanıcının **bütün** kişilerine anında itiliyor. Metroda bağlantısı sık kopan kullanıcılar yüzünden presence trafiği mesaj trafiğini geçti. Hangi değişiklikler doğru?
+    options:
+      - Presence'ı tamamen kaldırmak.
+      - Kalp atışı aralığını 30 saniyeden 1 saniyeye düşürmek.
+      - 'Durum değişikliğini yalnızca o an sohbet ekranı açık olan ya da listeyi görüntüleyen kişilere itmek, diğerlerinin ekranı açınca çekmesini sağlamak; ayrıca "çevrimdışı" bilgisini birkaç saniye geciktirip kısa kopmalarda hiç yayınlamamak (titreme önleme).'
+      - Presence bilgisini mesaj deposuna yazıp her mesajla birlikte göndermek.
+    answer: 3
+    why: |
+      Durumu bütün kişilere itmek, kullanıcı başına bağlantı sayısı × kişi sayısı kadar olay üretir ve bu olayların büyük kısmını kimse görmez. Görüntüleyenlere itip diğerlerinin çekmesi, işi gerçek ilgi kadar yapar. Kısa kopmalar için gecikmeli yayın, "çevrimiçi ↔ çevrimdışı" titremesini ve onun ürettiği gereksiz olayları ortadan kaldırır. Kalp atışını sıklaştırmak yükü artırır; presence'ı kaldırmak bir ürün kararıdır, mühendislik çözümü değildir.

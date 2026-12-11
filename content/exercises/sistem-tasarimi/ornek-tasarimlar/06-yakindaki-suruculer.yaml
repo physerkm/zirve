@@ -1,0 +1,287 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 6. Eşleştirme ve çifte atamanın önlenmesi
+    title: Süreli tekliflerle sürücü eşleştirme
+    language: csharp
+    instructions: |
+      Eşleştirme servisinin çekirdeğini yaz: bir sürücüye aynı anda yalnızca bir teklif gider, teklif süreyle düşer ve süreç sıradaki adaya geçer. Saat `TimeProvider` ile okunur. `Dispatcher(offerTimeout, time)`:
+
+      - Sürücü durumları: **boşta**, **teklif bekliyor**, **yolculukta**. `SetAvailable(driverId)` sürücüyü boşta yapar; hiç bildirilmemiş sürücü boşta sayılmaz.
+      - `Request(rideId, candidates)`: adaylar `(DriverId, Eta)` çiftleridir. Mesafeye değil **tahmini varış süresine** göre artan sırada (eşitlikte sürücü kimliğine göre ordinal) denenir. Yolculuk `Matching` durumunda başlar ve ilk **boştaki** adaya teklif yapılır; sürücü "teklif bekliyor" olur, teklif `şimdi + offerTimeout` anında düşer. Teklif ya da (aday kalmadıysa) `null` döner. Aynı `rideId` ikinci kez istenirse `ArgumentException`.
+      - Aday listesi bir kez tüketilir: denenen ya da o an boşta olmadığı için atlanan aday yeniden denenmez. Hiç aday kalmazsa yolculuk `NoDriver` olur.
+      - `Accept(rideId, driverId)`: yalnızca yolculuğun **güncel** teklifi bu sürücüye ise ve süresi dolmadıysa (`şimdi < ExpiresAt`) başarılıdır: yolculuk `Assigned`, sürücü yolculukta, `true`. Diğer her durumda `false` (409).
+      - `Decline(rideId, driverId)`: güncel teklif bu sürücüyeyse sürücüyü boşta yapar, sıradaki adaya geçer ve `true` döner; değilse `false`.
+      - `Tick()`: süresi dolmuş (`şimdi ≥ ExpiresAt`) her teklifte sürücüyü serbest bırakır ve sıradaki adaya geçer.
+      - `Status(rideId)` ve `CurrentOffer(rideId)` (yoksa `null`).
+    starter: |
+      var time = new ManualTime();
+      var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), time);
+      foreach (var driver in new[] { "d1", "d2" }) dispatcher.SetAvailable(driver);
+      var first = dispatcher.Request("r1", [("d1", TimeSpan.FromMinutes(6)), ("d2", TimeSpan.FromMinutes(3))]);
+      var second = dispatcher.Request("r2", [("d2", TimeSpan.FromMinutes(1)), ("d1", TimeSpan.FromMinutes(2))]);
+      Console.WriteLine($"{first?.DriverId} {second?.DriverId} {dispatcher.Accept("r1", first!.DriverId)} {dispatcher.Status("r1")}");
+
+      public enum RideStatus { Matching, Assigned, NoDriver }
+      public sealed record Offer(string RideId, string DriverId, DateTimeOffset ExpiresAt);
+
+      public sealed class Dispatcher(TimeSpan offerTimeout, TimeProvider time)
+      {
+          private readonly HashSet<string> drivers = [];
+          private readonly Dictionary<string, Offer> offers = [];
+
+          public void SetAvailable(string driverId) => drivers.Add(driverId);
+
+          public Offer? Request(string rideId, IEnumerable<(string DriverId, TimeSpan Eta)> candidates)
+          {
+              var offer = new Offer(rideId, candidates.First().DriverId, time.GetUtcNow() + offerTimeout);
+              offers[rideId] = offer;
+              return offer;
+          }
+
+          public bool Accept(string rideId, string driverId) => offers.ContainsKey(rideId);
+
+          public bool Decline(string rideId, string driverId) => offers.Remove(rideId);
+
+          public void Tick()
+          {
+          }
+
+          public RideStatus Status(string rideId) => offers.ContainsKey(rideId) ? RideStatus.Assigned : RideStatus.NoDriver;
+
+          public Offer? CurrentOffer(string rideId) => offers.GetValueOrDefault(rideId);
+      }
+    solution: |
+      var time = new ManualTime();
+      var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), time);
+      foreach (var driver in new[] { "d1", "d2" }) dispatcher.SetAvailable(driver);
+      var first = dispatcher.Request("r1", [("d1", TimeSpan.FromMinutes(6)), ("d2", TimeSpan.FromMinutes(3))]);
+      var second = dispatcher.Request("r2", [("d2", TimeSpan.FromMinutes(1)), ("d1", TimeSpan.FromMinutes(2))]);
+      Console.WriteLine($"{first?.DriverId} {second?.DriverId} {dispatcher.Accept("r1", first!.DriverId)} {dispatcher.Status("r1")}");
+
+      public enum RideStatus { Matching, Assigned, NoDriver }
+      public sealed record Offer(string RideId, string DriverId, DateTimeOffset ExpiresAt);
+
+      public sealed class Dispatcher(TimeSpan offerTimeout, TimeProvider time)
+      {
+          private enum DriverState { Available, Offered, OnTrip }
+
+          private sealed class Ride(Queue<string> candidates)
+          {
+              public Queue<string> Candidates { get; } = candidates;
+              public RideStatus Status { get; set; } = RideStatus.Matching;
+              public Offer? Offer { get; set; }
+          }
+
+          private readonly Dictionary<string, DriverState> drivers = [];
+          private readonly Dictionary<string, Ride> rides = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public void SetAvailable(string driverId)
+          {
+              lock (gate) drivers[driverId] = DriverState.Available;
+          }
+
+          public Offer? Request(string rideId, IEnumerable<(string DriverId, TimeSpan Eta)> candidates)
+          {
+              lock (gate)
+              {
+                  if (rides.ContainsKey(rideId))
+                  {
+                      throw new ArgumentException($"Yolculuk zaten var: {rideId}", nameof(rideId));
+                  }
+
+                  // Mesafe değil varış süresi: nehrin karşısındaki yakın sürücü uzak olabilir.
+                  var ordered = candidates
+                      .OrderBy(c => c.Eta)
+                      .ThenBy(c => c.DriverId, StringComparer.Ordinal)
+                      .Select(c => c.DriverId);
+                  var ride = new Ride(new Queue<string>(ordered));
+                  rides[rideId] = ride;
+                  return OfferNext(rideId, ride);
+              }
+          }
+
+          public bool Accept(string rideId, string driverId)
+          {
+              lock (gate)
+              {
+                  if (!rides.TryGetValue(rideId, out var ride) || !IsCurrentOffer(ride, driverId)
+                      || time.GetUtcNow() >= ride.Offer!.ExpiresAt)
+                  {
+                      return false;
+                  }
+
+                  ride.Status = RideStatus.Assigned;
+                  drivers[driverId] = DriverState.OnTrip;
+                  return true;
+              }
+          }
+
+          public bool Decline(string rideId, string driverId)
+          {
+              lock (gate)
+              {
+                  if (!rides.TryGetValue(rideId, out var ride) || !IsCurrentOffer(ride, driverId))
+                  {
+                      return false;
+                  }
+
+                  drivers[driverId] = DriverState.Available;
+                  OfferNext(rideId, ride);
+                  return true;
+              }
+          }
+
+          public void Tick()
+          {
+              lock (gate)
+              {
+                  var now = time.GetUtcNow();
+                  foreach (var (rideId, ride) in rides)
+                  {
+                      if (ride.Status == RideStatus.Matching && ride.Offer is { } offer && now >= offer.ExpiresAt)
+                      {
+                          drivers[offer.DriverId] = DriverState.Available;   // kilit süreyle düşer
+                          OfferNext(rideId, ride);
+                      }
+                  }
+              }
+          }
+
+          public RideStatus Status(string rideId)
+          {
+              lock (gate) return rides[rideId].Status;
+          }
+
+          public Offer? CurrentOffer(string rideId)
+          {
+              lock (gate) return rides.TryGetValue(rideId, out var ride) && ride.Status == RideStatus.Matching ? ride.Offer : null;
+          }
+
+          private static bool IsCurrentOffer(Ride ride, string driverId) =>
+              ride.Status == RideStatus.Matching && ride.Offer?.DriverId == driverId;
+
+          private Offer? OfferNext(string rideId, Ride ride)
+          {
+              while (ride.Candidates.TryDequeue(out var driverId))
+              {
+                  if (drivers.GetValueOrDefault(driverId, DriverState.OnTrip) != DriverState.Available)
+                  {
+                      continue;   // bilinmeyen, başka teklifte ya da yolculukta
+                  }
+
+                  drivers[driverId] = DriverState.Offered;   // aynı sürücüye ikinci teklif gidemez
+                  ride.Offer = new Offer(rideId, driverId, time.GetUtcNow() + offerTimeout);
+                  return ride.Offer;
+              }
+
+              ride.Offer = null;
+              ride.Status = RideStatus.NoDriver;
+              return null;
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 18, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Eta
+      {
+          public static TimeSpan Min(double minutes) => TimeSpan.FromMinutes(minutes);
+      }
+    checks:
+      - name: Varış süresine göre sıralanıyor, uygun olmayan sürücü atlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), new ManualTime());
+              foreach (var d in new[] { "d1", "d2", "d3" }) dispatcher.SetAvailable(d);
+              var r1 = dispatcher.Request("r1", [("d1", Eta.Min(5)), ("d2", Eta.Min(2)), ("d9", Eta.Min(1))]);
+              var r2 = dispatcher.Request("r2", [("d2", Eta.Min(1)), ("d3", Eta.Min(4))]);
+              return r1!.DriverId == "d2" && r2!.DriverId == "d3" && dispatcher.Status("r1") == RideStatus.Matching;
+          })()
+      - name: Yalnızca güncel teklif bir kez kabul edilebiliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), new ManualTime());
+              foreach (var d in new[] { "d1", "d2" }) dispatcher.SetAvailable(d);
+              dispatcher.Request("r1", [("d1", Eta.Min(2)), ("d2", Eta.Min(3))]);
+              var wrongDriver = dispatcher.Accept("r1", "d2");
+              var accepted = dispatcher.Accept("r1", "d1");
+              var again = dispatcher.Accept("r1", "d1");
+              var next = dispatcher.Request("r2", [("d1", Eta.Min(1)), ("d2", Eta.Min(9))]);
+              return !wrongDriver && accepted && !again && dispatcher.Status("r1") == RideStatus.Assigned
+                  && dispatcher.CurrentOffer("r1") is null && next!.DriverId == "d2";
+          })()
+      - name: Süresi dolan teklif düşüyor, sürücü serbest kalıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), time);
+              foreach (var d in new[] { "d1", "d2" }) dispatcher.SetAvailable(d);
+              var offer = dispatcher.Request("r1", [("d1", Eta.Min(2)), ("d2", Eta.Min(3))]);
+              time.Advance(TimeSpan.FromSeconds(15));
+              var lateAccept = dispatcher.Accept("r1", "d1");
+              dispatcher.Tick();
+              var moved = dispatcher.CurrentOffer("r1");
+              var other = dispatcher.Request("r2", [("d1", Eta.Min(4))]);
+              return offer!.ExpiresAt == new DateTimeOffset(2030, 1, 1, 18, 0, 15, TimeSpan.Zero) && !lateAccept
+                  && moved!.DriverId == "d2" && other!.DriverId == "d1" && dispatcher.Accept("r1", "d2");
+          })()
+      - name: Ret sıradakine geçiyor, adaylar bitince NoDriver
+        test: |
+          new Func<bool>(() =>
+          {
+              var dispatcher = new Dispatcher(TimeSpan.FromSeconds(15), new ManualTime());
+              foreach (var d in new[] { "d1", "d2" }) dispatcher.SetAvailable(d);
+              dispatcher.Request("r1", [("d1", Eta.Min(2)), ("d2", Eta.Min(2))]);
+              var wrong = dispatcher.Decline("r1", "d2");
+              var first = dispatcher.Decline("r1", "d1");
+              var afterFirst = dispatcher.CurrentOffer("r1")!.DriverId;
+              var second = dispatcher.Decline("r1", "d2");
+              var duplicate = false;
+              try { dispatcher.Request("r1", [("d1", Eta.Min(1))]); } catch (ArgumentException) { duplicate = true; }
+              var reuse = dispatcher.Request("r3", [("d1", Eta.Min(1))]);
+              return !wrong && first && afterFirst == "d2" && second && dispatcher.Status("r1") == RideStatus.NoDriver
+                  && dispatcher.CurrentOffer("r1") is null && duplicate && reuse!.DriverId == "d1";
+          })()
+      - name: Çıktı d2 d1 True Assigned
+        output: 'd2 d1 True Assigned'
+    hints:
+      - 'Sürücü durumlarını bir sözlükte, yolculukları da `(aday kuyruğu, durum, güncel teklif)` olarak tut. Adayları varış süresine göre sıralayıp bir `Queue<string>`''e koy; "sıradakine geç" tek bir yardımcı yöntem olsun: kuyruktan boşta olan ilk sürücüyü bulur, onu "teklif bekliyor" yapar ve teklifi yazar; kimse kalmadıysa `NoDriver`.'
+      - '`Accept` ve `Decline` önce teklifin **güncel** olduğunu doğrulamalı: yolculuk `Matching`, teklif bu sürücüye ve (kabul için) `şimdi < ExpiresAt`. Bütün durum değişikliklerini tek bir `lock` altında yap; gerçek sistemde bu, `SET ... NX PX` ya da bölge başına tek sahibin sıralı işlemesidir.'
+
+  - section: 5. Konum güncellemeleri ve yakındaki sürücüler
+    type: choice
+    title: En yakın sürücü neden yanlış seçim olabilir?
+    question: |
+      Eşleştirme, yolcuya **kuş uçuşu en yakın** boştaki sürücüyü seçiyor. Şikâyetler: "Haritada 400 metre ötede görünen sürücü 25 dakikada geldi." İstanbul'da bu sürücüler çoğunlukla boğazın karşı yakasında. Doğru düzeltme hangisi?
+    options:
+      - Arama yarıçapını 400 metreye indirmek.
+      - 'Adayları yakın hücrelerden (geohash/H3 komşu taraması) toplayıp yol ağı ve canlı trafikle hesaplanan **tahmini varış süresine** göre sıralamak. Mesafe yalnızca aday kümesini daraltmak için kullanılır; seçim, yolcunun bekleyeceği süreye göre yapılır.'
+      - Konum güncellemelerini 4 saniyeden 1 saniyeye düşürmek.
+      - Sürücülerin bulunduğu yakayı formda sormak.
+    answer: 2
+    why: |
+      Kuş uçuşu mesafe, yol ağını, köprüleri, tek yönlü sokakları ve trafiği bilmez. Yolcunun deneyimi ve şehir genelinde verimlilik bekleme süresine bağlıdır. Bu yüzden iki aşamalı bir yaklaşım kullanılır: ucuz coğrafi indeksle (hücre ve komşuları) aday kümesi daraltılır, pahalı ama doğru varış süresi tahmini yalnızca bu küçük kümede hesaplanır. Konum sıklığını artırmak konumun doğruluğunu iyileştirir, ama yanlış sıralama ölçütünü düzeltmez.
+
+  - section: 6. Eşleştirme ve çifte atamanın önlenmesi
+    type: choice
+    title: Eşleştirme servisi çökünce "aranıyor" ekranı
+    question: |
+      Eşleştirme süreci (teklif → 15 sn bekle → sonraki aday) bir servisin belleğinde, zamanlayıcılarla yürütülüyor. Servis bir dağıtım sırasında yeniden başladı; o anda eşleşmekte olan 3 000 yolcu dakikalarca "sürücü aranıyor" ekranında kaldı, bazı sürücüler de "teklif bekliyor" durumunda takılı kaldı. Kalıcı çözüm hangisi?
+    options:
+      - Dağıtımları gece yapmak.
+      - 'Süreci kalıcı bir durum makinesine ya da dayanıklı bir iş akışına bağlamak: her adım (teklif verildi, süre doldu, sonraki aday) kalıcı olarak yazılır ve zamanlayıcılar da kalıcıdır. Servis yeniden başlayınca yarım kalan eşleştirmeler kaldıkları adımdan devam eder; sürücü kilitleri TTL ile kendiliğinden düşer.'
+      - Eşleştirme servisinin örnek sayısını ikiye çıkarmak.
+      - Yolcuya 60 saniye sonra "yeniden deneyin" mesajı göstermek.
+    answer: 2
+    why: |
+      Zaman aşımlı, çok adımlı bir süreç bellekte tutulursa süreç sahibinin ölümü süreci de öldürür ve dış dünyada (yolcu ekranı, sürücü durumu) yarım kalmış izler bırakır. Kalıcı durum makinesi ya da Temporal ve Step Functions gibi dayanıklı iş akışı motorları adımların durumunu ve zamanlayıcıları saklar; herhangi bir örnek kaldığı yerden devam edebilir. TTL'li kilitler, takılı kalmış bir teklifin sürücüyü sonsuza kadar bloke etmesini önleyen ikinci güvencedir. Örnek sayısını artırmak, durumu paylaşmadıkları sürece sorunu çözmez.

@@ -1,0 +1,289 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: '4. Çekirdek sorun: koltuğu ayırtmak'
+    title: Süreli ayırtma ve idempotent ödeme
+    language: csharp
+    instructions: |
+      Önerilen B seçeneğini (durum + süre ile ayırtma) ve ödeme adımını kur. Saat `TimeProvider` ile okunur; ödeme sağlayıcısı (`PaymentGateway`) sağlanır. `TicketOffice(seatIds, holdDuration, payments, time)`:
+
+      - `Reserve(userId, seatIds)`:
+        - İstenen koltuklar boş olamaz, tekrar içeremez ve hepsi salonda olmalı; değilse `ArgumentException`.
+        - Bir koltuk ya `Available` ise ya da `Reserved` olup ayırtma süresi **dolmuşsa** (`şimdi ≥ reservedUntil`) boş sayılır.
+        - **Ya hep ya hiç:** bütün koltuklar boşsa hepsi `şimdi + holdDuration`'a kadar bu ayırtmaya bağlanır ve benzersiz bir ayırtma kimliği döner. Biri bile doluysa hiçbir koltuk değişmez ve `null` döner (409).
+      - `StateOf(seatId)`: süresi dolmuş ayırtma `Available` görünür.
+      - `Checkout(reservationId, idempotencyKey)`:
+        - Bilinmeyen ayırtma → `NotFound`.
+        - Daha önce tamamlanmışsa **aynı sonuç** (aynı bilet kimlikleri) döner; ödeme yeniden alınmaz.
+        - Süresi dolmuşsa → `Expired` (410), ödeme alınmaz.
+        - Aksi halde `payments.Charge(idempotencyKey)` çağrılır, koltuklar `Sold` olur, her koltuk için `bilet-{koltuk}` kimlikli bir bilet üretilir ve `Success` döner.
+      - Birden çok iş parçacığından çağrılabilir: aynı koltuğu aynı anda isteyen 100 kişiden yalnızca biri kazanmalı.
+    starter: |
+      var time = new ManualTime();
+      var office = new TicketOffice(["A1", "A2", "A3"], TimeSpan.FromMinutes(10), new PaymentGateway(), time);
+      var mine = office.Reserve("ayşe", ["A1", "A2"]);
+      var theirs = office.Reserve("bora", ["A2", "A3"]);
+      var result = office.Checkout(mine!, "odeme-1");
+      Console.WriteLine($"{theirs ?? "409"} {result.Status} {string.Join(",", result.TicketIds)} {office.StateOf("A3")}");
+
+      public enum SeatState { Available, Reserved, Sold }
+      public enum CheckoutStatus { Success, Expired, NotFound }
+      public sealed record CheckoutResult(CheckoutStatus Status, IReadOnlyList<string> TicketIds);
+
+      public sealed class TicketOffice(IEnumerable<string> seatIds, TimeSpan holdDuration, PaymentGateway payments, TimeProvider time)
+      {
+          private readonly Dictionary<string, SeatState> seats = seatIds.ToDictionary(s => s, _ => SeatState.Available);
+          private readonly Dictionary<string, IReadOnlyCollection<string>> reservations = [];
+
+          public string? Reserve(string userId, IReadOnlyCollection<string> seatIds)
+          {
+              foreach (var seat in seatIds) seats[seat] = SeatState.Reserved;
+              var id = $"res-{reservations.Count + 1}";
+              reservations[id] = seatIds;
+              return id;
+          }
+
+          public SeatState StateOf(string seatId) => seats[seatId];
+
+          public CheckoutResult Checkout(string reservationId, string idempotencyKey)
+          {
+              payments.Charge(idempotencyKey + Guid.NewGuid());
+              var held = reservations[reservationId];
+              foreach (var seat in held) seats[seat] = SeatState.Sold;
+              return new CheckoutResult(CheckoutStatus.Success, held.Select(s => $"bilet-{s}").ToList());
+          }
+      }
+    solution: |
+      var time = new ManualTime();
+      var office = new TicketOffice(["A1", "A2", "A3"], TimeSpan.FromMinutes(10), new PaymentGateway(), time);
+      var mine = office.Reserve("ayşe", ["A1", "A2"]);
+      var theirs = office.Reserve("bora", ["A2", "A3"]);
+      var result = office.Checkout(mine!, "odeme-1");
+      Console.WriteLine($"{theirs ?? "409"} {result.Status} {string.Join(",", result.TicketIds)} {office.StateOf("A3")}");
+
+      public enum SeatState { Available, Reserved, Sold }
+      public enum CheckoutStatus { Success, Expired, NotFound }
+      public sealed record CheckoutResult(CheckoutStatus Status, IReadOnlyList<string> TicketIds);
+
+      public sealed class TicketOffice(IEnumerable<string> seatIds, TimeSpan holdDuration, PaymentGateway payments, TimeProvider time)
+      {
+          private sealed class Seat
+          {
+              public SeatState State { get; set; } = SeatState.Available;
+              public string? ReservationId { get; set; }
+              public DateTimeOffset ReservedUntil { get; set; }
+          }
+
+          private sealed record Reservation(string UserId, string[] SeatIds, DateTimeOffset ExpiresAt);
+
+          private readonly Dictionary<string, Seat> seats = seatIds.ToDictionary(s => s, _ => new Seat());
+          private readonly Dictionary<string, Reservation> reservations = [];
+          private readonly Dictionary<string, CheckoutResult> completed = [];
+          private readonly System.Threading.Lock gate = new();
+          private int nextId;
+
+          public string? Reserve(string userId, IReadOnlyCollection<string> seatIds)
+          {
+              var requested = seatIds.ToArray();
+              if (requested.Length == 0 || requested.Distinct().Count() != requested.Length)
+              {
+                  throw new ArgumentException("Koltuk listesi boş ya da tekrarlı.", nameof(seatIds));
+              }
+
+              lock (gate)
+              {
+                  if (requested.FirstOrDefault(id => !seats.ContainsKey(id)) is { } unknown)
+                  {
+                      throw new ArgumentException($"Salonda böyle bir koltuk yok: {unknown}", nameof(seatIds));
+                  }
+
+                  var now = time.GetUtcNow();
+                  if (!requested.All(id => IsFree(seats[id], now)))
+                  {
+                      return null;   // ya hep ya hiç: hiçbir koltuk değişmedi
+                  }
+
+                  var reservationId = $"res-{++nextId}";
+                  var until = now + holdDuration;
+                  foreach (var id in requested)
+                  {
+                      var seat = seats[id];
+                      seat.State = SeatState.Reserved;
+                      seat.ReservationId = reservationId;
+                      seat.ReservedUntil = until;
+                  }
+
+                  reservations[reservationId] = new Reservation(userId, requested, until);
+                  return reservationId;
+              }
+          }
+
+          public SeatState StateOf(string seatId)
+          {
+              lock (gate)
+              {
+                  var seat = seats[seatId];
+                  return IsFree(seat, time.GetUtcNow()) ? SeatState.Available : seat.State;
+              }
+          }
+
+          public CheckoutResult Checkout(string reservationId, string idempotencyKey)
+          {
+              lock (gate)
+              {
+                  if (completed.TryGetValue(reservationId, out var done))
+                  {
+                      return done;   // tekrar basma: aynı sonuç, ikinci ödeme yok
+                  }
+
+                  if (!reservations.TryGetValue(reservationId, out var reservation))
+                  {
+                      return new CheckoutResult(CheckoutStatus.NotFound, []);
+                  }
+
+                  if (time.GetUtcNow() >= reservation.ExpiresAt)
+                  {
+                      return new CheckoutResult(CheckoutStatus.Expired, []);
+                  }
+
+                  payments.Charge(idempotencyKey);
+                  foreach (var id in reservation.SeatIds)
+                  {
+                      seats[id].State = SeatState.Sold;
+                  }
+
+                  var result = new CheckoutResult(CheckoutStatus.Success, reservation.SeatIds.Select(id => $"bilet-{id}").ToList());
+                  completed[reservationId] = result;
+                  return result;
+              }
+          }
+
+          private static bool IsFree(Seat seat, DateTimeOffset now) =>
+              seat.State == SeatState.Available || (seat.State == SeatState.Reserved && now >= seat.ReservedUntil);
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 10, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      /// <summary>Stripe benzeri sağlayıcı: aynı idempotency anahtarı ikinci kez ücret almaz.</summary>
+      public sealed class PaymentGateway
+      {
+          private readonly HashSet<string> keys = [];
+
+          public int Charges { get; private set; }
+
+          public string Charge(string idempotencyKey)
+          {
+              lock (keys)
+              {
+                  if (keys.Add(idempotencyKey)) Charges++;
+                  return $"pay-{idempotencyKey}";
+              }
+          }
+      }
+    checks:
+      - name: Ayırtma ya hep ya hiç
+        test: |
+          new Func<bool>(() =>
+          {
+              var office = new TicketOffice(["A1", "A2", "A3", "A4"], TimeSpan.FromMinutes(10), new PaymentGateway(), new ManualTime());
+              var first = office.Reserve("u1", ["A1", "A2"]);
+              var overlap = office.Reserve("u2", ["A2", "A3"]);
+              var a3 = office.StateOf("A3");
+              var other = office.Reserve("u2", ["A3", "A4"]);
+              return first is not null && overlap is null && a3 == SeatState.Available && other is not null && other != first
+                  && office.StateOf("A2") == SeatState.Reserved;
+          })()
+      - name: Süresi dolan ayırtma serbest kalıyor ve ödenemiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var payments = new PaymentGateway();
+              var office = new TicketOffice(["A1"], TimeSpan.FromMinutes(10), payments, time);
+              var late = office.Reserve("u1", ["A1"]);
+              time.Advance(TimeSpan.FromMinutes(10));
+              var visible = office.StateOf("A1");
+              var taken = office.Reserve("u2", ["A1"]);
+              var expired = office.Checkout(late!, "k-late");
+              return visible == SeatState.Available && taken is not null && expired.Status == CheckoutStatus.Expired
+                  && expired.TicketIds.Count == 0 && payments.Charges == 0 && office.StateOf("A1") == SeatState.Reserved;
+          })()
+      - name: Ödeme idempotent, satılan koltuk bir daha ayırtılamıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var payments = new PaymentGateway();
+              var office = new TicketOffice(["A1", "A2"], TimeSpan.FromMinutes(10), payments, time);
+              var id = office.Reserve("u1", ["A2", "A1"]);
+              var first = office.Checkout(id!, "k1");
+              var second = office.Checkout(id!, "k1");
+              var newKey = office.Checkout(id!, "k2");
+              time.Advance(TimeSpan.FromDays(1));
+              return first.Status == CheckoutStatus.Success && first.TicketIds.SequenceEqual(new[] { "bilet-A2", "bilet-A1" })
+                  && second.TicketIds.SequenceEqual(first.TicketIds) && newKey.Status == CheckoutStatus.Success
+                  && payments.Charges == 1 && office.StateOf("A1") == SeatState.Sold && office.Reserve("u2", ["A1"]) is null;
+          })()
+      - name: Geçersiz istekler
+        test: |
+          new Func<bool>(() =>
+          {
+              var office = new TicketOffice(["A1", "A2"], TimeSpan.FromMinutes(10), new PaymentGateway(), new ManualTime());
+              foreach (var bad in new[] { new[] { "Z9" }, Array.Empty<string>(), new[] { "A1", "A1" } })
+              {
+                  try { office.Reserve("u1", bad); return false; } catch (ArgumentException) { }
+              }
+
+              return office.Checkout("res-yok", "k").Status == CheckoutStatus.NotFound && office.StateOf("A1") == SeatState.Available;
+          })()
+      - name: Aynı koltuğu aynı anda isteyen 100 kişiden biri kazanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var office = new TicketOffice(["A1", "A2"], TimeSpan.FromMinutes(10), new PaymentGateway(), new ManualTime());
+              var winners = 0;
+              Parallel.For(0, 100, i =>
+              {
+                  if (office.Reserve($"u{i}", ["A1", "A2"]) is not null) System.Threading.Interlocked.Increment(ref winners);
+              });
+              return winners == 1;
+          })()
+      - name: Çıktı 409 Success bilet-A1,bilet-A2 Available
+        output: '409 Success bilet-A1,bilet-A2 Available'
+    hints:
+      - 'Koltuk başına durum, ayırtma kimliği ve `reservedUntil` tut. "Boş mu?" tek bir yardımcıda olsun: `Available` ya da süresi dolmuş `Reserved`. `Reserve` önce bütün koltukları denetler, ancak hepsi boşsa yazar; bütün gövde tek bir `lock` altında (veritabanında bu, tek bir koşullu `UPDATE` ve etkilenen satır sayısı denetimidir).'
+      - '`Checkout`''ta sıra önemli: önce tamamlanmış sonuçlara bak (tekrar basma), sonra varlık ve süre denetimi, en son ödeme. Sonucu `reservationId` ile sakla ki aynı ayırtma ikinci kez ödenmesin; ödeme sağlayıcısına da idempotency anahtarını geçir.'
+
+  - section: 5. Ödeme
+    type: choice
+    title: Ödeme alındı, ayırtma süresi doldu
+    question: |
+      Kullanıcı ödeme ekranında 9 dakika 58 saniye geçirdi. Ödeme sağlayıcısı 4 saniye sonra "başarılı" döndü; bu arada 10 dakikalık ayırtma süresi doldu ve koltuk başka bir kullanıcıya ayırtıldı. Sistem nasıl tasarlanmalı?
+    options:
+      - Koltuğu ikinci kullanıcıdan alıp parayı ödeyen kullanıcıya vermek.
+      - Ödeme alınmışsa her durumda bileti kesmek; koltuğu iki kişiye birden satmak kabul edilebilir bir hatadır.
+      - 'İki önlem birden: ödemeye başlamadan önce ayırtma süresi kısa bir pay kadar uzatılır (yarış penceresini daraltır). Yine de koltuk kaybedilmişse bilet kesilmez ve ödeme otomatik olarak iade edilir (telafi işlemi), kullanıcıya açıkça bildirilir. `tickets (event_id, seat_id)` benzersizlik kısıtı çift satışı her durumda engeller.'
+      - Ayırtma süresini 1 saate çıkarmak.
+    answer: 3
+    why: |
+      Dağıtık bir işlemde (kendi veritabanınız + ödeme sağlayıcısı) iki tarafı atomik yapamazsınız; nadir yarışlar için **telafi** tasarlanır. Süreyi ödeme öncesinde uzatmak yarışı çok seyrekleştirir, iade ise kalanını doğru biçimde kapatır. Benzersizlik kısıtı, her şey ters gitse bile çift satışı önleyen son savunma hattıdır. Koltuğu ikinci kullanıcıdan almak onun geçerli ayırtmasını çiğner. Süreyi bir saate çıkarmak ise popüler satışta koltukları, ödeme yapmayacak kullanıcılara uzun süre kilitler.
+
+  - section: 8. Derinleşme
+    type: choice
+    title: Koltuksuz festival bileti
+    question: |
+      Bir festivalde koltuk yok, 50 000 genel giriş bileti var. Stok tek bir satırda tutuluyor: `UPDATE inventory SET remaining = remaining - @n WHERE event_id = @e AND remaining >= @n`. Satış açılınca bu satır saniyede on binlerce güncellemeyle kilit çekişmesine giriyor ve gecikme patlıyor. Hangi yaklaşım doğrudur?
+    options:
+      - '`WHERE remaining >= @n` koşulunu kaldırıp stoğu sonradan düzeltmek.'
+      - 'Stoğu alt sayaçlara bölmek (ör. her biri 5 000 bilet olan 10 satır); her istek rastgele ya da kullanıcıya göre bir alt sayaçtan düşer, boşalan alt sayaç atlanır. Kilit çekişmesi alt sayaç sayısı kadar dağılır; koşullu güncelleme her alt sayaçta aşırı satışı yine engeller. Önünde bir sanal bekleme odası gelen yükü sınırlar.'
+      - Stoğu yalnızca Redis'te tutup veritabanını tamamen kaldırmak.
+      - Her isteği `SERIALIZABLE` izolasyon düzeyinde çalıştırmak.
+    answer: 2
+    why: |
+      Tek bir sıcak satır, ne kadar hızlı bir veritabanında olursa olsun, güncellemeleri sıraya sokar. Sayacı parçalara bölmek, sıcak anahtarı tuzlamakla aynı fikirdir: çekişme alt sayaçlara dağılır, her parçadaki koşullu güncelleme sayesinde doğruluk korunur. Bedeli, son biletlere yaklaşırken bazı alt sayaçların boş, bazılarının dolu olmasıdır; istek boş parçayı atlayıp diğerini dener. Koşulu kaldırmak aşırı satışa yol açar; `SERIALIZABLE` çekişmeyi azaltmaz, artırır; yalnızca Redis ise kalıcılık ve doğruluk garantisinden vazgeçmektir.

@@ -1,0 +1,68 @@
+exercises:
+  - title: Finding differences with a Merkle tree
+    instructions: |
+      Two replicas must find the differences in the range they share without comparing millions of keys one by one. Write `MerkleTree(data, leafBuckets)`. Hashing uses the provided `Hash64.Of(string)` and `Hash64.Combine(ulong, ulong)`.
+
+      - `leafBuckets` must be a positive power of 2; otherwise `ArgumentException`.
+      - Each key falls into **bucket** number `Hash64.Of(key) % leafBuckets`. A leaf's hash is `Hash64.Of` of the text made by sorting the bucket's entries ordinally by key and writing them one after another as `"key=value\n"` (an empty bucket: `Hash64.Of("")`). Insertion order must not change the result.
+      - An internal node = `Combine(left, right)`; `Root` is the root hash.
+      - `MerkleTree.Diff(a, b, out comparisons)`: returns the numbers of the differing buckets in ascending order. If the bucket counts differ, `ArgumentException`. The algorithm:
+        - Start at the root. If the two nodes' hashes are equal, **don't descend** into that subtree.
+        - If they differ: if it's a leaf, add the bucket to the result; otherwise compare both children (left first).
+        - Each hash comparison increases `comparisons` by 1.
+
+      In a tree with 1,024 buckets, a single difference is found with 21 comparisons; the data to transfer is proportional to the difference.
+    checks:
+      - A single comparison is enough for identical replicas
+      - A single difference is found with 21 comparisons
+      - Missing and extra keys are found in separate buckets
+      - A single-bucket tree and invalid bucket counts
+      - Output is 1 7
+    hints:
+      - 'Keep the tree as an array: the root is element 1, the children of `i` are `2i` and `2i+1`, and the leaves are in the range `[buckets, 2·buckets)`. Fill the leaves first, then compute the internal nodes backwards from `i = buckets − 1` down to 1.'
+      - 'For the diff, write a recursive `Visit(node)`: increment the counter and return if the hashes are equal; if it''s a leaf, add `node − buckets`; otherwise visit the left child first, then the right. Because the left is visited first, the result is naturally in ascending order.'
+
+  - title: A small LSM store with tombstones
+    instructions: |
+      Build the essence of Cassandra's write and read path within a single node. `LsmStore(memtableLimit)`:
+
+      - **Memtable:** in memory, sorted by key (ordinal). `Put(key, value)` and `Delete(key)` write here. A delete doesn't remove the data, it writes a **tombstone**.
+      - When the number of entries in the memtable reaches `memtableLimit` (or `Flush()` is called), the memtable turns into an **immutable** SSTable on disk (an array sorted by key) and a new, empty memtable is opened. An empty memtable isn't flushed.
+      - `Get(key)`: first the memtable, then the SSTables **from newest to oldest**; the first entry found wins. If that entry is a tombstone, the result is `null`. Lookups inside an SSTable use **binary search**.
+      - `Compact()`: merges all SSTables into a single SSTable; the newest entry for each key stays. Because **all** tables are merged, no older copy remains: tombstones and the values they shadow are dropped. If the result is empty, no SSTable remains. The memtable isn't touched.
+      - `Scan(from, to)`: the live entries with `from ≤ key < to` (ordinal), sorted by key; the newest value of each key, tombstones excluded.
+      - `SSTableCount` and `StoredEntries` (the number of entries across all SSTables, tombstones included).
+
+      (In the expected output, `yok` means "missing".)
+    checks:
+      - Writes are flushed and the newest value wins
+      - A tombstone shadows the older value
+      - Compaction leaves a single table and drops tombstones
+      - A range scan is sorted and uses the newest values
+      - Lookups across many tables are fast
+      - Output is yok 2 defter,silgi
+    hints:
+      - 'Use a `SortedDictionary<string, string?>(StringComparer.Ordinal)` for the memtable; a `null` value is a tombstone. A flush turns the memtable into a sorted array and adds it to the **front** of the table list. `Get` must return the value it finds in the memtable right away (even if it''s a tombstone); otherwise try the tables in order with binary search.'
+      - 'Put merging into a single helper: walk the sources from newest to oldest and keep the **first** entry you see for each key (`TryAdd`). `Compact` drops tombstones from its result; `Scan` adds the memtable as the newest source and filters by range.'
+
+  - title: The deleted item that came back
+    question: |
+      In a Cassandra cluster tombstones are kept for 10 days (`gc_grace_seconds`), but full repair runs once a month. One node was down for 2 weeks and came back. Shortly after, users report that cart items they deleted months ago have come back. What is the cause and the right fix?
+    options:
+      - The node that was down has a broken disk; the node should be removed.
+      - 'The delete never reached the node that was down; on the other nodes, the tombstones were dropped in compaction after 10 days. When the node comes back, it spreads the old value as "the newest and only copy", and the deleted data is resurrected. Repair must run **more often** than `gc_grace_seconds`; a node that was down longer than that period must not rejoin the cluster without being repaired (it should be rebuilt).'
+      - Don't use tombstones at all and delete data physically right away.
+      - Lower the read consistency level to `ONE`.
+    why: |
+      In leaderless replication a delete is also a write: the tombstone exists to carry "this key was deleted" to the replicas that missed that write. If the tombstone is dropped before it reaches every replica, the replica holding the old value spreads it again during repair or read repair. That's why repair must complete more often than the tombstone retention period, and nodes that were down longer than that period must not be brought back with their old data. Deleting data physically right away removes the way to deliver the delete to the replicas that missed it.
+
+  - title: A Dynamo-style store for a lock service
+    question: |
+      The team wants to build the configuration store used for distributed locks and leader election on top of the Dynamo-style store they built for carts (N=3, sloppy quorum, hinted handoff, last writer wins). What is the most accurate assessment of this decision?
+    options:
+      - Fine; choosing W=2, R=2 always gives the right result.
+      - 'Not fine: this store trades consistency for availability. A sloppy quorum may accept writes on both sides of a partition, and the last-writer-wins rule silently loses a write; two clients may both believe they "acquired" the same lock. Locks and leader election need linearizable operations: a Raft-based store (etcd, ZooKeeper) is used, and the minority side doesn''t accept writes during a partition.'
+      - Fine, as long as vector clocks are turned on.
+      - Fine; shortening the lock duration removes the inconsistency.
+    why: |
+      For a cart, "always writable" is the right goal: two conflicting carts can be merged later. For a lock, conflict is unacceptable; if two owners write at the same time, data gets corrupted. Even a quorum alone doesn't give linearizability, and a sloppy quorum also removes the overlap guarantee. Vector clocks only detect a conflict after the fact; the whole point of a lock is to prevent the conflict in the first place. That's why consensus-based CP systems are chosen for locks, configuration and leader election; being able to tell the two designs apart by requirement shows you understand CAP/PACELC.

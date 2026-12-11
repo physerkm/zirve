@@ -1,0 +1,44 @@
+exercises:
+  - title: Adaptive bitrate selection
+    instructions: |
+      After each segment the player measures the network and picks the quality of the next segment. Write `AbrController(ladder)`. The quality ladder (`Rendition(Name, BitrateKbps)`) may be given unsorted.
+
+      - `RecordSegment(bytes, downloadTime)`: records the speed of the downloaded segment: `bytes × 8 / 1000 / seconds` kbit/s. If `bytes` is negative or the time is zero or negative, `ArgumentOutOfRangeException`. Only the **last 3** measurements are kept.
+      - `Next(bufferSeconds)`: picks the quality of the next segment, stores it as the current quality and returns it. The player starts at the **lowest** quality.
+        1. If the buffer is **under 5 seconds**, there is a risk of stalling: lowest quality.
+        2. With no measurements, lowest quality.
+        3. The speed estimate is the **harmonic mean** of the recent measurements (so a single fast measurement doesn't inflate it). The target is the highest quality whose bitrate doesn't exceed `0.8 × estimate`; if none fits, the lowest quality.
+        4. If the target is lower than the current quality, drop straight to the target.
+        5. If the target is higher, go up at most **one step**, and only if the buffer is **at least 10 seconds**; otherwise stay at the current quality. This keeps the quality from going up and down constantly.
+    checks:
+      - Lowest quality with no measurements and when the buffer is low
+      - It goes up one step at a time
+      - No upgrade while the buffer is under 10 seconds
+      - Harmonic mean and dropping several steps
+      - An invalid measurement is rejected
+      - Output is 480p 720p 1080p 1080p
+    hints:
+      - 'Sort the ladder by bitrate in the constructor and keep the current quality as an index (starting at 0). Store the measurements in a `Queue<double>` of at most 3 elements. Harmonic mean: `n / Σ(1 / measurement)`.'
+      - 'Apply the rules in order: first the buffer and the lack of measurements, then find the target index. If the target is less than or equal to the current index, return the target; if it''s higher, `current + 1` when the buffer is at least 10, otherwise `current`. Don''t forget to write the choice to `current`.'
+
+  - title: Processing a two-hour film in minutes
+    question: |
+      Today transcoding processes a video from start to finish on a single worker; a two-hour film takes 6 hours, and if the worker crashes the job starts over from the beginning. To cut costs, the team also wants to use preemptible (spot) machines. What is the best design?
+    options:
+      - Rent a more powerful, non-preemptible and expensive machine and keep the same approach.
+      - 'Split the video into segments a few seconds long and distribute each segment × resolution job as a separate task from a queue; an orchestrator (a DAG workflow) keeps the state of the steps, and only the task of a worker that crashed or was preempted is retried. Tasks are idempotent (same input, same output key), so spot machines are safe to use; at the end the segments are packaged and the manifest is produced.'
+      - Ask users to upload videos already transcoded.
+      - Transcode at watch time, when the first viewer arrives.
+    why: |
+      Splitting a long job into small independent pieces brings both parallelism and fault tolerance: hundreds of workers process the same film in minutes, and a failure costs only the redo of a small piece. Idempotent tasks make "at least once" execution and cheap preemptible machines safe. Because the orchestrator durably records which step is done, the process continues where it left off. Transcoding at watch time greatly delays playback start; it can only be used as a limited variant for rarely watched content.
+
+  - title: The CDN bill of the long tail
+    question: |
+      90% of the videos in the catalogue are watched fewer than 10 times a month, but each one is stored at 5 resolutions and with 2 codecs and pushed to the CDN. Storage and CDN costs are growing, and the edge cache hit rate is low because of these videos. Which approach makes the most sense?
+    options:
+      - Delete the rarely watched videos.
+      - Preload every video onto every edge server.
+      - 'Tier by popularity: popular videos and the first segments are cached aggressively at the edge; rarely watched videos are served from a regional cache or the origin, stored at fewer resolutions, or have some variants produced on demand. An expensive new codec (AV1) is applied only to popular videos, where the bandwidth saving exceeds the transcoding cost.'
+      - Force everyone onto the lowest resolution.
+    why: |
+      Video traffic is very skewed: a small number of videos take most of the traffic. Cost design exploits this skew: popular content is kept at the edge, while the long tail is served from cheaper tiers. Producing every variant for every video means paying compute and storage for files nobody will watch. Efficient codecs such as AV1 are expensive to transcode but save bandwidth on playback; so they only pay for themselves on heavily watched content. Preloading only makes sense for services with a limited catalogue and predictable viewing.

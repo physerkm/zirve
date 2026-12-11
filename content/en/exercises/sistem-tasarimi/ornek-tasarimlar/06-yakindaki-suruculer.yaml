@@ -1,0 +1,43 @@
+exercises:
+  - title: Matching drivers with timed offers
+    instructions: |
+      Write the core of the matching service: a driver gets only one offer at a time, an offer expires after a while, and the process moves on to the next candidate. The clock is read through `TimeProvider`. `Dispatcher(offerTimeout, time)`:
+
+      - Driver states: **available**, **offer pending**, **on a trip**. `SetAvailable(driverId)` makes the driver available; a driver who was never reported doesn't count as available.
+      - `Request(rideId, candidates)`: candidates are `(DriverId, Eta)` pairs. They are tried in ascending order of **estimated time of arrival**, not distance (ties by driver ID, ordinal). The ride starts in the `Matching` state and an offer is made to the first **available** candidate; the driver's state becomes "offer pending" and the offer expires at `now + offerTimeout`. The offer is returned, or `null` if there are no candidates left. Requesting the same `rideId` a second time throws `ArgumentException`.
+      - The candidate list is consumed once: a candidate who was tried, or skipped because they weren't available at that moment, isn't tried again. If no candidates are left, the ride becomes `NoDriver`.
+      - `Accept(rideId, driverId)`: succeeds only if the ride's **current** offer is to this driver and hasn't expired (`now < ExpiresAt`): the ride becomes `Assigned`, the driver is on a trip, `true`. In every other case `false` (409).
+      - `Decline(rideId, driverId)`: if the current offer is to this driver, makes the driver available, moves on to the next candidate and returns `true`; otherwise `false`.
+      - `Tick()`: for every expired offer (`now ≥ ExpiresAt`), frees the driver and moves on to the next candidate.
+      - `Status(rideId)` and `CurrentOffer(rideId)` (`null` if there is none).
+    checks:
+      - Candidates are sorted by arrival time and unavailable drivers are skipped
+      - Only the current offer can be accepted, and only once
+      - An expired offer lapses and the driver is freed
+      - A decline moves to the next candidate, and when they run out the ride is NoDriver
+      - Output is d2 d1 True Assigned
+    hints:
+      - 'Keep driver states in a dictionary and rides as `(candidate queue, status, current offer)`. Sort candidates by arrival time into a `Queue<string>`; make "move to the next" a single helper method: it finds the first available driver in the queue, sets them to "offer pending" and records the offer; if nobody is left, `NoDriver`.'
+      - '`Accept` and `Decline` must first check that the offer is **current**: the ride is `Matching`, the offer is to this driver and (for accepting) `now < ExpiresAt`. Make all state changes under one `lock`; in a real system this is `SET ... NX PX`, or sequential processing by a single owner per region.'
+
+  - title: Why the nearest driver can be the wrong choice
+    question: |
+      Matching picks the available driver nearest to the rider **as the crow flies**. The complaint: "The driver shown 400 metres away on the map took 25 minutes to arrive." In Istanbul these drivers are mostly on the other side of the Bosphorus. What is the right fix?
+    options:
+      - Shrink the search radius to 400 metres.
+      - 'Gather candidates from nearby cells (geohash/H3 neighbour scan) and sort them by **estimated time of arrival**, computed with the road network and live traffic. Distance is used only to narrow the candidate set; the choice is made by how long the rider will wait.'
+      - Lower the location update interval from 4 seconds to 1 second.
+      - Ask drivers which side of the city they are on in a form.
+    why: |
+      Straight-line distance knows nothing about the road network, bridges, one-way streets or traffic. The rider's experience and efficiency across the city depend on waiting time. That's why a two-stage approach is used: a cheap geospatial index (a cell and its neighbours) narrows the candidate set, and the expensive but accurate arrival-time estimate is computed only for this small set. Updating location more often improves location accuracy but doesn't fix the wrong ranking criterion.
+
+  - title: The "searching" screen when the matching service crashes
+    question: |
+      The matching process (offer → wait 15 s → next candidate) runs in a service's memory with timers. The service restarted during a deployment; 3,000 riders who were being matched at that moment were stuck for minutes on the "searching for a driver" screen, and some drivers were stuck in the "offer pending" state. What is the lasting fix?
+    options:
+      - Deploy at night.
+      - 'Tie the process to a durable state machine or a durable workflow: each step (offer made, offer expired, next candidate) is written durably, and the timers are durable too. When the service restarts, half-finished matches continue from the step they were at; driver locks expire on their own thanks to a TTL.'
+      - Double the number of instances of the matching service.
+      - Show the rider a "try again" message after 60 seconds.
+    why: |
+      If a multi-step process with timeouts is kept in memory, the death of its owner kills the process and leaves half-finished traces in the outside world (the rider's screen, the driver's state). A durable state machine, or a durable workflow engine such as Temporal or Step Functions, stores the state of the steps and the timers; any instance can continue where it left off. TTL-based locks are a second safeguard that keeps a stuck offer from blocking a driver forever. Adding instances doesn't fix the problem unless they share the state.

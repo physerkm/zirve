@@ -1,0 +1,274 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: '5. Temel karar: akış ne zaman hesaplanır?'
+    title: Melez akış servisi
+    language: csharp
+    instructions: |
+      Melez modeli kur: sıradan hesaplar yazma anında dağıtılır, ünlü hesaplar okuma anında birleştirilir. Gönderi kimlikleri Snowflake gibi zamana göre artar; büyük kimlik daha yeni demektir. `FeedService(celebrityThreshold, feedLimit)`:
+
+      - `Follow(follower, followee)`, `Unfollow(follower, followee)`.
+      - Takipçi sayısı `celebrityThreshold` ve üstü olan hesap **ünlüdür**.
+      - `Publish(post)`:
+        - Gönderiyi saklar; aynı kimlik ikinci kez yayımlanırsa `ArgumentException`.
+        - Yazar ünlü değilse kimliği **her takipçinin** akış listesinin başına ekler (her ekleme `FanOutWrites`'ı 1 artırır) ve listeyi en yeni `feedLimit` kimlikle sınırlar.
+        - Yazar ünlüyse dağıtım yapmaz.
+      - `Delete(postId)`: gönderiyi siler (akış listelerine dokunmaz).
+      - `GetFeed(userId, before, limit)`: `before`'dan (verilmişse) küçük kimlikli gönderilerden en yeni `limit` tanesi, yeniden eskiye. Adaylar üç kaynaktan gelir:
+        - kullanıcının akış listesi;
+        - takip ettiği **ünlü** hesapların gönderileri;
+        - kullanıcının **kendi** gönderileri (dağıtım eşzamansız olsa da kendi gönderisini hemen görmeli).
+
+        Silinmiş gönderiler ve artık takip edilmeyen yazarların gönderileri **okuma anında** süzülür; aynı gönderi iki kaynaktan gelirse bir kez gösterilir. Sonraki sayfa için `before` olarak son gönderinin kimliği verilir (imleçle sayfalama).
+    starter: |
+      var feeds = new FeedService(celebrityThreshold: 1_000, feedLimit: 800);
+      feeds.Follow("ayşe", "bora");
+      feeds.Publish(new Post(1, "bora", "Merhaba"));
+      feeds.Publish(new Post(2, "bora", "Yeni yazı"));
+      Console.WriteLine($"{string.Join(",", feeds.GetFeed("ayşe", null, 10).Select(p => p.Id))} {feeds.FanOutWrites}");
+
+      public sealed record Post(long Id, string AuthorId, string Text);
+
+      public sealed class FeedService(int celebrityThreshold, int feedLimit)
+      {
+          private readonly List<(string Follower, string Followee)> follows = [];
+          private readonly List<Post> posts = [];
+
+          public long FanOutWrites { get; private set; }
+
+          public void Follow(string follower, string followee) => follows.Add((follower, followee));
+
+          public void Unfollow(string follower, string followee) => follows.Remove((follower, followee));
+
+          public void Publish(Post post) => posts.Add(post);
+
+          public void Delete(long postId) => posts.RemoveAll(p => p.Id == postId);
+
+          // Her okumada bütün gönderileri tarar: okuma anında birleştirmenin en pahalı hâli.
+          public IReadOnlyList<Post> GetFeed(string userId, long? before, int limit) =>
+              posts.Where(p => follows.Contains((userId, p.AuthorId)) && p.Id < (before ?? long.MaxValue))
+                  .OrderByDescending(p => p.Id)
+                  .Take(limit)
+                  .ToList();
+      }
+    solution: |
+      var feeds = new FeedService(celebrityThreshold: 1_000, feedLimit: 800);
+      feeds.Follow("ayşe", "bora");
+      feeds.Publish(new Post(1, "bora", "Merhaba"));
+      feeds.Publish(new Post(2, "bora", "Yeni yazı"));
+      Console.WriteLine($"{string.Join(",", feeds.GetFeed("ayşe", null, 10).Select(p => p.Id))} {feeds.FanOutWrites}");
+
+      public sealed record Post(long Id, string AuthorId, string Text);
+
+      public sealed class FeedService(int celebrityThreshold, int feedLimit)
+      {
+          private readonly Dictionary<string, HashSet<string>> following = [];   // takip eden → takip edilenler
+          private readonly Dictionary<string, HashSet<string>> followers = [];   // takip edilen → takipçiler
+          private readonly Dictionary<long, Post> posts = [];
+          private readonly Dictionary<string, List<long>> postsByAuthor = [];    // eskiden yeniye
+          private readonly Dictionary<string, LinkedList<long>> feeds = [];      // baş: en yeni
+
+          public long FanOutWrites { get; private set; }
+
+          public void Follow(string follower, string followee)
+          {
+              SetOf(following, follower).Add(followee);
+              SetOf(followers, followee).Add(follower);
+          }
+
+          public void Unfollow(string follower, string followee)
+          {
+              SetOf(following, follower).Remove(followee);
+              SetOf(followers, followee).Remove(follower);
+          }
+
+          public void Publish(Post post)
+          {
+              posts.Add(post.Id, post);   // aynı kimlik: ArgumentException
+              if (!postsByAuthor.TryGetValue(post.AuthorId, out var authored))
+              {
+                  authored = [];
+                  postsByAuthor[post.AuthorId] = authored;
+              }
+
+              authored.Add(post.Id);
+              if (IsCelebrity(post.AuthorId))
+              {
+                  return;   // ünlüler okuma anında birleştirilir
+              }
+
+              foreach (var follower in SetOf(followers, post.AuthorId))
+              {
+                  if (!feeds.TryGetValue(follower, out var feed))
+                  {
+                      feed = new LinkedList<long>();
+                      feeds[follower] = feed;
+                  }
+
+                  feed.AddFirst(post.Id);
+                  FanOutWrites++;
+                  if (feed.Count > feedLimit) feed.RemoveLast();
+              }
+          }
+
+          public void Delete(long postId) => posts.Remove(postId);
+
+          public IReadOnlyList<Post> GetFeed(string userId, long? before, int limit)
+          {
+              var followed = SetOf(following, userId);
+              var cutoff = before ?? long.MaxValue;
+
+              // Okuma anında süzme: silinmiş gönderi ve takipten çıkılmış yazar.
+              bool Visible(long id) =>
+                  id < cutoff && posts.TryGetValue(id, out var post) && (post.AuthorId == userId || followed.Contains(post.AuthorId));
+
+              var candidates = new List<long>();
+              if (feeds.TryGetValue(userId, out var feed))
+              {
+                  candidates.AddRange(feed.Where(Visible).Take(limit));
+              }
+
+              foreach (var author in followed.Where(IsCelebrity).Append(userId))
+              {
+                  if (postsByAuthor.TryGetValue(author, out var authored))
+                  {
+                      candidates.AddRange(Enumerable.Reverse(authored).Where(Visible).Take(limit));
+                  }
+              }
+
+              return candidates.Distinct()
+                  .OrderByDescending(id => id)
+                  .Take(limit)
+                  .Select(id => posts[id])
+                  .ToList();
+          }
+
+          private bool IsCelebrity(string userId) => SetOf(followers, userId).Count >= celebrityThreshold;
+
+          private static HashSet<string> SetOf(Dictionary<string, HashSet<string>> map, string key)
+          {
+              if (!map.TryGetValue(key, out var set))
+              {
+                  set = [];
+                  map[key] = set;
+              }
+
+              return set;
+          }
+      }
+    setup: |
+      public static class Feeds
+      {
+          public static long[] Ids(IEnumerable<Post> posts) => posts.Select(p => p.Id).ToArray();
+      }
+    checks:
+      - name: Sıradan hesaplar yazma anında dağıtılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var service = new FeedService(1_000, 800);
+              service.Follow("a", "b");
+              service.Follow("d", "b");
+              service.Follow("a", "c");
+              service.Publish(new Post(1, "b", "x"));
+              service.Publish(new Post(2, "c", "y"));
+              service.Publish(new Post(3, "b", "z"));
+              return service.FanOutWrites == 5
+                  && Feeds.Ids(service.GetFeed("a", null, 10)).SequenceEqual(new long[] { 3, 2, 1 })
+                  && Feeds.Ids(service.GetFeed("d", null, 10)).SequenceEqual(new long[] { 3, 1 });
+          })()
+      - name: Ünlü hesap dağıtılmıyor ama akışta görünüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var service = new FeedService(3, 800);
+              foreach (var fan in new[] { "f1", "f2", "f3" }) service.Follow(fan, "yıldız");
+              service.Follow("f1", "normal");
+              service.Publish(new Post(10, "yıldız", "konser"));
+              var afterStar = service.FanOutWrites;
+              service.Publish(new Post(11, "normal", "selam"));
+              return afterStar == 0 && service.FanOutWrites == 1
+                  && Feeds.Ids(service.GetFeed("f1", null, 10)).SequenceEqual(new long[] { 11, 10 })
+                  && Feeds.Ids(service.GetFeed("f2", null, 10)).SequenceEqual(new long[] { 10 });
+          })()
+      - name: İmleçle sayfalama iki kaynağı tekrarsız birleştiriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var service = new FeedService(2, 800);
+              service.Follow("a", "b");
+              service.Follow("a", "yıldız");
+              service.Follow("x", "yıldız");
+              for (var id = 1; id <= 25; id++) service.Publish(new Post(id, id % 2 == 1 ? "b" : "yıldız", $"g{id}"));
+              var pages = new List<long[]>();
+              long? cursor = null;
+              while (true)
+              {
+                  var page = Feeds.Ids(service.GetFeed("a", cursor, 10));
+                  if (page.Length == 0) break;
+                  pages.Add(page);
+                  cursor = page[^1];
+              }
+
+              return pages.Count == 3 && pages.Select(p => p.Length).SequenceEqual(new[] { 10, 10, 5 })
+                  && pages.SelectMany(p => p).SequenceEqual(Enumerable.Range(1, 25).Reverse().Select(i => (long)i))
+                  && service.FanOutWrites == 13;
+          })()
+      - name: Akış listesi feedLimit ile sınırlı
+        test: |
+          new Func<bool>(() =>
+          {
+              var service = new FeedService(1_000, 5);
+              service.Follow("a", "b");
+              for (var id = 1; id <= 8; id++) service.Publish(new Post(id, "b", $"g{id}"));
+              return Feeds.Ids(service.GetFeed("a", null, 20)).SequenceEqual(new long[] { 8, 7, 6, 5, 4 });
+          })()
+      - name: Silme ve takipten çıkma okumada süzülüyor, kendi gönderisi görünüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var service = new FeedService(1_000, 800);
+              service.Follow("a", "b");
+              service.Follow("a", "c");
+              service.Publish(new Post(1, "b", "x"));
+              service.Publish(new Post(2, "c", "y"));
+              service.Publish(new Post(3, "a", "benim"));
+              service.Publish(new Post(4, "b", "z"));
+              service.Delete(4);
+              service.Unfollow("a", "c");
+              var duplicate = false;
+              try { service.Publish(new Post(1, "b", "tekrar")); } catch (ArgumentException) { duplicate = true; }
+              return duplicate && Feeds.Ids(service.GetFeed("a", null, 10)).SequenceEqual(new long[] { 3, 1 });
+          })()
+      - name: Çıktı 2,1 2
+        output: '2,1 2'
+    hints:
+      - 'İki yönlü takip haritası tut (takip eden → takip edilenler, takip edilen → takipçiler); ünlülük takipçi sayısından anlaşılır. Akış listesi için `LinkedList<long>`: `AddFirst` ile ekle, sınırı aşınca `RemoveLast`.'
+      - 'Okumada üç kaynaktan aday kimlikleri topla, her kaynaktan görünür olan en fazla `limit` tane al. Sonra `Distinct`, kimliğe göre azalan sırala, `limit` kadar al. Görünürlük: kimlik imleçten küçük, gönderi silinmemiş, yazar kullanıcının kendisi ya da hâlâ takip edilen biri.'
+
+  - section: 6. Derinleşme
+    type: choice
+    title: Akış önbelleği kümesi kayboldu
+    question: |
+      Akış listelerini tutan Redis kümesi bir operasyon hatasıyla tamamen silindi. Gönderi deposu ve takip grafiği sağlam. Ne yapılmalı?
+    options:
+      - Akışlar geri getirilemez; kullanıcılara boş akış gösterilir ve yeni gönderilerle zamanla dolar.
+      - Bütün gönderileri baştan dağıtmak için dağıtım işçileri tek seferde yeniden çalıştırılır; bitene kadar servis kapatılır.
+      - 'Akış önbelleği türetilmiş veridir: okuma, önbellekte liste olmayan kullanıcı için okuma anında birleştirmeye (takip edilenlerin son gönderileri) geri düşer ve sonucu önbelleğe yazar. Listeler kullanıcılar geldikçe kademeli olarak yeniden kurulur; yeniden kurma işi hız sınırıyla çalışır ki gönderi deposu ani yükle çökmesin.'
+      - Redis'in diske yazma özelliği açılırsa veri geri gelir.
+    answer: 3
+    why: |
+      Akış listeleri doğru kaynak değildir; gönderiler ve takip grafiğinden her zaman yeniden hesaplanabilir. Bu yüzden kayıp bir felaket değil, bir performans olayıdır: sistem okuma anında birleştirmeye geri düşer (daha yavaş ama doğru) ve önbelleği tembel biçimde yeniden doldurur. Herkesin akışını bir anda yeniden kurmaya çalışmak, en çok ihtiyaç duyulan anda gönderi deposunu boğar (soğuk önbellek ve gürleyen sürü). Kademeli, talep üzerine ve sınırlı hızla yeniden kurmak hem doğruluğu hem erişilebilirliği korur.
+
+  - section: '5. Temel karar: akış ne zaman hesaplanır?'
+    type: choice
+    title: Hiç giriş yapmayanlara dağıtım
+    question: |
+      Kullanıcıların %60'ı son 30 günde hiç giriş yapmamış, ama yazma anında dağıtım onların akış listelerini de güncelliyor. Dağıtım yazmalarının çoğu hiç okunmuyor. En iyi düzeltme hangisi?
+    options:
+      - Yazma anında dağıtımı tamamen bırakıp herkes için okuma anında birleştirmeye geçmek.
+      - 'Dağıtımı yalnızca etkin kullanıcılara yapmak: son 30 günde giriş yapmamış takipçilerin listeleri güncellenmez (ve önbellekten düşer). Bu kullanıcılar geri döndüğünde akışları bir kez okuma anında kurulur ve önbelleğe yazılır; sonraki gönderiler yine dağıtılır.'
+      - Pasif kullanıcıların hesaplarını silmek.
+      - Akış listelerinin uzunluğunu 800'den 100'e düşürmek.
+    answer: 2
+    why: |
+      Önceden hesaplama, sonucu okuyacak biri varsa değerlidir. Etkin olmayan kullanıcılar için yapılan dağıtım yazma kapasitesini ve belleği boşa harcar. Melez modelin bir parçası budur: pahalı uçlar (ünlü yazarlar, pasif okuyucular) yazma anı dağıtımının dışında tutulur ve okuma anında ele alınır. Geri dönen kullanıcı ilk açılışta biraz daha yavaş bir akış görür; bu, dağıtım maliyetindeki büyük düşüş için kabul edilebilir bir bedeldir. Liste uzunluğunu kısaltmak yazma sayısını değiştirmez.

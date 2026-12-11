@@ -1,0 +1,439 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: '8. Kalıcı arızalar: Merkle ağaçlarıyla onarım'
+    title: Merkle ağacıyla fark bulma
+    language: csharp
+    instructions: |
+      İki kopya, paylaştıkları aralıktaki farkları milyonlarca anahtarı tek tek karşılaştırmadan bulmalı. `MerkleTree(data, leafBuckets)`'i yaz. Hash için sağlanan `Hash64.Of(string)` ve `Hash64.Combine(ulong, ulong)` kullanılır.
+
+      - `leafBuckets` 2'nin pozitif bir kuvveti olmalı; değilse `ArgumentException`.
+      - Her anahtar `Hash64.Of(key) % leafBuckets` numaralı **kovaya** düşer. Bir yaprağın hash'i, kovadaki kayıtların anahtara göre ordinal sıralanıp `"anahtar=değer\n"` biçiminde art arda yazılmasıyla oluşan metnin `Hash64.Of`'udur (boş kova: `Hash64.Of("")`). Ekleme sırası sonucu değiştirmemeli.
+      - İç düğüm = `Combine(sol, sağ)`; `Root` kök hash'idir.
+      - `MerkleTree.Diff(a, b, out comparisons)`: farklı kovaların numaralarını artan sırada döner. Kova sayıları farklıysa `ArgumentException`. Algoritma:
+        - Kökten başla. İki düğümün hash'i eşitse o alt ağaca **inme**.
+        - Farklıysa: yaprak ise kovayı sonuca ekle; değilse iki çocuğu da (önce sol) karşılaştır.
+        - Her hash karşılaştırması `comparisons`'ı 1 artırır.
+
+      1 024 kovalı bir ağaçta tek bir fark 21 karşılaştırmayla bulunur; aktarılacak veri farkla orantılıdır.
+    starter: |
+      var replicaA = new Dictionary<string, string> { ["sepet:1"] = "kalem", ["sepet:2"] = "defter", ["sepet:3"] = "silgi" };
+      var replicaB = new Dictionary<string, string>(replicaA) { ["sepet:2"] = "defter,cetvel" };
+      var diff = MerkleTree.Diff(new MerkleTree(replicaA, 8), new MerkleTree(replicaB, 8), out var comparisons);
+      Console.WriteLine($"{diff.Count} {comparisons}");
+
+      public sealed class MerkleTree(IReadOnlyDictionary<string, string> data, int leafBuckets)
+      {
+          public IReadOnlyDictionary<string, string> Data { get; } = data;
+
+          public ulong Root => Hash64.Of(string.Concat(Data.Select(kv => kv.Key + kv.Value)));
+
+          public static IReadOnlyList<int> Diff(MerkleTree a, MerkleTree b, out int comparisons)
+          {
+              comparisons = a.Data.Count;
+              return a.Data.Where(kv => b.Data.GetValueOrDefault(kv.Key) != kv.Value).Select(_ => 0).ToList();
+          }
+      }
+    solution: |
+      var replicaA = new Dictionary<string, string> { ["sepet:1"] = "kalem", ["sepet:2"] = "defter", ["sepet:3"] = "silgi" };
+      var replicaB = new Dictionary<string, string>(replicaA) { ["sepet:2"] = "defter,cetvel" };
+      var diff = MerkleTree.Diff(new MerkleTree(replicaA, 8), new MerkleTree(replicaB, 8), out var comparisons);
+      Console.WriteLine($"{diff.Count} {comparisons}");
+
+      public sealed class MerkleTree
+      {
+          private readonly ulong[] nodes;   // 1 = kök; i'nin çocukları 2i ve 2i+1; yapraklar [buckets, 2·buckets)
+          private readonly int buckets;
+
+          public MerkleTree(IReadOnlyDictionary<string, string> data, int leafBuckets)
+          {
+              if (leafBuckets < 1 || (leafBuckets & (leafBuckets - 1)) != 0)
+              {
+                  throw new ArgumentException("Kova sayısı 2'nin kuvveti olmalı.", nameof(leafBuckets));
+              }
+
+              buckets = leafBuckets;
+              nodes = new ulong[2 * leafBuckets];
+
+              var grouped = data
+                  .GroupBy(kv => (int)(Hash64.Of(kv.Key) % (ulong)leafBuckets))
+                  .ToDictionary(
+                      g => g.Key,
+                      g => string.Concat(g.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}\n")));
+
+              for (var i = 0; i < leafBuckets; i++)
+              {
+                  nodes[leafBuckets + i] = Hash64.Of(grouped.GetValueOrDefault(i, ""));
+              }
+
+              for (var i = leafBuckets - 1; i >= 1; i--)
+              {
+                  nodes[i] = Hash64.Combine(nodes[2 * i], nodes[2 * i + 1]);
+              }
+          }
+
+          public ulong Root => nodes[1];
+
+          public static IReadOnlyList<int> Diff(MerkleTree a, MerkleTree b, out int comparisons)
+          {
+              if (a.buckets != b.buckets)
+              {
+                  throw new ArgumentException("Ağaçların kova sayıları farklı.");
+              }
+
+              var result = new List<int>();
+              var count = 0;
+
+              void Visit(int node)
+              {
+                  count++;
+                  if (a.nodes[node] == b.nodes[node])
+                  {
+                      return;   // alt ağaç özdeş: hiçbir veri aktarılmaz
+                  }
+
+                  if (node >= a.buckets)
+                  {
+                      result.Add(node - a.buckets);
+                      return;
+                  }
+
+                  Visit(2 * node);
+                  Visit(2 * node + 1);
+              }
+
+              Visit(1);
+              comparisons = count;
+              return result;
+          }
+      }
+    setup: |
+      public static class Hash64
+      {
+          /// <summary>UTF-8 üzerinde 64 bit FNV-1a.</summary>
+          public static ulong Of(string value)
+          {
+              var hash = 14695981039346656037UL;
+              foreach (var b in Encoding.UTF8.GetBytes(value))
+              {
+                  hash = (hash ^ b) * 1099511628211UL;
+              }
+
+              return hash;
+          }
+
+          public static ulong Combine(ulong left, ulong right) => Of($"{left:x16}{right:x16}");
+      }
+
+      public static class Replica
+      {
+          public static Dictionary<string, string> Make(int count) =>
+              Enumerable.Range(0, count).ToDictionary(i => $"anahtar:{i}", i => $"değer-{i}");
+
+          public static int BucketOf(string key, int buckets) => (int)(Hash64.Of(key) % (ulong)buckets);
+      }
+    checks:
+      - name: Özdeş kopyalarda tek karşılaştırma yetiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var data = Replica.Make(5_000);
+              var reversed = data.Reverse().ToDictionary(kv => kv.Key, kv => kv.Value);
+              var a = new MerkleTree(data, 256);
+              var b = new MerkleTree(reversed, 256);
+              var diff = MerkleTree.Diff(a, b, out var comparisons);
+              return a.Root == b.Root && diff.Count == 0 && comparisons == 1;
+          })()
+      - name: Tek fark 21 karşılaştırmayla bulunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var data = Replica.Make(10_000);
+              var changed = new Dictionary<string, string>(data) { ["anahtar:4242"] = "yeni" };
+              var diff = MerkleTree.Diff(new MerkleTree(data, 1_024), new MerkleTree(changed, 1_024), out var comparisons);
+              return diff.SequenceEqual(new[] { Replica.BucketOf("anahtar:4242", 1_024) }) && comparisons == 21;
+          })()
+      - name: Eksik ve fazla anahtarlar ayrı kovalarda bulunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var data = Replica.Make(2_000);
+              var other = new Dictionary<string, string>(data);
+              other.Remove("anahtar:7");
+              other["anahtar:yeni"] = "x";
+              var expected = new[] { Replica.BucketOf("anahtar:7", 64), Replica.BucketOf("anahtar:yeni", 64) }.Distinct().Order().ToArray();
+              var diff = MerkleTree.Diff(new MerkleTree(data, 64), new MerkleTree(other, 64), out var comparisons);
+              return diff.SequenceEqual(expected) && comparisons <= 25;
+          })()
+      - name: Tek kovalı ağaç ve geçersiz kova sayıları
+        test: |
+          new Func<bool>(() =>
+          {
+              foreach (var bad in new[] { 0, 3, 1_000 })
+              {
+                  try { new MerkleTree(Replica.Make(10), bad); return false; } catch (ArgumentException) { }
+              }
+
+              try { MerkleTree.Diff(new MerkleTree(Replica.Make(10), 8), new MerkleTree(Replica.Make(10), 16), out _); return false; }
+              catch (ArgumentException) { }
+
+              var single = MerkleTree.Diff(new MerkleTree(Replica.Make(10), 1), new MerkleTree(Replica.Make(11), 1), out var comparisons);
+              return single.SequenceEqual(new[] { 0 }) && comparisons == 1;
+          })()
+      - name: Çıktı 1 7
+        output: '1 7'
+    hints:
+      - 'Ağacı bir dizi olarak tut: kök 1 numaralı eleman, `i`''nin çocukları `2i` ve `2i+1`, yapraklar `[kova, 2·kova)` aralığında. Önce yaprakları doldur, sonra `i = kova − 1`''den 1''e kadar geriye doğru iç düğümleri hesapla.'
+      - 'Fark için yinelemeli bir `Visit(node)` yaz: sayacı artır, hash''ler eşitse dön; yapraksa `node − kova` numarasını ekle; değilse önce sol, sonra sağ çocuğu ziyaret et. Sol önce gezildiği için sonuç kendiliğinden artan sıradadır.'
+
+  - section: 10. Yazma ve okuma yolu (tek düğüm içinde)
+    title: Mezar taşlı küçük bir LSM deposu
+    language: csharp
+    instructions: |
+      Cassandra'nın tek düğüm içindeki yazma ve okuma yolunun özünü kur. `LsmStore(memtableLimit)`:
+
+      - **Memtable:** bellekte, anahtara göre (ordinal) sıralı. `Put(key, value)` ve `Delete(key)` buraya yazar. Silme veriyi silmez, bir **mezar taşı** (tombstone) yazar.
+      - Memtable'daki kayıt sayısı `memtableLimit`'e ulaşınca (ya da `Flush()` çağrılınca) memtable, diskte **değişmez** bir SSTable'a dönüşür (anahtara göre sıralı bir dizi) ve yeni, boş bir memtable açılır. Boş memtable flush edilmez.
+      - `Get(key)`: önce memtable, sonra SSTable'lar **yeniden eskiye**; ilk bulunan kayıt kazanır. O kayıt mezar taşıysa sonuç `null`. SSTable içinde arama **ikili arama** ile yapılır.
+      - `Compact()`: bütün SSTable'ları tek bir SSTable'da birleştirir; aynı anahtarın en yeni kaydı kalır. **Bütün** tablolar birleştirildiği için daha eski bir kopya kalmaz: mezar taşları ve gölgelediği değerler atılır. Sonuç boşsa SSTable kalmaz. Memtable'a dokunulmaz.
+      - `Scan(from, to)`: `from ≤ anahtar < to` (ordinal) aralığındaki canlı kayıtlar, anahtara göre sıralı; her anahtarın en yeni değeri, mezar taşları hariç.
+      - `SSTableCount` ve `StoredEntries` (bütün SSTable'lardaki kayıt sayısı, mezar taşları dahil).
+    starter: |
+      var store = new LsmStore(memtableLimit: 2);
+      store.Put("sepet:1", "kalem");
+      store.Put("sepet:2", "defter");   // flush
+      store.Delete("sepet:1");
+      store.Put("sepet:3", "silgi");    // flush
+      Console.WriteLine($"{store.Get("sepet:1") ?? "yok"} {store.SSTableCount} {string.Join(",", store.Scan("sepet:", "sepet;").Select(e => e.Value))}");
+
+      public sealed class LsmStore(int memtableLimit)
+      {
+          private readonly Dictionary<string, string> data = [];
+
+          public int SSTableCount => data.Count / memtableLimit;
+
+          public int StoredEntries => data.Count;
+
+          public void Put(string key, string value) => data[key] = value;
+
+          public void Delete(string key) => data.Remove(key);
+
+          public string? Get(string key) => data.GetValueOrDefault(key);
+
+          public void Flush()
+          {
+          }
+
+          public void Compact()
+          {
+          }
+
+          public IReadOnlyList<(string Key, string Value)> Scan(string from, string to) =>
+              data.Where(kv => string.CompareOrdinal(kv.Key, from) >= 0 && string.CompareOrdinal(kv.Key, to) < 0)
+                  .Select(kv => (kv.Key, kv.Value))
+                  .ToList();
+      }
+    solution: |
+      var store = new LsmStore(memtableLimit: 2);
+      store.Put("sepet:1", "kalem");
+      store.Put("sepet:2", "defter");   // flush
+      store.Delete("sepet:1");
+      store.Put("sepet:3", "silgi");    // flush
+      Console.WriteLine($"{store.Get("sepet:1") ?? "yok"} {store.SSTableCount} {string.Join(",", store.Scan("sepet:", "sepet;").Select(e => e.Value))}");
+
+      public sealed class LsmStore(int memtableLimit)
+      {
+          private readonly record struct Entry(string Key, string? Value);   // Value null = mezar taşı
+
+          private SortedDictionary<string, string?> memtable = new(StringComparer.Ordinal);
+          private readonly List<Entry[]> tables = [];   // 0 = en yeni
+
+          public int SSTableCount => tables.Count;
+
+          public int StoredEntries => tables.Sum(t => t.Length);
+
+          public void Put(string key, string value) => Write(key, value);
+
+          public void Delete(string key) => Write(key, null);
+
+          public string? Get(string key)
+          {
+              if (memtable.TryGetValue(key, out var fresh))
+              {
+                  return fresh;
+              }
+
+              foreach (var table in tables)   // yeniden eskiye
+              {
+                  var index = Find(table, key);
+                  if (index >= 0) return table[index].Value;
+              }
+
+              return null;
+          }
+
+          public void Flush()
+          {
+              if (memtable.Count == 0) return;
+              tables.Insert(0, memtable.Select(kv => new Entry(kv.Key, kv.Value)).ToArray());
+              memtable = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+          }
+
+          public void Compact()
+          {
+              // Bütün tablolar birleşiyor: daha eski kopya kalmayacağı için mezar taşları atılabilir.
+              var merged = Merge(tables).Where(e => e.Value is not null).ToArray();
+              tables.Clear();
+              if (merged.Length > 0) tables.Add(merged);
+          }
+
+          public IReadOnlyList<(string Key, string Value)> Scan(string from, string to)
+          {
+              var sources = new List<Entry[]> { memtable.Select(kv => new Entry(kv.Key, kv.Value)).ToArray() };
+              sources.AddRange(tables);
+              return Merge(sources)
+                  .Where(e => e.Value is not null && string.CompareOrdinal(e.Key, from) >= 0 && string.CompareOrdinal(e.Key, to) < 0)
+                  .Select(e => (e.Key, e.Value!))
+                  .ToList();
+          }
+
+          private void Write(string key, string? value)
+          {
+              memtable[key] = value;
+              if (memtable.Count >= memtableLimit) Flush();
+          }
+
+          /// <summary>Kaynaklar yeniden eskiye; her anahtar için ilk görülen (en yeni) kayıt kalır.</summary>
+          private static IEnumerable<Entry> Merge(IEnumerable<Entry[]> newestFirst)
+          {
+              var latest = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
+              foreach (var source in newestFirst)
+              {
+                  foreach (var entry in source)
+                  {
+                      latest.TryAdd(entry.Key, entry);
+                  }
+              }
+
+              return latest.Values;
+          }
+
+          private static int Find(Entry[] table, string key)
+          {
+              int low = 0, high = table.Length - 1;
+              while (low <= high)
+              {
+                  var mid = low + (high - low) / 2;
+                  var order = string.CompareOrdinal(table[mid].Key, key);
+                  if (order == 0) return mid;
+                  if (order < 0) low = mid + 1;
+                  else high = mid - 1;
+              }
+
+              return -1;
+          }
+      }
+    checks:
+      - name: Yazmalar flush ediliyor, en yeni değer kazanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new LsmStore(3);
+              for (var i = 0; i < 7; i++) store.Put($"k{i}", $"v{i}");
+              var tablesAfterSeven = store.SSTableCount;
+              store.Put("k1", "yeni");
+              return tablesAfterSeven == 2 && store.StoredEntries == 6 && store.Get("k1") == "yeni" && store.Get("k6") == "v6"
+                  && store.Get("k4") == "v4" && store.Get("yok") is null;
+          })()
+      - name: Mezar taşı eski değeri gölgeliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new LsmStore(100);
+              store.Put("a", "1");
+              store.Flush();
+              store.Delete("a");
+              var inMemtable = store.Get("a");
+              store.Flush();
+              var afterFlush = store.Get("a");
+              store.Flush();
+              var tables = store.SSTableCount;
+              store.Put("a", "2");
+              return inMemtable is null && afterFlush is null && tables == 2 && store.Get("a") == "2";
+          })()
+      - name: Sıkıştırma tek tablo bırakıyor, mezar taşlarını atıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new LsmStore(2);
+              store.Put("a", "1");
+              store.Put("b", "1");
+              store.Put("a", "2");
+              store.Delete("b");
+              store.Put("c", "1");
+              store.Delete("c");
+              store.Put("d", "1");
+              var before = store.SSTableCount;
+              store.Compact();
+              var compacted = store.SSTableCount == 1 && store.StoredEntries == 2 && store.Get("a") == "2"
+                  && store.Get("b") is null && store.Get("c") is null && store.Get("d") == "1";
+              store.Delete("a");
+              store.Delete("d");
+              store.Compact();
+              return before == 3 && compacted && store.SSTableCount == 0 && store.StoredEntries == 0 && store.Get("d") is null;
+          })()
+      - name: Aralık taraması sıralı ve en yeni değerle
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new LsmStore(2);
+              store.Put("ürün:3", "c");
+              store.Put("ürün:1", "a");
+              store.Put("ürün:2", "b");
+              store.Put("ürün:1", "a2");
+              store.Delete("ürün:3");
+              store.Put("ürün:9", "z");
+              store.Put("sepet:1", "x");
+              var scan = store.Scan("ürün:", "ürün:5");
+              return scan.SequenceEqual(new[] { ("ürün:1", "a2"), ("ürün:2", "b") });
+          })()
+      - name: Çok tabloda arama hızlı
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new LsmStore(1_000);
+              for (var i = 0; i < 60_000; i++) store.Put($"anahtar:{i:D6}", $"değer-{i}");
+              return store.SSTableCount == 60 && Enumerable.Range(0, 60_000).All(i => store.Get($"anahtar:{i:D6}") == $"değer-{i}");
+          })()
+      - name: Çıktı yok 2 defter,silgi
+        output: 'yok 2 defter,silgi'
+    hints:
+      - 'Memtable için `SortedDictionary<string, string?>(StringComparer.Ordinal)` kullan; `null` değer mezar taşıdır. Flush, memtable''ı sıralı bir diziye çevirip tablo listesinin **başına** ekler. `Get` memtable''da bulduğu değeri (mezar taşı da olsa) hemen döndürmeli; yoksa tabloları sırayla ikili aramayla dene.'
+      - 'Birleştirmeyi tek bir yardımcıya topla: kaynakları yeniden eskiye dolaş ve her anahtar için **ilk** gördüğün kaydı tut (`TryAdd`). `Compact` bunun sonucundan mezar taşlarını atar; `Scan` ise memtable''ı da en yeni kaynak olarak ekleyip aralığa göre süzer.'
+
+  - section: '10. Yazma ve okuma yolu (tek düğüm içinde)'
+    type: choice
+    title: Geri gelen silinmiş ürün
+    question: |
+      Cassandra kümesinde mezar taşları 10 gün saklanıyor (`gc_grace_seconds`), ama tam onarım (`repair`) ayda bir çalıştırılıyor. Bir düğüm 2 hafta kapalı kaldı ve geri döndü. Kısa süre sonra kullanıcılar, aylar önce sildikleri sepet ürünlerinin geri geldiğini bildiriyor. Sebep ve doğru düzeltme hangisi?
+    options:
+      - Kapalı kalan düğümün diski bozuk; düğüm atılmalı.
+      - 'Silme, kapalı düğüme hiç ulaşmadı; diğer düğümlerdeki mezar taşları 10 gün sonra sıkıştırmada atıldı. Düğüm geri dönünce eski değeri "en yeni ve tek kopya" olarak yayıyor ve silinen veri diriliyor. Onarım `gc_grace_seconds`''tan **daha sık** çalıştırılmalı; süresinden uzun kapalı kalan düğüm onarılmadan kümeye alınmamalı (yeniden kurulmalı).'
+      - Mezar taşlarını hiç kullanmayıp veriyi hemen fiziksel olarak silmek.
+      - Okuma tutarlılık düzeyini `ONE`'a düşürmek.
+    answer: 2
+    why: |
+      Lidersiz kopyalamada silme de bir yazmadır: mezar taşı, "bu anahtar silindi" bilgisini o yazmayı kaçıran kopyalara taşımak için vardır. Mezar taşı bütün kopyalara ulaşmadan atılırsa, eski değeri tutan kopya onarım ya da okuma onarımı sırasında onu yeniden yayar. Bu yüzden onarımın, mezar taşı saklama süresinden daha sık tamamlanması ve bu süreden uzun kapalı kalan düğümlerin eski verisiyle geri alınmaması gerekir. Veriyi hemen fiziksel silmek, kaçıran kopyalara silmeyi iletmenin yolunu ortadan kaldırır.
+
+  - section: CP alternatifi
+    type: choice
+    title: Kilit servisi için Dynamo tarzı depo
+    question: |
+      Ekip, dağıtık kilit ve lider seçimi için kullanılacak bir yapılandırma deposunu, sepet için kurdukları Dynamo tarzı depo üzerine (N=3, gevşek quorum, ipucu bırakma, son yazan kazanır) kurmak istiyor. Bu karar için en doğru değerlendirme hangisi?
+    options:
+      - Uygun; W=2, R=2 seçilirse her zaman doğru sonuç verir.
+      - 'Uygun değil: bu depo erişilebilirlik için tutarlılıktan ödün verir. Gevşek quorum bölünmede iki tarafın da yazmasını kabul edebilir, son yazan kazanır kuralı da bir yazmayı sessizce kaybeder; iki istemci aynı kilidi aynı anda "aldığını" sanabilir. Kilit ve lider seçimi doğrusallaştırılabilir işlem ister: Raft tabanlı bir depo (etcd, ZooKeeper) kullanılır ve bölünmede azınlık tarafı yazma kabul etmez.'
+      - Uygun, yeter ki vektör saatleri açılsın.
+      - Uygun; kilit süresini kısaltmak tutarsızlığı giderir.
+    answer: 2
+    why: |
+      Sepet için "her zaman yazılabilir olmak" doğru hedeftir: çakışan iki sepet sonradan birleştirilebilir. Kilit için ise çakışma kabul edilemez; iki sahip aynı anda yazarsa veri bozulur. Quorum bile tek başına doğrusallaştırılabilirlik sağlamaz, gevşek quorum ise kesişme garantisini de kaldırır. Vektör saatleri çakışmayı ancak sonradan tespit eder; kilidin anlamı ise çakışmayı baştan önlemektir. Bu yüzden kilit, yapılandırma ve lider seçimi için uzlaşma tabanlı CP sistemler seçilir; iki tasarımı gereksinime göre ayırabilmek CAP/PACELC'i anladığınızı gösterir.
