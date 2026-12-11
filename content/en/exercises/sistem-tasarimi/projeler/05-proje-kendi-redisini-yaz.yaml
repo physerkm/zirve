@@ -1,0 +1,50 @@
+exercises:
+  - title: A RESP parser that survives fragmented input
+    instructions: |
+      TCP is a byte stream: one command can be split across two reads, and a single read can carry several commands (pipelining). Write the part of the server that turns the bytes coming from a client into commands.
+
+      **`RespParser.Feed(chunk)`:** takes the bytes read and returns, in order, the commands **completed** by these bytes (an empty list if none). The incomplete part waits for the next `Feed` call. A command is a RESP array made of bulk strings:
+
+      ```text
+      *<element count>\r\n  and for each element  $<byte length>\r\n<bytes>\r\n
+      ```
+
+      - Elements are decoded as UTF-8. The length is in **bytes** ("Ayşe" is 4 characters, 5 bytes); a multi-byte character may arrive split in two.
+      - Numbers consist only of ASCII digits (no sign, no spaces). The element count must be between 1 and 1,048,576, the byte length between 0 and 536,870,912 (512 MB); Redis also uses limits like these to stop a malicious client from making it allocate a huge buffer.
+      - If an array doesn't start with `*` or an element with `$`, a number is invalid, or `\r\n` doesn't follow the data, `FormatException`. After an error the connection is closed; the parser's state doesn't matter.
+      - A pipeline of thousands of commands may arrive in a single chunk: deleting the start of the buffer after every command means quadratic cost.
+
+      **`Resp.Bulk(value)`:** encodes a bulk string for a reply: `$<byte length>\r\n<bytes>\r\n`; `$-1\r\n` for `null`.
+    checks:
+      - A pipeline arriving in one chunk is parsed in order
+      - Data arriving byte by byte and split UTF-8 characters
+      - The length is read in bytes
+      - Protocol errors are rejected
+      - Bulk string encoding uses the byte length
+      - A large pipeline is parsed in chunks
+      - Output is 0 2 GET|kullanici:42|PING 11
+    hints:
+      - 'Keep the buffer as a `byte[]` with two positions (`start`, `end`). Try to parse one command; if you see missing data, return `false` **without consuming anything** and wait for the next `Feed`. On success advance `start`; when the loop ends, shift the remaining bytes to the front once.'
+      - 'For a header line look for `\r`, which must be followed by `\n`; read the bytes in between with `int.TryParse(..., NumberStyles.None, CultureInfo.InvariantCulture, ...)`. For bulk data, first check that `length + 2` bytes have arrived, then decode with `Encoding.UTF8.GetString(buffer, pos, length)`. For `Resp.Bulk`, compute the length with `Encoding.UTF8.GetBytes(value).Length`.'
+
+  - title: KEYS in production
+    question: |
+      A "list active sessions" button in an admin panel runs `KEYS oturum:*` (`oturum` = session) on the production Redis, which holds 12 million keys. Every time the button is pressed, the Redis latency of all applications spikes for a few seconds and timeouts begin. What is the cause and the right fix?
+    options:
+      - Redis's CPU is too weak; buy a machine with more cores.
+      - 'Redis executes commands one after another on a single thread; `KEYS` is an O(N) command that scans the whole keyspace in one go, and no other command runs until it finishes. Scan in small steps with a cursor using `SCAN` (other commands can run in between), or keep sessions in a separate set (`SADD`/`SREM`). To delete big keys, use `UNLINK`, which frees memory in the background, instead of `DEL`.'
+      - Routing panel requests to a read replica solves the problem completely.
+      - 'Send `KEYS` with pipelining.'
+    why: |
+      The single-threaded model makes every command atomic and lock-free; the price is that one slow command makes everyone wait. That's why O(N) commands (`KEYS`, `SMEMBERS` on big sets, `DEL` on a big key) are dangerous in production. `SCAN` splits the same work into small pieces; a secondary set removes the need to scan at all. More cores don't speed up a single thread; a read replica saves the primary but locks up the replica's own clients in the same way.
+
+  - title: It said OK, the data was lost
+    question: |
+      A balance-like counter is kept in Redis: a leader + 2 followers, with automatic failover via Sentinel. Right after the leader returned `OK` for an `INCRBY`, it crashed; a new leader was elected, and that increment is gone. The team says: "Let's call `WAIT 1 100` after every write and the problem is solved." What is the most accurate assessment?
+    options:
+      - Right; `WAIT` makes Redis fully consistent (linearizable).
+      - Turning off replication and using a single Redis prevents data loss.
+      - Turning on AOF `appendfsync always` prevents loss during failover too.
+      - '`WAIT` reports that the write reached at least one follower and narrows the loss window, but it doesn''t make Redis linearizable: during failover another follower that didn''t get the write may be elected, and if `WAIT` times out the write has already been applied. For data that must not be lost, the source of truth should live in a consensus-based store or a database; Redis should be its cache or a fast side copy.'
+    why: |
+      Redis replication is asynchronous: the leader acknowledges the write and sends it to followers afterwards. If the crash falls in that interval, an acknowledged write is lost. `WAIT` narrows that interval at the client's request but doesn't tie the failover decision to a follower that received the write; the Redis docs themselves say plainly that `WAIT` doesn't make Redis a strongly consistent store. `appendfsync always` only protects that node's disk; the new leader is a different node. If loss is unacceptable, you need majority-acknowledged replication such as Raft.

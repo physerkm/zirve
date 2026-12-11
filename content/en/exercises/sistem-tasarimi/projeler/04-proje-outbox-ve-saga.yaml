@@ -1,0 +1,53 @@
+exercises:
+  - title: The order saga's orchestrator
+    instructions: |
+      Write the core of the orchestrator in the order service: `SagaOrchestrator(time, paymentTimeout)`. Commands to send aren't sent to the broker directly; they're added to the `Outbox` list (in reality, in the same transaction as the state change). The clock is read through `TimeProvider`. The status names are Turkish, as in the lesson's state diagram: `StokBekleniyor` (awaiting stock), `OdemeBekleniyor` (awaiting payment), `Onaylandi` (confirmed), `StokGeriBirakiliyor` (releasing stock), `Iptal` (cancelled).
+
+      - `Start(orderId)`: the order starts in `StokBekleniyor` and `ReserveStock` is added to the outbox. Starting the same order a second time throws `ArgumentException`.
+      - `Handle(message)`: processes an incoming event; `true` if the state changed or a command was produced, `false` if ignored. Transitions are **conditional**; they apply only in these cases:
+
+        | Event | Expected status | Result |
+        | --- | --- | --- |
+        | `StockReserved` | `StokBekleniyor` | `OdemeBekleniyor`, `ChargePayment` to the outbox; payment deadline `now + paymentTimeout` |
+        | `StockRejected` | `StokBekleniyor` | `Iptal` |
+        | `PaymentSucceeded` | `OdemeBekleniyor` | `Onaylandi` |
+        | `PaymentFailed` | `OdemeBekleniyor` | `StokGeriBirakiliyor`, `ReleaseStock` to the outbox |
+        | `StockReleased` | `StokGeriBirakiliyor` | `Iptal` |
+        | `PaymentSucceeded` | `StokGeriBirakiliyor` or `Iptal` | status unchanged, `RefundPayment` to the outbox |
+
+        The last row is a payment that arrives after the timeout: the money was taken but the order is on the cancellation path, so it must be refunded.
+      - **Duplicate messages:** delivery is at least once. If a `MessageId` that was already **processed** arrives again, it's ignored. Events for unknown orders and events arriving in an unexpected status are ignored too.
+      - `Tick()`: every order in `OdemeBekleniyor` whose deadline has passed (`now ≥ deadline`) becomes `StokGeriBirakiliyor` and `ReleaseStock` is added to the outbox. Returns the number of orders that timed out.
+      - `StatusOf(orderId)`: the status, or `null` for an unknown order.
+    checks:
+      - The happy path confirms the order
+      - No stock means cancellation; a failed payment means compensation
+      - Duplicate, late and unknown events are ignored
+      - A payment timeout starts compensation, and a late payment is refunded
+      - Starting twice is rejected, and an unknown order is null
+      - Output is ReserveStock,ChargePayment Onaylandi
+    hints:
+      - 'Keep the status and payment deadline per order, and a `HashSet<Guid>` (the inbox) for processed message IDs. A `switch` expression on `(message.Type, saga.Status)` lets you write the table rows one to one; the `_ => false` arm ignores everything unexpected.'
+      - 'Put the transition and the command insertion into a single helper (`Move`); write the deadline there when moving to `OdemeBekleniyor`. Record the message ID only when it was processed. In `Tick`, first collect the expired orders into a list, then iterate: don''t modify the dictionary while iterating over it.'
+
+  - title: The cancellation arrived before the creation
+    question: |
+      To keep up with the load you scaled the outbox publisher to 4 instances; they share rows with `FOR UPDATE SKIP LOCKED`. Soon after, the stock service sometimes started receiving `OrderCancelled` for an order **before** `OrderCreated`. What is the cause and the right fix?
+    options:
+      - '`SKIP LOCKED` is broken; `NOWAIT` should be used.'
+      - 'Because publishers progress independently, the same order''s events can land on different publishers and be sent at different speeds; `SKIP LOCKED` only prevents double sending, it doesn''t preserve order. Order must be preserved **within an order (aggregate)**: partition events by `aggregate_id`, have a single publisher handle each partition, and write to the same partition in the broker with the same key (the message key in Kafka). The consumer should also be able to recognise an old event by its version number.'
+      - Sorting events by timestamp in the consumer is enough.
+      - Keep 4 publishers and lower `LIMIT 100` to 1.
+    why: |
+      Parallel publishers increase throughput but break global ordering. What the business usually needs is the order of a single aggregate's events, and that is preserved by partitioning on the aggregate ID: the same order's events always go through the same publisher and the same partition in the broker, while different orders proceed in parallel. Relying on timestamps in the consumer is misleading because of clock differences and late events; an aggregate version number gives a definite order. `LIMIT 1` only makes the problem rarer.
+
+  - title: '"Sold out" while awaiting payment'
+    question: |
+      The saga has reserved the stock and is waiting for payment. Meanwhile another user sees the product as "sold out"; 30 seconds later the payment fails and the stock is released. The product owner says "this is a bug, fix it". What is the most accurate engineering answer?
+    options:
+      - Tie the three services into a single distributed transaction with two-phase commit (2PC).
+      - Move the stock reservation after the payment; then there's no reservation at all.
+      - 'Sagas don''t provide isolation: intermediate states are visible to others. Accept this trade-off and reduce its impact: show reserved stock separately as "temporarily reserved" (a semantic lock), keep the payment timeout short and make reservations expire. Document this behaviour and decide together with the product team.'
+      - Switching the payment service to a faster provider removes the problem.
+    why: |
+      A saga keeps services independent by giving up the "I" (isolation) in ACID; because steps are committed separately, intermediate states are visible. The countermeasures are semantic locks (a status showing the record is "in progress"), short and expiring reservations, and ordering the steps well. 2PC locks the services to each other and blocks resources when the coordinator crashes. Reserving stock after payment produces orders that are paid for but have no stock: they need a worse compensation (a refund).

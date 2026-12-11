@@ -1,0 +1,45 @@
+exercises:
+  - title: A load test report and coordinated omission
+    instructions: |
+      Write the report that fills in k6's measurement table yourself. Three moments are recorded for every request: the **scheduled** start (the moment the request should have been sent at a constant arrival rate), the **actual** start (when the client or server really started processing it), and the finish.
+
+      **`LoadReport.Percentile(values, p)`:** the nearest-rank method. Values are sorted in ascending order; the rank is `⌈p / 100 × n⌉`, and the result is the value at that (1-based) rank. If `p` isn't in `(0, 100]`, `ArgumentOutOfRangeException`; if the list is empty, `InvalidOperationException`. The input list isn't modified.
+
+      **`LoadReport.Summarize(samples, duration)`** → `Summary`:
+      - `AchievedRps`: number of requests / seconds of `duration`. If `duration` is zero or negative, `ArgumentOutOfRangeException`; with no samples, `InvalidOperationException`.
+      - `P50Ms`, `P99Ms`: latency is measured **from the scheduled start to the finish** (milliseconds). This way the time requests spent waiting in a queue while the system was stalled is counted too.
+      - `ServiceP99Ms`: the p99 measured from the actual start to the finish. A closed-loop load tool (a fixed number of users, each waiting for the response before sending the next request) sees only this.
+      - `ErrorRate`: the share of requests whose status code is outside 200–399 (a timeout is recorded as `0`).
+
+      The gap between the two p99s is **coordinated omission**: when the system stalls, a closed-loop tool stops sending requests too, so the slow moments barely show up in the measurement.
+    checks:
+      - Percentiles with the nearest-rank method
+      - Invalid inputs are rejected
+      - Latency is measured from the scheduled moment, and the error rate and throughput are correct
+      - A two-second stall only shows up in the open-loop measurement
+      - Output is 50 99 100
+    hints:
+      - 'Take a sorted copy with `values.Order().ToArray()` (don''t touch the input). The rank is `(int)Math.Ceiling(p / 100 * n)`; the array index is `rank − 1`. For very small `p` the rank can come out as 0; make it at least 1.'
+      - 'Build two separate latency lists: `Finished − Scheduled` and `Finished − Started`, both in `TotalMilliseconds`. For errors use the pattern `Status is < 200 or > 399`.'
+
+  - title: Three instances, exhausted connections
+    question: |
+      With a single API instance everything was fine. After going to 3 instances, and then to 6 with autoscaling, the load test started showing `FATAL: sorry, too many clients already` errors. Each instance has `Maximum Pool Size=50`, and PostgreSQL has `max_connections=100`. What is the right assessment and fix?
+    options:
+      - Raising `max_connections` in PostgreSQL to 5,000 is enough.
+      - 'The sum of the connection pools (instances × pool size: 150, then 300) exceeds what the database can handle; every PostgreSQL connection is a separate process and consumes memory. Put PgBouncer between the instances and the database to share a small number of real connections in transaction mode, and size the pools together with scaling.'
+      - Go back down to a single API instance.
+      - Open and close a new connection on every request.
+    why: |
+      Stateless services are easy to scale horizontally, but every instance arrives at the shared resource with its own pool. PostgreSQL opens one process per connection; thousands of connections blow up memory and context switching, so raising `max_connections` only pushes the problem further. A connection pooler like PgBouncer multiplexes many client connections onto a few database connections. Opening a connection per request adds the setup cost to every request. This is one of the most common bottlenecks of horizontal scaling in real systems.
+
+  - title: When Redis stops, everything stops
+    question: |
+      After `docker compose stop redis`, redirects don't return errors but each takes ~5 seconds; a few minutes later the thread pool is exhausted and the service stops responding. The cache was supposed to be only an accelerator. Which changes are right?
+    options:
+      - Move Redis to a bigger machine so it never stops.
+      - 'Put a short timeout (e.g. 20–50 ms) on Redis calls and, after consecutive failures, open a circuit breaker and stop trying Redis for a while; go to the database as on a cache miss, but limit the number of concurrent requests going there to protect the database. A cache failure must not surface to the user as an error.'
+      - Return `503` to the user on a Redis error.
+      - Leave the client library's default timeouts as they are and increase the number of retries.
+    why: |
+      A non-critical dependency becomes critical with long default timeouts: every request holds resources while it waits, and the whole service locks up. A short timeout bounds the wait, and a circuit breaker brings the added latency close to zero by no longer trying the broken dependency. Because the whole load landing on the database when the cache is down can cause a second outage, concurrency towards the database is limited too. More retries multiply the load; a `503` turns the loss of an accelerator into an outage.

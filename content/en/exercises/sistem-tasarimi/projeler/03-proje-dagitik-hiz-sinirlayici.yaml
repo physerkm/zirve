@@ -1,0 +1,46 @@
+exercises:
+  - title: What does the limiter do when Redis is down?
+    instructions: |
+      The limiter is on every request's path; when Redis slows down or goes down, it mustn't take the API down with it. Write `ResilientLimiter(remote, options, time)`, which wraps the remote limiter (`IRemoteLimiter`; the Lua script in Redis). The clock is read through `TimeProvider`; `Check(key)` returns an `Outcome`. You may assume it's called from a single thread.
+
+      **Local "blocked" cache:** if the remote limiter rejects a key with a `RetryAfter`, the remote is **not asked at all** for that key until `now + RetryAfter`; `Denied` is returned directly. An abusive client can't overwhelm Redis.
+
+      **If the remote call fails** (any exception), behave according to `options.Mode`:
+      - `Closed` (e.g. the login endpoint): `Unavailable` (503).
+      - `Open`: an in-process fallback limit applies: per key, in a fixed window aligned to second boundaries (`ToUnixTimeSeconds()`), at most `FallbackPerSecond` requests are `Allowed` and the rest `Denied`. This value is the real limit divided by the number of instances.
+
+      **Circuit breaker:**
+      - After `BreakerThreshold` consecutive failed calls the circuit **opens**: for `BreakerCooldown` the remote isn't asked at all, and the failure behaviour applies directly.
+      - When the cooldown is over, the first request is a **trial** call. If it succeeds, the circuit closes and the failure counter is reset; if it fails, the circuit opens again for another `BreakerCooldown`.
+      - Every successful remote call resets the consecutive failure counter.
+    checks:
+      - Redis isn't asked about a rejected key until its wait is over
+      - In closed mode a Redis failure becomes a 503
+      - In open mode the local fallback limit applies
+      - The circuit breaker opens and closes after a trial
+      - Output is Denied Denied 1
+    hints:
+      - 'Keep three pieces of state: `blockedUntil` per key, the consecutive failure count, and the moment until which the circuit stays open (`DateTimeOffset?`). Check in order: first the blocked cache, then whether the circuit is open, and only then the remote call.'
+      - 'Wrap the remote call in `try/catch`. If a failure is caught while the circuit is already open (`openUntil` is set), it was a trial call: open it again. For the local fallback limit, keep `(window, count)` per key; reset the count when the window changes. The real service runs on many threads: protect the state with a lock, but don''t make the network call while holding it.'
+
+  - title: CROSSSLOT in Redis Cluster
+    question: |
+      You check the per-second, per-minute and per-day rules in a single Lua script; the keys are `rl:kullanici:42:saniye`, `rl:kullanici:42:dakika`, `rl:kullanici:42:gun` (user 42's second, minute and day keys). Everything worked on a single Redis; after moving to Redis Cluster, the script fails with `CROSSSLOT Keys in request don't hash to the same slot`. What is the right fix?
+    options:
+      - Split the script into three separate calls; checking the three rules together doesn't matter.
+      - 'Use a hash tag in the keys: `rl:{kullanici:42}:saniye`, `rl:{kullanici:42}:dakika`, `rl:{kullanici:42}:gun`. The cluster hashes only the part inside the braces; the same user''s keys land in the same slot and the script stays atomic. Different users are still spread across slots.'
+      - Put all keys in the same slot with the `{rl}` tag.
+      - Give up on Redis Cluster and go back to one big Redis.
+    why: |
+      In Redis Cluster, a script or multi-key command can only touch keys in the same slot; the slot is computed from the key's CRC16. A hash tag restricts the slot calculation to a chosen part of the key. Choosing the **user** as the tag is the right granularity: one user's rules stay together, while users are spread across the cluster. Giving every key the same tag piles everything onto one node and makes the cluster pointless. Splitting the script loses all-or-nothing atomicity: a token may be spent on one rule while another rejects the request.
+
+  - title: Who tells the time?
+    question: |
+      The token bucket script receives the current time from the application server as a parameter (`ARGV[1] = DateTime.UtcNow`). The servers' clocks differ by up to 300 ms. Under load, more requests than expected get through for some keys, and for others the elapsed time is computed as negative. What is the right fix?
+    options:
+      - Installing NTP on every server solves the problem for good.
+      - Round negative durations to zero and carry on.
+      - 'Take the time from Redis inside the script (`redis.call(''TIME'')`): all reads and writes of a key are computed against a single clock. However far the server clocks drift from each other, the bucket refills consistently.'
+      - Keep the bucket separately on each server.
+    why: |
+      Updating shared state according to different clocks produces inconsistency: a server whose clock runs ahead overfills the bucket, and one that lags sees negative time. NTP shrinks the gap but doesn't remove it; in distributed systems you can't assume machines' clocks agree. Using the clock where the state lives (Redis) ties every update to a single time source. Rounding negative durations to zero hides the symptom without fixing the drift; moving the bucket to each server breaks distributed limiting.
