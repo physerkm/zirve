@@ -1,0 +1,370 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Canlı kodlama turu
+    title: LINQ ile aylık en iyi müşteriler
+    language: csharp
+    instructions: |
+      Canlı kodlamanın klasiği: "Bu sipariş listesinden her ay en çok ciro yapan müşterileri çıkar." Görüşmeciye sorulan netleştirme sorularının cevapları aşağıda. `SalesReport.TopCustomers(orders, year, top)`'u yaz:
+
+      - Yalnızca `Completed` durumundaki ve `PlacedAt.Year == year` olan siparişler sayılır; iptal, iade ve bekleyen siparişler ciro değildir.
+      - Müşteri adları farklı yazılmış olabilir (`"Acme "`, `"acme"`): boşlukları kırpılmış ve küçük harfe çevrilmiş (`ToLowerInvariant`) hali müşterinin kimliğidir ve sonuçta bu hali görünür.
+      - Ciro, satırların `Quantity × UnitPrice` toplamıdır; para olduğu için `decimal` kullanılır. `Orders` müşterinin o ay sayılan sipariş sayısıdır.
+      - Her ay için müşteriler ciroya göre azalan, eşitlikte ada göre (ordinal) artan sıralanır ve ilk `top` tanesi alınır. Sonuç `MonthTop(Month, Customers)` listesidir: yalnızca satış olan aylar, aya göre artan sırada.
+      - `top < 1` ise `ArgumentOutOfRangeException`.
+    starter: |
+      var report = SalesReport.TopCustomers(Shop.Sample(), 2026, 2);
+      Console.WriteLine($"{report.Count} {report[0].Month} {report[0].Customers[0].Customer}");
+
+      public static class SalesReport
+      {
+          // Bütün durumları ve yılları sayıyor, aynı müşterinin farklı yazımlarını ayırıyor, eşitlikleri rastgele bırakıyor.
+          public static IReadOnlyList<MonthTop> TopCustomers(IEnumerable<Order> orders, int year, int top) =>
+              orders
+                  .GroupBy(o => o.PlacedAt.Month)
+                  .OrderBy(g => g.Key)
+                  .Select(g => new MonthTop(g.Key, g
+                      .GroupBy(o => o.Customer)
+                      .Select(c => new CustomerRevenue(c.Key, c.Sum(o => o.Lines.Sum(l => l.Quantity * l.UnitPrice)), c.Count()))
+                      .OrderByDescending(c => c.Revenue)
+                      .Take(top)
+                      .ToList()))
+                  .ToList();
+      }
+    solution: |
+      var report = SalesReport.TopCustomers(Shop.Sample(), 2026, 2);
+      Console.WriteLine($"{report.Count} {report[0].Month} {report[0].Customers[0].Customer}");
+
+      public static class SalesReport
+      {
+          public static IReadOnlyList<MonthTop> TopCustomers(IEnumerable<Order> orders, int year, int top)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(top, 1);
+
+              return orders
+                  .Where(o => o.Status == OrderStatus.Completed && o.PlacedAt.Year == year)
+                  .GroupBy(o => o.PlacedAt.Month)
+                  .OrderBy(month => month.Key)
+                  .Select(month => new MonthTop(
+                      month.Key,
+                      month
+                          .GroupBy(o => o.Customer.Trim().ToLowerInvariant())
+                          .Select(customer => new CustomerRevenue(
+                              customer.Key,
+                              customer.Sum(o => o.Lines.Sum(l => l.Quantity * l.UnitPrice)),
+                              customer.Count()))
+                          .OrderByDescending(c => c.Revenue)
+                          .ThenBy(c => c.Customer, StringComparer.Ordinal)
+                          .Take(top)
+                          .ToList()))
+                  .ToList();
+          }
+      }
+    setup: |
+      public enum OrderStatus { Pending, Completed, Cancelled, Refunded }
+      public sealed record Line(string Sku, int Quantity, decimal UnitPrice);
+      public sealed record Order(int Id, string Customer, DateTime PlacedAt, OrderStatus Status, IReadOnlyList<Line> Lines);
+      public sealed record CustomerRevenue(string Customer, decimal Revenue, int Orders);
+      public sealed record MonthTop(int Month, IReadOnlyList<CustomerRevenue> Customers);
+
+      public static class Shop
+      {
+          public static Order O(int id, string customer, DateTime at, OrderStatus status, params (string Sku, int Qty, decimal Price)[] lines) =>
+              new(id, customer, at, status, lines.Select(l => new Line(l.Sku, l.Qty, l.Price)).ToList());
+
+          public static List<Order> Sample() =>
+          [
+              O(1, "Acme ", new(2026, 1, 5, 10, 0, 0), OrderStatus.Completed, ("A", 2, 50m)),
+              O(2, "acme", new(2026, 1, 20, 9, 0, 0), OrderStatus.Completed, ("B", 1, 30m)),
+              O(3, "Beta", new(2026, 1, 7, 12, 0, 0), OrderStatus.Completed, ("A", 1, 130m)),
+              O(4, "Gamma", new(2026, 1, 9, 8, 0, 0), OrderStatus.Cancelled, ("A", 10, 50m)),
+              O(5, "gamma", new(2026, 1, 31, 23, 30, 0), OrderStatus.Completed, ("C", 1, 20m)),
+              O(6, "Beta", new(2026, 2, 1, 0, 10, 0), OrderStatus.Completed, ("A", 3, 50m)),
+              O(7, "Delta", new(2026, 3, 3, 14, 0, 0), OrderStatus.Refunded, ("A", 1, 999m)),
+              O(8, "Delta", new(2026, 3, 4, 14, 0, 0), OrderStatus.Pending, ("A", 1, 999m)),
+              O(9, "Acme", new(2025, 12, 31, 23, 59, 0), OrderStatus.Completed, ("A", 100, 50m)),
+              O(10, "Delta", new(2026, 4, 2, 11, 0, 0), OrderStatus.Completed, ("A", 1, 0.10m), ("B", 3, 0.10m)),
+          ];
+      }
+    checks:
+      - name: Yalnızca o yılın tamamlanan siparişleri
+        test: SalesReport.TopCustomers(Shop.Sample(), 2026, 5).Select(m => m.Month).SequenceEqual([1, 2, 4])
+      - name: Müşteri adları birleştiriliyor
+        test: |
+          SalesReport.TopCustomers(Shop.Sample(), 2026, 5)[0].Customers[0] == new CustomerRevenue("acme", 130m, 2)
+            && SalesReport.TopCustomers(Shop.Sample(), 2025, 5).Single().Customers.Single() == new CustomerRevenue("acme", 5000m, 1)
+      - name: Eşitlikte ada göre, ilk top tanesi
+        test: |
+          SalesReport.TopCustomers(Shop.Sample(), 2026, 2)[0].Customers.Select(c => c.Customer).SequenceEqual(["acme", "beta"])
+            && SalesReport.TopCustomers(Shop.Sample(), 2026, 3)[0].Customers.Select(c => c.Customer).SequenceEqual(["acme", "beta", "gamma"])
+            && SalesReport.TopCustomers(Shop.Sample(), 2026, 1)[0].Customers.Count == 1
+      - name: Para decimal ile tam hesaplanıyor
+        test: SalesReport.TopCustomers(Shop.Sample(), 2026, 5)[2].Customers.Single() == new CustomerRevenue("delta", 0.40m, 1)
+      - name: Boş girdi ve geçersiz top
+        test: |
+          SalesReport.TopCustomers([], 2026, 3).Count == 0
+            && new Func<bool>(() => { try { SalesReport.TopCustomers(Shop.Sample(), 2026, 0); return false; } catch (ArgumentOutOfRangeException) { return true; } })()
+      - name: Çıktı 3 1 acme
+        output: '3 1 acme'
+    hints:
+      - 'Sırayla düşün: önce `Where` ile süz, sonra `GroupBy(ay)`, her ayın içinde `GroupBy(normalize edilmiş müşteri)`. Normalizasyonu gruplama anahtarında yaparsan `"Acme "` ve `"acme"` kendiliğinden birleşir.'
+      - 'Eşitlikleri belirli kılmak için `OrderByDescending(c => c.Revenue).ThenBy(c => c.Customer, StringComparer.Ordinal)`. `top` doğrulamasını sorgudan önce yap; LINQ ertelenmiş çalışır.'
+
+  - section: Canlı kodlama turu
+    title: JSON isteğini ayrıştır ve bütün hataları raporla
+    language: csharp
+    instructions: |
+      "Bu sipariş JSON'unu ayrıştırıp doğrula" sorusunda ilk hatada durmak, istemciyi düzelt-gönder-yeni hata döngüsüne sokar. İyi bir API bütün hataları alan yollarıyla birlikte döner (ASP.NET Core'daki `ValidationProblemDetails` gibi). `System.Text.Json`'daki `JsonDocument` ile `OrderParser.Parse(json)`'u yaz. Sonuç `ParseResult(Value, Errors)`: hata yoksa `Value` doludur, varsa `null`.
+
+      Hatalar `FieldError(Path, Code)` biçimindedir. Yol kökteki alan için `customerId`, dizideki eleman için `items[1]`, elemanın alanı için `items[1].quantity`'dir.
+
+      - JSON bozuksa yalnızca `("$", "json")`; kök nesne değilse yalnızca `("$", "type")`.
+      - Alan adları büyük/küçük harf duyarlıdır. Kökte `customerId`, `items`, `coupon`, elemanlarda `sku`, `quantity`, `unitPrice` dışındaki her alan `unknown`.
+      - `customerId`: zorunlu (`required`), dize (`type`), kırpıldıktan sonra 1–64 karakter (`format`). Değer kırpılmış haliyle alınır.
+      - `items`: zorunlu, dizi, 1–50 eleman (`range`). Nesne olmayan eleman `type`.
+      - `sku`: zorunlu, dize, `^[A-Z0-9-]{3,20}$` (`format`); aynı `sku` daha önceki bir elemanda geçtiyse `duplicate`.
+      - `quantity`: zorunlu, tam sayı (`TryGetInt32` başarısızsa ya da sayı değilse `type`), 1–100 (`range`).
+      - `unitPrice`: zorunlu, sayı (`type`), sıfırdan büyük (`range`), en fazla iki ondalık hane (`format`).
+      - `coupon`: isteğe bağlı; `null` ya da dize, başka bir şeyse `type`.
+      - Hatalar yola, sonra koda göre (ordinal) sıralanır. Bir alan için yalnızca ilk uyan kod raporlanır.
+
+      Testlerde JSON'u kolay yazmak için `Json.Q` tek tırnakları çift tırnağa çevirir.
+    starter: |
+      using System.Text.Json;
+
+      var r = OrderParser.Parse(Json.Q("{'customerId':'c-1','items':[{'sku':'KTP-01','quantity':0,'unitPrice':12.5}]}"));
+      Console.WriteLine($"{r.Value is null} {string.Join(",", r.Errors.Select(e => $"{e.Path}:{e.Code}"))}");
+
+      public static class OrderParser
+      {
+          // İlk hatada duruyor, hatanın yerini söylemiyor; aralık, biçim ve bilinmeyen alan denetimi yok.
+          public static ParseResult Parse(string json)
+          {
+              try
+              {
+                  using var doc = JsonDocument.Parse(json);
+                  var root = doc.RootElement;
+                  var items = root.GetProperty("items").EnumerateArray()
+                      .Select(i => new OrderLine(i.GetProperty("sku").GetString()!, i.GetProperty("quantity").GetInt32(), i.GetProperty("unitPrice").GetDecimal()))
+                      .ToList();
+                  return new ParseResult(new OrderRequest(root.GetProperty("customerId").GetString()!, items, null), []);
+              }
+              catch (Exception)
+              {
+                  return new ParseResult(null, [new FieldError("$", "json")]);
+              }
+          }
+      }
+    solution: |
+      using System.Text.Json;
+      using System.Text.RegularExpressions;
+
+      var r = OrderParser.Parse(Json.Q("{'customerId':'c-1','items':[{'sku':'KTP-01','quantity':0,'unitPrice':12.5}]}"));
+      Console.WriteLine($"{r.Value is null} {string.Join(",", r.Errors.Select(e => $"{e.Path}:{e.Code}"))}");
+
+      public static class OrderParser
+      {
+          private static readonly Regex SkuPattern = new("^[A-Z0-9-]{3,20}$");
+          private static readonly HashSet<string> RootFields = ["customerId", "items", "coupon"];
+          private static readonly HashSet<string> ItemFields = ["sku", "quantity", "unitPrice"];
+
+          public static ParseResult Parse(string json)
+          {
+              JsonDocument doc;
+              try
+              {
+                  doc = JsonDocument.Parse(json);
+              }
+              catch (JsonException)
+              {
+                  return new ParseResult(null, [new FieldError("$", "json")]);
+              }
+
+              using (doc)
+              {
+                  var root = doc.RootElement;
+                  if (root.ValueKind != JsonValueKind.Object) return new ParseResult(null, [new FieldError("$", "type")]);
+
+                  var errors = new List<FieldError>();
+                  ReportUnknown(root, RootFields, "", errors);
+
+                  var customerId = ReadCustomerId(root, errors);
+                  var lines = ReadItems(root, errors);
+                  var coupon = ReadCoupon(root, errors);
+
+                  var sorted = errors
+                      .OrderBy(e => e.Path, StringComparer.Ordinal)
+                      .ThenBy(e => e.Code, StringComparer.Ordinal)
+                      .ToList();
+
+                  return sorted.Count == 0
+                      ? new ParseResult(new OrderRequest(customerId!, lines, coupon), sorted)
+                      : new ParseResult(null, sorted);
+              }
+          }
+
+          private static void ReportUnknown(JsonElement obj, HashSet<string> known, string prefix, List<FieldError> errors)
+          {
+              foreach (var property in obj.EnumerateObject())
+              {
+                  if (!known.Contains(property.Name)) errors.Add(new FieldError(prefix + property.Name, "unknown"));
+              }
+          }
+
+          private static string? ReadCustomerId(JsonElement root, List<FieldError> errors)
+          {
+              if (!root.TryGetProperty("customerId", out var value)) { errors.Add(new("customerId", "required")); return null; }
+              if (value.ValueKind != JsonValueKind.String) { errors.Add(new("customerId", "type")); return null; }
+
+              var trimmed = value.GetString()!.Trim();
+              if (trimmed.Length is < 1 or > 64) { errors.Add(new("customerId", "format")); return null; }
+              return trimmed;
+          }
+
+          private static string? ReadCoupon(JsonElement root, List<FieldError> errors)
+          {
+              if (!root.TryGetProperty("coupon", out var value) || value.ValueKind == JsonValueKind.Null) return null;
+              if (value.ValueKind != JsonValueKind.String) { errors.Add(new("coupon", "type")); return null; }
+              return value.GetString();
+          }
+
+          private static List<OrderLine> ReadItems(JsonElement root, List<FieldError> errors)
+          {
+              var lines = new List<OrderLine>();
+              if (!root.TryGetProperty("items", out var items)) { errors.Add(new("items", "required")); return lines; }
+              if (items.ValueKind != JsonValueKind.Array) { errors.Add(new("items", "type")); return lines; }
+              if (items.GetArrayLength() is < 1 or > 50) { errors.Add(new("items", "range")); return lines; }
+
+              var seenSkus = new HashSet<string>(StringComparer.Ordinal);
+              var index = 0;
+              foreach (var item in items.EnumerateArray())
+              {
+                  var path = $"items[{index++}]";
+                  if (item.ValueKind != JsonValueKind.Object) { errors.Add(new(path, "type")); continue; }
+
+                  ReportUnknown(item, ItemFields, path + ".", errors);
+                  var before = errors.Count;
+                  var sku = ReadSku(item, path, seenSkus, errors);
+                  var quantity = ReadQuantity(item, path, errors);
+                  var price = ReadPrice(item, path, errors);
+                  if (errors.Count == before) lines.Add(new OrderLine(sku!, quantity, price));
+              }
+              return lines;
+          }
+
+          private static string? ReadSku(JsonElement item, string path, HashSet<string> seen, List<FieldError> errors)
+          {
+              var field = path + ".sku";
+              if (!item.TryGetProperty("sku", out var value)) { errors.Add(new(field, "required")); return null; }
+              if (value.ValueKind != JsonValueKind.String) { errors.Add(new(field, "type")); return null; }
+
+              var sku = value.GetString()!;
+              if (!SkuPattern.IsMatch(sku)) { errors.Add(new(field, "format")); return null; }
+              if (!seen.Add(sku)) { errors.Add(new(field, "duplicate")); return null; }
+              return sku;
+          }
+
+          private static int ReadQuantity(JsonElement item, string path, List<FieldError> errors)
+          {
+              var field = path + ".quantity";
+              if (!item.TryGetProperty("quantity", out var value)) { errors.Add(new(field, "required")); return 0; }
+              if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var quantity)) { errors.Add(new(field, "type")); return 0; }
+              if (quantity is < 1 or > 100) { errors.Add(new(field, "range")); return 0; }
+              return quantity;
+          }
+
+          private static decimal ReadPrice(JsonElement item, string path, List<FieldError> errors)
+          {
+              var field = path + ".unitPrice";
+              if (!item.TryGetProperty("unitPrice", out var value)) { errors.Add(new(field, "required")); return 0; }
+              if (value.ValueKind != JsonValueKind.Number || !value.TryGetDecimal(out var price)) { errors.Add(new(field, "type")); return 0; }
+              if (price <= 0) { errors.Add(new(field, "range")); return 0; }
+              if (decimal.Round(price, 2) != price) { errors.Add(new(field, "format")); return 0; }
+              return price;
+          }
+      }
+    setup: |
+      public sealed record OrderLine(string Sku, int Quantity, decimal UnitPrice);
+      public sealed record OrderRequest(string CustomerId, IReadOnlyList<OrderLine> Items, string? Coupon);
+      public sealed record FieldError(string Path, string Code);
+      public sealed record ParseResult(OrderRequest? Value, IReadOnlyList<FieldError> Errors);
+
+      public static class Json
+      {
+          /// <summary>Testlerde JSON'u kaçış karakterleri olmadan yazmak için tek tırnakları çift tırnağa çevirir.</summary>
+          public static string Q(string text) => text.Replace('\'', '"');
+
+          public static string Codes(ParseResult result) => string.Join(" ", result.Errors.Select(e => $"{e.Path}:{e.Code}"));
+      }
+    checks:
+      - name: Geçerli istek ayrıştırılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = OrderParser.Parse(Json.Q("{'customerId':'  c-42 ','items':[{'sku':'KTP-01','quantity':2,'unitPrice':12.50},{'sku':'DFT-7','quantity':100,'unitPrice':0.99}],'coupon':null}"));
+              var withCoupon = OrderParser.Parse(Json.Q("{'items':[{'unitPrice':5,'quantity':1,'sku':'ABC'}],'coupon':'YILBASI','customerId':'c'}"));
+              return r.Errors.Count == 0 && r.Value is { CustomerId: "c-42", Coupon: null }
+                  && r.Value.Items.SequenceEqual([new OrderLine("KTP-01", 2, 12.50m), new OrderLine("DFT-7", 100, 0.99m)])
+                  && withCoupon.Value?.Coupon == "YILBASI" && withCoupon.Errors.Count == 0;
+          })()
+      - name: Bütün hatalar yollarıyla ve sıralı
+        test: |
+          Json.Codes(OrderParser.Parse(Json.Q(
+            "{'customerId':'   ','items':[{'sku':'ktp','quantity':1.5,'unitPrice':-3},{'quantity':101,'unitPrice':9.999,'sku':'KTP-01','color':'red'}],'coupon':5,'extra':true}")))
+            == "coupon:type customerId:format extra:unknown items[0].quantity:type items[0].sku:format items[0].unitPrice:range items[1].color:unknown items[1].quantity:range items[1].unitPrice:format"
+      - name: Eksik alanlar ve yanlış türler
+        test: |
+          Json.Codes(OrderParser.Parse(Json.Q("{'items':{}}"))) == "customerId:required items:type"
+            && Json.Codes(OrderParser.Parse(Json.Q("{'customerId':5,'items':[]}"))) == "customerId:type items:range"
+            && Json.Codes(OrderParser.Parse(Json.Q("{'customerId':'c','items':[3,{'sku':'AB-1','quantity':'2'}]}"))) == "items[0]:type items[1].quantity:type items[1].unitPrice:required"
+            && OrderParser.Parse(Json.Q("{'customerId':'c','items':[3]}")).Value is null
+      - name: Tekrar eden SKU ve dizi sınırı
+        test: |
+          Json.Codes(OrderParser.Parse(Json.Q("{'customerId':'c','items':[{'sku':'A-1','quantity':1,'unitPrice':1},{'sku':'B-2','quantity':1,'unitPrice':1},{'sku':'A-1','quantity':2,'unitPrice':1}]}")))
+            == "items[2].sku:duplicate"
+            && Json.Codes(OrderParser.Parse("{\"customerId\":\"c\",\"items\":[" + string.Join(",", Enumerable.Range(0, 51).Select(i => $"{{\"sku\":\"S-{i:00}\",\"quantity\":1,\"unitPrice\":1}}")) + "]}"))
+            == "items:range"
+      - name: Bozuk JSON ve nesne olmayan kök
+        test: |
+          Json.Codes(OrderParser.Parse("{")) == "$:json" && Json.Codes(OrderParser.Parse("")) == "$:json"
+            && Json.Codes(OrderParser.Parse(Json.Q("{'customerId':'c',}"))) == "$:json"
+            && Json.Codes(OrderParser.Parse("[1]")) == "$:type" && Json.Codes(OrderParser.Parse("null")) == "$:type"
+      - name: Çıktı True items[0].quantity:range
+        output: 'True items[0].quantity:range'
+    hints:
+      - 'Hataları bir listeye topla ve her alanı ayrı bir yardımcıyla oku: `TryGetProperty` yoksa `required`, `ValueKind` uymuyorsa `type`, sonra aralık ve biçim. Her yardımcı ilk hatada `return` eder; böylece bir alan için tek kod raporlanır.'
+      - 'Yalnızca `JsonDocument.Parse`''ı `try/catch (JsonException)` içine al; doğrulama hataları istisna değil, veridir. Elemanın hatasız olup olmadığını, okumadan önceki ve sonraki hata sayısını karşılaştırarak anlayabilirsin.'
+
+  - section: Canlı kodlama turu
+    type: choice
+    title: Üç kez çalışan sorgu
+    question: |
+      Canlı kodlama turunda görüşmeci şu kodu gösterip "Burada ne sorun var?" diye soruyor. `IsLate` her çağrıda kargo firmasına bir HTTP isteği atıyor.
+
+      ```csharp
+      IEnumerable<Order> late = orders.Where(o => IsLate(o));
+      if (!late.Any()) return;
+      logger.LogInformation("{Count} geç sipariş", late.Count());
+      foreach (var order in late) await NotifyAsync(order);
+      ```
+    options:
+      - Sorun yok; `Where` sonucu önbelleğe alır.
+      - 'LINQ ertelenmiş çalışır: `late` bir sonuç değil, bir sorgu tanımıdır. `Any`, `Count` ve `foreach` onu üç kez çalıştırır; `IsLate` bir siparişte üç kez çağrılabilir, istek sayısı katlanır ve çağrılar arasında cevap değişirse sayılan siparişlerle bildirilenler farklı olur. Sorguyu bir kez `ToList()` ile somutlaştırmak gerekir. Ayrıca ağ çağrısını eşzamansız ve toplu yapmak, ör. sipariş listesini tek istekte sormak daha iyidir.'
+      - '`Count()` yerine `Count` özelliği kullanılmalı; başka sorun yok.'
+      - '`foreach` yerine `Parallel.ForEach` kullanılmalı.'
+    answer: 2
+    why: |
+      `Where` bir yineleyici döndürür ve her numaralandırmada kaynağı baştan dolaşır. Bu kodda yan etkili ve pahalı bir predicate üç kez çalışır; sonuçlar da birbirinden farklı olabilir. `ToList()` sorguyu bir kez çalıştırıp sonucu sabitler. `Count` özelliği `IEnumerable<T>`'de yoktur. Paralellik, aynı isteği üç kez atma sorununu çözmez; yalnızca daha hızlı atar.
+
+  - section: Ev ödevi (take-home) turu
+    type: choice
+    title: Dört saatlik ödev, yetişmeyen kapsam
+    question: |
+      Ev ödevi "en fazla 4 saat ayırın" diyor: kimlik doğrulamalı bir sipariş API'si, raporlama uç noktası ve bir yönetim ekranı. 4 saatin sonunda API ve testleri çalışıyor, raporlama yarım, yönetim ekranına hiç başlanmadı. En iyi teslim hangisi?
+    options:
+      - Hafta sonu 20 saat daha harcayıp her şeyi bitirmek ve süreyi belirtmemek.
+      - Yarım raporlama kodunu ve yönetim ekranı için boş bir projeyi de eklemek; ne kadar çok kod o kadar iyi.
+      - 'Çalışan kapsamı temiz teslim etmek: API, testler ve tek komutla çalıştırma. Yarım raporlama kodunu ana daldan çıkarmak ya da açıkça kapalı tutmak. README''de varsayımları, seçilen ödünleşimleri, neyin bilerek dışarıda kaldığını ve zaman olsa raporlama ile yönetim ekranını nasıl yapacağını kısaca yazmak.'
+      - Teslim etmemek; eksik ödev hiç ödev göndermemekten kötüdür.
+    answer: 3
+    why: |
+      Değerlendiren kişi çalışmanın miktarından çok nasıl yapıldığına bakar: çalışan ve temiz bir çekirdek, kendi kararlarını açıklayan bir README ile birlikte, kapsamı yönetebildiğinizi gösterir. Yarım ve çalışmayan kod eksi puandır. Süreyi çok aşıp bunu gizlemek hem adaylar arasındaki karşılaştırmayı bozar hem de sonraki görüşmede "bu kadar sürede nasıl yaptın?" sorusunda sorun çıkarır.

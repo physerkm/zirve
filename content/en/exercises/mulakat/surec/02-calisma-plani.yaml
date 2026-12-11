@@ -1,0 +1,44 @@
+exercises:
+  - title: Spaced repetition and the mistake log
+    instructions: |
+      "If you can't solve a problem again a week later, you haven't learned it." Write two functions that work out from the attempt log which problems to review today and which patterns are weak. Each attempt is `{ problem, pattern, date, solved }`; `date` has the form `YYYY-MM-DD`, and `solved` says whether the problem was solved **without hints and in time**.
+
+      **`dueReviews(attempts, today)`**: each problem's attempts are sorted by date (attempts on the same day keep their input order) and a **stage** is tracked:
+      - A successful attempt raises the stage by one. If the stage became 1, the next review is **1 day** later; if 2, **7 days**; if 3, **30 days**. A problem that reaches stage 4 is learned and is never scheduled again.
+      - A failed attempt drops the stage to 0; the next review is **1 day** later.
+      - The review date is the date of the last attempt + the interval. The result is the list of `{ problem, due }` for problems whose review date isn't after `today`; sorted by `due` ascending, ties by problem name. Overdue reviews stay in the list.
+
+      **`weakPatterns(attempts, minAttempts)`**: returns `{ pattern, rate }` for patterns with at least `minAttempts` attempts, sorted by success rate (`solved` attempts / all attempts) ascending, ties by number of attempts descending, then by name. If the same kind of mistake keeps repeating, that is the topic to study.
+
+      Compute dates without getting caught by time zones: convert them to day numbers with `Date.UTC`.
+    checks:
+      - Intervals grow with the stage
+      - A failure resets the stage, a learned problem isn't scheduled
+      - Unordered records, month and year boundaries, nothing after today
+      - Sorted by date, then by name
+      - Weak patterns by rate, attempt count and name
+    hints:
+      - 'Write two helpers named `toDay` and `fromDay`: `Date.UTC(y, m - 1, d) / 86_400_000` turns a date into a day number, `new Date(day * 86_400_000).toISOString().slice(0, 10)` turns it back. Month and year boundaries then come out right on their own.'
+      - 'For each problem sort the attempts by date and walk the stage: `stage = a.solved ? stage + 1 : 0`. The interval table `[1, 1, 7, 30]` covers stages 0 to 3; stage 4 and above is learned.'
+
+  - title: 300 problems and the same mistake
+    question: |
+      A candidate solved 300 problems in three months, mostly easy ones from lists where the topic is known. In mock interviews with mixed medium questions they only find the approach around minute 20, and in three of the last four mocks they made a mistake by missing the array boundary. What is the most effective plan for the next four weeks?
+    options:
+      - Raise the count to 500; more problems means more patterns.
+      - Switch to hard problems only.
+      - 'Change the measure: track the unaided, in-time solve rate on the last 10 mixed medium problems and the time to find the approach; practise with mixed problems whose topic is hidden; for the recurring boundary mistake from the mistake log, build the habit of testing by hand with empty, single-element and boundary inputs at the end of every solution; rewrite unsolved problems from scratch at 1-day, 1-week and 1-month intervals; do two mocks a week.'
+      - Drop the mock interviews and go back to studying alone; mocks are stressful.
+    why: |
+      The number of problems is a misleading measure: easy problems whose topic is known in advance don't exercise the pattern recognition a real interview needs. A recurring mistake tells you what to study. Spaced repetition makes knowledge stick; mock interviews exercise the skill the interview measures, which is solving while talking and under pressure. Jumping to hard problems only doesn't close the basic gap.
+
+  - title: A problem you've been stuck on for 30 minutes
+    question: |
+      You haven't made progress on a medium problem for 30 minutes. Which path increases learning the most?
+    options:
+      - Don't let go until it's solved; spend two or three hours if needed.
+      - 'First look at a hint and try again; if it still doesn''t come, read the solution and understand why it works, then close it and write it yourself; the next day solve it again from scratch and write the point where you got stuck into the mistake log.'
+      - Read the solution, say "got it" and move on to the next problem.
+      - Skip the problem and end the day with an easier one.
+    why: |
+      Learning happens within the struggle, but unlimited struggle is inefficient. Reading and understanding a solution builds recognition; being able to reproduce it is a separate skill, and the interview measures the second one. Rewriting it from scratch the next day and logging the mistake let you see whether the same kind of getting stuck repeats.

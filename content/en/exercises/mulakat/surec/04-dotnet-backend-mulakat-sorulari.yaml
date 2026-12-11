@@ -1,0 +1,77 @@
+exercises:
+  - title: Top customers per month with LINQ
+    instructions: |
+      A live coding classic: "From this order list, find the customers with the highest revenue each month." The answers to the clarifying questions asked of the interviewer are below. Write `SalesReport.TopCustomers(orders, year, top)`:
+
+      - Only orders with status `Completed` and `PlacedAt.Year == year` count; cancelled, refunded and pending orders aren't revenue.
+      - Customer names may be written differently (`"Acme "`, `"acme"`): the trimmed, lower-cased (`ToLowerInvariant`) form is the customer's identity, and that form appears in the result.
+      - Revenue is the sum of the lines' `Quantity × UnitPrice`; since it's money, `decimal` is used. `Orders` is the number of the customer's orders counted that month.
+      - For each month customers are sorted by revenue descending, ties by name (ordinal) ascending, and the first `top` are taken. The result is a list of `MonthTop(Month, Customers)`: only months with sales, in ascending month order.
+      - `ArgumentOutOfRangeException` if `top < 1`.
+    checks:
+      - Only that year's completed orders
+      - Customer names are merged
+      - Ties by name, the first top entries
+      - Money is computed exactly with decimal
+      - Empty input and an invalid top
+      - Output is 3 1 acme
+    hints:
+      - 'Think in order: first filter with `Where`, then `GroupBy(month)`, and inside each month `GroupBy(normalized customer)`. If you normalize in the grouping key, `"Acme "` and `"acme"` merge on their own.'
+      - 'To make ties deterministic use `OrderByDescending(c => c.Revenue).ThenBy(c => c.Customer, StringComparer.Ordinal)`. Validate `top` before the query; LINQ runs deferred.'
+
+  - title: Parse the JSON request and report every error
+    instructions: |
+      For the question "parse and validate this order JSON", stopping at the first error pushes the client into a fix-send-new-error loop. A good API returns all errors along with their field paths (like `ValidationProblemDetails` in ASP.NET Core). Write `OrderParser.Parse(json)` with `JsonDocument` from `System.Text.Json`. The result is `ParseResult(Value, Errors)`: if there are no errors `Value` is set, otherwise it is `null`.
+
+      Errors have the form `FieldError(Path, Code)`. The path is `customerId` for a root field, `items[1]` for an array element and `items[1].quantity` for an element's field.
+
+      - If the JSON is malformed, only `("$", "json")`; if the root isn't an object, only `("$", "type")`.
+      - Field names are case-sensitive. Every field other than `customerId`, `items`, `coupon` at the root and `sku`, `quantity`, `unitPrice` in elements is `unknown`.
+      - `customerId`: required (`required`), a string (`type`), 1–64 characters after trimming (`format`). The value is taken trimmed.
+      - `items`: required, an array, 1–50 elements (`range`). An element that isn't an object is `type`.
+      - `sku`: required, a string, `^[A-Z0-9-]{3,20}$` (`format`); if the same `sku` appeared in an earlier element, `duplicate`.
+      - `quantity`: required, an integer (`type` if it isn't a number or `TryGetInt32` fails), 1–100 (`range`).
+      - `unitPrice`: required, a number (`type`), greater than zero (`range`), at most two decimal places (`format`).
+      - `coupon`: optional; `null` or a string, anything else is `type`.
+      - Errors are sorted by path, then by code (ordinal). Only the first matching code is reported for a field.
+
+      To make JSON easy to write in the tests, `Json.Q` turns single quotes into double quotes.
+    checks:
+      - A valid request is parsed
+      - All errors with their paths, in order
+      - Missing fields and wrong types
+      - A duplicate SKU and the array limit
+      - Malformed JSON and a non-object root
+      - Output is True items[0].quantity:range
+    hints:
+      - 'Collect errors in a list and read each field with its own helper: `required` if `TryGetProperty` fails, `type` if the `ValueKind` doesn''t fit, then range and format. Each helper `return`s at the first error, so only one code is reported per field.'
+      - 'Wrap only `JsonDocument.Parse` in `try/catch (JsonException)`; validation errors aren''t exceptions, they are data. You can tell whether an element is error-free by comparing the error count before and after reading it.'
+
+  - title: A query that runs three times
+    question: |
+      In the live coding round the interviewer shows this code and asks "What is wrong here?" `IsLate` sends an HTTP request to the shipping company on every call.
+
+      ```csharp
+      IEnumerable<Order> late = orders.Where(o => IsLate(o));
+      if (!late.Any()) return;
+      logger.LogInformation("{Count} late orders", late.Count());
+      foreach (var order in late) await NotifyAsync(order);
+      ```
+    options:
+      - Nothing; `Where` caches the result.
+      - 'LINQ runs deferred: `late` isn''t a result but a query definition. `Any`, `Count` and `foreach` run it three times; `IsLate` can be called three times for one order, the number of requests multiplies, and if the answer changes between calls the orders counted and the orders notified differ. The query should be materialized once with `ToList()`. Making the network call asynchronous and batched, e.g. asking about the order list in a single request, is better still.'
+      - 'The `Count` property should be used instead of `Count()`; nothing else is wrong.'
+      - '`Parallel.ForEach` should be used instead of `foreach`.'
+    why: |
+      `Where` returns an iterator that walks the source from the start on every enumeration. In this code an expensive predicate with side effects runs three times, and the results can differ from each other. `ToList()` runs the query once and fixes the result. `IEnumerable<T>` has no `Count` property. Parallelism doesn't solve sending the same request three times; it only sends them faster.
+
+  - title: A four-hour take-home, scope that doesn't fit
+    question: |
+      The take-home says "spend at most 4 hours": an order API with authentication, a reporting endpoint and an admin screen. After 4 hours the API and its tests work, reporting is half done, and the admin screen hasn't been started. What is the best submission?
+    options:
+      - Spend another 20 hours over the weekend to finish everything and don't mention the time.
+      - Also include the half-done reporting code and an empty project for the admin screen; the more code the better.
+      - 'Submit the working scope cleanly: the API, the tests and running with a single command. Take the half-done reporting code out of the main branch or keep it clearly switched off. In the README briefly write the assumptions, the trade-offs chosen, what was deliberately left out and how you would build reporting and the admin screen given time.'
+      - Don't submit; an incomplete take-home is worse than none.
+    why: |
+      The reviewer looks at how the work was done more than at its amount: a working, clean core with a README that explains your own decisions shows you can manage scope. Half-done, non-working code is a minus. Going far over the time and hiding it both skews the comparison between candidates and causes trouble in the next interview with "how did you do this in that time?".
