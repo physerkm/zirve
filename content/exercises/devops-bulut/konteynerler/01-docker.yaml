@@ -1,0 +1,337 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: .NET için çok aşamalı Dockerfile
+    title: .dockerignore hangi dosyaları dışarıda bırakır?
+    language: csharp
+    instructions: |
+      `.dockerignore`, derleme bağlamına (build context) hangi dosyaların **gönderilmeyeceğini** söyler: `bin/`, `obj/`, `.git/` ve gizli dosyalar imaja da, önbellek anahtarına da girmez. Docker'ın eşleştirme kurallarını yaz: `DockerIgnore(lines)` ve `IsExcluded(path)`. `path` bağlam köküne göre, `/` ile ayrılmış göreli bir yoldur (`src/Api/bin/Debug/a.dll`).
+
+      - Satırlar kırpılır; boş satırlar ve `#` ile başlayanlar yok sayılır. `!` ile başlayan satır bir **istisnadır** (dosyayı yeniden dahil eder).
+      - Desenin başındaki ve sonundaki `/` atılır. Desenler **bağlam köküne sabittir**: `.gitignore`'dan farklı olarak `bin` yalnızca kökteki `bin`'i eşler; her derinlik için `**/bin` yazılır.
+      - `*`: `/` dışındaki karakterlerden oluşan herhangi bir dizi (boş olabilir). `?`: `/` dışında tek karakter. `**/`: sıfır ya da daha fazla klasör (`**/obj`, `obj`'yi de eşler). Bunların dışında kalan bir `**`: `/` dahil her şey. Diğer bütün karakterler kendisini eşler (`.` dahil).
+      - Bir desen yolun kendisini **ya da üst klasörlerinden birini** eşlerse yol eşleşmiş sayılır: `bin` deseni `bin/Debug/a.dll`'i de kapsar.
+      - Kurallar sırayla değerlendirilir, **son eşleşen** karar verir; hiçbiri eşleşmezse yol dahildir.
+
+      `System.Text.RegularExpressions` kullanabilirsin (dosyanın başına `using` ekle).
+    starter: |
+      var ignore = new DockerIgnore(["bin", "**/obj", "*.md", "!README.md"]);
+      Console.WriteLine($"{ignore.IsExcluded("bin/Debug/a.dll")} {ignore.IsExcluded("src/Api/obj/x.json")} {ignore.IsExcluded("README.md")}");
+
+      public sealed class DockerIgnore(IEnumerable<string> lines)
+      {
+          // .gitignore gibi düşünüyor: adı geçen her klasörü her derinlikte dışarıda bırakıyor, jokerleri ve istisnaları bilmiyor.
+          private readonly string[] patterns = lines.Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+
+          public bool IsExcluded(string path) =>
+              patterns.Any(p => path.Split('/').Contains(p));
+      }
+    solution: |
+      using System.Text.RegularExpressions;
+
+      var ignore = new DockerIgnore(["bin", "**/obj", "*.md", "!README.md"]);
+      Console.WriteLine($"{ignore.IsExcluded("bin/Debug/a.dll")} {ignore.IsExcluded("src/Api/obj/x.json")} {ignore.IsExcluded("README.md")}");
+
+      public sealed class DockerIgnore
+      {
+          private readonly List<(Regex Pattern, bool Exception)> rules = [];
+
+          public DockerIgnore(IEnumerable<string> lines)
+          {
+              foreach (var raw in lines)
+              {
+                  var line = raw.Trim();
+                  if (line.Length == 0 || line.StartsWith('#')) continue;
+
+                  var exception = line.StartsWith('!');
+                  var pattern = (exception ? line[1..] : line).Trim().Trim('/');
+                  if (pattern.Length == 0) continue;
+                  rules.Add((ToRegex(pattern), exception));
+              }
+          }
+
+          public bool IsExcluded(string path)
+          {
+              var candidates = WithParents(path.Trim('/'));
+              var excluded = false;
+              foreach (var (pattern, exception) in rules)
+              {
+                  // Son eşleşen kural kazanır.
+                  if (candidates.Any(pattern.IsMatch)) excluded = !exception;
+              }
+              return excluded;
+          }
+
+          /// <summary>"a/b/c" → "a", "a/b", "a/b/c": bir klasörü eşleyen desen içindekileri de kapsar.</summary>
+          private static List<string> WithParents(string path)
+          {
+              var parts = path.Split('/');
+              return Enumerable.Range(1, parts.Length).Select(n => string.Join('/', parts.Take(n))).ToList();
+          }
+
+          private static Regex ToRegex(string pattern)
+          {
+              var regex = new StringBuilder("^");
+              for (var i = 0; i < pattern.Length; i++)
+              {
+                  var c = pattern[i];
+                  if (c == '*' && i + 1 < pattern.Length && pattern[i + 1] == '*')
+                  {
+                      if (i + 2 < pattern.Length && pattern[i + 2] == '/')
+                      {
+                          regex.Append("(?:.*/)?");   // **/ : sıfır ya da daha fazla klasör
+                          i += 2;
+                      }
+                      else
+                      {
+                          regex.Append(".*");
+                          i += 1;
+                      }
+                  }
+                  else if (c == '*') regex.Append("[^/]*");
+                  else if (c == '?') regex.Append("[^/]");
+                  else regex.Append(Regex.Escape(c.ToString()));
+              }
+              return new Regex(regex.Append('$').ToString(), RegexOptions.CultureInvariant);
+          }
+      }
+    checks:
+      - name: Desenler bağlam köküne sabit, klasör içeriğini de kapsıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ig = new DockerIgnore(["bin", "/secrets/", ".git"]);
+              return ig.IsExcluded("bin") && ig.IsExcluded("bin/Debug/a.dll") && !ig.IsExcluded("src/Api/bin/Debug/a.dll")
+                  && ig.IsExcluded("secrets/prod.json") && ig.IsExcluded(".git/HEAD") && !ig.IsExcluded(".gitignore")
+                  && !ig.IsExcluded("binaries/x");
+          })()
+      - name: '* ve ? klasör sınırını geçmiyor'
+        test: |
+          new Func<bool>(() =>
+          {
+              var ig = new DockerIgnore(["*.md", "tmp?", "src/*/appsettings.Development.json"]);
+              return ig.IsExcluded("CHANGELOG.md") && !ig.IsExcluded("docs/guide.md") && !ig.IsExcluded("readmemd")
+                  && ig.IsExcluded("tmp1") && ig.IsExcluded("tmp1/cache/x") && !ig.IsExcluded("tmp12") && !ig.IsExcluded("tmp")
+                  && ig.IsExcluded("src/Api/appsettings.Development.json") && !ig.IsExcluded("src/Api/Sub/appsettings.Development.json");
+          })()
+      - name: '** her derinliği eşliyor'
+        test: |
+          new Func<bool>(() =>
+          {
+              var ig = new DockerIgnore(["**/obj", "**/*.user", "docs/**", "logs/**/*.log"]);
+              return ig.IsExcluded("obj/project.assets.json") && ig.IsExcluded("src/Api/obj/x.json")
+                  && ig.IsExcluded("src/Api/Api.csproj.user") && ig.IsExcluded("Root.user")
+                  && ig.IsExcluded("docs/a/b.png") && !ig.IsExcluded("documents/a")
+                  && ig.IsExcluded("logs/app.log") && ig.IsExcluded("logs/2026/12/app.log") && !ig.IsExcluded("logs/app.txt");
+          })()
+      - name: İstisnalar ve son eşleşen kural
+        test: |
+          new Func<bool>(() =>
+          {
+              var ig = new DockerIgnore(["*.md", "!README.md", "docs", "!docs/keep.md"]);
+              var reversed = new DockerIgnore(["!keep.txt", "*.txt"]);
+              return !ig.IsExcluded("README.md") && ig.IsExcluded("CONTRIBUTING.md")
+                  && ig.IsExcluded("docs/guide.md") && !ig.IsExcluded("docs/keep.md")
+                  && reversed.IsExcluded("keep.txt");
+          })()
+      - name: Yorumlar ve boş satırlar desen değil
+        test: |
+          new Func<bool>(() =>
+          {
+              var ig = new DockerIgnore(["# derleme çıktıları", "", "   ", "  bin  "]);
+              return !ig.IsExcluded("# derleme çıktıları") && ig.IsExcluded("bin/x") && !ig.IsExcluded("src/x");
+          })()
+      - name: Çıktı True True False
+        output: 'True True False'
+    hints:
+      - 'Her deseni bir kez düzenli ifadeye çevir: `*` → `[^/]*`, `?` → `[^/]`, `**/` → `(?:.*/)?`, kalan `**` → `.*`, diğer karakterler `Regex.Escape` ile. Başa `^`, sona `$` koy ki desen köke sabit olsun.'
+      - 'Yolu ve üst klasörlerini (`a`, `a/b`, `a/b/c`) aday olarak dene. Kuralları sırayla gez, eşleşen her kuralda sonucu güncelle: istisnaysa dahil, değilse hariç.'
+
+  - section: Güvenlik ve iyi uygulamalar
+    title: Silinen gizli dosya imajda kalır mı?
+    language: csharp
+    instructions: |
+      Bir imaj katmanlardan oluşur; her katman yeni dosyalar ekler ya da **whiteout** kaydıyla alt katmanlardaki bir dosyayı/klasörü siler. Silme yalnızca son görünümden kaldırır: imajı çeken herkes katman arşivlerini tek tek açabilir. `ImageInspector`'ı yaz:
+
+      - `Flatten(layers)`: konteynerin göreceği son dosya sistemi (`yol → içerik`). Katmanlar sırayla uygulanır. Bir katmanda önce whiteout'lar **alt katmanlara** uygulanır (yolun kendisi ve `yol/` ile başlayan her şey silinir), sonra katmanın kendi dosyaları eklenir (aynı yol varsa üzerine yazılır). Girdiyi değiştirme.
+      - `FindSecrets(layers)`: herhangi bir katmanın **eklediği** dosyalardan `SecretRules.LooksSecret(yol, içerik)` doğru olanlar için birer `SecretFinding(LayerIndex, Path, VisibleInFinalImage)`. `VisibleInFinalImage`, son dosya sisteminde aynı yolun **aynı içerikle** bulunup bulunmadığıdır. Sonuç önce katman sırasına, sonra yola (ordinal) göre sıralı.
+
+      Sonuç bulgularda `VisibleInFinalImage == false` olanlar, "sonradan sildim" diye güvende sanılan sırlardır. Doğru çözüm sırrı hiç katmana koymamak: çok aşamalı derlemede yalnızca son aşamanın katmanları gönderilir, derleme anı sırları için `RUN --mount=type=secret` kullanılır.
+    starter: |
+      var layers = new List<Layer>
+      {
+          new("COPY . /src", new() { ["src/app.cs"] = "kod", ["src/.env"] = "DB_PASSWORD=hunter2" }, []),
+          new("RUN rm src/.env", [], ["src/.env"]),
+      };
+      var findings = ImageInspector.FindSecrets(layers);
+      Console.WriteLine($"{ImageInspector.Flatten(layers).Count} {findings.Count} {findings.FirstOrDefault()?.VisibleInFinalImage}");
+
+      public static class ImageInspector
+      {
+          public static Dictionary<string, string> Flatten(IReadOnlyList<Layer> layers)
+          {
+              var files = new Dictionary<string, string>();
+              foreach (var layer in layers)
+              {
+                  foreach (var path in layer.Whiteouts) files.Remove(path);
+                  foreach (var (path, content) in layer.Files) files[path] = content;
+              }
+              return files;
+          }
+
+          // Yalnızca son görünüme bakıyor: silinmiş ama katmanda duran sırları görmüyor.
+          public static List<SecretFinding> FindSecrets(IReadOnlyList<Layer> layers) =>
+              Flatten(layers)
+                  .Where(f => SecretRules.LooksSecret(f.Key, f.Value))
+                  .Select(f => new SecretFinding(layers.Count - 1, f.Key, true))
+                  .ToList();
+      }
+    solution: |
+      var layers = new List<Layer>
+      {
+          new("COPY . /src", new() { ["src/app.cs"] = "kod", ["src/.env"] = "DB_PASSWORD=hunter2" }, []),
+          new("RUN rm src/.env", [], ["src/.env"]),
+      };
+      var findings = ImageInspector.FindSecrets(layers);
+      Console.WriteLine($"{ImageInspector.Flatten(layers).Count} {findings.Count} {findings.FirstOrDefault()?.VisibleInFinalImage}");
+
+      public static class ImageInspector
+      {
+          public static Dictionary<string, string> Flatten(IReadOnlyList<Layer> layers)
+          {
+              var files = new Dictionary<string, string>(StringComparer.Ordinal);
+              foreach (var layer in layers)
+              {
+                  // Whiteout alt katmanlardaki yolu ve altındaki her şeyi gizler.
+                  foreach (var whiteout in layer.Whiteouts)
+                  {
+                      var prefix = whiteout.TrimEnd('/') + "/";
+                      foreach (var path in files.Keys.Where(p => p == whiteout.TrimEnd('/') || p.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+                      {
+                          files.Remove(path);
+                      }
+                  }
+                  foreach (var (path, content) in layer.Files) files[path] = content;
+              }
+              return files;
+          }
+
+          public static List<SecretFinding> FindSecrets(IReadOnlyList<Layer> layers)
+          {
+              var final = Flatten(layers);
+              var findings = new List<SecretFinding>();
+              for (var i = 0; i < layers.Count; i++)
+              {
+                  // Her katman ayrı bir arşivdir: sonradan silinen dosya da orada durur.
+                  foreach (var (path, content) in layers[i].Files.OrderBy(f => f.Key, StringComparer.Ordinal))
+                  {
+                      if (!SecretRules.LooksSecret(path, content)) continue;
+                      var visible = final.TryGetValue(path, out var current) && current == content;
+                      findings.Add(new SecretFinding(i, path, visible));
+                  }
+              }
+              return findings;
+          }
+      }
+    setup: |
+      public sealed record Layer(string CreatedBy, Dictionary<string, string> Files, string[] Whiteouts);
+
+      public sealed record SecretFinding(int LayerIndex, string Path, bool VisibleInFinalImage);
+
+      public static class SecretRules
+      {
+          /// <summary>Basit bir sır tarayıcısı: .env, anahtar dosyaları ya da içinde parola geçen içerik.</summary>
+          public static bool LooksSecret(string path, string content)
+          {
+              var name = path[(path.LastIndexOf('/') + 1)..];
+              return name == ".env" || name == "id_rsa" || name.EndsWith(".pem", StringComparison.Ordinal) || name.EndsWith(".key", StringComparison.Ordinal)
+                  || content.Contains("password=", StringComparison.OrdinalIgnoreCase)
+                  || content.Contains("-----BEGIN ", StringComparison.Ordinal);
+          }
+      }
+
+      public static class Images
+      {
+          /// <summary>Kaynak kodu kopyalayıp sırları "silen", sonra yayın dosyalarını ekleyen tek aşamalı bir imaj.</summary>
+          public static List<Layer> SingleStage() =>
+          [
+              new("FROM aspnet", new() { ["usr/bin/dotnet"] = "bin", ["etc/passwd"] = "root:x:0:0" }, []),
+              new("COPY . /src", new() { ["src/app.cs"] = "kod", ["src/.env"] = "DB_PASSWORD=hunter2", ["src/certs/dev.pem"] = "-----BEGIN PRIVATE KEY-----" }, []),
+              new("RUN rm -rf src/.env src/certs", [], ["src/.env", "src/certs"]),
+              new("COPY appsettings", new() { ["app/appsettings.json"] = "{}", ["app/appsettings.Production.json"] = "Host=db;Password=s3cret" }, []),
+              new("RUN dotnet publish && rm -rf src", new() { ["app/Orders.dll"] = "dll" }, ["src/"]),
+          ];
+      }
+    checks:
+      - name: Whiteout yolu ve altındaki her şeyi siliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var files = ImageInspector.Flatten(Images.SingleStage());
+              return files.Count == 5 && files.ContainsKey("app/Orders.dll") && files.ContainsKey("usr/bin/dotnet")
+                  && !files.Keys.Any(p => p.StartsWith("src", StringComparison.Ordinal));
+          })()
+      - name: Aynı katmanda silinip yeniden eklenen dosya kalıyor; benzer adlar korunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var layers = new List<Layer>
+              {
+                  new("a", new() { ["cfg/app.json"] = "v1", ["cfg-backup/app.json"] = "eski" }, []),
+                  new("b", new() { ["cfg/app.json"] = "v2" }, ["cfg"]),
+              };
+              var files = ImageInspector.Flatten(layers);
+              return files.Count == 2 && files["cfg/app.json"] == "v2" && files["cfg-backup/app.json"] == "eski"
+                  && layers[0].Files.Count == 2;
+          })()
+      - name: Silinen sırlar katmanlarında bulunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var found = ImageInspector.FindSecrets(Images.SingleStage());
+              return found.Count == 3
+                  && found[0] == new SecretFinding(1, "src/.env", false)
+                  && found[1] == new SecretFinding(1, "src/certs/dev.pem", false)
+                  && found[2] == new SecretFinding(3, "app/appsettings.Production.json", true);
+          })()
+      - name: Üzerine yazılan sır son imajda görünmüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var layers = Images.SingleStage();
+              layers.Add(new("COPY clean config", new() { ["app/appsettings.Production.json"] = "{}" }, []));
+              var found = ImageInspector.FindSecrets(layers);
+              return found.Count == 3 && found[2] == new SecretFinding(3, "app/appsettings.Production.json", false);
+          })()
+      - name: Çıktı 1 1 False
+        output: '1 1 False'
+    hints:
+      - 'Whiteout için `files.Keys`''in bir kopyası üzerinde dön (`ToList()`): sözlüğü gezerken silmek hata verir. `cfg` silinirken `cfg-backup` kalmalı; bu yüzden önek `cfg/` olmalı.'
+      - '`FindSecrets` son görünüme değil, her katmanın `Files`''ına bakar. Görünürlük için bir kez `Flatten` çağırıp aynı yolun aynı içerikle orada olup olmadığına bak.'
+
+  - section: Güvenlik ve iyi uygulamalar
+    type: choice
+    title: docker stop neden 10 saniye sürüyor?
+    question: |
+      Dockerfile'ın son satırı `ENTRYPOINT dotnet Orders.Api.dll` (köşeli parantezsiz). `docker stop` her seferinde tam 10 saniye bekliyor, konteyner `137` koduyla çıkıyor ve uygulamanın `ApplicationStopping` içindeki temizlik kodu hiç çalışmıyor. Neden ve doğru düzeltme hangisi?
+    options:
+      - Uygulama çok yavaş kapanıyor; `docker stop -t 60` ile süreyi uzatmak yeterli.
+      - '**Kabuk biçimi** `ENTRYPOINT` uygulamayı `/bin/sh -c` altında başlatır: PID 1 kabuktur ve `SIGTERM`''i uygulamaya iletmez. Docker süre dolunca `SIGKILL` gönderir (137 = 128 + 9). Exec biçimine geçmek: `ENTRYPOINT ["dotnet", "Orders.Api.dll"]`; böylece .NET süreci PID 1 olur, `SIGTERM`''i alır ve düzgün kapanır. Bir sarmalayıcı betik gerekiyorsa son satırı `exec dotnet ...` olmalı ya da `--init`/tini gibi bir init süreci kullanılmalı.'
+      - '`STOPSIGNAL SIGKILL` eklemek; zaten öldürülecekse beklemenin anlamı yok.'
+      - Konteyner bellek sınırını aşıyor; `--memory` değerini artırmak gerekir.
+    answer: 2
+    why: |
+      137 kodu bellek aşımında da görülür, ama burada belirti her seferinde **tam 10 saniye** beklemedir: Docker'ın `SIGTERM` sonrası varsayılan bekleme süresi. Kabuk biçiminde sinyali alan kabuktur ve çoğu kabuk onu çocuk sürece iletmez. Süreyi uzatmak yalnızca bekleme süresini uzatır; `SIGKILL`'i varsayılan yapmak yarım kalan istekleri ve temizliği bilerek kaybetmektir. Kubernetes'te aynı sorun `terminationGracePeriodSeconds` (30 sn) kadar beklemeye ve sonra zorla öldürmeye dönüşür.
+
+  - section: Temel komutlar
+    type: choice
+    title: Aynı etiket, farklı kod
+    question: |
+      Kubernetes'teki Deployment `image: ghcr.io/acme/orders-api:latest` kullanıyor ve hat her birleştirmede `latest`'i yeniden gönderiyor. Bir düğüm arızalanınca yeniden oluşturulan iki pod yeni sürümle, diğerleri eski sürümle çalışmaya başladı; hata raporlarında hangi kodun çalıştığı anlaşılamıyor ve `kubectl rollout undo` eski koda dönmüyor. En doğru düzeltme hangisi?
+    options:
+      - '`imagePullPolicy: Always` eklemek; böylece bütün pod''lar her zaman en yenisini çeker.'
+      - Düğümlerdeki imaj önbelleğini düzenli temizlemek.
+      - '`latest` gibi değişebilir etiketler yerine her derlemeyi değişmez bir etiketle (commit SHA ya da sürüm numarası) yayınlamak ve manifest''te o etiketi, en sağlamı da `@sha256:` özetini kullanmak. Böylece her pod tam olarak aynı imajı çalıştırır, geri alma önceki manifest''e dönerek önceki imaja döner ve hangi kodun çalıştığı her zaman bellidir.'
+      - '`latest` yerine `stable` adlı ikinci bir etiket kullanmak.'
+    answer: 3
+    why: |
+      Değişebilir bir etiket, aynı adın farklı zamanlarda farklı imajları göstermesi demektir; hangi pod'un neyi çalıştıracağı imajın ne zaman çekildiğine bağlı olur. `imagePullPolicy: Always` her yeniden başlatmada yeni kodu getirir ama bu kontrolsüz bir dağıtımdır ve geri alma yine çalışmaz. `stable` da değişebilir bir etikettir. Değişmez etiket ya da özet, dağıtımı manifest değişikliğine bağlar: ne çalıştığı, ne zaman değiştiği ve nasıl geri alınacağı bellidir.

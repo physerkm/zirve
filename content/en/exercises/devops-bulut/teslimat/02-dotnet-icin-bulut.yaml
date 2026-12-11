@@ -1,0 +1,62 @@
+exercises:
+  - title: Can this identity perform this operation?
+    instructions: |
+      To apply the principle of least privilege you need to know how Azure RBAC decides. Write `Rbac.IsAllowed(principalId, action, scope)`, which makes the decision.
+
+      - **Scope hierarchy:** scopes are paths like `/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/docs`. An assignment applies at its own scope and every scope **below** it: if the target scope equals the assignment's scope or starts with `assignmentScope + "/"`. The comparison is case-insensitive (`resourceGroups` and `resourcegroups` are the same). An assignment at `.../rg` doesn't cover `.../rg-prod`.
+      - **Action matching:** in `Actions` and `NotActions` patterns, `*` matches any sequence of characters (`/` included): `*`, `Microsoft.Storage/*`, `Microsoft.Authorization/*/Write`. Matching is case-insensitive.
+      - A role grants an action if one of its `Actions` matches and **none** of its `NotActions` match. `NotActions` is not a deny: it only removes from what **that role** grants; another role can grant the same action.
+      - Allowed: if the role of one of the identity's applicable assignments grants the action. An assignment to an undefined role is ignored.
+      - A **deny assignment** overrides everything: if the identity has a deny at an applicable scope matching the action, the result is `false`.
+    checks:
+      - Assignments are inherited by child scopes, not by sibling scopes
+      - Wildcards and case-insensitivity
+      - NotActions only removes from that role
+      - A deny overrides every permission
+      - A data role grants only its own action; an undefined role is ignored
+      - Output is True
+    hints:
+      - 'For scopes use `target == scope` or `target.StartsWith(scope + "/")`, both with `StringComparison.OrdinalIgnoreCase`. The trailing `/` prevents `rg` from covering `rg-prod`.'
+      - 'For wildcard matching split the pattern on `*`: the first part must be at the start, the last part at the end, and the parts in between must be found in order. Or `Regex.Escape` the pattern, replace `\*` with `.*` and match with `RegexOptions.IgnoreCase`.'
+
+  - title: Composite availability
+    instructions: |
+      Cloud services' SLAs are high one by one, but the total drops once every component a request passes through is counted. Write the `Sla` class:
+
+      - `Availability(component)`: a `Service(Name, Availability)` gives its own value. `Serial(...)` is a chain the request passes through **entirely**: the product of the values. `Redundant(...)` are copies that can replace each other, one being up is enough: `1 − Π(1 − aᵢ)`. Components can be nested.
+      - `AllowedDowntime(availability, period)`: the downtime allowed within `period` for the availability, `(1 − availability) × period`.
+      - `ReplicasNeeded(single, target)`: the minimum number of independent copies, each with availability `single`, needed (the smallest `n ≥ 1` with `1 − (1 − single)ⁿ ≥ target`). `ArgumentOutOfRangeException` if `single` isn't in (0, 1] or `target` isn't in (0, 1).
+
+      Note: the copy formula assumes failures are **independent**. Copies in the same region, or sharing the same configuration or the same deployment, go down together; real independence comes from separate availability zones and regions.
+    checks:
+      - A chain is computed by multiplication
+      - Copies stay up unless they all go down together
+      - A nested architecture
+      - Allowed downtime
+      - Needed copy count and invalid inputs
+      - Output is 69 3
+    hints:
+      - 'Branch on the component type with a `switch` expression and call `Availability` recursively for inner components. `Aggregate(1.0, ...)` suits a product.'
+      - 'For `ReplicasNeeded` start from `n = 1` and increase until `1 − (1 − single)ⁿ` reaches the target. Validate the inputs first; otherwise `single = 0` loops forever.'
+
+  - title: The Terraform state file
+    question: |
+      The team runs Terraform from each developer's own machine; `terraform.tfstate` is committed to the repository. Two people ran `apply` on the same day: one deleted a resource the other had added, and the database admin password sits in the state file in plain text. What is the right setup?
+    options:
+      - Add the state file to `.gitignore` and have everyone keep their own local state.
+      - 'Keep state in a remote backend that supports locking, is encrypted and has restricted access (Azure Storage blob lease, or S3 with DynamoDB/native locking, Terraform Cloud); remove the state from the repository and rotate the leaked password; run `plan`/`apply` only with the pipeline''s identity (OIDC) from a plan reviewed in the PR; if possible, never give the password to Terraform at all and use Key Vault or Entra authentication.'
+      - Speed things up with `terraform apply -auto-approve` to reduce the chance of conflicts.
+      - Manage resources from the portal instead of Terraform.
+    why: |
+      State is the single source Terraform uses to match code to the real world: if everyone has a different copy, every `apply` may treat the others' resources as "extra" and delete them. Locking prevents concurrent `apply`. State can contain resource attributes (passwords included) in plain text; that's why it is kept encrypted with restricted access, and a secret that got into the repository is treated as leaked and rotated. `-auto-approve` removes review; going back to the portal loses repeatability and auditing.
+
+  - title: '"Allow Azure services" on the database firewall'
+    question: |
+      An Azure SQL database runs with a public endpoint; to let the application connect, "Allow Azure services and resources to access this server" was enabled on the firewall, and the connection string contains a SQL username and password. A security review flagged this as high risk. Why, and what is the right setup?
+    options:
+      - There is no risk; the traffic comes from inside Azure anyway.
+      - 'This setting allows network-level connections from the resources of **any** Azure customer, not just your subscription; only the password remains. Access the database from a private network through a Private Endpoint and turn off public network access, connect the application to that network with VNet integration, and use Entra authentication with a Managed Identity instead of a SQL password.'
+      - Making the password longer is enough.
+      - Add the developers' home IP addresses to the firewall.
+    why: |
+      "Allow Azure services" opens the door to connections from Azure's public IP ranges; an attacker can also create a resource in Azure and try from there. With defence in depth, the database is never visible from the internet: it is reached only from the private network through a Private Endpoint, and authentication is passwordless. A long password strengthens the single layer of defence but doesn't close the network exposure; adding home IPs widens it.

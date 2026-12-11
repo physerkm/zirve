@@ -1,0 +1,355 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Probe'lar
+    title: Probe'lar ve düzgün kapanış
+    language: csharp
+    instructions: |
+      Bir pod'un sağlık uç noktalarının ve kapanış davranışının arkasındaki kararları yaz: `PodHealth(time, options)`.
+
+      Uygulama şunları bildirir: açılış bitti (`MarkStarted`), istek hattı hâlâ dönüyor (`Heartbeat`, bir bekçi her birkaç saniyede çağırır), bir bağımlılığın durumu (`SetDependency(ad, sağlıklı)`; bildirilmemiş bağımlılık sağlıklı sayılır) ve `SIGTERM` geldi (`BeginShutdown`).
+
+      - `Startup()`: açılış bittiyse `true`.
+      - `Liveness()`: süreç kilitlenmiş mi? Açılış bitmeden `true` (Kubernetes liveness'ı startup geçene kadar sormaz). Sonra son `Heartbeat`'in (ya da açılışın) üzerinden `HeartbeatTimeout`'tan **fazla** zaman geçtiyse `false`. Bağımlılıklara **bakmaz**: veritabanı düştü diye bütün pod'ları yeniden başlatmak sorunu büyütür. Kapanış sırasında da aynı kural geçerlidir.
+      - `Readiness()`: trafik almaya hazır mı? Açılış bitmiş, kapanış başlamamış ve `CriticalDependencies` içindeki bağımlılıkların hepsi sağlıklıysa `true`. Kritik olmayan bir bağımlılık (öneri servisi gibi) pod'u trafikten çıkarmaz; uygulama o özelliği kısıtlı sunar.
+      - `AcceptsRequests()`: gelen isteği işle mi? Kapanış başladıktan sonra `PreStopDelay` boyunca hâlâ `true`: pod'un Service'ten çıkarılması kümeye yayılırken gelen istekler reddedilmemeli. Bu süre dolunca (süre dahil) `false`.
+      - `CanExit(inFlight)`: süreç şimdi çıkabilir mi? Kapanış başlamadıysa `false`. `GracePeriod` dolduysa (dahil) `true`: zaten öldürülecek. `PreStopDelay` dolmadıysa `false`. Aksi halde yalnızca işlenen istek kalmadıysa (`inFlight == 0`) `true`.
+    starter: |
+      var time = new ManualTime();
+      var health = new PodHealth(time, new HealthOptions(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), new HashSet<string> { "db" }));
+      health.MarkStarted();
+      health.SetDependency("db", false);
+      Console.WriteLine($"{health.Liveness()} {health.Readiness()}");
+
+      public sealed record HealthOptions(TimeSpan HeartbeatTimeout, TimeSpan PreStopDelay, TimeSpan GracePeriod, IReadOnlySet<string> CriticalDependencies);
+
+      public sealed class PodHealth(TimeProvider time, HealthOptions options)
+      {
+          private readonly Dictionary<string, bool> dependencies = [];
+          private bool started;
+          private bool stopping;
+
+          public void MarkStarted() => started = true;
+          public void Heartbeat() { }
+          public void SetDependency(string name, bool healthy) => dependencies[name] = healthy;
+          public void BeginShutdown() => stopping = true;
+
+          public bool Startup() => started;
+
+          // Klasik hata: liveness bağımlılıklara bakıyor.
+          public bool Liveness() => dependencies.Values.All(h => h);
+
+          public bool Readiness() => started && dependencies.Values.All(h => h);
+
+          public bool AcceptsRequests() => !stopping;
+
+          public bool CanExit(int inFlight) => stopping;
+      }
+    solution: |
+      var time = new ManualTime();
+      var health = new PodHealth(time, new HealthOptions(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), new HashSet<string> { "db" }));
+      health.MarkStarted();
+      health.SetDependency("db", false);
+      Console.WriteLine($"{health.Liveness()} {health.Readiness()}");
+
+      public sealed record HealthOptions(TimeSpan HeartbeatTimeout, TimeSpan PreStopDelay, TimeSpan GracePeriod, IReadOnlySet<string> CriticalDependencies);
+
+      public sealed class PodHealth(TimeProvider time, HealthOptions options)
+      {
+          private readonly Dictionary<string, bool> dependencies = [];
+          private DateTimeOffset? startedAt;
+          private DateTimeOffset lastHeartbeat;
+          private DateTimeOffset? shutdownAt;
+
+          public void MarkStarted()
+          {
+              startedAt = time.GetUtcNow();
+              lastHeartbeat = startedAt.Value;
+          }
+
+          public void Heartbeat() => lastHeartbeat = time.GetUtcNow();
+
+          public void SetDependency(string name, bool healthy) => dependencies[name] = healthy;
+
+          public void BeginShutdown() => shutdownAt ??= time.GetUtcNow();
+
+          public bool Startup() => startedAt is not null;
+
+          // Yalnızca "süreç dönüyor mu": bağımlılık sorunu yeniden başlatmayla düzelmez.
+          public bool Liveness() =>
+              startedAt is null || time.GetUtcNow() - lastHeartbeat <= options.HeartbeatTimeout;
+
+          public bool Readiness() =>
+              startedAt is not null
+              && shutdownAt is null
+              && options.CriticalDependencies.All(name => dependencies.GetValueOrDefault(name, true));
+
+          // Service'ten çıkarılma kümeye yayılana kadar gelen istekleri hâlâ işle.
+          public bool AcceptsRequests() =>
+              shutdownAt is null || time.GetUtcNow() - shutdownAt.Value < options.PreStopDelay;
+
+          public bool CanExit(int inFlight)
+          {
+              if (shutdownAt is null) return false;
+              var elapsed = time.GetUtcNow() - shutdownAt.Value;
+              if (elapsed >= options.GracePeriod) return true;
+              if (elapsed < options.PreStopDelay) return false;
+              return inFlight == 0;
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Pods
+      {
+          public static readonly TimeSpan S = TimeSpan.FromSeconds(1);
+
+          public static HealthOptions Default() =>
+              new(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), new HashSet<string> { "db", "redis" });
+      }
+    checks:
+      - name: Açılış bitmeden trafik yok, ama yeniden başlatma da yok
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var h = new PodHealth(time, Pods.Default());
+              time.Advance(60 * Pods.S);
+              var before = !h.Startup() && !h.Readiness() && h.Liveness();
+              h.MarkStarted();
+              return before && h.Startup() && h.Readiness() && h.Liveness();
+          })()
+      - name: Kritik bağımlılık düşünce yalnızca readiness düşüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var h = new PodHealth(time, Pods.Default());
+              h.MarkStarted();
+              h.SetDependency("recommendations", false);
+              var nonCritical = h.Readiness() && h.Liveness();
+              h.SetDependency("db", false);
+              var dbDown = !h.Readiness() && h.Liveness();
+              h.SetDependency("db", true);
+              return nonCritical && dbDown && h.Readiness();
+          })()
+      - name: Kalp atışı kesilirse liveness düşüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var h = new PodHealth(time, Pods.Default());
+              h.MarkStarted();
+              time.Advance(10 * Pods.S);
+              var atLimit = h.Liveness();
+              time.Advance(Pods.S);
+              var stuck = !h.Liveness();
+              h.Heartbeat();
+              return atLimit && stuck && h.Liveness();
+          })()
+      - name: SIGTERM sonrası istekler preStop süresince kabul ediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var h = new PodHealth(time, Pods.Default());
+              h.MarkStarted();
+              h.BeginShutdown();
+              var draining = !h.Readiness() && h.AcceptsRequests() && h.Liveness();
+              time.Advance(4 * Pods.S);
+              h.Heartbeat();
+              var stillAccepting = h.AcceptsRequests() && !h.CanExit(0);
+              time.Advance(Pods.S);
+              return draining && stillAccepting && !h.AcceptsRequests();
+          })()
+      - name: Çıkış işlenen istekleri bekliyor, süre dolunca çıkıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var h = new PodHealth(time, Pods.Default());
+              h.MarkStarted();
+              var notStopping = !h.CanExit(0);
+              h.BeginShutdown();
+              time.Advance(6 * Pods.S);
+              var waits = !h.CanExit(3) && h.CanExit(0);
+              time.Advance(10 * Pods.S);
+              h.BeginShutdown();   // ikinci SIGTERM süreyi baştan başlatmaz
+              time.Advance(14 * Pods.S);
+              return notStopping && waits && h.CanExit(3);
+          })()
+      - name: Çıktı True False
+        output: 'True False'
+    hints:
+      - 'Durumları zaman damgasıyla tut: `startedAt`, `lastHeartbeat`, `shutdownAt` (`DateTimeOffset?`). Her karar, `time.GetUtcNow()` ile bu damgalar arasındaki farka bakar; sınırların hangisinin dahil olduğuna dikkat et.'
+      - 'Readiness yalnızca `CriticalDependencies` üzerinde gezer; sözlükte olmayan bağımlılık için `GetValueOrDefault(ad, true)`. `BeginShutdown` ikinci kez çağrılırsa ilk zamanı koru (`??=`).'
+
+  - section: Ölçekleme ve güncelleme
+    title: HPA kaç pod ister?
+    language: csharp
+    instructions: |
+      Horizontal Pod Autoscaler'ın CPU'ya göre karar algoritmasının basitleştirilmiş halini yaz: `Hpa(spec, time)` ve `Recommend(currentReplicas, pods)`.
+
+      1. Yalnızca **hazır** (`Ready`) pod'lar hesaba katılır: henüz ısınan bir pod'un (JIT, önbellek doldurma) yüksek CPU'su yanıltıcıdır. Hazır pod yoksa ham öneri `currentReplicas`'tır.
+      2. Kullanım yüzdesi = hazır pod'ların **toplam** kullanımı / **toplam** isteği × 100 (pod başına oranların ortalaması değil).
+      3. `oran = kullanım / TargetUtilization`. `|oran − 1| <= Tolerance` ise ham öneri `currentReplicas` (küçük dalgalanmalarda pod sayısı oynamasın). Değilse ham öneri `⌈hazırPodSayısı × oran⌉`.
+      4. Öneri `[MinReplicas, MaxReplicas]` aralığına sıkıştırılır.
+      5. **Ölçek küçültme kararlılığı:** her sıkıştırılmış öneri zamanıyla saklanır; döndürülen değer, son `ScaleDownStabilization` süresi içindeki (süre dahil) önerilerin **en büyüğüdür**. Böylece büyütme hemen olur, küçültme ise yük o süre boyunca düşük kaldıysa olur. Pencereden eski kayıtlar atılır.
+    starter: |
+      var hpa = new Hpa(new HpaSpec(2, 10, 60, 0.1, TimeSpan.FromMinutes(5)), new ManualTime());
+      var pods = Enumerable.Range(0, 4).Select(_ => new PodSample(470, 500, true)).ToList();
+      Console.WriteLine(hpa.Recommend(4, pods));
+
+      public sealed record HpaSpec(int MinReplicas, int MaxReplicas, double TargetUtilization, double Tolerance, TimeSpan ScaleDownStabilization);
+      public sealed record PodSample(double UsageMillicores, double RequestMillicores, bool Ready);
+
+      public sealed class Hpa(HpaSpec spec, TimeProvider time)
+      {
+          public int Recommend(int currentReplicas, IReadOnlyList<PodSample> pods)
+          {
+              var utilization = pods.Average(p => p.UsageMillicores / p.RequestMillicores * 100);
+              return (int)Math.Ceiling(currentReplicas * utilization / spec.TargetUtilization);
+          }
+      }
+    solution: |
+      var hpa = new Hpa(new HpaSpec(2, 10, 60, 0.1, TimeSpan.FromMinutes(5)), new ManualTime());
+      var pods = Enumerable.Range(0, 4).Select(_ => new PodSample(470, 500, true)).ToList();
+      Console.WriteLine(hpa.Recommend(4, pods));
+
+      public sealed record HpaSpec(int MinReplicas, int MaxReplicas, double TargetUtilization, double Tolerance, TimeSpan ScaleDownStabilization);
+      public sealed record PodSample(double UsageMillicores, double RequestMillicores, bool Ready);
+
+      public sealed class Hpa(HpaSpec spec, TimeProvider time)
+      {
+          private readonly List<(DateTimeOffset At, int Replicas)> history = [];
+
+          public int Recommend(int currentReplicas, IReadOnlyList<PodSample> pods)
+          {
+              var raw = Raw(currentReplicas, pods);
+              var clamped = Math.Clamp(raw, spec.MinReplicas, spec.MaxReplicas);
+
+              var now = time.GetUtcNow();
+              history.Add((now, clamped));
+              history.RemoveAll(h => now - h.At > spec.ScaleDownStabilization);
+
+              // Pencere içindeki en büyük öneri: büyütme hemen, küçültme gecikmeli.
+              return history.Max(h => h.Replicas);
+          }
+
+          private int Raw(int currentReplicas, IReadOnlyList<PodSample> pods)
+          {
+              var ready = pods.Where(p => p.Ready).ToList();
+              if (ready.Count == 0) return currentReplicas;
+
+              var utilization = ready.Sum(p => p.UsageMillicores) / ready.Sum(p => p.RequestMillicores) * 100;
+              var ratio = utilization / spec.TargetUtilization;
+              if (Math.Abs(ratio - 1) <= spec.Tolerance) return currentReplicas;
+
+              return (int)Math.Ceiling(ready.Count * ratio);
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Load
+      {
+          /// <summary>İsteği 500m olan, hepsi hazır n pod; her biri usage milicore kullanıyor.</summary>
+          public static List<PodSample> Pods(int n, double usage) =>
+              Enumerable.Range(0, n).Select(_ => new PodSample(usage, 500, true)).ToList();
+
+          public static HpaSpec Spec(int min = 2, int max = 10) => new(min, max, 60, 0.1, TimeSpan.FromMinutes(5));
+      }
+    checks:
+      - name: Oran ve tolerans
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new Hpa(Load.Spec(), new ManualTime()).Recommend(4, Load.Pods(4, 470));   // %94 → ⌈6,27⌉ = 7
+              var b = new Hpa(Load.Spec(), new ManualTime()).Recommend(4, Load.Pods(4, 320));   // %64, tolerans içinde → 4
+              var c = new Hpa(Load.Spec(), new ManualTime()).Recommend(4, Load.Pods(4, 350));   // %70 → ⌈4,67⌉ = 5
+              return a == 7 && b == 4 && c == 5;
+          })()
+      - name: Kullanım toplamlardan hesaplanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var pods = new List<PodSample> { new(100, 200, true), new(900, 300, true) };
+              var spec = new HpaSpec(1, 20, 50, 0.1, TimeSpan.FromMinutes(5));
+              return new Hpa(spec, new ManualTime()).Recommend(2, pods) == 8;   // 1000/500 = %200 → oran 4
+          })()
+      - name: Hazır olmayan pod'lar sayılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var pods = new List<PodSample> { new(250, 500, true), new(250, 500, true), new(500, 500, false) };
+              var spec = new HpaSpec(1, 20, 50, 0.1, TimeSpan.FromMinutes(5));
+              var none = new List<PodSample> { new(500, 500, false) };
+              return new Hpa(spec, new ManualTime()).Recommend(3, pods) == 3
+                  && new Hpa(spec, new ManualTime()).Recommend(3, none) == 3;
+          })()
+      - name: Öneri min ve max arasında
+        test: |
+          new Hpa(Load.Spec(), new ManualTime()).Recommend(8, Load.Pods(8, 1500)) == 10
+            && new Hpa(Load.Spec(min: 3), new ManualTime()).Recommend(4, Load.Pods(4, 10)) == 3
+      - name: Küçültme pencere dolana kadar bekliyor, büyütme beklemiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var hpa = new Hpa(Load.Spec(), time);
+              var up = hpa.Recommend(4, Load.Pods(4, 560));               // %112 → ⌈7,47⌉ = 8
+              time.Advance(TimeSpan.FromMinutes(1));
+              var held = hpa.Recommend(8, Load.Pods(8, 100));             // ham 3, ama 8 kalır
+              time.Advance(TimeSpan.FromMinutes(4));
+              var stillHeld = hpa.Recommend(8, Load.Pods(8, 100));        // t0 tam 5 dk önce: hâlâ pencerede
+              time.Advance(TimeSpan.FromMinutes(1));
+              var down = hpa.Recommend(8, Load.Pods(8, 100));
+              var upAgain = hpa.Recommend(3, Load.Pods(3, 560));          // %112 → ⌈5,6⌉ = 6, hemen
+              return up == 8 && held == 8 && stillHeld == 8 && down == 3 && upAgain == 6;
+          })()
+      - name: Çıktı 7
+        output: '7'
+    hints:
+      - 'Önce ham öneriyi ayrı bir fonksiyonda hesapla: hazır pod''ları süz, toplamları böl, toleransa bak, `Math.Ceiling(hazır × oran)`. Sonra `Math.Clamp` ile sıkıştır.'
+      - 'Önerileri `(zaman, sayı)` listesinde sakla; her çağrıda yeni öneriyi ekle, `şimdi − zaman > pencere` olanları at ve kalanların en büyüğünü döndür.'
+
+  - section: Kaynak istekleri ve limitleri
+    type: choice
+    title: CPU düşük ama p99 gecikme yüksek
+    question: |
+      Bir .NET API pod'unun CPU isteği ve limiti `500m`. Panoda ortalama CPU kullanımı %40 görünüyor, ama p99 gecikme yük anlarında 80 ms'den 600 ms'ye fırlıyor; pod hiç yeniden başlamıyor. `container_cpu_cfs_throttled_periods_total` metriği hızla artıyor. En olası açıklama ve doğru adım hangisi?
+    options:
+      - Bellek sızıntısı var; bellek limitini artırmak gerekir.
+      - 'CPU limiti **throttling**''e yol açıyor: kota 100 ms''lik dönemlerle uygulanır; GC ve çok sayıda thread''in kısa patlamaları dönemin kotasını birkaç milisaniyede tüketir ve konteyner dönemin geri kalanında bekletilir. Ortalama düşük görünürken uç gecikmeler büyür. CPU isteğini gerçek kullanıma göre ayarlayıp limiti kaldırmak ya da belirgin şekilde yükseltmek, throttling metriğini ve p99''u izlemek; yatay ölçeklemeyi HPA''ya bırakmak.'
+      - Pod sayısını azaltmak; her pod daha çok CPU alır.
+      - Liveness probe'un zaman aşımını artırmak.
+    answer: 2
+    why: |
+      CPU limiti aşan konteyner öldürülmez, yavaşlatılır; bu yüzden yeniden başlama görülmez. Ortalama kullanım saniyeler üzerinden hesaplanır, kota ise 100 ms'lik pencerelerde uygulanır; kısa patlamalar ortalamada görünmez ama isteği bekletir. Bellek limiti burada ilgisizdir (aşılsa OOMKilled olurdu). Pod sayısını azaltmak yükü artırır; probe ayarı gecikmenin nedenini değiştirmez.
+
+  - section: Servisini Kubernetes'e hazırlamak
+    type: choice
+    title: Açılışta migration
+    question: |
+      `Program.cs` açılışta `db.Database.Migrate()` çağırıyor. Deployment 4 replika; yeni sürüm yayınlanınca pod'lardan ikisi `CrashLoopBackOff`'a düşüyor, loglarda "relation already exists" ve kilit zaman aşımı hataları var; bir kez de yarım kalmış bir migration elle temizlenmek zorunda kalındı. En doğru düzen hangisi?
+    options:
+      - Replika sayısını 1'e düşürmek; tek pod migration'ı güvenle yapar.
+      - Migration'ı liveness probe başarılı olduktan sonra çalıştırmak.
+      - 'Migration''ı uygulamanın açılışından çıkarmak: dağıtım hattında ya da ayrı bir Kubernetes **Job**''unda (Helm hook, Argo CD sync wave) **bir kez** çalıştırmak, uygulama pod''larını ancak migration başarılı olunca güncellemek. Migration''lar genişlet-daralt ilkesiyle geriye uyumlu yazılır; böylece rolling update sırasında eski ve yeni sürüm aynı şemayla çalışabilir.'
+      - Her pod'a farklı bir başlangıç gecikmesi vermek.
+    answer: 3
+    why: |
+      Birden çok replika aynı anda açılınca aynı migration'ı yarıştırır; ayrıca açılışı uzatır, startup probe'u aşabilir ve uygulama kimliğine şema değiştirme yetkisi verilmesini gerektirir. Tek replika hem kullanılabilirliği düşürür hem de ölçeklemede sorunu geri getirir; gecikme vermek yarışı yalnızca olasılık dışına iter. Migration'ı tek ve gözlemlenebilir bir adım yapmak, başarısızlıkta dağıtımı durdurmayı da mümkün kılar.
