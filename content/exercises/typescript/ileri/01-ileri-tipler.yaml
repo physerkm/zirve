@@ -1,0 +1,482 @@
+# Tip düzeyindeki alıştırmalarda doğrulamayı derleyici yapar: "Tip testleri" bölümündeki
+# Expect<Equal<...>> satırları ve @ts-expect-error yönergeleri, arayüzün kendiliğinden eklediği
+# "Tip hatası yok" denetimiyle sınanır.
+exercises:
+  - section: Tiplerden tip türetmek
+    type: choice
+    title: Elle kopyalanan tip
+    question: |
+      API yanıtının tipi `Order` olarak tanımlı. Bir ekip arkadaşı sipariş satırları için ayrıca şunu yazmış:
+
+      ```ts
+      type Order = { id: string; lines: { sku: string; qty: number }[] };
+      type Line = { sku: string; qty: number };
+      ```
+
+      Daha sonra `Order` satırlarına `unitPrice: number` eklendi. En iyi düzeltme hangisi?
+    options:
+      - '`Line` tipine de `unitPrice` eklemek'
+      - '`type Line = Order[''lines''][number];` yazmak'
+      - '`type Line = typeof Order.lines;` yazmak'
+      - '`Line` yerine her yerde `any` kullanmak'
+    answer: 2
+    why: |
+      `Order['lines']` satır dizisinin tipini, `[number]` de o dizinin **eleman** tipini verir. Böylece `Line` her zaman `Order`'dan türetilir; tip tek yerde değişir ve kopyalar birbirinden kopamaz. Elle eklemek bir sonraki değişiklikte aynı hatayı tekrarlar. `typeof` bir **değerin** tipini alır; `Order` bir tiptir, değer değildir. `any` ise tip denetimini tamamen kapatır.
+
+  - section: as const ve satisfies
+    title: Tek kaynaktan durum listesi
+    language: typescript
+    instructions: |
+      Sipariş durumları hem çalışma zamanında (bir açılır liste için) hem de tip olarak gerekiyor. İkisini ayrı ayrı yazmak, birine yeni bir durum eklenip ötekinin unutulmasına yol açar.
+
+      - `STATUSES` dizisini `as const` ile sabitle ve `OrderStatus` tipini bu diziden türet.
+      - `isOrderStatus(value)` dışarıdan gelen bir metnin geçerli durum olup olmadığını söylesin. Dönüş tipini **tip yüklemi** (`value is OrderStatus`) yap: `true` döndüğünde TypeScript `value`'yu daraltsın.
+
+      Alttaki tip testlerini değiştirme.
+    starter: |
+      const STATUSES = ['draft', 'paid', 'shipped', 'cancelled'];
+
+      type OrderStatus = string;
+
+      function isOrderStatus(value: string): boolean {
+        return true;
+      }
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type StatusTest = Expect<Equal<OrderStatus, 'draft' | 'paid' | 'shipped' | 'cancelled'>>;
+
+      const input: string = 'paid';
+      if (isOrderStatus(input)) {
+        const status: OrderStatus = input;
+        console.log(status);
+      }
+    solution: |
+      const STATUSES = ['draft', 'paid', 'shipped', 'cancelled'] as const;
+
+      type OrderStatus = (typeof STATUSES)[number];
+
+      function isOrderStatus(value: string): value is OrderStatus {
+        return (STATUSES as readonly string[]).includes(value);
+      }
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type StatusTest = Expect<Equal<OrderStatus, 'draft' | 'paid' | 'shipped' | 'cancelled'>>;
+
+      const input: string = 'paid';
+      if (isOrderStatus(input)) {
+        const status: OrderStatus = input;
+        console.log(status);
+      }
+    checks:
+      - name: Geçerli durumlar tanınıyor
+        test: "['draft', 'paid', 'shipped', 'cancelled'].every((value) => isOrderStatus(value) === true)"
+      - name: Geçersiz değerler reddediliyor
+        test: "['refunded', 'PAID', '', 'paid '].every((value) => isOrderStatus(value) === false)"
+      - name: Dizi as const ile sabitlendi
+        pattern: '\]\s*as\s+const'
+      - name: Dönüş tipi bir tip yüklemi
+        pattern: 'value\s+is\s+OrderStatus'
+      - name: Tip testleri yerinde
+        pattern: "Expect<Equal<OrderStatus, 'draft' \\| 'paid' \\| 'shipped' \\| 'cancelled'>>"
+    hints:
+      - '`(typeof STATUSES)[number]` dizinin eleman tiplerinin birleşimini verir; bunun için dizinin `as const` olması gerekir.'
+      - '`STATUSES.includes(value)` hata verir: dizi yalnızca dört literal kabul eder, `value` ise `string`. Aramayı `(STATUSES as readonly string[]).includes(value)` ile yap.'
+
+  - section: as const ve satisfies
+    title: satisfies ile rota tablosu
+    language: typescript
+    instructions: |
+      `routes` nesnesine `Record<string, Route>` tip açıklaması verilmiş. Bu, her rotanın biçimini denetliyor ama **anahtarları kaybettiriyor**: `RouteName` artık `string` ve `routes.settings` gibi olmayan bir rota derleyiciden geçiyor.
+
+      - Tip açıklamasını kaldır, aynı denetimi `satisfies Record<string, Route>` ile yap.
+      - `protectedPaths()` oturum gerektiren (`auth: true`) rotaların yollarını tanım sırasıyla döndürsün.
+
+      Alttaki tip testlerini değiştirme.
+    starter: |
+      type Route = { path: string; auth: boolean };
+
+      const routes: Record<string, Route> = {
+        home: { path: '/', auth: false },
+        orders: { path: '/orders', auth: true },
+        profile: { path: '/profile', auth: true },
+      };
+
+      type RouteName = keyof typeof routes;
+
+      function protectedPaths(): string[] {
+        // auth: true olan rotaların yollarını döndür.
+        return [];
+      }
+
+      console.log(protectedPaths());
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type RouteNameTest = Expect<Equal<RouteName, 'home' | 'orders' | 'profile'>>;
+      // @ts-expect-error böyle bir rota yok.
+      const missingRoute = () => routes.settings;
+    solution: |
+      type Route = { path: string; auth: boolean };
+
+      const routes = {
+        home: { path: '/', auth: false },
+        orders: { path: '/orders', auth: true },
+        profile: { path: '/profile', auth: true },
+      } satisfies Record<string, Route>;
+
+      type RouteName = keyof typeof routes;
+
+      function protectedPaths(): string[] {
+        return Object.values(routes)
+          .filter((route) => route.auth)
+          .map((route) => route.path);
+      }
+
+      console.log(protectedPaths());
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type RouteNameTest = Expect<Equal<RouteName, 'home' | 'orders' | 'profile'>>;
+      // @ts-expect-error böyle bir rota yok.
+      const missingRoute = () => routes.settings;
+    checks:
+      - name: Oturum gerektiren yollar dönüyor
+        test: "JSON.stringify(protectedPaths()) === JSON.stringify(['/orders', '/profile'])"
+      - name: Denetim satisfies ile yapılıyor
+        pattern: 'satisfies\s+Record<\s*string\s*,\s*Route\s*>'
+      - name: Tip testleri yerinde
+        pattern: "Expect<Equal<RouteName, 'home' \\| 'orders' \\| 'profile'>>[\\s\\S]*@ts-expect-error[^\\n]*\\n\\s*const missingRoute = \\(\\) => routes\\.settings"
+    hints:
+      - '`const routes = { ... } satisfies Record<string, Route>;` biçimi denetler ama nesnenin çıkarılan dar tipini (ve anahtarlarını) korur.'
+      - '`Object.values(routes)` rotaları verir; `filter` ve `map` ile yolları topla.'
+
+  - section: Koşullu tipler
+    title: infer ile parça yakalamak
+    language: typescript
+    instructions: |
+      Üç yardımcı tipi `infer` kullanarak yaz:
+
+      - `ElementOf<T>`: bir dizinin (salt okunur demetler dahil) eleman tipi; dizi değilse `never`.
+      - `Unwrap<T>`: iç içe `Promise`'leri sonuna kadar açar; `Promise` değilse `T`'nin kendisi.
+      - `ResolvedReturn<F>`: bir fonksiyonun dönüş tipi, `Promise` ise açılmış hâliyle. `Unwrap`'ı yeniden kullan.
+
+      Bu alıştırmayı derleyici sınar: tip testlerinin hepsi hatasız derlenmeli. Tip testlerini değiştirme.
+    starter: |
+      type ElementOf<T> = unknown;
+      type Unwrap<T> = unknown;
+      type ResolvedReturn<F> = unknown;
+
+      async function fetchOrders() {
+        return [
+          { id: 1, total: 100 },
+          { id: 2, total: 250 },
+        ];
+      }
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<ElementOf<number[]>, number>>,
+        Expect<Equal<ElementOf<readonly ['a', 'b']>, 'a' | 'b'>>,
+        Expect<Equal<ElementOf<string>, never>>,
+        Expect<Equal<Unwrap<Promise<Promise<number>>>, number>>,
+        Expect<Equal<Unwrap<string>, string>>,
+        Expect<Equal<ResolvedReturn<typeof fetchOrders>, { id: number; total: number }[]>>,
+        Expect<Equal<ResolvedReturn<() => boolean>, boolean>>,
+      ];
+    solution: |
+      type ElementOf<T> = T extends readonly (infer E)[] ? E : never;
+      type Unwrap<T> = T extends Promise<infer V> ? Unwrap<V> : T;
+      type ResolvedReturn<F> = F extends (...args: any[]) => infer R ? Unwrap<R> : never;
+
+      async function fetchOrders() {
+        return [
+          { id: 1, total: 100 },
+          { id: 2, total: 250 },
+        ];
+      }
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<ElementOf<number[]>, number>>,
+        Expect<Equal<ElementOf<readonly ['a', 'b']>, 'a' | 'b'>>,
+        Expect<Equal<ElementOf<string>, never>>,
+        Expect<Equal<Unwrap<Promise<Promise<number>>>, number>>,
+        Expect<Equal<Unwrap<string>, string>>,
+        Expect<Equal<ResolvedReturn<typeof fetchOrders>, { id: number; total: number }[]>>,
+        Expect<Equal<ResolvedReturn<() => boolean>, boolean>>,
+      ];
+    checks:
+      - name: infer kullanıldı
+        pattern: '\binfer\b'
+      - name: ResolvedReturn, Unwrap'ı yeniden kullanıyor
+        pattern: 'type\s+ResolvedReturn<[^>]*>\s*=[^;]*Unwrap<'
+      - name: Tip testleri yerinde
+        pattern: 'Expect<Equal<ElementOf<number\[\]>, number>>[\s\S]*Expect<Equal<ResolvedReturn<\(\) => boolean>, boolean>>'
+    hints:
+      - 'Kalıp: `T extends Kalıp<infer Parça> ? Parça : Değilse`. Dizi için kalıp `readonly (infer E)[]`; `readonly` yazınca hem normal diziler hem salt okunur demetler eşleşir.'
+      - '`Unwrap` kendini çağırabilir: `T extends Promise<infer V> ? Unwrap<V> : T`.'
+      - 'Fonksiyon kalıbı: `F extends (...args: any[]) => infer R ? ... : never`.'
+
+  - section: Eşlenmiş tipler
+    title: Değer tipine göre alan seçmek
+    language: typescript
+    instructions: |
+      `PickByType<T, V>` yalnızca değeri `V`'ye atanabilen alanları tutmalı. Eşlenmiş tipte anahtarı `as` ile yeniden eşle; tutulmayacak anahtarı `never`'a eşlemek onu filtreler.
+
+      Ardından `numericFields(obj)` fonksiyonunu yaz: nesnenin yalnızca sayı olan alanlarını içeren **yeni** bir nesne döndürsün ve dönüş tipi `PickByType<T, number>` olsun.
+
+      Tip testlerini değiştirme.
+    starter: |
+      type PickByType<T, V> = T;
+
+      function numericFields<T extends object>(obj: T): PickByType<T, number> {
+        return obj;
+      }
+
+      type Product = { name: string; price: number; stock: number; active: boolean };
+      const pen: Product = { name: 'Kalem', price: 12, stock: 40, active: true };
+      console.log(numericFields(pen));
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<PickByType<Product, number>, { price: number; stock: number }>>,
+        Expect<Equal<PickByType<Product, string>, { name: string }>>,
+        Expect<Equal<PickByType<Product, Date>, {}>>,
+      ];
+    solution: |
+      type PickByType<T, V> = { [K in keyof T as T[K] extends V ? K : never]: T[K] };
+
+      function numericFields<T extends object>(obj: T): PickByType<T, number> {
+        const entries = Object.entries(obj).filter(([, value]) => typeof value === 'number');
+        return Object.fromEntries(entries) as PickByType<T, number>;
+      }
+
+      type Product = { name: string; price: number; stock: number; active: boolean };
+      const pen: Product = { name: 'Kalem', price: 12, stock: 40, active: true };
+      console.log(numericFields(pen));
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<PickByType<Product, number>, { price: number; stock: number }>>,
+        Expect<Equal<PickByType<Product, string>, { name: string }>>,
+        Expect<Equal<PickByType<Product, Date>, {}>>,
+      ];
+    checks:
+      - name: Yalnızca sayı alanları dönüyor
+        test: "JSON.stringify(numericFields({ name: 'Kalem', price: 12, stock: 40, active: true })) === JSON.stringify({ price: 12, stock: 40 })"
+      - name: Gelen nesne değişmiyor ve yeni nesne dönüyor
+        test: "(() => { const original = { name: 'Defter', price: 30 }; const result = numericFields(original); return result !== original && original.name === 'Defter'; })()"
+      - name: Anahtar as ile yeniden eşlendi
+        pattern: '\[\s*\w+\s+in\s+keyof\s+T\s+as\s+'
+      - name: Tip testleri yerinde
+        pattern: 'Expect<Equal<PickByType<Product, number>, \{ price: number; stock: number \}>>'
+    hints:
+      - 'İskelet: `{ [K in keyof T as Koşul ? K : never]: T[K] }`.'
+      - 'Koşul `T[K] extends V`: alanın tipi `V`''ye atanabiliyorsa anahtar kalır.'
+      - 'Çalışma zamanında: `Object.entries` ile süz, `Object.fromEntries` ile yeni nesne kur; sonucu `as PickByType<T, number>` ile tiple.'
+
+  - section: Şablon literal tipler
+    title: Tip güvenli yol oluşturucu
+    language: typescript
+    instructions: |
+      `buildPath(pattern, params)` `/users/:userId/orders/:orderId` gibi bir kalıptaki `:ad` parçalarını değerlerle doldurmalı. Değerler URL'ye girdiği için `encodeURIComponent` ile kodlanmalı.
+
+      Asıl kazanç tip tarafında: `Params<P>` kalıptaki parametre adlarının birleşimini çıkarırsa, `params` nesnesinde bir parametre unutulduğunda kod **derlenmez**.
+
+      - `Params<P>` şablon literal tip ve `infer` ile adları ayrıştırsın; parametre yoksa `never` olsun.
+      - `buildPath` her `:ad` parçasını kodlanmış değerle değiştirsin.
+
+      Tip testlerini değiştirme.
+    starter: |
+      type Params<P extends string> = string;
+
+      function buildPath<P extends string>(pattern: P, params: Record<Params<P>, string>): string {
+        return pattern;
+      }
+
+      console.log(buildPath('/users/:userId/orders/:orderId', { userId: '7', orderId: '42' }));
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' | 'orderId'>>,
+        Expect<Equal<Params<'/search/:term'>, 'term'>>,
+        Expect<Equal<Params<'/health'>, never>>,
+      ];
+      // @ts-expect-error orderId eksik.
+      const missingParam = () => buildPath('/users/:userId/orders/:orderId', { userId: '7' });
+    solution: |
+      type Params<P extends string> = P extends `${string}:${infer Name}/${infer Rest}`
+        ? Name | Params<`/${Rest}`>
+        : P extends `${string}:${infer Name}`
+          ? Name
+          : never;
+
+      function buildPath<P extends string>(pattern: P, params: Record<Params<P>, string>): string {
+        const values: Record<string, string> = params;
+        return pattern.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(values[name]));
+      }
+
+      console.log(buildPath('/users/:userId/orders/:orderId', { userId: '7', orderId: '42' }));
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [
+        Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' | 'orderId'>>,
+        Expect<Equal<Params<'/search/:term'>, 'term'>>,
+        Expect<Equal<Params<'/health'>, never>>,
+      ];
+      // @ts-expect-error orderId eksik.
+      const missingParam = () => buildPath('/users/:userId/orders/:orderId', { userId: '7' });
+    checks:
+      - name: Parametreler dolduruluyor
+        test: "buildPath('/users/:userId/orders/:orderId', { userId: '7', orderId: '42' }) === '/users/7/orders/42'"
+      - name: Değerler URL için kodlanıyor
+        test: "buildPath('/search/:term', { term: 'çay & kahve' }) === '/search/%C3%A7ay%20%26%20kahve'"
+      - name: Parametresiz yol değişmiyor
+        test: "buildPath('/health', {}) === '/health'"
+      - name: Tip testleri yerinde
+        pattern: "Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' \\| 'orderId'>>[\\s\\S]*@ts-expect-error[^\\n]*\\n\\s*const missingParam = "
+    hints:
+      - '`` P extends `${string}:${infer Name}/${infer Rest}` `` ilk parametreyi ve ondan sonrasını yakalar; kalan kısım için `Params`''ı yeniden çağır.'
+      - 'Ardından `/` gelmeyen son parametre için ikinci bir dal gerekir: `` P extends `${string}:${infer Name}` ``.'
+      - 'Çalışma zamanında `pattern.replace(/:(\w+)/g, (_, name) => ...)` her parçayı tek tek değiştirir.'
+
+  - section: Markalı (branded) tipler
+    title: Doğrulanmış e-posta
+    language: typescript
+    instructions: |
+      `sendWelcome` yalnızca **doğrulanmış** bir e-posta adresi almalı. Şu an `Email` sıradan bir `string` olduğu için doğrulamadan geçmemiş her metin de kabul ediliyor.
+
+      - `Email`'i markalı bir tip yap: `string & { readonly __brand: 'Email' }`.
+      - `parseEmail(input)` baştaki ve sondaki boşlukları atsın, küçük harfe çevirsin ve biçimi denetlesin (`ad@alan.uzanti`; boşluk yok, tek `@`). Geçersizse `TypeError` fırlatsın, geçerliyse değeri `Email` olarak döndürsün.
+
+      Tip testini değiştirme: doğrulanmamış bir metin `sendWelcome`'a verildiğinde derleyici hata vermeli.
+    starter: |
+      type Email = string;
+
+      function parseEmail(input: string): Email {
+        return input;
+      }
+
+      function sendWelcome(to: Email): string {
+        return `Hoş geldin e-postası gönderildi: ${to}`;
+      }
+
+      console.log(sendWelcome(parseEmail('  Ada@Example.com ')));
+
+      // Tip testi: değiştirme.
+      // @ts-expect-error doğrulanmamış bir string Email yerine geçmez.
+      const unchecked = () => sendWelcome('ada@example.com');
+    solution: |
+      type Email = string & { readonly __brand: 'Email' };
+
+      function parseEmail(input: string): Email {
+        const value = input.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+          throw new TypeError(`Geçersiz e-posta: ${input}`);
+        }
+        return value as Email;
+      }
+
+      function sendWelcome(to: Email): string {
+        return `Hoş geldin e-postası gönderildi: ${to}`;
+      }
+
+      console.log(sendWelcome(parseEmail('  Ada@Example.com ')));
+
+      // Tip testi: değiştirme.
+      // @ts-expect-error doğrulanmamış bir string Email yerine geçmez.
+      const unchecked = () => sendWelcome('ada@example.com');
+    checks:
+      - name: Adres temizlenip küçük harfe çevriliyor
+        test: "parseEmail('  Ada@Example.com ') === 'ada@example.com'"
+      - name: Geçersiz adresler TypeError fırlatıyor
+        test: "['ada', 'ada@', '@example.com', 'ada@example', 'a da@example.com', 'ada@@example.com', ''].every((value) => { try { parseEmail(value); return false; } catch (error) { return error instanceof TypeError; } })"
+      - name: Doğrulanmış adres kullanılabiliyor
+        test: "sendWelcome(parseEmail('grace@example.org')).endsWith('grace@example.org')"
+      - name: Tip testi yerinde
+        pattern: "@ts-expect-error[^\\n]*\\n\\s*const unchecked = \\(\\) => sendWelcome\\('ada@example\\.com'\\)"
+    hints:
+      - 'Marka yalnızca tip düzeyinde vardır; çalışma zamanında değer yine sıradan bir metindir. Bu yüzden markayı tek bir yerde, doğrulamadan sonra `value as Email` ile verirsin.'
+      - 'Basit bir biçim denetimi: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.'
+
+  - section: Fonksiyon aşırı yükleme ve generic kısıtlar
+    title: Anahtarı dönüş tipine bağlamak
+    language: typescript
+    instructions: |
+      `pluck(items, key)` her öğeden `key` alanını toplayıp dizi olarak döndürüyor. Çalışıyor ama `any` yüzünden derleyici iki şeyi kaçırıyor: `pluck(orders, 'total')` sonucunun `number[]` olduğunu bilmiyor ve `'totl'` gibi bir yazım hatasını yakalamıyor.
+
+      `pluck`'ı generic yap: anahtar tipini `K extends keyof T` ile öğe tipine bağla ve dönüş tipini `T[K][]` olarak yaz. Koddaki `any`'lerin hepsini kaldır.
+
+      Tip testlerini değiştirme.
+    starter: |
+      function pluck(items: any[], key: string): any[] {
+        return items.map((item) => item[key]);
+      }
+
+      type Order = { id: string; total: number; status: 'paid' | 'pending' };
+      const orders: Order[] = [
+        { id: 'ord_1', total: 120, status: 'paid' },
+        { id: 'ord_2', total: 80, status: 'pending' },
+      ];
+
+      const totals = pluck(orders, 'total');
+      const statuses = pluck(orders, 'status');
+      console.log(totals, statuses);
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [Expect<Equal<typeof totals, number[]>>, Expect<Equal<typeof statuses, ('paid' | 'pending')[]>>];
+      // @ts-expect-error 'totl', Order'ın bir anahtarı değil.
+      const typo = () => pluck(orders, 'totl');
+    solution: |
+      function pluck<T, K extends keyof T>(items: readonly T[], key: K): T[K][] {
+        return items.map((item) => item[key]);
+      }
+
+      type Order = { id: string; total: number; status: 'paid' | 'pending' };
+      const orders: Order[] = [
+        { id: 'ord_1', total: 120, status: 'paid' },
+        { id: 'ord_2', total: 80, status: 'pending' },
+      ];
+
+      const totals = pluck(orders, 'total');
+      const statuses = pluck(orders, 'status');
+      console.log(totals, statuses);
+
+      // Tip testleri: değiştirme.
+      type Equal<A, B> = (<G>() => G extends A ? 1 : 2) extends (<G>() => G extends B ? 1 : 2) ? true : false;
+      type Expect<T extends true> = T;
+      type Tests = [Expect<Equal<typeof totals, number[]>>, Expect<Equal<typeof statuses, ('paid' | 'pending')[]>>];
+      // @ts-expect-error 'totl', Order'ın bir anahtarı değil.
+      const typo = () => pluck(orders, 'totl');
+    checks:
+      - name: Alanlar toplanıyor
+        test: "JSON.stringify(pluck([{ a: 1, b: 'x' }, { a: 2, b: 'y' }], 'b')) === JSON.stringify(['x', 'y'])"
+      - name: Anahtar keyof T ile kısıtlandı
+        pattern: 'K\s+extends\s+keyof\s+T'
+      - name: Kodda any kalmadı
+        pattern: '^(?![\s\S]*\bany\b)'
+      - name: Tip testleri yerinde
+        pattern: "Expect<Equal<typeof totals, number\\[\\]>>[\\s\\S]*@ts-expect-error[^\\n]*\\n\\s*const typo = \\(\\) => pluck\\(orders, 'totl'\\)"
+    hints:
+      - 'İmza: `function pluck<T, K extends keyof T>(items: readonly T[], key: K): T[K][]`.'
+      - '`T[K]` indeksli erişim tipidir: `K` `''total''` olunca `number` olur.'

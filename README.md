@@ -123,6 +123,13 @@ exercises:
 
 Kod katı kipte (`'use strict'`) çalışır ve bekleyen zamanlayıcılar bitene kadar beklenir; denetimler ondan sonra çalışır. Kodu ve denetimleri içeren ifadeler YAML'da `: ` içeriyorsa tırnak ya da `|-` bloğu kullanın. `npm --prefix web test`, her çözümün bütün denetimlerden geçtiğini ve her başlangıç kodunun en az birinde kaldığını doğrular.
 
+Yararlı kalıplar:
+
+- **Asenkron denetim:** `test` ifadesi `await` kullanabilir (`await (async () => { ... })()`); zamanlamayı denetim kendisi yönetir (ör. elle çözülen Promise'ler).
+- **Verimlilik:** süre ölçmek makineye bağlıdır. Bunun yerine `setup`'taki bir yardımcı okumaları sayar (ör. `Proxy` ile sarılmış dizi ya da sayaçlı ağaç düğümleri) ve denetim üst sınırı karşılaştırır (`exercises/algoritmalar/`).
+- **Tip düzeyi:** TypeScript alıştırmalarında arayüz "Tip hatası yok" denetimini kendiliğinden ekler. Kodun sonundaki `Expect<Equal<A, B>>` satırları ve `@ts-expect-error` yönergeleri bu yüzden derleyiciye sınatılır; kullanıcının onları silmemesi için bir `pattern` denetimi eklenir (`exercises/typescript/ileri/`).
+- **Hazır sınıflar:** `ListNode` ve `TreeNode` editörde tip olarak tanıtılır (`web/src/lib/sandboxGlobals.ts`) ama çalışma zamanında yoktur; gerekiyorsa `setup`'ta tanımlanır, kullanıcı kodunda tanımlanmaz.
+
 Dile göre kullanılabilen denetimler:
 
 | Dil | Denetimler |

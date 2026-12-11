@@ -1,0 +1,242 @@
+# Ders alıştırmaları tarayıcıda çalışır ve JSX derlemez. Bu yüzden kod alıştırmaları React'in
+# arkasındaki mantığı (güncelleme kuyruğu, değişmez güncelleme, effect temizliği) düz TypeScript ile
+# kurdurur; bileşen davranışı çoktan seçmeli sorularla yoklanır.
+exercises:
+  - section: Arayüz, durumun bir fonksiyonudur
+    type: choice
+    title: Geliştirmede iki kez görünen ürünler
+    question: |
+      Bir ekip, hangi ürünlerin gösterildiğini kaydetmek için şunu yazmış:
+
+      ```tsx
+      const seen: string[] = [];
+
+      function ProductCard({ product }: { product: Product }) {
+        seen.push(product.id);
+        return <Card product={product} />;
+      }
+      ```
+
+      Geliştirme ortamında `seen` dizisinde her ürün **iki kez** görünüyor, üretimde bir kez. Doğru açıklama ve tepki hangisi?
+    options:
+      - React'te bir hata var; `StrictMode`'u kapatmak gerekir.
+      - '`StrictMode` bileşeni bilerek iki kez render eder ve saf olmayan render''ı görünür kılar; kayıt işini render''ın dışına (bir effect''e ya da olay işleyicisine) taşımak gerekir.'
+      - '`key` eksik olduğu için bileşen iki kez ekrana yerleşiyor.'
+      - '`seen` dizisini `useState` içine almak sorunu çözer.'
+    answer: 2
+    why: |
+      Render bir **hesaplamadır**: aynı girdiyle aynı çıktıyı vermeli ve dış dünyayı değiştirmemelidir. React, render'ın ne zaman ve kaç kez çalışacağını garanti etmez (eşzamanlı render'da bir render atılıp yeniden başlatılabilir). `StrictMode` bu yüzden geliştirmede bileşenleri iki kez render eder ve buradaki gibi yan etkileri ortaya çıkarır. `StrictMode`'u kapatmak hatayı gizler, düzeltmez. `useState`'e taşımak da render sırasında durum değiştirmek demektir, yine saf değildir.
+
+  - section: 'key: kimlik'
+    type: choice
+    title: Başka kullanıcıda kalan taslak
+    question: |
+      Soldaki listeden bir kullanıcı seçilince sağda `<ProfileForm userId={userId} />` açılıyor. Form, yazılan taslağı kendi içinde `useState` ile tutuyor. Başka bir kullanıcıya geçildiğinde **önceki kullanıcının taslağı formda kalıyor**. En temiz çözüm hangisi?
+    options:
+      - '`useEffect` içinde `userId` değişince `setDraft('''')` çağırmak'
+      - '`<ProfileForm key={userId} userId={userId} />` yazmak'
+      - Taslağı uygulama genelindeki bir mağazaya taşımak
+      - '`ProfileForm`''u `memo` ile sarmak'
+    answer: 2
+    why: |
+      React aynı konumda aynı tipte bileşen gördüğü için formu **aynı bileşen** sayar ve durumunu korur. `key` değişince React eski bileşeni yok edip yenisini kurar: bütün iç durum kendiliğinden sıfırlanır. Effect ile sıfırlamak önce eski taslakla bir render üretir ve forma eklenen her yeni durum alanında hatırlanması gerekir. `memo` yalnızca render'ı atlamak içindir, durumu sıfırlamaz; mağazaya taşımak sorunu çözmez, büyütür.
+
+  - section: useState
+    title: Güncelleme kuyruğunu işlemek
+    language: typescript
+    instructions: |
+      React, bir olay içindeki `setState` çağrılarını hemen uygulamaz; bir **kuyruğa** koyar ve sonraki render'da sırayla işler. Kuyruktaki her öğe iki türden biridir:
+
+      - **Değer** (`setCount(5)`): durumu doğrudan o değer yapar.
+      - **Güncelleyici fonksiyon** (`setCount((n) => n + 1)`): bir önceki adımın sonucunu alır, yenisini döndürür.
+
+      `processQueue(base, queue)` başlangıç durumunu ve kuyruğu alıp render'da görülecek son durumu döndürsün. Sonra konsoldaki iki satıra bak: `setCount(count + 1)`'i üç kez çağırmanın neden yalnızca 1 artırdığı burada görünüyor.
+    starter: |
+      type Update = number | ((previous: number) => number);
+
+      function processQueue(base: number, queue: Update[]): number {
+        // Kuyruktaki her güncellemeyi sırayla uygula.
+        return base;
+      }
+
+      // count = 0 iken setCount(count + 1) üç kez: üç çağrı da "1 yap" der.
+      console.log(processQueue(0, [1, 1, 1]));
+      // setCount((n) => n + 1) üç kez: her biri bir öncekinin sonucunu kullanır.
+      console.log(processQueue(0, [(n) => n + 1, (n) => n + 1, (n) => n + 1]));
+    solution: |
+      type Update = number | ((previous: number) => number);
+
+      function processQueue(base: number, queue: Update[]): number {
+        let state = base;
+        for (const update of queue) {
+          state = typeof update === 'function' ? update(state) : update;
+        }
+        return state;
+      }
+
+      // count = 0 iken setCount(count + 1) üç kez: üç çağrı da "1 yap" der.
+      console.log(processQueue(0, [1, 1, 1]));
+      // setCount((n) => n + 1) üç kez: her biri bir öncekinin sonucunu kullanır.
+      console.log(processQueue(0, [(n) => n + 1, (n) => n + 1, (n) => n + 1]));
+    checks:
+      - name: Aynı değer üç kez verilince sonuç o değer
+        test: processQueue(0, [1, 1, 1]) === 1
+      - name: Güncelleyici fonksiyonlar birbirinin sonucunu kullanıyor
+        test: processQueue(0, [(n) => n + 1, (n) => n + 1, (n) => n + 1]) === 3
+      - name: Değer, kendinden önceki güncellemeleri ezer
+        test: processQueue(0, [5, (n) => n + 1, 42]) === 42
+      - name: Fonksiyon, kendinden önceki değerin üzerine çalışır
+        test: processQueue(10, [(n) => n * 2, 3, (n) => n + 1]) === 4
+      - name: Boş kuyrukta durum değişmez
+        test: processQueue(7, []) === 7
+    hints:
+      - 'Bir `state` değişkeni `base` ile başlasın; kuyrukta dolaşırken her adımda güncellensin.'
+      - '`typeof update === ''function''` dalında TypeScript `update`''i fonksiyon olarak tanır: `update(state)`.'
+
+  - section: useState
+    title: Durumu değiştirmeden güncellemek
+    language: typescript
+    instructions: |
+      Yapılacaklar listesinin üç güncelleme fonksiyonu durumu **yerinde değiştiriyor**. React değişikliği referans karşılaştırmasıyla anlar: aynı dizi dönerse ekran güncellenmez. Denetimlerde gelen liste dondurulmuştur (`Object.freeze`); yerinde değişiklik hata verir.
+
+      Her fonksiyon **yeni** bir dizi döndürsün:
+
+      - `addTodo(todos, text)`: sona `done: false` olan yeni bir öğe ekler. Kimliği, mevcut en büyük kimlikten bir fazla olsun (liste boşsa 1). Silmelerden sonra da kimlikler benzersiz kalmalı.
+      - `toggleTodo(todos, id)`: o öğenin `done` değerini tersine çevirir. **Değişmeyen öğeler aynı nesne olarak kalsın**: `memo` ile sarılmış satırlar böylece yeniden render olmaz.
+      - `removeTodo(todos, id)`: o öğeyi çıkarır.
+    setup: |
+      function __frozen(todos) {
+        return Object.freeze(todos.map((todo) => Object.freeze({ ...todo })));
+      }
+    starter: |
+      type Todo = { id: number; text: string; done: boolean };
+
+      function addTodo(todos: Todo[], text: string): Todo[] {
+        todos.push({ id: todos.length + 1, text, done: false });
+        return todos;
+      }
+
+      function toggleTodo(todos: Todo[], id: number): Todo[] {
+        const todo = todos.find((item) => item.id === id);
+        if (todo) todo.done = !todo.done;
+        return todos;
+      }
+
+      function removeTodo(todos: Todo[], id: number): Todo[] {
+        const index = todos.findIndex((item) => item.id === id);
+        if (index >= 0) todos.splice(index, 1);
+        return todos;
+      }
+
+      const todos: Todo[] = [{ id: 1, text: 'Süt al', done: false }];
+      console.log(addTodo(todos, 'Faturayı öde'));
+    solution: |
+      type Todo = { id: number; text: string; done: boolean };
+
+      function addTodo(todos: readonly Todo[], text: string): Todo[] {
+        const id = Math.max(0, ...todos.map((todo) => todo.id)) + 1;
+        return [...todos, { id, text, done: false }];
+      }
+
+      function toggleTodo(todos: readonly Todo[], id: number): Todo[] {
+        return todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo));
+      }
+
+      function removeTodo(todos: readonly Todo[], id: number): Todo[] {
+        return todos.filter((todo) => todo.id !== id);
+      }
+
+      const todos: Todo[] = [{ id: 1, text: 'Süt al', done: false }];
+      console.log(addTodo(todos, 'Faturayı öde'));
+    checks:
+      - name: addTodo yeni bir dizi döndürüyor
+        test: "(() => { const list = __frozen([{ id: 1, text: 'a', done: false }]); const next = addTodo(list, 'b'); return next !== list && list.length === 1 && next.length === 2 && next[1].text === 'b' && next[1].done === false; })()"
+      - name: Yeni kimlik silmelerden sonra da benzersiz
+        test: "addTodo(__frozen([{ id: 1, text: 'a', done: false }, { id: 3, text: 'c', done: false }]), 'd')[2].id === 4 && addTodo(__frozen([]), 'ilk')[0].id === 1"
+      - name: toggleTodo yalnızca hedef öğeyi yeni nesne yapıyor
+        test: "(() => { const list = __frozen([{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: false }]); const next = toggleTodo(list, 2); return next !== list && next[1] !== list[1] && next[1].done === true && list[1].done === false && next[0] === list[0]; })()"
+      - name: removeTodo öğeyi yeni dizide çıkarıyor
+        test: "(() => { const list = __frozen([{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: true }]); const next = removeTodo(list, 1); return next !== list && list.length === 2 && next.length === 1 && next[0] === list[1]; })()"
+    hints:
+      - 'Ekleme: `[...todos, yeniÖğe]`. Kimlik: `Math.max(0, ...todos.map((todo) => todo.id)) + 1`.'
+      - 'Tersine çevirme: `todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo))`. Eşleşmeyen öğe olduğu gibi döner.'
+      - 'Parametreleri `readonly Todo[]` yaparsan derleyici yerinde değişikliği (`push`, `splice`) kendisi yakalar.'
+
+  - section: useEffect
+    title: Eskimiş yanıtı yok saymak
+    language: typescript
+    instructions: |
+      Aşağıdaki fonksiyon, React'teki şu effect'in gövdesidir:
+
+      ```tsx
+      useEffect(() => userEffect(userId, fetchUser, setUser), [userId]);
+      ```
+
+      Kullanıcı hızla A'dan B'ye geçerse React önce A'nın effect'inin **temizliğini** çalıştırır, sonra B'nin effect'ini. Ama A'nın isteği hâlâ yoldadır; yanıtı B'ninkinden sonra gelirse ekranda yanlış kullanıcı kalır.
+
+      `userEffect`'i düzelt: temizlik fonksiyonu çağrıldıktan sonra gelen yanıt `setUser`'a **iletilmesin**. Bileşen ekrandan kalktığında da (temizlik çağrılır) aynı kural geçerli.
+    starter: |
+      type User = { id: string; name: string };
+
+      function userEffect(userId: string, fetchUser: (id: string) => Promise<User>, setUser: (user: User) => void): () => void {
+        fetchUser(userId).then((user) => setUser(user));
+        return () => {};
+      }
+
+      // React'in yaptığını taklit eden deneme: A seçiliyken hemen B'ye geçiliyor, A'nın yanıtı daha geç geliyor.
+      const fakeFetch = (id: string) =>
+        new Promise<User>((resolve) => setTimeout(() => resolve({ id, name: id === 'A' ? 'Ayşe' : 'Bora' }), id === 'A' ? 50 : 10));
+
+      let onScreen = '';
+      const cleanupA = userEffect('A', fakeFetch, (user) => (onScreen = user.name));
+      cleanupA(); // userId değişti: React önce eski effect'i temizler.
+      userEffect('B', fakeFetch, (user) => (onScreen = user.name));
+      setTimeout(() => console.log('Ekranda:', onScreen), 100);
+    solution: |
+      type User = { id: string; name: string };
+
+      function userEffect(userId: string, fetchUser: (id: string) => Promise<User>, setUser: (user: User) => void): () => void {
+        let ignore = false;
+        fetchUser(userId).then((user) => {
+          if (!ignore) setUser(user);
+        });
+        return () => {
+          ignore = true;
+        };
+      }
+
+      // React'in yaptığını taklit eden deneme: A seçiliyken hemen B'ye geçiliyor, A'nın yanıtı daha geç geliyor.
+      const fakeFetch = (id: string) =>
+        new Promise<User>((resolve) => setTimeout(() => resolve({ id, name: id === 'A' ? 'Ayşe' : 'Bora' }), id === 'A' ? 50 : 10));
+
+      let onScreen = '';
+      const cleanupA = userEffect('A', fakeFetch, (user) => (onScreen = user.name));
+      cleanupA(); // userId değişti: React önce eski effect'i temizler.
+      userEffect('B', fakeFetch, (user) => (onScreen = user.name));
+      setTimeout(() => console.log('Ekranda:', onScreen), 100);
+    checks:
+      - name: Tek istekte kullanıcı ekrana geliyor
+        test: "await (async () => { const shown = []; userEffect('A', (id) => Promise.resolve({ id, name: id }), (user) => shown.push(user.id)); await new Promise((resolve) => setTimeout(resolve, 0)); return JSON.stringify(shown) === '[\"A\"]'; })()"
+      - name: Eski istek geç dönerse yok sayılıyor
+        test: "await (async () => { const pending = {}; const shown = []; const fetchUser = (id) => new Promise((resolve) => { pending[id] = () => resolve({ id, name: id }); }); const cleanupA = userEffect('A', fetchUser, (user) => shown.push(user.id)); cleanupA(); userEffect('B', fetchUser, (user) => shown.push(user.id)); pending.B(); pending.A(); await new Promise((resolve) => setTimeout(resolve, 0)); return JSON.stringify(shown) === '[\"B\"]'; })()"
+      - name: Eski istek önce dönse de yok sayılıyor
+        test: "await (async () => { const pending = {}; const shown = []; const fetchUser = (id) => new Promise((resolve) => { pending[id] = () => resolve({ id, name: id }); }); const cleanupA = userEffect('A', fetchUser, (user) => shown.push(user.id)); cleanupA(); userEffect('B', fetchUser, (user) => shown.push(user.id)); pending.A(); await new Promise((resolve) => setTimeout(resolve, 0)); pending.B(); await new Promise((resolve) => setTimeout(resolve, 0)); return JSON.stringify(shown) === '[\"B\"]'; })()"
+      - name: Bileşen kalktıktan sonra gelen yanıt yok sayılıyor
+        test: "await (async () => { let release; const shown = []; const cleanup = userEffect('A', (id) => new Promise((resolve) => { release = () => resolve({ id, name: id }); }), (user) => shown.push(user.id)); cleanup(); release(); await new Promise((resolve) => setTimeout(resolve, 0)); return shown.length === 0; })()"
+    hints:
+      - 'Effect''in içinde bir bayrak tut: `let ignore = false;`. Temizlik fonksiyonu onu `true` yapsın.'
+      - 'Yanıt geldiğinde bayrağa bak: `if (!ignore) setUser(user);`. Her effect çağrısının kendi bayrağı olduğu için A''nın temizliği B''yi etkilemez.'
+
+  - section: useRef
+    type: choice
+    title: Zamanlayıcı kimliğini saklamak
+    question: |
+      Bir bileşen `setInterval` ile başlattığı zamanlayıcının kimliğini, "Durdur" düğmesine basılınca `clearInterval` ile durdurabilmek için saklamak istiyor. Kimlik ekranda hiçbir yerde gösterilmiyor. Kimlik nerede tutulmalı?
+    options:
+      - '`useState` içinde'
+      - '`useRef` içinde'
+      - Bileşen gövdesinde tanımlı bir `let id` değişkeninde
+      - Modül düzeyinde tanımlı bir değişkende
+    answer: 2
+    why: |
+      `useRef` render'lar arasında korunur ve değişmesi **yeniden render tetiklemez**; çizimi etkilemeyen değerler için doğru yerdir. `useState` gereksiz bir render tetikler. Gövdedeki `let` her render'da baştan tanımlanır ve kimlik kaybolur. Modül düzeyindeki değişken, bileşenin **bütün örnekleri** arasında paylaşılır: ekranda iki sayaç varsa biri ötekinin zamanlayıcısını durdurur.

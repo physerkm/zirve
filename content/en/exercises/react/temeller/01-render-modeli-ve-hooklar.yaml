@@ -1,0 +1,207 @@
+exercises:
+  - title: Products that show up twice in development
+    question: |
+      To record which products were shown, a team wrote this:
+
+      ```tsx
+      const seen: string[] = [];
+
+      function ProductCard({ product }: { product: Product }) {
+        seen.push(product.id);
+        return <Card product={product} />;
+      }
+      ```
+
+      In development every product appears **twice** in `seen`; in production, once. Which explanation and response are right?
+    options:
+      - There is a bug in React; `StrictMode` has to be turned off.
+      - '`StrictMode` deliberately renders the component twice to expose impure rendering; the recording has to move out of render (into an effect or an event handler).'
+      - 'The component is mounted twice because `key` is missing.'
+      - 'Moving `seen` into `useState` fixes it.'
+    why: |
+      Rendering is a **calculation**: the same inputs should give the same output, and it shouldn't change the outside world. React doesn't promise when or how many times a render runs (in concurrent rendering a render can be thrown away and restarted). That's why `StrictMode` renders components twice in development, surfacing side effects like this one. Turning `StrictMode` off hides the bug instead of fixing it. Moving it into `useState` means changing state during render, which is still impure.
+
+  - title: A draft that stays with another user
+    question: |
+      Picking a user from the list on the left opens `<ProfileForm userId={userId} />` on the right. The form keeps the typed draft in its own `useState`. When you switch to another user, **the previous user's draft stays in the form**. What is the cleanest fix?
+    options:
+      - 'Call `setDraft('''')` in a `useEffect` when `userId` changes'
+      - 'Write `<ProfileForm key={userId} userId={userId} />`'
+      - Move the draft into an app-wide store
+      - 'Wrap `ProfileForm` in `memo`'
+    why: |
+      React sees a component of the same type in the same position, treats the form as **the same component** and keeps its state. When `key` changes, React destroys the old component and creates a new one: all internal state resets on its own. Resetting in an effect first renders once with the old draft, and has to be remembered for every new state field added to the form. `memo` only skips renders; it doesn't reset state. Moving it to a store doesn't solve the problem, it makes it bigger.
+
+  - title: Processing the update queue
+    instructions: |
+      React doesn't apply the `setState` calls inside an event immediately; it puts them in a **queue** and processes them in order on the next render. Each item in the queue is one of two kinds:
+
+      - A **value** (`setCount(5)`): sets the state directly to that value.
+      - An **updater function** (`setCount((n) => n + 1)`): takes the result of the previous step and returns the next one.
+
+      `processQueue(base, queue)` should take the starting state and the queue and return the final state the render will see. Then look at the two lines in the console: they show why calling `setCount(count + 1)` three times only adds 1.
+    checks:
+      - Giving the same value three times results in that value
+      - Updater functions use each other's results
+      - A value overrides the updates before it
+      - A function works on the value before it
+      - An empty queue leaves the state unchanged
+    hints:
+      - 'Start a `state` variable at `base` and update it at each step as you walk the queue.'
+      - 'In the `typeof update === ''function''` branch, TypeScript knows `update` is a function: `update(state)`.'
+    starter: |
+      type Update = number | ((previous: number) => number);
+
+      function processQueue(base: number, queue: Update[]): number {
+        // Apply each update in the queue in order.
+        return base;
+      }
+
+      // setCount(count + 1) three times while count = 0: all three calls say "make it 1".
+      console.log(processQueue(0, [1, 1, 1]));
+      // setCount((n) => n + 1) three times: each uses the previous one's result.
+      console.log(processQueue(0, [(n) => n + 1, (n) => n + 1, (n) => n + 1]));
+    solution: |
+      type Update = number | ((previous: number) => number);
+
+      function processQueue(base: number, queue: Update[]): number {
+        let state = base;
+        for (const update of queue) {
+          state = typeof update === 'function' ? update(state) : update;
+        }
+        return state;
+      }
+
+      // setCount(count + 1) three times while count = 0: all three calls say "make it 1".
+      console.log(processQueue(0, [1, 1, 1]));
+      // setCount((n) => n + 1) three times: each uses the previous one's result.
+      console.log(processQueue(0, [(n) => n + 1, (n) => n + 1, (n) => n + 1]));
+
+  - title: Updating state without mutating it
+    instructions: |
+      The three update functions of this to-do list **mutate the state in place**. React detects changes by comparing references: if the same array comes back, the screen doesn't update. In the checks, the incoming list is frozen (`Object.freeze`); mutating it throws.
+
+      Each function should return a **new** array:
+
+      - `addTodo(todos, text)`: appends a new item with `done: false`. Its id should be one more than the largest existing id (1 if the list is empty). Ids must stay unique after deletions too.
+      - `toggleTodo(todos, id)`: flips that item's `done`. **Items that don't change should stay the same objects**, so rows wrapped in `memo` don't re-render.
+      - `removeTodo(todos, id)`: removes that item.
+    checks:
+      - addTodo returns a new array
+      - The new id stays unique after deletions
+      - toggleTodo makes only the target item a new object
+      - removeTodo removes the item in a new array
+    hints:
+      - 'Adding: `[...todos, newItem]`. The id: `Math.max(0, ...todos.map((todo) => todo.id)) + 1`.'
+      - 'Flipping: `todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo))`. Items that don''t match come back as they are.'
+      - 'If you make the parameters `readonly Todo[]`, the compiler itself catches in-place changes (`push`, `splice`).'
+    starter: |
+      type Todo = { id: number; text: string; done: boolean };
+
+      function addTodo(todos: Todo[], text: string): Todo[] {
+        todos.push({ id: todos.length + 1, text, done: false });
+        return todos;
+      }
+
+      function toggleTodo(todos: Todo[], id: number): Todo[] {
+        const todo = todos.find((item) => item.id === id);
+        if (todo) todo.done = !todo.done;
+        return todos;
+      }
+
+      function removeTodo(todos: Todo[], id: number): Todo[] {
+        const index = todos.findIndex((item) => item.id === id);
+        if (index >= 0) todos.splice(index, 1);
+        return todos;
+      }
+
+      const todos: Todo[] = [{ id: 1, text: 'Buy milk', done: false }];
+      console.log(addTodo(todos, 'Pay the bill'));
+    solution: |
+      type Todo = { id: number; text: string; done: boolean };
+
+      function addTodo(todos: readonly Todo[], text: string): Todo[] {
+        const id = Math.max(0, ...todos.map((todo) => todo.id)) + 1;
+        return [...todos, { id, text, done: false }];
+      }
+
+      function toggleTodo(todos: readonly Todo[], id: number): Todo[] {
+        return todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo));
+      }
+
+      function removeTodo(todos: readonly Todo[], id: number): Todo[] {
+        return todos.filter((todo) => todo.id !== id);
+      }
+
+      const todos: Todo[] = [{ id: 1, text: 'Buy milk', done: false }];
+      console.log(addTodo(todos, 'Pay the bill'));
+
+  - title: Ignoring a stale response
+    instructions: |
+      The function below is the body of this React effect:
+
+      ```tsx
+      useEffect(() => userEffect(userId, fetchUser, setUser), [userId]);
+      ```
+
+      If the user switches quickly from A to B, React first runs the **cleanup** of A's effect, then B's effect. But A's request is still in flight; if its response arrives after B's, the wrong user stays on screen.
+
+      Fix `userEffect`: a response that arrives after the cleanup function has been called must **not** be passed to `setUser`. The same rule applies when the component leaves the screen (the cleanup is called).
+    checks:
+      - With a single request, the user appears
+      - An old request that returns late is ignored
+      - An old request is ignored even when it returns first
+      - A response after the component is removed is ignored
+    hints:
+      - 'Keep a flag inside the effect: `let ignore = false;`. The cleanup function sets it to `true`.'
+      - 'Check the flag when the response arrives: `if (!ignore) setUser(user);`. Every effect call has its own flag, so A''s cleanup doesn''t affect B.'
+    starter: |
+      type User = { id: string; name: string };
+
+      function userEffect(userId: string, fetchUser: (id: string) => Promise<User>, setUser: (user: User) => void): () => void {
+        fetchUser(userId).then((user) => setUser(user));
+        return () => {};
+      }
+
+      // A trial that mimics React: we switch from A to B right away, and A's response arrives later.
+      const fakeFetch = (id: string) =>
+        new Promise<User>((resolve) => setTimeout(() => resolve({ id, name: id === 'A' ? 'Ada' : 'Bob' }), id === 'A' ? 50 : 10));
+
+      let onScreen = '';
+      const cleanupA = userEffect('A', fakeFetch, (user) => (onScreen = user.name));
+      cleanupA(); // userId changed: React cleans up the old effect first.
+      userEffect('B', fakeFetch, (user) => (onScreen = user.name));
+      setTimeout(() => console.log('On screen:', onScreen), 100);
+    solution: |
+      type User = { id: string; name: string };
+
+      function userEffect(userId: string, fetchUser: (id: string) => Promise<User>, setUser: (user: User) => void): () => void {
+        let ignore = false;
+        fetchUser(userId).then((user) => {
+          if (!ignore) setUser(user);
+        });
+        return () => {
+          ignore = true;
+        };
+      }
+
+      // A trial that mimics React: we switch from A to B right away, and A's response arrives later.
+      const fakeFetch = (id: string) =>
+        new Promise<User>((resolve) => setTimeout(() => resolve({ id, name: id === 'A' ? 'Ada' : 'Bob' }), id === 'A' ? 50 : 10));
+
+      let onScreen = '';
+      const cleanupA = userEffect('A', fakeFetch, (user) => (onScreen = user.name));
+      cleanupA(); // userId changed: React cleans up the old effect first.
+      userEffect('B', fakeFetch, (user) => (onScreen = user.name));
+      setTimeout(() => console.log('On screen:', onScreen), 100);
+
+  - title: Keeping a timer id
+    question: |
+      A component wants to keep the id of the timer it started with `setInterval`, so it can stop it with `clearInterval` when the "Stop" button is pressed. The id isn't shown anywhere on screen. Where should it be kept?
+    options:
+      - 'In `useState`'
+      - 'In `useRef`'
+      - 'In a `let id` variable declared in the component body'
+      - In a module-level variable
+    why: |
+      `useRef` persists across renders and changing it **doesn't trigger a re-render**; it is the right place for values that don't affect what's drawn. `useState` triggers an unnecessary render. A `let` in the body is declared again on every render, so the id gets lost. A module-level variable is shared by **all instances** of the component: with two counters on screen, one would stop the other's timer.
