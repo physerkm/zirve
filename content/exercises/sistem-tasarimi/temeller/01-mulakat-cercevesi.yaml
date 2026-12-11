@@ -1,0 +1,43 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 1. Gereksinimleri netleştirin (5 dk)
+    type: choice
+    title: '"Bir URL kısaltıcı tasarlayın"'
+    question: |
+      Mülakatçı yalnızca "Bir URL kısaltıcı tasarlayın" diyor. İlk beş dakikada en iyi hamle hangisi?
+    options:
+      - Hemen bir mimari çizmeye başlamak; zaman kısıtlı olduğu için soru sormak vakit kaybıdır.
+      - Kullanılacak veritabanını ve programlama dilini seçip gerekçelendirmek.
+      - 'Kapsamı ve öncelikleri sormak: hangi işlevler gerekli (özel kısa ad, süre sonu, istatistik?), ölçek (günde kaç yeni URL, okuma/yazma oranı), gecikme ve erişilebilirlik hedefleri. Cevapları ve kendi varsayımlarını tahtaya yazıp kapsam dışı bırakılanları açıkça söylemek.'
+      - Mülakatçıdan tam bir gereksinim belgesi istemek.
+    answer: 3
+    why: |
+      Belirsiz soru bilinçli olarak belirsizdir: mülakatçı, adayın problemi nasıl daralttığını görmek ister. İşlevsel gereksinimler neyi inşa edeceğinizi, işlevsel olmayanlar (ölçek, gecikme, tutarlılık, erişilebilirlik) nasıl inşa edeceğinizi belirler. Bunları sormadan çizilen mimari ya gereğinden karmaşık ya da yetersiz olur. Sorular kısa ve odaklı olmalı; cevap gelmeyen yerde makul bir varsayım yapıp yazmak, sonraki kararlar için ortak bir zemin oluşturur. Teknoloji seçimi gereksinimlerden sonra gelir.
+
+  - section: 4. Veri modelini çizin (3–5 dk)
+    type: choice
+    title: Veritabanı gerekçesi
+    question: |
+      Aday veri modelini anlatırken "NoSQL kullanacağım, çünkü daha iyi ölçeklenir" diyor. Bu gerekçeyi güçlendiren yaklaşım hangisi?
+    options:
+      - Kullanılacak NoSQL ürününün adını ve sürümünü söylemek.
+      - 'Seçimi erişim desenlerine bağlamak: hangi sorgular hangi sıklıkla çalışacak, hangi anahtarla okunacak, ilişkiler ve transaction ihtiyacı ne, veri hacmi ne kadar. Örneğin "tek anahtarla okuma, yazma/sn yüksek, join yok, kısa süreli tutarsızlık kabul edilebilir" ise anahtar-değer ya da geniş sütunlu bir depo; ilişkisel kısıtlar ve transaction gerekiyorsa ilişkisel veritabanı.'
+      - SQL'in ölçeklenmediğini, bu yüzden büyük sistemlerde kullanılmadığını eklemek.
+      - Kararı sonraya bırakmak; veri modeli mülakatta önemli değildir.
+    answer: 2
+    why: |
+      "Daha iyi ölçeklenir" tek başına bir gerekçe değildir; ilişkisel veritabanları da okuma kopyaları ve parçalamayla çok büyük ölçeklere çıkar. Mülakatçı, seçimin sistemin **erişim desenlerinden** türetildiğini görmek ister: hangi anahtarla okunduğu, okuma/yazma oranı, join ve transaction ihtiyacı, tutarlılık gereksinimi. Gerekçeyi böyle kurmak, aynı zamanda seçimin bedelini (ör. ikincil sorguların zorlaşması) söylemeyi de kolaylaştırır. Ürün adı vermek ya da genel geçer yargılar puan kazandırmaz.
+
+  - section: Sık yapılan hatalar
+    type: choice
+    title: Günde bin isteğe parçalama
+    question: |
+      Gereksinimlerde günde yaklaşık 1 000 istek alacak bir iç araç tanımlandı. Aday tasarımına 16 parçalı bir veritabanı kümesi, Kafka ve çok bölgeli dağıtım ekliyor. Bu yaklaşımın sorunu nedir?
+    options:
+      - Sorun yoktur; büyük şirketler böyle tasarlar ve mülakatçı bunu görmek ister.
+      - 'Tasarım, gereksinimlerle değil ezberle yapılmış. Günde 1 000 istek saniyede bir isteğin çok altındadır; tek bir veritabanı (yedekli) ve basit bir servis yeter. Gereksiz karmaşıklık işletim maliyeti ve hata kaynağıdır. Doğrusu, sade tasarımla başlayıp ölçeğin hangi noktada neyi gerektireceğini (ör. "100 katına çıkarsa okuma kopyası eklerim") söylemektir.'
+      - Kafka yerine RabbitMQ seçilmeliydi.
+      - Parça sayısı 16 yerine 64 olmalıydı.
+    answer: 2
+    why: |
+      Günde 1 000 istek ≈ 0,01 istek/sn eder; kapasite tahmini tam da bu tür aşırı mühendisliği önlemek için yapılır. Her ek bileşen (parçalama, mesaj kuyruğu, çok bölge) bir arıza noktası, işletim yükü ve tutarlılık sorunu getirir. Mülakatçı, en büyük mimariyi çizen adayı değil, gereksinime uygun en basit tasarımı seçip büyüme yolunu açıklayabilen adayı arar. Bu, gerçek işte de geçerlidir: erken optimizasyon, ihtiyaç olmayan bir problemi çözmek için bugünün karmaşıklığını artırmaktır.

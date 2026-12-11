@@ -1,0 +1,396 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Önbellek
+    type: choice
+    title: Bakiyeyi önce önbelleğe yazmak
+    question: |
+      Bir cüzdan servisinde yazma gecikmesini düşürmek için şu öneri geliyor: "Bakiye değişikliklerini önce Redis'e yazalım, veritabanına her 5 saniyede bir toplu aktaralım (write-behind)." Bu öneri için en doğru değerlendirme hangisi?
+    options:
+      - Uygun; Redis bellekte çalıştığı için hem hızlı hem güvenlidir.
+      - 'Uygun değil: Redis düğümü toplu aktarım öncesi çökerse onaylanmış bakiye değişiklikleri kaybolur. Para gibi kaybı kabul edilemeyen veri, onaylanmadan önce kalıcı ve transaction''lı bir depoya yazılmalı; write-behind ancak birkaç saniyelik kaybın tolere edildiği veride (görüntülenme sayacı, metrik) kullanılır.'
+      - Aktarım aralığını 1 saniyeye düşürmek sorunu tamamen çözer.
+      - Uygun, yeter ki TTL eklensin.
+    answer: 2
+    why: |
+      Write-behind, kullanıcıya "tamam" dedikten **sonra** veriyi kalıcı depoya yazar; aradaki pencerede önbellek kaybolursa onaylanmış işlem de kaybolur. Aralığı kısaltmak pencereyi daraltır ama kapatmaz. Bakiye, stok ve ödeme gibi veride doğru kaynak veritabanıdır ve onay ancak kalıcı yazmadan sonra verilir. Önbellek burada en fazla okuma tarafında, kısa TTL ve yazınca silme ile kullanılır. Write-behind'ın doğal kullanım alanı, toplu yazmanın büyük kazanç sağladığı ve birkaç saniyelik kaybın önemsiz olduğu sayaçlardır.
+
+  - section: Önbellek
+    title: O(1) LFU önbellek
+    language: csharp
+    instructions: |
+      Erişim sıklığı çarpık dağıldığında (birkaç ürün sürekli okunur, gerisi bir kez) LRU, tek seferlik bir taramayla popüler kayıtları atabilir. **LFU** en az sıklıkla kullanılan kaydı atar. `LfuCache`'i yaz:
+
+      - Her kaydın bir **kullanım sayısı** vardır. `Set` ile yeni eklenen kayıt 1'den başlar; `TryGet` isabeti ve var olan anahtara `Set` sayıyı 1 artırır.
+      - Kapasite dolu iken yeni bir anahtar eklenirse en **düşük** sayılı kayıt atılır; eşitlikte bunların arasından **en uzun süredir kullanılmayan** atılır. Atma, yeni kayıt eklenmeden önce yapılır (yeni kayıt atılamaz).
+      - `Frequency(key)`: kaydın kullanım sayısı; kayıt yoksa 0.
+      - Her işlem **O(1)** olmalı: denetimlerden biri 20 000 kapasiteyle 200 000 işlem yapıyor.
+    starter: |
+      var cache = new LfuCache<string, int>(capacity: 2);
+      cache.Set("a", 1);
+      cache.Set("b", 2);
+      cache.TryGet("a", out _);
+      cache.Set("c", 3);   // b atılmalı: a iki kez kullanıldı
+      Console.WriteLine($"{cache.TryGet("a", out _)} {cache.TryGet("b", out _)} {cache.TryGet("c", out _)}");
+
+      public sealed class LfuCache<TKey, TValue>(int capacity) where TKey : notnull
+      {
+          private readonly List<(TKey Key, TValue Value, int Uses)> items = [];
+
+          public int Frequency(TKey key) => items.FirstOrDefault(i => i.Key.Equals(key)).Uses;
+
+          public void Set(TKey key, TValue value)
+          {
+              items.RemoveAll(i => i.Key.Equals(key));
+              if (items.Count == capacity)
+              {
+                  items.RemoveAt(0);
+              }
+
+              items.Add((key, value, 1));
+          }
+
+          public bool TryGet(TKey key, out TValue value)
+          {
+              var index = items.FindIndex(i => i.Key.Equals(key));
+              value = index < 0 ? default! : items[index].Value;
+              return index >= 0;
+          }
+      }
+    solution: |
+      var cache = new LfuCache<string, int>(capacity: 2);
+      cache.Set("a", 1);
+      cache.Set("b", 2);
+      cache.TryGet("a", out _);
+      cache.Set("c", 3);   // b atılmalı: a iki kez kullanıldı
+      Console.WriteLine($"{cache.TryGet("a", out _)} {cache.TryGet("b", out _)} {cache.TryGet("c", out _)}");
+
+      public sealed class LfuCache<TKey, TValue>(int capacity) where TKey : notnull
+      {
+          private sealed class Entry(TKey key, TValue value)
+          {
+              public TKey Key { get; } = key;
+              public TValue Value { get; set; } = value;
+              public int Uses { get; set; } = 1;
+          }
+
+          // Anahtar → düğüm; kullanım sayısı → o sayıdaki kayıtlar (baş: en yeni kullanılan).
+          private readonly Dictionary<TKey, LinkedListNode<Entry>> nodes = [];
+          private readonly Dictionary<int, LinkedList<Entry>> buckets = [];
+          private int minUses;
+
+          public int Frequency(TKey key) => nodes.TryGetValue(key, out var node) ? node.Value.Uses : 0;
+
+          public bool TryGet(TKey key, out TValue value)
+          {
+              if (!nodes.TryGetValue(key, out var node))
+              {
+                  value = default!;
+                  return false;
+              }
+
+              Touch(node);
+              value = node.Value.Value;
+              return true;
+          }
+
+          public void Set(TKey key, TValue value)
+          {
+              if (nodes.TryGetValue(key, out var existing))
+              {
+                  existing.Value.Value = value;
+                  Touch(existing);
+                  return;
+              }
+
+              if (nodes.Count == capacity)
+              {
+                  var victims = buckets[minUses];
+                  var victim = victims.Last!;   // en düşük sayı, en eski kullanım
+                  victims.RemoveLast();
+                  if (victims.Count == 0) buckets.Remove(minUses);
+                  nodes.Remove(victim.Value.Key);
+              }
+
+              nodes[key] = Bucket(1).AddFirst(new Entry(key, value));
+              minUses = 1;
+          }
+
+          private void Touch(LinkedListNode<Entry> node)
+          {
+              var uses = node.Value.Uses;
+              var bucket = buckets[uses];
+              bucket.Remove(node);
+              if (bucket.Count == 0)
+              {
+                  buckets.Remove(uses);
+                  if (minUses == uses) minUses = uses + 1;
+              }
+
+              node.Value.Uses = uses + 1;
+              Bucket(uses + 1).AddFirst(node);
+          }
+
+          private LinkedList<Entry> Bucket(int uses)
+          {
+              if (!buckets.TryGetValue(uses, out var bucket))
+              {
+                  bucket = new LinkedList<Entry>();
+                  buckets[uses] = bucket;
+              }
+
+              return bucket;
+          }
+      }
+    checks:
+      - name: En az kullanılan atılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var cache = new LfuCache<string, int>(2);
+              cache.Set("a", 1);
+              cache.Set("b", 2);
+              cache.TryGet("a", out _);
+              cache.TryGet("a", out _);
+              cache.TryGet("b", out _);
+              cache.Set("c", 3);
+              return !cache.TryGet("b", out _) && cache.Frequency("a") == 3 && cache.Frequency("c") == 1;
+          })()
+      - name: Eşitlikte en uzun süredir kullanılmayan atılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var cache = new LfuCache<string, int>(3);
+              cache.Set("a", 1);
+              cache.Set("b", 2);
+              cache.Set("c", 3);
+              cache.TryGet("a", out _);
+              cache.TryGet("c", out _);
+              cache.TryGet("b", out _);   // hepsi 2; en eski kullanılan a
+              cache.Set("d", 4);
+              return !cache.TryGet("a", out _) && cache.TryGet("b", out _) && cache.TryGet("c", out _) && cache.TryGet("d", out _);
+          })()
+      - name: Güncelleme değeri değiştiriyor ve sayıyı artırıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var cache = new LfuCache<string, int>(2);
+              cache.Set("a", 1);
+              cache.Set("b", 2);
+              cache.Set("a", 10);
+              cache.Set("c", 3);
+              return cache.TryGet("a", out var a) && a == 10 && !cache.TryGet("b", out _) && cache.Frequency("a") == 3;
+          })()
+      - name: Yeni kayıt hemen atılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var cache = new LfuCache<string, int>(1);
+              cache.Set("a", 1);
+              cache.TryGet("a", out _);
+              cache.Set("b", 2);
+              return cache.TryGet("b", out var b) && b == 2 && !cache.TryGet("a", out _);
+          })()
+      - name: İşlemler O(1) (20 000 kapasite, 200 000 işlem)
+        test: |
+          new Func<bool>(() =>
+          {
+              var cache = new LfuCache<int, int>(20_000);
+              for (var i = 0; i < 100_000; i++)
+              {
+                  cache.Set(i, i);
+                  cache.TryGet(i / 2, out _);
+              }
+
+              return cache.TryGet(99_999, out var last) && last == 99_999;
+          })()
+      - name: Çıktı True False True
+        output: 'True False True'
+    hints:
+      - 'Üç yapı kullan: anahtardan düğüme bir sözlük, kullanım sayısından o sayıdaki kayıtların bağlı listesine bir sözlük ve en küçük kullanım sayısını tutan bir alan (`minUses`). Bir kayıt kullanılınca kendi listesinden çıkar, bir üst sayının listesinin başına eklenir.'
+      - 'Atılacak kayıt `buckets[minUses].Last`''tır. Kullanım sonrası `minUses` listesi boşaldıysa `minUses` bir artar; yeni kayıt eklenince `minUses` her zaman 1 olur.'
+
+  - section: Mesaj kuyrukları
+    title: Görünmezlik süresi ve ölü mektup kuyruğu
+    language: csharp
+    instructions: |
+      SQS gibi kuyruklar mesajı teslim edince silmez; **görünmezlik süresi** boyunca gizler. İşçi işi bitirip onaylarsa (ack) mesaj silinir. İşçi ölürse süre dolar ve mesaj başka bir işçiye yeniden teslim edilir: en az bir kez teslim. `VisibilityQueue`'yu yaz. Saat `TimeProvider` ile okunur.
+
+      - `Send(message)`: mesaj kuyruğun sonuna eklenir.
+      - `Receive()`: **görünür** mesajlardan en önce gönderilmiş olanı döner ve onu `visibilityTimeout` boyunca gizler. Teslimat, mesajı, o mesajın kaçıncı kez teslim edildiğini (`ReceiveCount`) ve bir **makbuz** (`ReceiptHandle`) taşır. Görünür mesaj yoksa `null`.
+      - `Ack(receiptHandle)`: mesajı kalıcı olarak siler ve `true` döner. Yalnızca mesajın **en son** teslimatının makbuzu geçerlidir: süresi dolup başka işçiye yeniden teslim edilmiş bir mesajı eski makbuzla silmek `false` döner.
+      - Bir mesaj en fazla `maxReceives` kez teslim edilir. Bu sınıra ulaşmış bir mesaj yeniden görünür olduğunda teslim edilmez; **ölü mektup kuyruğuna** (`DeadLetters`) taşınır ve kuyruk sıradaki mesaja geçer.
+    starter: |
+      var queue = new VisibilityQueue(TimeSpan.FromSeconds(30), maxReceives: 3, TimeProvider.System);
+      queue.Send(new Message("m1", "fatura-gönder"));
+      queue.Send(new Message("m2", "rapor-üret"));
+      Console.WriteLine($"{queue.Receive()?.Message.Id} {queue.Receive()?.Message.Id} {queue.Receive()?.Message.Id ?? "boş"}");
+
+      public sealed record Message(string Id, string Body);
+      public sealed record Delivery(Message Message, string ReceiptHandle, int ReceiveCount);
+
+      public sealed class VisibilityQueue(TimeSpan visibilityTimeout, int maxReceives, TimeProvider time)
+      {
+          private readonly Queue<Message> messages = new();
+
+          public List<Message> DeadLetters { get; } = [];
+
+          public void Send(Message message) => messages.Enqueue(message);
+
+          public Delivery? Receive() =>
+              messages.TryDequeue(out var message) ? new Delivery(message, message.Id, 1) : null;
+
+          public bool Ack(string receiptHandle) => true;
+      }
+    solution: |
+      var queue = new VisibilityQueue(TimeSpan.FromSeconds(30), maxReceives: 3, TimeProvider.System);
+      queue.Send(new Message("m1", "fatura-gönder"));
+      queue.Send(new Message("m2", "rapor-üret"));
+      Console.WriteLine($"{queue.Receive()?.Message.Id} {queue.Receive()?.Message.Id} {queue.Receive()?.Message.Id ?? "boş"}");
+
+      public sealed record Message(string Id, string Body);
+      public sealed record Delivery(Message Message, string ReceiptHandle, int ReceiveCount);
+
+      public sealed class VisibilityQueue(TimeSpan visibilityTimeout, int maxReceives, TimeProvider time)
+      {
+          private sealed class Entry(Message message)
+          {
+              public Message Message { get; } = message;
+              public int ReceiveCount { get; set; }
+              public DateTimeOffset VisibleAt { get; set; } = DateTimeOffset.MinValue;
+              public string Handle => $"{Message.Id}#{ReceiveCount}";
+          }
+
+          private readonly List<Entry> entries = [];   // gönderilme sırasıyla
+
+          public List<Message> DeadLetters { get; } = [];
+
+          public void Send(Message message) => entries.Add(new Entry(message));
+
+          public Delivery? Receive()
+          {
+              var now = time.GetUtcNow();
+              for (var i = 0; i < entries.Count; i++)
+              {
+                  var entry = entries[i];
+                  if (entry.VisibleAt > now)
+                  {
+                      continue;   // başka bir işçide, süresi dolmadı
+                  }
+
+                  if (entry.ReceiveCount >= maxReceives)
+                  {
+                      entries.RemoveAt(i--);   // zehirli mesaj: kuyruğu tıkamasın
+                      DeadLetters.Add(entry.Message);
+                      continue;
+                  }
+
+                  entry.ReceiveCount++;
+                  entry.VisibleAt = now + visibilityTimeout;
+                  return new Delivery(entry.Message, entry.Handle, entry.ReceiveCount);
+              }
+
+              return null;
+          }
+
+          public bool Ack(string receiptHandle)
+          {
+              // Yalnızca en son teslimatın makbuzu geçerli.
+              var index = entries.FindIndex(e => e.ReceiveCount > 0 && e.Handle == receiptHandle);
+              if (index < 0)
+              {
+                  return false;
+              }
+
+              entries.RemoveAt(index);
+              return true;
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Teslim edilen mesaj gizleniyor, onaylanınca siliniyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var queue = new VisibilityQueue(TimeSpan.FromSeconds(30), 3, time);
+              queue.Send(new Message("m1", "x"));
+              var first = queue.Receive();
+              var hidden = queue.Receive() is null;
+              var acked = queue.Ack(first!.ReceiptHandle);
+              time.Advance(TimeSpan.FromMinutes(5));
+              return first.ReceiveCount == 1 && hidden && acked && queue.Receive() is null;
+          })()
+      - name: Onaylanmayan mesaj süre dolunca yeniden teslim ediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var queue = new VisibilityQueue(TimeSpan.FromSeconds(30), 3, time);
+              queue.Send(new Message("m1", "x"));
+              queue.Send(new Message("m2", "y"));
+              var a = queue.Receive();
+              time.Advance(TimeSpan.FromSeconds(29));
+              var b = queue.Receive();
+              var none = queue.Receive();
+              time.Advance(TimeSpan.FromSeconds(1));
+              var again = queue.Receive();
+              return a!.Message.Id == "m1" && b!.Message.Id == "m2" && none is null
+                  && again!.Message.Id == "m1" && again.ReceiveCount == 2;
+          })()
+      - name: Eski makbuzla onay reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var queue = new VisibilityQueue(TimeSpan.FromSeconds(30), 5, time);
+              queue.Send(new Message("m1", "x"));
+              var slow = queue.Receive();
+              time.Advance(TimeSpan.FromSeconds(31));
+              var fresh = queue.Receive();
+              return !queue.Ack(slow!.ReceiptHandle) && queue.Ack(fresh!.ReceiptHandle) && !queue.Ack(fresh.ReceiptHandle);
+          })()
+      - name: Sınıra ulaşan mesaj ölü mektup kuyruğuna gidiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var queue = new VisibilityQueue(TimeSpan.FromSeconds(10), 2, time);
+              queue.Send(new Message("zehir", "x"));
+              queue.Send(new Message("normal", "y"));
+              var d1 = queue.Receive();                       // zehir 1
+              var d2 = queue.Receive();                       // normal 1
+              queue.Ack(d2!.ReceiptHandle);
+              time.Advance(TimeSpan.FromSeconds(10));
+              var d3 = queue.Receive();                       // zehir 2
+              time.Advance(TimeSpan.FromSeconds(10));
+              var d4 = queue.Receive();                       // zehir sınırda: DLQ, başka mesaj yok
+              return d1!.Message.Id == "zehir" && d3!.ReceiveCount == 2 && d4 is null
+                  && queue.DeadLetters.Select(m => m.Id).SequenceEqual(new[] { "zehir" });
+          })()
+      - name: Çıktı m1 m2 boş
+        output: 'm1 m2 boş'
+    hints:
+      - 'Mesajları gönderilme sırasıyla bir listede tut; her biri için teslim sayısını ve **görünür olacağı anı** sakla. `Receive`, görünür olma anı şimdiden büyük olmayan ilk mesajı seçer ve o anı `now + visibilityTimeout` yapar. Mesajı listeden ancak `Ack` siler.'
+      - 'Makbuzu mesaj kimliği ve teslim sayısından üret (`"m1#2"`). Yeniden teslimde sayı arttığı için eski makbuz artık hiçbir kayıtla eşleşmez. Sınıra ulaşmış mesajı `Receive` sırasında `DeadLetters`''a taşı ve döngüye devam et.'
+
+  - section: Mesaj kuyrukları
+    type: choice
+    title: Hiç erimeyen kuyruk
+    question: |
+      Sipariş sonrası e-posta işleri bir kuyruğa yazılıyor. Panoda kuyruk uzunluğu gün boyunca dalgalanmak yerine **sürekli artıyor**: sabah 2 bin, öğlen 40 bin, akşam 90 bin. İşçiler hata vermiyor. Doğru yorum ve tepki hangisi?
+    options:
+      - Kuyruk tam da bunun için var; iş birikir ve gece kendiliğinden erir, bir şey yapmaya gerek yok.
+      - 'Kuyruk ani yükü emer ama kalıcı aşırı yükü çözmez: ortalama üretim hızı tüketim hızından büyük. İşçi sayısını ya da işçi verimini (toplu gönderim, darboğaz olan bağımlılık) artırmak, kuyruğu sınırlayıp dolduğunda ne olacağına karar vermek ve "en eski mesajın yaşı" metriğine alarm kurmak gerekir.'
+      - Kuyruğu daha büyük bir makineye taşımak yeterlidir.
+      - Mesajların TTL'ini kısaltıp eski e-postaların sessizce düşmesine izin vermek en temiz çözümdür.
+    answer: 2
+    why: |
+      Kuyruk bir tampondur: kısa süreli dalgalanmada üretim tüketimi geçer, sonra kuyruk erir. Gün boyu monoton artış, ortalamada üretimin tüketimden hızlı olduğunu gösterir; bu durumda kuyruk yalnızca gecikmeyi büyütür ve sonunda bellek ya da disk dolar. Kapasite tüketici tarafında artırılmalı ve kuyruk sınırlanmalıdır (geri basınç ya da yük atma). Kuyruk uzunluğundan daha anlamlı metrik, en eski mesajın bekleme süresidir: kullanıcının yaşadığı gecikmeyi doğrudan gösterir. Mesajları sessizce düşürmek hatayı gizler.

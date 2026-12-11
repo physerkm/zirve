@@ -1,0 +1,44 @@
+exercises:
+  - title: How does a message reach the right server?
+    question: |
+      A chat service has 20 WebSocket servers; Ayşe is connected to server 3, Bora to server 11. The message Ayşe writes to Bora arrives at server 3. What is the right way to deliver it to Bora?
+    options:
+      - Server 3 sends the message to all 20 servers over HTTP; the server that knows Bora forwards it.
+      - If sticky sessions are turned on at the load balancer, both users land on the same server.
+      - 'The message is first written to a durable store. Then either the target server is found in a connection registry (`Bora → server 11`) and the message is forwarded to it, or each server subscribes in a pub/sub system to the channels of its connected users and the message is published to Bora''s channel. If Bora is offline, on reconnecting he gets it from the durable store with "give me everything after the last message I saw".'
+      - Bora's client polls the database every second; WebSocket isn't needed.
+    why: |
+      The real-time pattern has two separate questions: how to deliver to the client (WebSocket), and how to get the event to the server the recipient is connected to. For the second, a connection registry or pub/sub is used. Broadcasting to all servers grows with the number of servers; sticky sessions don't bring two different users to the same server. Since pub/sub doesn't store messages, a durable store is also needed: offline recipients and dropped connections are fed from it. Polling every second floods the database with needless queries when there are millions of users.
+
+  - title: Two people got the same seat
+    question: |
+      The seat reservation code works like this: `SELECT status FROM seats WHERE id = 42` → if the status is `boş` (free), `UPDATE seats SET status = 'tutuldu', holder = @user WHERE id = 42` (`tutuldu` = held). During a busy sale the same seat was sold to two users. There is a single database. Which fix should be the first choice?
+    options:
+      - 'Combine the read and the write into a single conditional atomic update: `UPDATE seats SET status = ''tutuldu'', holder = @user, hold_until = @t WHERE id = 42 AND status = ''boş''`, and if the number of affected rows isn''t 1, say "the seat is taken".'
+      - Take a distributed lock in Redis, then run the same SELECT and UPDATE.
+      - Move the application server closer to the database to shorten the time between the SELECT and the UPDATE.
+      - Use a `lock` in the application.
+    why: |
+      The problem is the classic "read, decide, write" race: both requests read `boş`, both write. Moving the condition into the `WHERE` makes the check and the write atomic under the database's single row lock; the second request affects 0 rows and knows it lost. With a single database this is the simplest and fastest fix. A distributed lock brings an unneeded dependency and its own failure modes (expiry, fencing). An in-process `lock` only applies within one process; it is useless across several servers. Shortening the time only makes the race rarer. If the user's payment will take minutes, a timed reservation is added with `hold_until`.
+
+  - title: A three-minute report request
+    question: |
+      The request "download the annual sales report as a PDF" takes 3 minutes on average. The load balancer cuts the connection at 60 seconds; users see an error, press the button again, and the same report is produced several times. What is the right design?
+    options:
+      - Raise the load balancer's timeout to 5 minutes.
+      - 'Accept the request, put the job on a queue and immediately return `202 Accepted` + a job ID. A worker produces the report, puts it in the object store and updates the status; the client polls the status or gets a notification. An idempotency key keeps the same request from opening duplicate jobs.'
+      - Make the application server's CPU bigger to produce the report faster.
+      - Disable the button on the client for 3 minutes.
+    why: |
+      Keeping a job that takes longer than a few seconds inside the HTTP request ties up the connection, a thread and often a database connection for minutes, and every layer's timeout in between causes trouble too. With the asynchronous job pattern the request is answered at once, the job goes into a durable queue, and if a worker crashes the job moves to another worker thanks to the visibility timeout. An idempotency key (for example, user + report parameters) keeps repeated presses from opening new jobs. Raising the timeout and locking the button hide the symptom; under load the same problems come back.
+
+  - title: A running tracker app
+    question: |
+      A running app is being designed: 2 million concurrent runners send their location every 5 seconds; friends watch the run **live** on a map; when the run ends, the watch uploads a GPX file (a few MB) and the app extracts a summary from it. Which patterns dominate?
+    options:
+      - Scaling reads and contention.
+      - Multi-step processes and contention.
+      - 'Scaling writes (~400 thousand location updates per second: buffering in memory, partitioning), real-time updates (delivering to watchers), and large files + long-running jobs (GPX straight to the object store, summary extraction in a worker fed by a queue).'
+      - Only scaling reads; locations are read from the cache.
+    why: |
+      2 million runners / 5 seconds ≈ 400 thousand writes/sec; this is the write pattern, which calls for keeping a frequently changing value in memory and persisting it rarely, plus a good partition key. Friends seeing it without refreshing is the real-time pattern: location events reach the servers the watchers are connected to via pub/sub. The GPX file is the large-file pattern: it is uploaded straight to the object store with a presigned URL, and the upload event triggers the worker that extracts the summary. There is no write racing for the same resource and no compensating process spread across several services; that's why contention and sagas don't dominate here.

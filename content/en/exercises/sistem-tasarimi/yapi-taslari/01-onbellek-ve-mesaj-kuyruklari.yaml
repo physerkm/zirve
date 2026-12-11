@@ -1,0 +1,61 @@
+exercises:
+  - title: Writing the balance to the cache first
+    question: |
+      To reduce write latency in a wallet service, someone proposes: "Let's write balance changes to Redis first and flush them to the database in batches every 5 seconds (write-behind)." What is the most accurate assessment of this proposal?
+    options:
+      - Fine; Redis runs in memory, so it is both fast and safe.
+      - 'Not fine: if the Redis node crashes before the batch flush, confirmed balance changes are lost. Data whose loss is unacceptable, such as money, must be written to a durable, transactional store before it is confirmed; write-behind is only for data where a few seconds of loss is tolerable (view counters, metrics).'
+      - Lowering the flush interval to 1 second solves the problem completely.
+      - Fine, as long as a TTL is added.
+    why: |
+      Write-behind writes the data to the durable store **after** telling the user "done"; if the cache is lost in that window, the confirmed operation is lost too. A shorter interval narrows the window but doesn't close it. For balances, stock and payments the source of truth is the database, and confirmation is given only after a durable write. Here the cache is used at most on the read side, with a short TTL and delete-on-write. The natural home of write-behind is counters, where batching writes gives a big gain and a few seconds of loss doesn't matter.
+
+  - title: An O(1) LFU cache
+    instructions: |
+      When access frequency is skewed (a few products are read constantly, the rest once), a single scan can push popular entries out of an LRU cache. **LFU** evicts the least frequently used entry. Write `LfuCache`:
+
+      - Each entry has a **use count**. A new entry added with `Set` starts at 1; a `TryGet` hit and a `Set` on an existing key increase the count by 1.
+      - If a new key is added while the cache is full, the entry with the **lowest** count is evicted; on a tie, the one **used least recently** among them is evicted. Eviction happens before the new entry is added (the new entry can't be evicted).
+      - `Frequency(key)`: the entry's use count; 0 if there is no entry.
+      - Every operation must be **O(1)**: one of the checks performs 200,000 operations with a capacity of 20,000.
+    checks:
+      - The least used entry is evicted
+      - On a tie the least recently used is evicted
+      - An update changes the value and increases the count
+      - A new entry is not evicted immediately
+      - Operations are O(1) (capacity 20,000, 200,000 operations)
+      - Output is True False True
+    hints:
+      - 'Use three structures: a dictionary from key to node, a dictionary from use count to a linked list of the entries with that count, and a field holding the smallest use count (`minUses`). When an entry is used, it leaves its own list and goes to the head of the list for the next count.'
+      - 'The entry to evict is `buckets[minUses].Last`. If the `minUses` list becomes empty after a use, `minUses` goes up by one; when a new entry is added, `minUses` is always 1.'
+
+  - title: Visibility timeout and the dead-letter queue
+    instructions: |
+      Queues such as SQS don't delete a message when they deliver it; they hide it for a **visibility timeout**. If the worker finishes and acknowledges (acks) it, the message is deleted. If the worker dies, the timeout expires and the message is redelivered to another worker: at-least-once delivery. Write `VisibilityQueue`. The clock is read through `TimeProvider`.
+
+      - `Send(message)`: the message is added to the end of the queue.
+      - `Receive()`: returns the earliest-sent of the **visible** messages and hides it for `visibilityTimeout`. The delivery carries the message, how many times that message has been delivered (`ReceiveCount`) and a **receipt** (`ReceiptHandle`). Returns `null` if no message is visible.
+      - `Ack(receiptHandle)`: deletes the message permanently and returns `true`. Only the receipt of the message's **latest** delivery is valid: deleting a message whose timeout expired and that was redelivered to another worker with the old receipt returns `false`.
+      - A message is delivered at most `maxReceives` times. A message that has reached this limit is not delivered when it becomes visible again; it is moved to the **dead-letter queue** (`DeadLetters`) and the queue moves on to the next message.
+
+      (The expected output `boş` means "empty".)
+    checks:
+      - A delivered message is hidden and deleted when acknowledged
+      - An unacknowledged message is redelivered when the timeout expires
+      - An ack with an old receipt is rejected
+      - A message that reaches the limit goes to the dead-letter queue
+      - Output is m1 m2 boş
+    hints:
+      - 'Keep the messages in a list in the order they were sent; for each, store the delivery count and the **moment it becomes visible**. `Receive` picks the first message whose visible-at moment is not later than now and sets that moment to `now + visibilityTimeout`. Only `Ack` removes a message from the list.'
+      - 'Build the receipt from the message ID and the delivery count (`"m1#2"`). Because the count goes up on redelivery, the old receipt no longer matches any entry. Move a message that has reached the limit to `DeadLetters` during `Receive` and continue the loop.'
+
+  - title: The queue that never drains
+    question: |
+      Post-order email jobs are written to a queue. On the dashboard the queue length doesn't fluctuate during the day but **keeps growing**: 2 thousand in the morning, 40 thousand at noon, 90 thousand in the evening. The workers report no errors. What is the right interpretation and response?
+    options:
+      - That's exactly what the queue is for; the work piles up and drains by itself at night, nothing to do.
+      - 'A queue absorbs spikes but doesn''t fix sustained overload: the average production rate is higher than the consumption rate. You need to add workers or raise worker throughput (batch sending, the bottleneck dependency), bound the queue and decide what happens when it fills, and alert on the "age of the oldest message" metric.'
+      - Moving the queue to a bigger machine is enough.
+      - Shortening the messages' TTL and letting old emails drop silently is the cleanest solution.
+    why: |
+      A queue is a buffer: during a short burst production exceeds consumption, then the queue drains. A steady rise all day shows that on average production is faster than consumption; in that case the queue only grows the delay, and eventually memory or disk fills up. Capacity must be added on the consumer side and the queue must be bounded (backpressure or load shedding). A more meaningful metric than queue length is the waiting time of the oldest message: it directly shows the delay the user experiences. Dropping messages silently hides the failure.

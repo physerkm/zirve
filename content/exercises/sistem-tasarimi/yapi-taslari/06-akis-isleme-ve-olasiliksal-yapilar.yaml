@@ -1,0 +1,412 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Akış işleme (stream)
+    type: choice
+    title: Yeniden başlayınca iki kez sayılan tıklamalar
+    question: |
+      Bir akış işleyici Kafka'dan tıklamaları okuyor ve her olay için veritabanında `UPDATE ad_counts SET clicks = clicks + 1 WHERE ad_id = ? AND minute = ?` çalıştırıyor. Kafka konumunu (offset) her 10 saniyede bir kaydediyor. İşleyici çöküp yeniden başladıktan sonra bazı dakikaların sayıları gerçekten yüksek çıkıyor. Doğru düzeltme hangisi?
+    options:
+      - Konumu her olaydan sonra kaydetmek; böylece tekrar penceresi tamamen kapanır.
+      - 'Çıktıyı idempotent yapmak: işleyici pencere sonucunu bellekte toplayıp `(ad_id, minute)` anahtarına **değer olarak** yazar (upsert, artırma değil) ya da sonucu ve Kafka konumunu aynı transaction''da kaydeder. Yeniden işlenen olaylar aynı sonucu yeniden yazar, iki kez eklemez.'
+      - Kafka'yı en fazla bir kez (at-most-once) teslim moduna almak.
+      - Veritabanında `clicks` sütununa benzersizlik kısıtı eklemek.
+    answer: 2
+    why: |
+      Konum ile çıktı ayrı yerlere ve ayrı anlarda yazıldığı sürece, ikisinin arasındaki çökme ya tekrar ya kayıp üretir; konumu daha sık kaydetmek pencereyi daraltır ama kapatmaz, üstelik pahalıdır. Artırma (`+ 1`) idempotent değildir: aynı olay iki kez işlenince iki kez sayılır. "Tam bir kez" etkisi iki yoldan elde edilir: çıktıyı idempotent yapmak (aynı anahtara aynı değeri yazmak, olay kimliğiyle tekrarı ayıklamak) ya da çıktıyı ve konumu atomik olarak kaydetmek (Kafka transaction'ları, Flink'in iki aşamalı commit eden hedefleri). En fazla bir kez teslim, tekrar yerine kayıp üretir.
+
+  - section: Olasılıksal veri yapıları
+    title: Boyutu hesaplanan Bloom süzgeci
+    language: csharp
+    instructions: |
+      Bir tarayıcı, ziyaret ettiği milyarlarca URL'yi bellekte tutamaz; **Bloom süzgeci** "kesinlikle görmedim" ya da "muhtemelen gördüm" cevabını çok az bellekle verir. `BloomFilter`'ı yaz:
+
+      - Kurucu, beklenen eleman sayısı `n` ve hedef yanlış pozitif oranı `p`'den boyutları hesaplar:
+        - bit sayısı `Bits = ⌈−n · ln p / (ln 2)²⌉`,
+        - hash sayısı `HashCount = max(1, round(Bits / n · ln 2))`.
+        - `n ≤ 0` ya da `p` (0, 1) aralığında değilse `ArgumentOutOfRangeException`.
+      - Bitleri `ulong[]` içinde tut (eleman başına bir `bool` değil).
+      - `i`. hash konumu **çift hash** ile bulunur: sağlanan `Hashes.Pair(item)` iki değer (`H1`, `H2`) verir, konum `(H1 + i · H2) mod Bits` (taşmayı önlemek için `ulong` ile hesapla).
+      - `Add(item)` bütün konumları 1 yapar; `MightContain(item)` hepsi 1 ise `true` döner.
+
+      Eklenen bir eleman için `MightContain` asla `false` dönmemeli (yanlış negatif yok); eklenmemiş elemanlarda yanlış pozitif oranı `p` civarında olmalı.
+    starter: |
+      var filter = new BloomFilter(expectedItems: 1000, falsePositiveRate: 0.01);
+      filter.Add("ada");
+      Console.WriteLine($"{filter.HashCount} {filter.MightContain("ada")}");
+
+      public sealed class BloomFilter(int expectedItems, double falsePositiveRate)
+      {
+          private readonly bool[] bits = new bool[1024];
+
+          public long Bits => bits.Length;
+
+          public int HashCount => 1;
+
+          public void Add(string item) => bits[Hashes.Pair(item).H1 % 1024] = true;
+
+          public bool MightContain(string item) => bits[Hashes.Pair(item).H1 % 1024];
+      }
+    solution: |
+      var filter = new BloomFilter(expectedItems: 1000, falsePositiveRate: 0.01);
+      filter.Add("ada");
+      Console.WriteLine($"{filter.HashCount} {filter.MightContain("ada")}");
+
+      public sealed class BloomFilter
+      {
+          private readonly ulong[] words;
+
+          public BloomFilter(int expectedItems, double falsePositiveRate)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedItems);
+              if (falsePositiveRate is <= 0 or >= 1)
+              {
+                  throw new ArgumentOutOfRangeException(nameof(falsePositiveRate));
+              }
+
+              Bits = (long)Math.Ceiling(-expectedItems * Math.Log(falsePositiveRate) / (Math.Log(2) * Math.Log(2)));
+              HashCount = Math.Max(1, (int)Math.Round((double)Bits / expectedItems * Math.Log(2)));
+              words = new ulong[(Bits + 63) / 64];
+          }
+
+          public long Bits { get; }
+
+          public int HashCount { get; }
+
+          public void Add(string item)
+          {
+              foreach (var position in Positions(item))
+              {
+                  words[position >> 6] |= 1UL << (int)(position & 63);
+              }
+          }
+
+          public bool MightContain(string item)
+          {
+              foreach (var position in Positions(item))
+              {
+                  if ((words[position >> 6] & (1UL << (int)(position & 63))) == 0)
+                  {
+                      return false;   // bir bit bile 0 ise kesinlikle eklenmemiş
+                  }
+              }
+
+              return true;
+          }
+
+          private IEnumerable<long> Positions(string item)
+          {
+              var (h1, h2) = Hashes.Pair(item);
+              for (var i = 0; i < HashCount; i++)
+              {
+                  yield return (long)((h1 + (ulong)i * h2) % (ulong)Bits);
+              }
+          }
+      }
+    setup: |
+      public static class Hashes
+      {
+          /// <summary>Aynı girdiden iki bağımsız 32 bitlik hash (FNV-1a ve farklı tohumlu bir varyant, MurmurHash3 karıştırıcısıyla).</summary>
+          public static (uint H1, uint H2) Pair(string value)
+          {
+              uint a = 2166136261u, b = 0x9747b28cu;
+              foreach (var x in Encoding.UTF8.GetBytes(value))
+              {
+                  a = (a ^ x) * 16777619u;
+                  b = (b ^ x) * 0x5bd1e995u;
+                  b ^= b >> 15;
+              }
+
+              return (Mix(a), Mix(b) | 1);
+          }
+
+          private static uint Mix(uint h)
+          {
+              h ^= h >> 16;
+              h *= 0x85ebca6b;
+              h ^= h >> 13;
+              h *= 0xc2b2ae35;
+              h ^= h >> 16;
+              return h;
+          }
+      }
+    checks:
+      - name: Boyutlar formülden hesaplanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var big = new BloomFilter(1_000_000, 0.01);
+              var strict = new BloomFilter(1_000, 0.001);
+              return Math.Abs(big.Bits - 9_585_059) <= 1 && big.HashCount == 7
+                  && Math.Abs(strict.Bits - 14_378) <= 1 && strict.HashCount == 10;
+          })()
+      - name: Geçersiz parametreler reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              foreach (var (n, p) in new[] { (0, 0.01), (100, 0.0), (100, 1.0), (100, 1.5) })
+              {
+                  try { new BloomFilter(n, p); return false; } catch (ArgumentOutOfRangeException) { }
+              }
+
+              return true;
+          })()
+      - name: Yanlış negatif yok
+        test: |
+          new Func<bool>(() =>
+          {
+              var filter = new BloomFilter(10_000, 0.01);
+              var urls = Enumerable.Range(0, 10_000).Select(i => $"https://ornek.com/sayfa/{i}").ToList();
+              urls.ForEach(filter.Add);
+              return urls.All(filter.MightContain);
+          })()
+      - name: Yanlış pozitif oranı hedefe yakın
+        test: |
+          new Func<bool>(() =>
+          {
+              var filter = new BloomFilter(10_000, 0.01);
+              for (var i = 0; i < 10_000; i++) filter.Add($"https://ornek.com/sayfa/{i}");
+              var falsePositives = Enumerable.Range(0, 100_000).Count(i => filter.MightContain($"https://baska.com/{i}"));
+              var rate = falsePositives / 100_000.0;
+              return rate > 0.003 && rate < 0.02;
+          })()
+      - name: Çıktı 7 True
+        output: '7 True'
+    hints:
+      - 'Kurucuda `Bits = (long)Math.Ceiling(-n * Math.Log(p) / (Math.Log(2) * Math.Log(2)))` ve `HashCount = Math.Max(1, (int)Math.Round((double)Bits / n * Math.Log(2)))`. Kelime dizisinin uzunluğu `(Bits + 63) / 64`.'
+      - '`i`. konum `(h1 + (ulong)i * h2) % (ulong)Bits`. Konumun kelimesi `position >> 6`, kelime içindeki biti `1UL << (int)(position & 63)`. `MightContain` ilk 0 bitte `false` dönebilir.'
+
+  - section: Olasılıksal veri yapıları
+    title: Count-Min Sketch ile en popüler K
+    language: csharp
+    instructions: |
+      "Son bir saatin en çok aranan 10 terimi" için her terime bir sayaç tutmak, milyonlarca farklı terimde belleği tüketir. **Count-Min Sketch** sabit bellekle sıklık tahmini yapar; küçük bir aday kümesiyle birlikte en popüler K elemanı bulur. İki sınıf yaz.
+
+      **`CountMinSketch(width, depth)`** (ikisi de en az 1; değilse `ArgumentOutOfRangeException`)
+      - `depth` satır × `width` sütunluk bir `long` tablo. Satır `i` için sütun, sağlanan `Hashes.Pair(item)` ile `(H1 + i · H2) mod width`.
+      - `Add(item, count = 1)`: her satırda ilgili hücreyi `count` artırır. `Total`: eklenen toplam sayı.
+      - `Estimate(item)`: satırlardaki ilgili hücrelerin **en küçüğü**. Çakışmalar yalnızca ekleme yapar; bu yüzden tahmin gerçek sayıdan asla küçük olmaz.
+
+      **`TopK(k, sketch)`**
+      - `Add(item)`: elemanı sketch'e ekler, tahminini alır. Eleman adaylar arasındaysa tahminini günceller. Değilse ve aday sayısı `k`'dan azsa ekler; aday kümesi doluysa tahmini **en küçük adayınkinden büyükse** o adayı çıkarıp bunu ekler.
+      - `Top()`: adaylar, tahmine göre azalan, eşitlikte elemana göre ordinal artan sırada `(Item, Estimate)` listesi.
+    starter: |
+      var top = new TopK(2, new CountMinSketch(width: 1000, depth: 4));
+      foreach (var term in "elma armut elma kiraz elma armut".Split(' ')) top.Add(term);
+      Console.WriteLine(string.Join(" ", top.Top().Select(t => $"{t.Item}:{t.Estimate}")));
+
+      public sealed class CountMinSketch(int width, int depth)
+      {
+          public long Total { get; private set; }
+
+          public void Add(string item, long count = 1) => Total += count;
+
+          public long Estimate(string item) => 0;
+      }
+
+      public sealed class TopK(int k, CountMinSketch sketch)
+      {
+          public void Add(string item) => sketch.Add(item);
+
+          public IReadOnlyList<(string Item, long Estimate)> Top() => [];
+      }
+    solution: |
+      var top = new TopK(2, new CountMinSketch(width: 1000, depth: 4));
+      foreach (var term in "elma armut elma kiraz elma armut".Split(' ')) top.Add(term);
+      Console.WriteLine(string.Join(" ", top.Top().Select(t => $"{t.Item}:{t.Estimate}")));
+
+      public sealed class CountMinSketch
+      {
+          private readonly long[,] table;
+          private readonly int width;
+          private readonly int depth;
+
+          public CountMinSketch(int width, int depth)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+              ArgumentOutOfRangeException.ThrowIfLessThan(depth, 1);
+              this.width = width;
+              this.depth = depth;
+              table = new long[depth, width];
+          }
+
+          public long Total { get; private set; }
+
+          public void Add(string item, long count = 1)
+          {
+              var (h1, h2) = Hashes.Pair(item);
+              for (var row = 0; row < depth; row++)
+              {
+                  table[row, Column(h1, h2, row)] += count;
+              }
+
+              Total += count;
+          }
+
+          public long Estimate(string item)
+          {
+              var (h1, h2) = Hashes.Pair(item);
+              var min = long.MaxValue;
+              for (var row = 0; row < depth; row++)
+              {
+                  min = Math.Min(min, table[row, Column(h1, h2, row)]);   // en az çakışan satır
+              }
+
+              return min;
+          }
+
+          private int Column(uint h1, uint h2, int row) => (int)((h1 + (ulong)row * h2) % (ulong)width);
+      }
+
+      public sealed class TopK(int k, CountMinSketch sketch)
+      {
+          private readonly Dictionary<string, long> candidates = [];
+
+          public void Add(string item)
+          {
+              sketch.Add(item);
+              var estimate = sketch.Estimate(item);
+
+              if (candidates.ContainsKey(item) || candidates.Count < k)
+              {
+                  candidates[item] = estimate;
+                  return;
+              }
+
+              var weakest = candidates.MinBy(c => c.Value);   // k küçük: doğrusal arama yeterli
+              if (estimate > weakest.Value)
+              {
+                  candidates.Remove(weakest.Key);
+                  candidates[item] = estimate;
+              }
+          }
+
+          public IReadOnlyList<(string Item, long Estimate)> Top() =>
+              candidates
+                  .OrderByDescending(c => c.Value)
+                  .ThenBy(c => c.Key, StringComparer.Ordinal)
+                  .Select(c => (c.Key, c.Value))
+                  .ToList();
+      }
+    setup: |
+      public static class Hashes
+      {
+          /// <summary>Aynı girdiden iki bağımsız 32 bitlik hash (FNV-1a ve farklı tohumlu bir varyant, MurmurHash3 karıştırıcısıyla).</summary>
+          public static (uint H1, uint H2) Pair(string value)
+          {
+              uint a = 2166136261u, b = 0x9747b28cu;
+              foreach (var x in Encoding.UTF8.GetBytes(value))
+              {
+                  a = (a ^ x) * 16777619u;
+                  b = (b ^ x) * 0x5bd1e995u;
+                  b ^= b >> 15;
+              }
+
+              return (Mix(a), Mix(b) | 1);
+          }
+
+          private static uint Mix(uint h)
+          {
+              h ^= h >> 16;
+              h *= 0x85ebca6b;
+              h ^= h >> 13;
+              h *= 0xc2b2ae35;
+              h ^= h >> 16;
+              return h;
+          }
+      }
+
+      public static class Zipf
+      {
+          /// <summary>"t1" 10 000 kez, "t2" 5 000 kez, ... "t{i}" 10 000 / i kez; sabit tohumla karıştırılmış.</summary>
+          public static (List<string> Stream, Dictionary<string, int> Counts) Make(int distinct)
+          {
+              var counts = Enumerable.Range(1, distinct).ToDictionary(i => $"t{i}", i => 10_000 / i);
+              var stream = counts.SelectMany(c => Enumerable.Repeat(c.Key, c.Value)).ToList();
+              var random = new Random(42);
+              for (var i = stream.Count - 1; i > 0; i--)
+              {
+                  var j = random.Next(i + 1);
+                  (stream[i], stream[j]) = (stream[j], stream[i]);
+              }
+
+              return (stream, counts);
+          }
+      }
+    checks:
+      - name: Tahmin asla eksik değil ve hata sınırlı
+        test: |
+          new Func<bool>(() =>
+          {
+              var (stream, counts) = Zipf.Make(2_000);
+              var sketch = new CountMinSketch(2_000, 5);
+              stream.ForEach(t => sketch.Add(t));
+              var bound = Math.E * sketch.Total / 2_000;
+              var withinBound = counts.Count(c => sketch.Estimate(c.Key) - c.Value <= bound);
+              return sketch.Total == stream.Count && counts.All(c => sketch.Estimate(c.Key) >= c.Value)
+                  && withinBound >= counts.Count * 0.99 && sketch.Estimate("hiç-görülmedi") <= bound;
+          })()
+      - name: Ağırlıklı ekleme ve geçersiz boyut
+        test: |
+          new Func<bool>(() =>
+          {
+              var sketch = new CountMinSketch(500, 3);
+              sketch.Add("kampanya", 40);
+              sketch.Add("kampanya");
+              try { new CountMinSketch(0, 3); return false; } catch (ArgumentOutOfRangeException) { }
+              try { new CountMinSketch(10, 0); return false; } catch (ArgumentOutOfRangeException) { }
+              return sketch.Estimate("kampanya") == 41 && sketch.Total == 41;
+          })()
+      - name: Zipf akışında en popüler beş bulunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var (stream, _) = Zipf.Make(1_000);
+              var top = new TopK(5, new CountMinSketch(2_000, 5));
+              stream.ForEach(top.Add);
+              var result = top.Top();
+              return result.Select(r => r.Item).SequenceEqual(new[] { "t1", "t2", "t3", "t4", "t5" })
+                  && result[0].Estimate >= 10_000 && result[0].Estimate < 10_200;
+          })()
+      - name: Geç yükselen eleman listeye giriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var top = new TopK(2, new CountMinSketch(1_000, 4));
+              foreach (var term in new[] { "a", "a", "a", "b", "b", "c" }) top.Add(term);
+              var before = top.Top().Select(t => t.Item).ToList();
+              foreach (var term in new[] { "c", "c" }) top.Add(term);
+              return before.SequenceEqual(new[] { "a", "b" }) && top.Top().SequenceEqual(new[] { ("a", 3L), ("c", 3L) });
+          })()
+      - name: Çıktı elma:3 armut:2
+        output: 'elma:3 armut:2'
+    hints:
+      - '`long[depth, width]` bir tablo tut. Ekleme her satırda bir hücreyi artırır; tahmin aynı hücrelerin minimumudur. Satır `row` için sütun: `(int)((h1 + (ulong)row * h2) % (ulong)width)`.'
+      - 'Adayları `Dictionary<string, long>` olarak tut. Yeni eleman, aday kümesi doluyken ancak en zayıf adayı (`MinBy`) geçerse girer. Eşitlikte girmemesi, listenin her yeni elemanla çalkalanmasını önler.'
+
+  - section: Olasılıksal veri yapıları
+    type: choice
+    title: Yerel top-K'ları birleştirmek
+    question: |
+      Arama sorguları üç sunucuya **rastgele** dağıtılıyor; her sunucu kendi en popüler 2 terimini merkeze gönderiyor, merkez bunları toplayıp küresel top-2'yi çıkarıyor. Sayılar: S1 → `{a: 10, b: 9, c: 8}`, S2 → `{d: 10, e: 9, c: 8}`, S3 → `{f: 10, g: 9, c: 8}`. Merkezin sonucu ve doğru yaklaşım hangisi?
+    options:
+      - 'Merkez `a`, `d`, `f`''den ikisini seçer ve bu doğrudur; yerel listelerin birleşimi her zaman kesindir.'
+      - 'Merkez `c`''yi hiç görmez; oysa `c` toplam 24 ile açık ara birincidir. Yerel top-K''ların birleşimi kesin değildir. Terimleri anahtara göre bölümlemek (aynı terim hep aynı sunucuya gider) birleştirmeyi kesin yapar; rastgele dağıtımda her sunucudan K''dan fazlasını istemek hatayı azaltır.'
+      - Sonuç doğrudur, yeter ki sunucular listelerini aynı anda göndersin.
+      - Sunucu sayısını bire indirmek tek doğru çözümdür.
+    answer: 2
+    why: |
+      `c` her sunucuda üçüncü olduğu için hiçbir yerel top-2'ye girmez, ama toplamda 24 ile en popüler terimdir; `a`, `d` ve `f` toplamda yalnızca 10'dar. Rastgele dağıtımda bir terimin sayısı sunuculara bölünür ve yerel sıralama küresel sıralamayı temsil etmez. Anahtara göre bölümlemede her terimin bütün sayısı tek bir sunucudadır; o zaman yerel top-K'ların birleşimi kesin küresel top-K'yı verir. Bu, aynı zamanda sıcak anahtar sorununu da beraberinde getirir; çok popüler terimler tek sunucuyu yorabilir.
+
+  - section: 'Örnek: reklam tıklama toplama'
+    type: choice
+    title: Tek bir reklam bir bölümü boğuyor
+    question: |
+      Tıklama akışı `ad_id`'ye göre 64 Kafka bölümüne ayrılmış; her bölümü bir işleyici topluyor. Süper Kupa reklamı saniyede 100 000 tıklama alıyor ve onun bölümünü işleyen tek işleyici geride kalıyor; diğer 63 işleyici neredeyse boş. Hangi çözüm doğrudur?
+    options:
+      - Bölüm sayısını 64'ten 256'ya çıkarmak.
+      - 'Sıcak anahtarı tuzlamak: `ad_id` yerine `ad_id + "#" + (0–15 arası rastgele)` ile bölümlemek; böylece reklamın tıklamaları 16 işleyiciye dağılır. Her işleyici kendi kısmi toplamını üretir, ikinci aşamada aynı reklamın 16 kısmi toplamı (çok daha küçük bir akış) birleştirilir.'
+      - Sıcak reklamın tıklamalarını örnekleyip yüzde 10'unu saymak.
+      - İşleyicinin makinesini büyütmek tek kalıcı çözümdür.
+    answer: 2
+    why: |
+      Anahtara göre bölümlemede aynı anahtarın bütün olayları tek bölüme gider; bölüm sayısını artırmak bu tek anahtara yardım etmez. Tuzlama, tek bir sıcak anahtarı birden çok alt anahtara böler ve yükü yayar. Bedeli, ikinci bir toplama aşamasıdır: kısmi toplamlar az sayıda olduğu için bu aşama ucuzdur. Tuzlamayı yalnızca sıcak olduğu bilinen ya da ölçülen anahtarlara uygulamak, diğer anahtarlarda gereksiz ikinci aşamayı önler. Faturalamada kullanılan veriyi örneklemek kabul edilemez; dikey büyütmenin de bir sınırı vardır.

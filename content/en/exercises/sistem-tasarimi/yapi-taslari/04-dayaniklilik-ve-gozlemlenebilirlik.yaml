@@ -1,0 +1,61 @@
+exercises:
+  - title: Carrying on with a request whose budget is spent
+    question: |
+      The gateway applies a 2-second timeout to the user's request. The request goes to the order service, and from there, in sequence, to the stock service (timeout 2 s) and the pricing service (timeout 2 s). At peak time the stock service answers in 1.8 seconds; then the pricing service is called. What is the problem and the right design?
+    options:
+      - There is no problem; each call stays within its own timeout.
+      - 'Even if the user got a timeout at second 2 and left, the order service keeps calling the pricing service; wasted work and load are produced. The remaining time (the deadline) should be added to the request and carried to every layer: if 0.2 seconds remain, the downstream call gets at most that much, and if the time is up, the call isn''t made at all (deadline propagation).'
+      - All timeouts should be raised to 10 seconds.
+      - Retries should be added to the stock and pricing calls.
+    why: |
+      Each layer having its own fixed timeout means the layers don't know about each other's budget. When the user's budget runs out, the lower layers keep working, nobody receives their results, and at busy moments this wasted work adds even more load. With deadline propagation the request carries the information "must be done by this moment"; each layer computes the remaining time and gives up immediately if it isn't enough. gRPC carries this built in as a deadline; in HTTP the same effect is achieved with a header and a `CancellationToken`. Raising timeouts or adding retries makes the problem worse.
+
+  - title: A retry budget
+    instructions: |
+      If every layer retries a failed request several times, the load on a struggling service multiplies (a retry storm). One fix is a per-client **retry budget**: the retries made in the last `window` may not exceed `ratio` times the first attempts made in the same period. To allow a few retries even when traffic is very low, there is a floor (`minRetriesPerWindow`). Write `RetryBudget`. The clock is read through `TimeProvider`.
+
+      - `RecordRequest()`: called on every first attempt.
+      - `TryRetry()`: if the number of retries in the last `window` is smaller than `max(minRetriesPerWindow, ratio × request count)`, records the retry and returns `true`; otherwise returns `false` and **doesn't record** it.
+      - The window slides: once an entry's age reaches `window` (`now − entry ≥ window`), it no longer counts.
+    checks:
+      - Retries are limited by a ratio of the requests
+      - Under low traffic the floor is allowed
+      - Old entries stop counting as the window slides
+      - A rejected attempt doesn't use up the budget
+      - Output is 10
+    hints:
+      - 'Keep the times of first attempts and retries in two separate queues. At the start of each `TryRetry`, drop the entries whose age has reached `window` from the head of both queues; because the queues are in time order, dropping from the head is enough.'
+      - 'The limit is `Math.Max(minRetriesPerWindow, ratio * requests.Count)`. If the retry count has reached the limit, return `false` and don''t enqueue: a rejected attempt was never made.'
+
+  - title: A page with fifty calls
+    question: |
+      A product page makes 50 backend calls in parallel and waits for all of them to answer. Each backend's p50 is 10 ms and its p99 is 400 ms. On the dashboard the backends' p99 looks acceptable: "only 1% are slow". What is the right interpretation for page latency?
+    options:
+      - Only 1% of pages get stuck at 400 ms.
+      - 'About 40% of pages hit p99 on at least one call (1 − 0.99⁵⁰ ≈ 0.4); as the number of parallel calls grows, the backend''s tail latency becomes the page''s typical latency. You need to reduce tail latency (hedged requests, caching the hot path) and reduce the number of calls.'
+      - Since the calls are parallel, page latency equals the average latency, about 10 ms.
+      - Since the calls are parallel, latencies add up; the page takes 50 × 400 ms.
+    why: |
+      A page takes as long as its slowest call. If one call is fast with probability 0.99, all 50 independent calls are fast with probability 0.99⁵⁰ ≈ 0.6; ~40% of pages see at least one slow call. That's why in systems with a large fan-out the backend's p99, even its p99.9, matters. Common techniques: also sending the request to a second replica if no answer arrives within a certain time (hedged requests), reducing the number of calls by combining them, and not waiting for non-critical parts thanks to graceful degradation. The average hides the user experience.
+
+  - title: A multiwindow burn-rate alert
+    instructions: |
+      The rule "alert when the error rate exceeds 1%" is either noisy or late. SRE practice looks at the **burn rate** of the error budget: `error rate / (1 − SLO)`. With a 99.9% SLO, a 2% error rate burns 20 times as fast; the budget runs out in 1.5 days instead of 30. Write `BurnRateAlert`. The input is per-minute statistics, with the newest last.
+
+      - `BurnRate(minutes, windowMinutes, slo)`: total errors / total requests over the last `windowMinutes` minutes (all of them if there are fewer), divided by `1 − slo`. 0 if there are no requests.
+      - `Evaluate(minutes, slo)`:
+        - **`Page`** (wake the on-call engineer): the 60-minute **and** the 5-minute burn rates are both ≥ 14.4.
+        - **`Ticket`** (look at it during working hours): if not `Page`, the 360-minute **and** the 30-minute burn rates are both ≥ 6.
+        - Otherwise `None`.
+
+      The short window makes the alert stop as soon as the problem is over; the long window keeps a brief spike from raising an alert.
+    checks:
+      - The burn rate is computed over the window
+      - Healthy traffic raises no alert
+      - An hour of high errors pages the on-call engineer
+      - A slow, steady burn opens a ticket and doesn't page
+      - The alert stops when the problem is over
+      - Output is Page
+    hints:
+      - 'The window is the last `windowMinutes` elements of the list: `minutes.Skip(Math.Max(0, minutes.Count - windowMinutes))`. Sum errors and requests as `long`; compute the rate with `(double)errors / total / (1 - slo)`.'
+      - 'Use the same pattern for `Page` and `Ticket`: both the long **and** the short window must exceed the threshold. Check `Page` first; only if it isn''t, look at `Ticket`.'
