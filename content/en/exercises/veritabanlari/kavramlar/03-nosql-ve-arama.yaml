@@ -1,0 +1,81 @@
+exercises:
+  - title: The jsonb equivalent of an aggregation pipeline
+    instructions: |
+      The order documents from the lesson sit in a `jsonb` column in PostgreSQL (`orders.doc`). Do what this
+      MongoDB pipeline does with a single SQL query:
+
+      ```js
+      db.orders.aggregate([
+        { $match: { status: "Paid", createdAt: { $gte: ISODate("2026-11-01") } } },
+        { $unwind: "$lines" },
+        { $group: { _id: "$lines.sku", revenue: { $sum: { $multiply: ["$lines.qty", "$lines.price"] } } } },
+        { $sort: { revenue: -1 } },
+        { $limit: 3 }
+      ])
+      ```
+
+      - Columns: `sku` and `revenue`. `revenue` is the sum of `qty × price` as `numeric`, rounded to 2 places
+        (`round(..., 2)`).
+      - Ordering: `revenue` from largest to smallest, then `sku` for ties.
+      - `createdAt` is stored in the document as ISO 8601 text (`"2026-11-02T10:00:00Z"`).
+
+      The starting query only looks at the **first** line of each order; the equivalent of `$unwind` is missing.
+    checks:
+      - The three highest-revenue products in the right order
+    hints:
+      - '`jsonb_array_elements(doc->''lines'')` expands an array into rows; `FROM orders CROSS JOIN LATERAL jsonb_array_elements(doc->''lines'') AS line` produces one row per line. An order with an empty array produces no rows, just like `$unwind`.'
+      - '`->` returns jsonb, `->>` returns text; cast before computing, e.g. `(line->>''qty'')::numeric`. `WHERE` conditions filter before the expansion: the SQL equivalent of putting `$match` first.'
+
+  - title: An indexer that survives out-of-order events
+    instructions: |
+      Every time a product changes, a `ProductChanged(Id, Version)` event arrives through the outbox. Delivery is at least once; events can be **duplicated and out of order**. When the indexer receives an event, it reads the **current** state of the product from the database and writes it to the search index. Write `ProductIndexer(loadFromDb)`; `loadFromDb(id)` returns the product row, or `null` if it was deleted.
+
+      - `Handle(evt)`:
+        - If the row exists, the document to index is the row itself, and its version is **the row's** version (not the event's: a newer change may have happened in between).
+        - If there is no row, the product was deleted: a **tombstone** (a deleted marker) is written with the event's version. The tombstone keeps a late old event from bringing the product back.
+        - External versioning (`version_type: external` in Elasticsearch): if the index already has **the same or a greater** version for that product, nothing is written and the result is `false`. If written, `true`.
+      - `Get(id)`: the live document in the index; `null` if missing or deleted.
+      - `Count`: the number of live documents; `Writes`: the number of writes made to the index (tombstones included).
+    checks:
+      - Out-of-order events write the current version and old ones are skipped
+      - A duplicate event isn't written a second time
+      - A deleted product is protected by a tombstone, and a late event doesn't bring it back
+      - A product deleted and created again comes back with a higher version
+      - After hundreds of shuffled events, the index matches the source
+      - Output is Mekanik klavye False 2 ("Mekanik klavye" = "Mechanical keyboard")
+    hints:
+      - 'Keep the index as a `Dictionary<string, IndexedDoc>` and don''t remove a deleted product from it: leave a record with `Deleted = true` (a tombstone). Prepare the candidate document: with the row''s version if the row exists, otherwise a tombstone with the event''s version.'
+      - 'Before writing, stop if `current.Version >= candidate.Version`. `Get` and `Count` must ignore tombstones. In Elasticsearch, `version_type: external` does this comparison; the versions of deleted documents are also kept for a while (`index.gc_deletes`, 60 seconds by default).'
+
+  - title: All writes on one shard
+    question: |
+      The `events` collection was split across 6 shards with the shard key `{ createdAt: 1 }`. A few days later, all new writes are seen going to a single shard, whose CPU is at 100%, while the other five sit almost idle. Queries are mostly of the form "a device's latest events". What is the cause and the right fix?
+    options:
+      - Increasing the number of shards to 12 spreads the load by itself.
+      - '`createdAt` increases monotonically: every new document lands at the very end of the key range, so always in the same chunk and on the same shard. A shard key should spread writes and route the frequent query to a single shard: the compound key `{ deviceId: 1, createdAt: 1 }` does this; if the query pattern doesn''t require it, a hashed key (`{ deviceId: "hashed" }`) also spreads writes evenly.'
+      - Make `_id` (ObjectId) the shard key; ObjectIds are random.
+      - 'Lower the write acknowledgement to `writeConcern: 1`.'
+    why: |
+      With range-based splitting, a monotonically increasing key always piles writes onto the last range; adding shards doesn't change that hot spot. ObjectId also starts with a timestamp, so it increases monotonically too and has the same problem. A good shard key has high cardinality, spreads writes and keeps the most frequent query on one shard; the combination of device ID and time provides all three. Lowering the write acknowledgement changes durability, not distribution.
+
+  - title: Page 600 won't open
+    question: |
+      The product list is paginated with `from` and `size`. When a user (actually a crawler bot) goes to page 600 (`from: 12000, size: 20`), the error `Result window is too large` is returned. The team wants to raise `index.max_result_window` to 1,000,000. What is the right approach?
+    options:
+      - Raise the limit to 1,000,000; the hardware can take it.
+      - '`from + size` means every shard collects that many results and sends them to the coordinator; the cost grows with depth, which is why the limit exists. Cap the number of pages in the UI at a sensible value; for deep and sequential navigation use `search_after`: add a unique tiebreaker (e.g. `id`) to the sort, pass the last hit''s sort values to the next request, and open a point in time (PIT) for a consistent view. Bulk exports are done the same way.'
+      - Fetch all results on every request and paginate in the application.
+      - 'Raise `size` to 10,000 and send everything at once.'
+    why: |
+      With deep `from` pagination, every shard has to sort and send `from + size` results, and the coordinator merges them all. Getting to the 12,000th result processes 12,020 documents per shard. `search_after` asks on each page only for "what comes after this sort value", so it's cheap regardless of depth. It's the same difference as between OFFSET and keyset pagination in SQL. Raising the limit increases memory and CPU use, and so the chance that a bot wears the cluster down.
+
+  - title: Changing the analyzer of a live index
+    question: |
+      The `name` field in the `products` index is mapped with the `standard` analyzer; a search for "klavyesi" ("its keyboard") doesn't find "klavye" ("keyboard") products. You want to switch the `name` field to the `turkish` analyzer, with no downtime. The application uses the name `products` directly. What is the right way?
+    options:
+      - 'Change the `name` field''s analyzer with `PUT /products/_mapping`; old documents are re-analyzed automatically.'
+      - Delete the index, recreate it with the new mapping and load the data from scratch.
+      - 'The analyzer of an existing field can''t be changed; the indexed terms were produced by the old analyzer. Create `products_v2` with the new mapping, fill it with `_reindex` (or a bulk load from the source), apply changes arriving meanwhile to both indices or replay them from the source, then switch the `products` alias to `products_v2` in a single atomic `_aliases` call. From then on the application always uses the alias; if you need to go back, the alias is pointed at the old index.'
+      - 'Add `fuzziness: AUTO` to the search query.'
+    why: |
+      The inverted index is built at write time from the terms produced by the analyzer; changing the analyzer doesn't change the old terms, which is why the analysis settings of an existing field in the mapping can't be updated. Deleting and rebuilding the index takes search down until the load finishes. An alias decouples the application from the physical index name; once the new index is ready, the switch is a single atomic operation, and rolling back is just as easy. `fuzziness` tolerates typos; it doesn't replace stemming.

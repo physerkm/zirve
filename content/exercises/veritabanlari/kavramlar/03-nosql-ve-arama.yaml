@@ -1,0 +1,321 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# SQL alıştırması PostgreSQL'in jsonb desteğiyle belge verisi üzerinde çalışır (tarayıcıdaki motor PGlite).
+exercises:
+  - section: MongoDB
+    title: Aggregation pipeline'ın jsonb karşılığı
+    language: sql
+    instructions: |
+      Dersteki sipariş belgeleri PostgreSQL'de bir `jsonb` sütununda duruyor (`orders.doc`). Şu MongoDB
+      pipeline'ının yaptığını tek bir SQL sorgusuyla yap:
+
+      ```js
+      db.orders.aggregate([
+        { $match: { status: "Paid", createdAt: { $gte: ISODate("2026-11-01") } } },
+        { $unwind: "$lines" },
+        { $group: { _id: "$lines.sku", revenue: { $sum: { $multiply: ["$lines.qty", "$lines.price"] } } } },
+        { $sort: { revenue: -1 } },
+        { $limit: 3 }
+      ])
+      ```
+
+      - Sütunlar: `sku` ve `revenue`. `revenue`, `qty × price` toplamının `numeric` olarak 2 basamağa
+        yuvarlanmış hali (`round(..., 2)`).
+      - Sıralama: `revenue` büyükten küçüğe, eşitlikte `sku`.
+      - `createdAt` belgede ISO 8601 metni olarak duruyor (`"2026-11-02T10:00:00Z"`).
+
+      Başlangıç sorgusu her siparişin yalnızca **ilk** kalemine bakıyor; `$unwind`'ın karşılığı eksik.
+    setup: |
+      CREATE TABLE orders (
+          id  text PRIMARY KEY,
+          doc jsonb NOT NULL
+      );
+      INSERT INTO orders VALUES
+          ('ord_1', '{"customerId": "cus_7", "status": "Paid", "createdAt": "2026-11-02T10:00:00Z",
+                     "lines": [{"sku": "SKU-1", "name": "Klavye", "qty": 1, "price": 1499.90},
+                               {"sku": "SKU-9", "name": "Fare", "qty": 2, "price": 349.90}]}'),
+          ('ord_2', '{"customerId": "cus_3", "status": "Paid", "createdAt": "2026-11-05T08:30:00Z",
+                     "lines": [{"sku": "SKU-9", "name": "Fare", "qty": 1, "price": 349.90},
+                               {"sku": "SKU-4", "name": "Kulaklık", "qty": 1, "price": 899.00}]}'),
+          ('ord_3', '{"customerId": "cus_7", "status": "Cancelled", "createdAt": "2026-11-06T12:00:00Z",
+                     "lines": [{"sku": "SKU-1", "name": "Klavye", "qty": 3, "price": 1499.90}]}'),
+          ('ord_4', '{"customerId": "cus_5", "status": "Paid", "createdAt": "2026-10-28T23:00:00Z",
+                     "lines": [{"sku": "SKU-4", "name": "Kulaklık", "qty": 5, "price": 899.00}]}'),
+          ('ord_5', '{"customerId": "cus_5", "status": "Paid", "createdAt": "2026-11-20T15:45:00Z",
+                     "lines": [{"sku": "SKU-7", "name": "Mousepad", "qty": 4, "price": 149.90},
+                               {"sku": "SKU-9", "name": "Fare", "qty": 1, "price": 349.90}]}'),
+          ('ord_6', '{"customerId": "cus_2", "status": "Paid", "createdAt": "2026-11-21T09:00:00Z",
+                     "lines": []}'),
+          ('ord_7', '{"customerId": "cus_8", "status": "Shipped", "createdAt": "2026-11-22T17:10:00Z",
+                     "lines": [{"sku": "SKU-4", "name": "Kulaklık", "qty": 1, "price": 899.00}]}');
+    starter: |
+      SELECT doc->'lines'->0->>'sku' AS sku,
+             round(sum((doc->'lines'->0->>'qty')::numeric * (doc->'lines'->0->>'price')::numeric), 2) AS revenue
+      FROM orders
+      WHERE doc->>'status' = 'Paid'
+        AND (doc->>'createdAt')::timestamptz >= timestamptz '2026-11-01T00:00:00Z'
+        AND jsonb_array_length(doc->'lines') > 0
+      GROUP BY 1
+      ORDER BY revenue DESC, sku
+      LIMIT 3;
+    solution: |
+      SELECT line->>'sku' AS sku,
+             round(sum((line->>'qty')::numeric * (line->>'price')::numeric), 2) AS revenue
+      FROM orders
+      CROSS JOIN LATERAL jsonb_array_elements(doc->'lines') AS line          -- $unwind
+      WHERE doc->>'status' = 'Paid'                                          -- $match
+        AND (doc->>'createdAt')::timestamptz >= timestamptz '2026-11-01T00:00:00Z'
+      GROUP BY line->>'sku'                                                  -- $group
+      ORDER BY revenue DESC, sku                                             -- $sort
+      LIMIT 3;                                                               -- $limit
+    checks:
+      - name: En çok gelir getiren üç ürün doğru sırayla
+        result: ordered
+    hints:
+      - '`jsonb_array_elements(doc->''lines'')` bir diziyi satırlara açar; `FROM orders CROSS JOIN LATERAL jsonb_array_elements(doc->''lines'') AS line` her kalem için bir satır üretir. Boş dizili sipariş hiç satır üretmez, tıpkı `$unwind` gibi.'
+      - '`->` jsonb döndürür, `->>` metin döndürür; hesaplamadan önce `(line->>''qty'')::numeric` gibi tipe çevir. `WHERE` koşulları açılmadan önce elemeyi yapar: `$match`''i başa koymanın SQL''deki karşılığı.'
+
+  - section: SQL'den arama motoruna senkronizasyon
+    title: Sırasız olaylara dayanıklı indeksleyici
+    language: csharp
+    instructions: |
+      Ürün her değiştiğinde outbox üzerinden `ProductChanged(Id, Version)` olayı geliyor. Teslim en az bir kezdir; olaylar **yinelenebilir ve sırasız** gelebilir. İndeksleyici olayı aldığında ürünün **güncel** halini veritabanından okur ve arama indeksine yazar. `ProductIndexer(loadFromDb)`'yi yaz; `loadFromDb(id)` ürün satırını ya da silinmişse `null` döndürür.
+
+      - `Handle(evt)`:
+        - Satır varsa indekse yazılacak belge satırın kendisidir; sürümü **satırın** sürümüdür (olayınki değil: araya daha yeni bir değişiklik girmiş olabilir).
+        - Satır yoksa ürün silinmiştir: olayın sürümüyle bir **mezar taşı** (silindi işareti) yazılır. Mezar taşı, geç gelen eski bir olayın ürünü geri getirmesini önler.
+        - Harici sürümleme (Elasticsearch'te `version_type: external`): indekste aynı ürün için **aynı ya da daha büyük** sürüm varsa hiçbir şey yazılmaz ve `false` döner. Yazıldıysa `true`.
+      - `Get(id)`: indeksteki canlı belge; yoksa ya da silindiyse `null`.
+      - `Count`: canlı belge sayısı; `Writes`: indekse yapılan yazma sayısı (mezar taşları dahil).
+    starter: |
+      var db = new FakeDb();
+      db.Save(new ProductRow("p1", "Klavye", 1499.90m, 1));
+      var indexer = new ProductIndexer(db.Load);
+      indexer.Handle(new ProductChanged("p1", 1));
+      db.Save(new ProductRow("p1", "Mekanik klavye", 1399.90m, 2));
+      indexer.Handle(new ProductChanged("p1", 2));
+      var stale = indexer.Handle(new ProductChanged("p1", 1));
+      Console.WriteLine($"{indexer.Get("p1")?.Name} {stale} {indexer.Writes}");
+
+      public sealed record ProductChanged(string Id, long Version);
+      public sealed record IndexedDoc(string Name, decimal Price, long Version, bool Deleted);
+
+      public sealed class ProductIndexer(Func<string, ProductRow?> loadFromDb)
+      {
+          private readonly Dictionary<string, IndexedDoc> index = [];
+
+          public int Writes { get; private set; }
+
+          public int Count => index.Count;
+
+          public bool Handle(ProductChanged evt)
+          {
+              var row = loadFromDb(evt.Id);
+              if (row is null)
+              {
+                  index.Remove(evt.Id);
+              }
+              else
+              {
+                  index[evt.Id] = new IndexedDoc(row.Name, row.Price, evt.Version, false);
+              }
+
+              Writes++;
+              return true;
+          }
+
+          public IndexedDoc? Get(string id) => index.GetValueOrDefault(id);
+      }
+    solution: |
+      var db = new FakeDb();
+      db.Save(new ProductRow("p1", "Klavye", 1499.90m, 1));
+      var indexer = new ProductIndexer(db.Load);
+      indexer.Handle(new ProductChanged("p1", 1));
+      db.Save(new ProductRow("p1", "Mekanik klavye", 1399.90m, 2));
+      indexer.Handle(new ProductChanged("p1", 2));
+      var stale = indexer.Handle(new ProductChanged("p1", 1));
+      Console.WriteLine($"{indexer.Get("p1")?.Name} {stale} {indexer.Writes}");
+
+      public sealed record ProductChanged(string Id, long Version);
+      public sealed record IndexedDoc(string Name, decimal Price, long Version, bool Deleted);
+
+      public sealed class ProductIndexer(Func<string, ProductRow?> loadFromDb)
+      {
+          private readonly Dictionary<string, IndexedDoc> index = [];   // mezar taşları dahil
+
+          public int Writes { get; private set; }
+
+          public int Count => index.Values.Count(d => !d.Deleted);
+
+          public bool Handle(ProductChanged evt)
+          {
+              // Olayın taşıdığı veriye değil, kaynağın güncel haline güven.
+              var row = loadFromDb(evt.Id);
+              var candidate = row is null
+                  ? new IndexedDoc("", 0, evt.Version, Deleted: true)
+                  : new IndexedDoc(row.Name, row.Price, row.Version, Deleted: false);
+
+              if (index.TryGetValue(evt.Id, out var current) && current.Version >= candidate.Version)
+              {
+                  return false;   // eski ya da yinelenen olay
+              }
+
+              index[evt.Id] = candidate;
+              Writes++;
+              return true;
+          }
+
+          public IndexedDoc? Get(string id) =>
+              index.TryGetValue(id, out var doc) && !doc.Deleted ? doc : null;
+      }
+    setup: |
+      public sealed record ProductRow(string Id, string Name, decimal Price, long Version);
+
+      /// <summary>Kaynak veritabanı: her değişiklik sürümü artırır.</summary>
+      public sealed class FakeDb
+      {
+          private readonly Dictionary<string, ProductRow> rows = [];
+
+          public int Reads { get; private set; }
+
+          public void Save(ProductRow row) => rows[row.Id] = row;
+
+          public void Delete(string id) => rows.Remove(id);
+
+          public ProductRow? Load(string id)
+          {
+              Reads++;
+              return rows.GetValueOrDefault(id);
+          }
+
+          public IReadOnlyCollection<ProductRow> All => rows.Values;
+      }
+    checks:
+      - name: Sırasız olaylar güncel sürümü yazıyor, eskiler atlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new FakeDb();
+              db.Save(new ProductRow("p1", "Klavye v3", 300m, 3));
+              var indexer = new ProductIndexer(db.Load);
+              var first = indexer.Handle(new ProductChanged("p1", 1));
+              var rest = new[] { 3L, 2L }.Select(v => indexer.Handle(new ProductChanged("p1", v))).ToList();
+              var doc = indexer.Get("p1");
+              return first && rest.All(r => !r) && doc is { Name: "Klavye v3", Version: 3 } && indexer.Writes == 1;
+          })()
+      - name: Yinelenen olay ikinci kez yazılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new FakeDb();
+              db.Save(new ProductRow("p1", "Fare", 349.90m, 1));
+              var indexer = new ProductIndexer(db.Load);
+              var results = Enumerable.Range(0, 3).Select(_ => indexer.Handle(new ProductChanged("p1", 1))).ToList();
+              return results.SequenceEqual(new[] { true, false, false }) && indexer.Writes == 1 && indexer.Count == 1;
+          })()
+      - name: Silinen ürün mezar taşıyla korunuyor, geç olay onu geri getirmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new FakeDb();
+              db.Save(new ProductRow("p1", "Kulaklık", 899m, 1));
+              var indexer = new ProductIndexer(db.Load);
+              indexer.Handle(new ProductChanged("p1", 1));
+              db.Delete("p1");
+              var deleted = indexer.Handle(new ProductChanged("p1", 2));
+              var late = indexer.Handle(new ProductChanged("p1", 1));
+              return deleted && !late && indexer.Get("p1") is null && indexer.Count == 0 && indexer.Writes == 2;
+          })()
+      - name: Silinip yeniden oluşturulan ürün daha büyük sürümle geri geliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new FakeDb();
+              var indexer = new ProductIndexer(db.Load);
+              db.Save(new ProductRow("p1", "Eski", 10m, 1));
+              indexer.Handle(new ProductChanged("p1", 1));
+              db.Delete("p1");
+              indexer.Handle(new ProductChanged("p1", 2));
+              db.Save(new ProductRow("p1", "Yeni", 20m, 3));
+              var created = indexer.Handle(new ProductChanged("p1", 3));
+              var lateDelete = indexer.Handle(new ProductChanged("p1", 2));
+              return !lateDelete && created && indexer.Get("p1") is { Name: "Yeni", Price: 20m, Version: 3 };
+          })()
+      - name: Karışık sırayla gelen yüzlerce olaydan sonra indeks kaynağa eşit
+        test: |
+          new Func<bool>(() =>
+          {
+              var random = new Random(7);
+              var db = new FakeDb();
+              var indexer = new ProductIndexer(db.Load);
+              var events = new List<ProductChanged>();
+              for (var i = 0; i < 100; i++)
+              {
+                  var id = $"p{i}";
+                  var updates = 1 + random.Next(4);
+                  for (var v = 1; v <= updates; v++)
+                  {
+                      db.Save(new ProductRow(id, $"Ürün {i} s{v}", i + v, v));
+                      events.Add(new ProductChanged(id, v));
+                  }
+
+                  if (i % 5 == 0)
+                  {
+                      db.Delete(id);
+                      events.Add(new ProductChanged(id, updates + 1));
+                  }
+              }
+
+              var shuffled = events.Concat(events.Take(50)).OrderBy(_ => random.Next()).ToList();
+              foreach (var evt in shuffled) indexer.Handle(evt);
+
+              return indexer.Count == db.All.Count
+                  && db.All.All(row => indexer.Get(row.Id) is { } doc && doc.Name == row.Name && doc.Version == row.Version)
+                  && Enumerable.Range(0, 100).Where(i => i % 5 == 0).All(i => indexer.Get($"p{i}") is null);
+          })()
+      - name: Çıktı Mekanik klavye False 2
+        output: 'Mekanik klavye False 2'
+    hints:
+      - 'İndeksi `Dictionary<string, IndexedDoc>` olarak tut ve silinen ürünü sözlükten çıkarma: `Deleted = true` olan bir kayıt (mezar taşı) bırak. Aday belgeyi hazırla: satır varsa satırın sürümüyle, yoksa olayın sürümüyle mezar taşı.'
+      - 'Yazmadan önce `current.Version >= candidate.Version` ise dur. `Get` ve `Count` mezar taşlarını görmezden gelmeli. Elasticsearch''te bu karşılaştırmayı `version_type: external` yapar; silinen belgelerin sürümü de bir süre (`index.gc_deletes`, varsayılan 60 saniye) saklanır.'
+
+  - section: MongoDB
+    type: choice
+    title: Bütün yazmalar tek shard'da
+    question: |
+      `events` koleksiyonu `{ createdAt: 1 }` shard key'iyle 6 shard'a bölündü. Birkaç gün sonra bütün yeni yazmaların tek bir shard'a gittiği, onun CPU'sunun %100'de olduğu ve diğer beşinin neredeyse boş durduğu görülüyor. Sorgular çoğunlukla "bir cihazın son olayları" biçiminde. Sebep ve doğru düzeltme hangisi?
+    options:
+      - Shard sayısını 12'ye çıkarmak yükü kendiliğinden dağıtır.
+      - '`createdAt` monoton artar: her yeni belge anahtar aralığının en sonuna, yani hep aynı chunk''a ve aynı shard''a düşer. Shard key yazmaları dağıtmalı ve sık sorguyu tek shard''a yönlendirmeli: `{ deviceId: 1, createdAt: 1 }` bileşik anahtarı bunu yapar; sorgu deseni gerektirmiyorsa hashed bir anahtar (`{ deviceId: "hashed" }`) da yazmaları eşit dağıtır.'
+      - Shard key'i `_id` (ObjectId) yapmak; ObjectId rastgeledir.
+      - 'Yazma onayını `writeConcern: 1`''e düşürmek.'
+    answer: 2
+    why: |
+      Aralık tabanlı bölmede monoton artan bir anahtar, yazmaları her zaman en sondaki aralığa yığar; shard eklemek bu sıcak noktayı değiştirmez. ObjectId de zaman damgasıyla başladığı için monoton artar ve aynı sorunu yaşatır. İyi bir shard key yüksek kardinaliteli olmalı, yazmaları yaymalı ve en sık sorguyu tek shard'da tutmalıdır; cihaz kimliği ile zamanın birleşimi bu üçünü birlikte sağlar. Yazma onayını düşürmek dağılımı değil, dayanıklılığı değiştirir.
+
+  - section: Elasticsearch
+    type: choice
+    title: Sayfa 600 açılmıyor
+    question: |
+      Ürün listesi `from` ve `size` ile sayfalanıyor. Bir kullanıcı (aslında bir tarayıcı botu) sayfa 600'e (`from: 12000, size: 20`) gittiğinde `Result window is too large` hatası alınıyor. Ekip `index.max_result_window` değerini 1 000 000'a çıkarmak istiyor. Doğru yaklaşım hangisi?
+    options:
+      - Sınırı 1 000 000'a çıkarmak; donanım yeterli.
+      - '`from + size` her shard''ın o kadar sonucu toplayıp koordinatöre göndermesi demektir; maliyet derinlikle büyür, sınır bu yüzden vardır. Arayüzde sayfa sayısını makul bir değerle sınırla; derin ve ardışık gezinme için `search_after` kullan: sıralamaya benzersiz bir eşitlik bozucu (ör. `id`) ekle, son sonucun sıralama değerlerini bir sonraki isteğe ver ve tutarlı görüntü için bir point in time (PIT) aç. Toplu dışa aktarma da aynı yolla yapılır.'
+      - Her istekte bütün sonuçları çekip sayfalamayı uygulamada yapmak.
+      - '`size` değerini 10 000''e çıkarıp tek seferde göndermek.'
+    answer: 2
+    why: |
+      Derin `from` sayfalamasında her shard `from + size` kadar sonucu sıralayıp göndermek zorundadır; koordinatör de hepsini birleştirir. 12 000. sonuca gitmek için shard başına 12 020 belge işlenir. `search_after` ise her sayfada yalnızca "bu sıralama değerinden sonrasını" ister, derinlikten bağımsız olarak ucuzdur. SQL'deki OFFSET ile anahtar tabanlı (keyset) sayfalama arasındaki farkın aynısıdır. Sınırı büyütmek bellek ve CPU tüketimini, dolayısıyla bir botun kümeyi yorma olasılığını artırır.
+
+  - section: Elasticsearch
+    type: choice
+    title: Çalışan indekste analyzer değiştirmek
+    question: |
+      `products` indeksindeki `name` alanı `standard` analyzer ile eşlenmiş; "klavyesi" araması "klavye" ürünlerini bulmuyor. `name` alanını `turkish` analyzer'a geçirmek ve bunu kesintisiz yapmak istiyorsun. Uygulama doğrudan `products` adını kullanıyor. Doğru yol hangisi?
+    options:
+      - '`PUT /products/_mapping` ile `name` alanının analyzer''ını değiştirmek; eski belgeler kendiliğinden yeniden analiz edilir.'
+      - İndeksi silip yeni mapping'le yeniden oluşturmak ve veriyi baştan yüklemek.
+      - 'Var olan bir alanın analyzer''ı değiştirilemez; indekslenmiş terimler eski analyzer''la üretilmiştir. Yeni mapping''le `products_v2` oluştur, veriyi `_reindex` (ya da kaynaktan toplu yükleme) ile doldur, bu sırada gelen değişiklikleri iki indekse de uygula ya da kaynaktan yeniden oynat, sonra `products` alias''ını tek bir atomik `_aliases` çağrısıyla `products_v2`''ye çevir. Bundan sonra uygulama hep alias''ı kullanır; geri dönmek gerekirse alias eski indekse çevrilir.'
+      - 'Arama sorgusuna `fuzziness: AUTO` eklemek.'
+    answer: 3
+    why: |
+      Ters indeks yazma anında analyzer'ın ürettiği terimlerle kurulur; analyzer'ı değiştirmek eski terimleri değiştirmez, bu yüzden mapping'de var olan bir alanın analiz ayarları güncellenemez. İndeksi silip yeniden kurmak yükleme bitene kadar aramayı kapatır. Alias, uygulamayı fiziksel indeks adından ayırır; yeni indeks hazır olunca geçiş tek ve atomik bir işlemdir ve geri almak da aynı kolaylıktadır. `fuzziness` yazım hatalarını tolere eder, kök bulmanın yerini tutmaz.

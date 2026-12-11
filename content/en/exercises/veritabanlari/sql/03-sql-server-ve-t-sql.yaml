@@ -1,0 +1,96 @@
+exercises:
+  - title: A range instead of YEAR(CreatedAt)
+    instructions: |
+      The yearly report reads 2026 orders from the `orders_2026` view. The view is written with the PostgreSQL
+      equivalent of SQL Server's `WHERE YEAR(CreatedAt) = 2026`, and although there is an index on `created_at`,
+      the plan is a `Seq Scan`: because the column is wrapped in a function, the index can't be searched (the
+      condition isn't SARGable).
+
+      Rewrite the view (`CREATE OR REPLACE VIEW`) with a condition that returns **the same rows** and can use the
+      `created_at` index. Orders right at the year boundary must land on the correct side too: `created_at` also
+      stores fractions of a second.
+    checks:
+      - The view returns all 2026 orders, including those at the boundaries
+      - The plan uses the created_at index
+    hints:
+      - '"The year 2026" is a time range: the start is included, the end excluded. The column must stay bare in the condition, with the computation on the constant side: `created_at >= ... AND created_at < ...`.'
+      - '`BETWEEN ''2026-01-01'' AND ''2026-12-31''` misses orders after 00:00 on 31 December; a cast like `created_at::date` wraps the column in a function again. In T-SQL the same condition is `CreatedAt >= ''2026-01-01'' AND CreatedAt < ''2027-01-01''`.'
+
+  - title: A covering index without key lookups
+    instructions: |
+      The customer page shows the last 20 orders with this query:
+
+      ```sql
+      SELECT created_at, total, status FROM orders
+      WHERE customer_id = 42
+      ORDER BY created_at DESC
+      LIMIT 20;
+      ```
+
+      The starting index handles the ordering, but for `total` and `status` the table is visited for every row:
+      in PostgreSQL the plan is an `Index Scan`; in SQL Server the equivalent is a **Key Lookup**. The `orders`
+      table is wide (the `note` column) and the query runs very often.
+
+      Make the query answerable **from the index alone**, without visiting the table rows at all (plan:
+      `Index Only Scan`). Columns that don't take part in the ordering mustn't enlarge the index key.
+    checks:
+      - The query is answered from the index alone, without sorting
+      - total and status aren't in the key; they sit in the leaf via INCLUDE
+    hints:
+      - 'For a query to be "covered" by an index, every column it selects, filters and sorts on must be in the index. Columns needed for searching and ordering go in the key; those only read go in `INCLUDE`.'
+      - '`CREATE INDEX ... ON orders (customer_id, created_at DESC) INCLUDE (total, status);` In SQL Server the same is `CREATE NONCLUSTERED INDEX ... INCLUDE (Total, Status)`. You can drop the old index first (`DROP INDEX`) or give the new one a different name.'
+
+  - title: Retry the deadlock victim
+    instructions: |
+      In a deadlock, SQL Server rolls back one victim's transaction and returns error number 1205. The application should treat this error as **retryable** and run **the whole unit of work** (the entire transaction) again from the start; repeating the step that failed isn't enough, because the whole transaction was rolled back. Write `SqlRetry`. Errors arrive as the provided `SqlError` exception (`Number`; in reality `SqlException.Number`).
+
+      - `IsTransient(number)`: `true` only for transient errors: `1205` (deadlock), `-2` (timeout), `40501` and `40613` (Azure SQL busy or temporarily unavailable). Errors like `2627` (unique key violation) or `547` (foreign key) aren't fixed by retrying.
+      - `DelayFor(attempt, policy, jitter)`: the wait after failed attempt number `attempt`. It grows exponentially and is capped: `min(BaseDelay × 2^(attempt − 1), MaxDelay)`, then randomness is added: `0.5 + jitter / 2` times that value (`jitter` between 0 and 1). Randomness keeps clients that failed at the same moment from retrying at the same moment.
+      - `Execute(unitOfWork, policy, sleep, jitter)`:
+        - Runs `unitOfWork` and returns its result.
+        - On a transient `SqlError` it calls `sleep(DelayFor(...))` (reading `jitter()` once per wait) and tries again; the total number of attempts doesn't exceed `MaxAttempts`.
+        - A non-transient error, an exception of another type, or the error from the last attempt is thrown **as is** (the same exception object).
+        - If `MaxAttempts` is less than 1, `ArgumentOutOfRangeException`.
+    checks:
+      - On a deadlock the whole unit of work is retried after waiting
+      - A non-transient error is thrown immediately and as is
+      - When attempts run out, the last error is thrown
+      - The wait grows exponentially, is capped and randomised
+      - Jitter is read again for every wait, and an invalid policy is rejected
+      - Output is ok 3 100,200
+    hints:
+      - 'Keep the transient error numbers in a `HashSet<int>`. For the wait, first compute `BaseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1)`, cap it with `MaxDelay`, and finally multiply by `0.5 + jitter / 2`.'
+      - 'In the loop use `catch (SqlError error) when (IsTransient(error.Number) && attempt < policy.MaxAttempts)`: an exception the filter rejects is never caught, so it propagates unchanged and you don''t need to write `throw`. In EF Core, `EnableRetryOnFailure` does the same job; if you open the transaction yourself, wrap the whole block with `CreateExecutionStrategy().ExecuteAsync(...)`.'
+
+  - title: VARCHAR column, NVARCHAR parameter
+    question: |
+      The `dbo.Customers.TaxNumber` column is `VARCHAR(20)` and has a nonclustered index. With Dapper, the query `WHERE TaxNumber = @taxNumber` is sent with a C# `string` parameter, and on the 8-million-row table every call takes hundreds of milliseconds. The execution plan shows an `Index Scan` and a `CONVERT_IMPLICIT` warning. What is the cause and the right fix?
+    options:
+      - The index is corrupt; it should be rebuilt (`ALTER INDEX ... REBUILD`).
+      - 'Dapper sends `string` as `NVARCHAR` by default. Because of data type precedence, SQL Server converts the `VARCHAR` column to `NVARCHAR` on every row; since the column is wrapped in a conversion, the index can''t be searched. The parameter type must match the column: in Dapper `new DbString { Value = taxNumber, IsAnsi = true, Length = 20 }`, in EF Core mapping the column as `varchar(20)` (`IsUnicode(false)`); or columns that may contain Turkish characters are defined as `NVARCHAR` from the start.'
+      - Add `WITH (NOLOCK)` to the query.
+      - 'Add `OPTION (RECOMPILE)`.'
+    why: |
+      When the two sides of a comparison have different types, SQL Server converts the lower-precedence type to the higher one; `NVARCHAR` takes precedence over `VARCHAR`. When the converted side is the indexed column, every row is converted and scanned; it's the same SARGability problem as `YEAR(CreatedAt)`, only coming from an invisible conversion in the code. That's why matching parameter types to columns matters in ORMs and micro-ORMs. `NOLOCK` reads inconsistent data; `RECOMPILE` recompiles the plan, but as long as the conversion is there, no seek is possible.
+
+  - title: The nightly cleanup locks the whole table
+    question: |
+      Every night `DELETE FROM dbo.AuditLog WHERE CreatedAt < @cutoff` deletes about 3 million rows. While this job runs, all of the application's `INSERT`s into `AuditLog` wait for minutes and time out. What is the cause and the right fix?
+    options:
+      - 'Add `WITH (NOLOCK)` to the `DELETE`.'
+      - 'The single huge transaction gathers thousands of row locks, and SQL Server escalates them to a single table lock (lock escalation); the table stays locked until the delete finishes. The delete should be split into small chunks: with `CreatedAt` indexed, `DELETE TOP (4000) ... WHERE CreatedAt < @cutoff` in a loop, each chunk in its own short transaction. For very large tables, partitioning by date and dropping the old partition in one go is cheaper still.'
+      - Turning on `READ_COMMITTED_SNAPSHOT` for the database solves the problem.
+      - Move the delete to daytime hours.
+    why: |
+      Lock escalation is done to reduce the memory cost of thousands of row locks, but it also stops writes. Small chunks stay below the threshold, each chunk commits quickly, and the application's writes can get in between; the transaction log also doesn't balloon in one go. RCSI keeps readers from waiting for writers; it doesn't stop writers from waiting for each other. `NOLOCK` only makes sense for reads and doesn't change the locks the delete takes.
+
+  - title: 300 thousand rows mistaken for one
+    question: |
+      A reporting procedure fills a table variable (`@Candidates`) with an intermediate result; on most days that's about 300,000 rows. `@Candidates` is then joined with the large `Orders` table, and the query takes minutes. In the execution plan the estimated row count for `@Candidates` is 1 while the actual is 300,000, and the join is `Nested Loops`. What is the most appropriate fix?
+    options:
+      - Turn the table variable into a CTE; a CTE stores the intermediate result and keeps statistics.
+      - 'Add `WITH (NOLOCK)` to `Orders`.'
+      - 'Write the intermediate result into a `#Candidates` temporary table (adding an index on the join column if needed). Temporary tables have statistics; the optimizer sees the real row count and picks a suitable join for a large set, such as `Hash Match`. Table variables are for small sets.'
+      - Add `OPTION (FAST 1)` to the query.
+    why: |
+      Table variables have no statistics; in older versions the optimizer always counts them as 1 row (deferred compilation in SQL Server 2019 sees the count on the first run but not the distribution). Nested loops, the best plan for 1 row, turn into a disaster with 300,000 rows. A temporary table carries statistics and indexes. A CTE doesn't store its result; it's part of the query. `FAST 1` pushes the optimizer towards a plan that returns the first row quickly, which here means an even worse plan.
