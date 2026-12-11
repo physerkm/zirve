@@ -1,0 +1,52 @@
+exercises:
+  - title: A hybrid feed service
+    instructions: |
+      Build the hybrid model: ordinary accounts fan out on write, celebrity accounts are merged on read. Post IDs grow with time like Snowflake IDs; a larger ID means newer. `FeedService(celebrityThreshold, feedLimit)`:
+
+      - `Follow(follower, followee)`, `Unfollow(follower, followee)`.
+      - An account with `celebrityThreshold` or more followers is a **celebrity**.
+      - `Publish(post)`:
+        - Stores the post; publishing the same ID a second time throws `ArgumentException`.
+        - If the author isn't a celebrity, adds the ID to the front of **every follower's** feed list (each insert increases `FanOutWrites` by 1) and keeps the list to the newest `feedLimit` IDs.
+        - If the author is a celebrity, there is no fan-out.
+      - `Delete(postId)`: deletes the post (doesn't touch the feed lists).
+      - `GetFeed(userId, before, limit)`: the newest `limit` posts with IDs smaller than `before` (if given), from newest to oldest. Candidates come from three sources:
+        - the user's feed list;
+        - the posts of the **celebrity** accounts the user follows;
+        - the user's **own** posts (even though fan-out is asynchronous, users should see their own post right away).
+
+        Deleted posts and posts by authors who are no longer followed are filtered **at read time**; a post that comes from two sources is shown once. For the next page, the ID of the last post is passed as `before` (cursor pagination).
+
+      (Expected output: `2,1 2` means the feed shows posts 2 and 1 and there were 2 fan-out writes.)
+    checks:
+      - Ordinary accounts fan out on write
+      - A celebrity account isn't fanned out but appears in the feed
+      - Cursor pagination merges both sources without duplicates
+      - The feed list is bounded by feedLimit
+      - Deletes and unfollows are filtered on read, and own posts appear
+      - Output is 2,1 2
+    hints:
+      - 'Keep a two-way follow map (follower → followees, followee → followers); celebrity status comes from the follower count. For the feed list use `LinkedList<long>`: insert with `AddFirst`, and `RemoveLast` when over the limit.'
+      - 'On read, gather candidate IDs from the three sources, taking at most `limit` visible ones from each. Then `Distinct`, sort by ID descending and take `limit`. Visible means: ID below the cursor, post not deleted, author is the user or still followed.'
+
+  - title: The feed cache cluster is gone
+    question: |
+      An operational mistake wiped the whole Redis cluster that holds the feed lists. The post store and the follow graph are intact. What should be done?
+    options:
+      - The feeds can't be recovered; users get an empty feed that fills up over time with new posts.
+      - The fan-out workers are rerun in one go to fan out all posts from scratch; the service is shut down until that finishes.
+      - 'The feed cache is derived data: for a user with no list in the cache, the read falls back to merging on read (the recent posts of followed accounts) and writes the result to the cache. Lists are rebuilt gradually as users arrive; the rebuild job is rate-limited so the post store doesn''t collapse under a sudden load.'
+      - Turning on Redis persistence brings the data back.
+    why: |
+      Feed lists are not the source of truth; they can always be recomputed from posts and the follow graph. So the loss isn't a disaster but a performance event: the system falls back to merging on read (slower but correct) and refills the cache lazily. Trying to rebuild everyone's feed at once floods the post store exactly when it's needed most (a cold cache and a thundering herd). Rebuilding gradually, on demand and at a limited rate protects both correctness and availability.
+
+  - title: Fanning out to people who never log in
+    question: |
+      60% of users haven't logged in during the last 30 days, but fan-out on write still updates their feed lists too. Most fan-out writes are never read. What is the best fix?
+    options:
+      - Drop fan-out on write entirely and switch everyone to merging on read.
+      - 'Fan out only to active users: the lists of followers who haven''t logged in for 30 days aren''t updated (and are evicted from the cache). When these users come back, their feed is built once on read and written to the cache; later posts are fanned out again.'
+      - Delete the inactive users' accounts.
+      - Shorten the feed lists from 800 to 100.
+    why: |
+      Precomputation is worth it only if someone will read the result. Fanning out to inactive users wastes write capacity and memory. This is part of the hybrid model: the expensive edges (celebrity authors, inactive readers) are kept out of fan-out on write and handled on read. A returning user sees a slightly slower feed on the first open; that's an acceptable price for the big drop in fan-out cost. Shortening the list doesn't change the number of writes.

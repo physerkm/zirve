@@ -1,0 +1,45 @@
+exercises:
+  - title: A multi-rule token bucket with costs
+    instructions: |
+      An API key is subject to several rules at once: "10 per second **and** 300 per minute". Expensive requests also spend more tokens. Write `MultiRuleLimiter`. The clock is read through `TimeProvider`.
+
+      - Each `(key, rule)` pair has its own token bucket. A bucket starts **full** (`Capacity` tokens) and refills at `RefillPerSecond` tokens per second, never exceeding `Capacity`. Refilling is computed **lazily**: no timer, each request looks at the time elapsed.
+      - `TryAcquire(key, cost = 1)`:
+        - `cost` must be at least 1 and must not exceed any rule's capacity (it could never be met); otherwise `ArgumentOutOfRangeException`.
+        - **All or nothing:** if every bucket has at least `cost` tokens, they are all charged and the request is allowed. If even one falls short, **no bucket is charged** and the request is rejected.
+        - The result is `Decision(Allowed, RetryAfter, Remaining)`:
+          - `RetryAfter`: zero if allowed. If rejected, `(cost − tokens) / RefillPerSecond` seconds for each bucket that falls short, and the largest of these. This value is rounded into the `Retry-After` header.
+          - `Remaining`: the integer part of the smallest token count across the buckets after the operation (`RateLimit-Remaining`).
+      - Different keys don't affect each other; the limiter may be called from several threads.
+    checks:
+      - A burst up to capacity is allowed, then a wait time is reported
+      - Tokens refill lazily over time and don't exceed capacity
+      - All rules apply, and the wait comes from the slowest rule
+      - A rejected request isn't charged to any bucket
+      - An invalid cost is rejected
+      - Output is True True True False 1
+    hints:
+      - 'Per key, keep an array of buckets in rule order (`tokens`, `last update`). On each request, first refill every bucket with `Math.Min(capacity, tokens + elapsed_seconds × rate)`, then see which ones fall short.'
+      - 'First only **check**: compute the wait for each bucket that falls short and keep the largest. Only if the wait is zero, subtract `cost` from every bucket. Put the whole body inside one `lock`; in the distributed version a Redis Lua script does the same thing atomically.'
+
+  - title: Twenty servers, twenty times the limit
+    question: |
+      The rule "100 requests per minute per API key" is enforced with an in-memory counter on each gateway server. There are 20 servers behind the load balancer. One customer sends ~1,800 requests per minute and gets almost no `429`s. What is the cause and the right fix?
+    options:
+      - The in-memory counters leak; the servers should be restarted often.
+      - 'Because requests are spread over 20 servers, each server only sees its own share; the effective limit is `100 × 20`. The counter must live in a shared place (Redis) and "read–check–write" must be atomic (`INCR` or a Lua script). If latency matters, each server spends a small share locally and syncs with Redis in batches; this means accepting a small overshoot.'
+      - Turning on sticky sessions at the load balancer is the definitive fix.
+      - Lowering the limit to 5 per server is always right.
+    why: |
+      The core problem of distributed limiting is that the state isn't gathered in one place. Dividing the limit by the number of servers works when load is spread evenly, but it becomes wrong as the number of servers changes (autoscaling) and gives unfair results under uneven spread. Sticky sessions tie one key's requests to one server, but the counter is lost when the server changes and a hot customer wears out a single server. A shared counter and an atomic operation give the right result; a local pre-counter is a deliberate trade-off between latency and accuracy.
+
+  - title: Ten exports a month
+    question: |
+      The product wants two limits: (1) 300 requests per minute per IP, (2) on the free plan, **10 report exports a month**; an export counts only if the report is actually produced, and the allowance is given back on failure. Where are these limits best enforced?
+    options:
+      - Both in the client app; no load reaches the server.
+      - Both at the API gateway; configuration in one place is always better.
+      - 'The IP limit at the gateway (coarse, no business rule, applied to every request). The export quota inside the report service, with a durable record: which plan''s quota applies, whether the job finished successfully and giving the allowance back are business logic and need the service''s data.'
+      - Both at the CDN/WAF layer.
+    why: |
+      Coarse limits (IP, API key, per endpoint) are independent of business logic and should be enforced centrally at the gateway; malicious traffic never reaches the services. A monthly quota, however, is a **business rule**: it is managed by the service that knows the plan, the job's outcome and refunds, with a durable, transactional counter. The gateway can't know whether the job succeeded. Client-side limiting is unreliable; a CDN/WAF is for volumetric attacks and knows nothing about plan-based quotas.

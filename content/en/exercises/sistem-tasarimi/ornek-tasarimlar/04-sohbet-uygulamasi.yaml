@@ -1,0 +1,49 @@
+exercises:
+  - title: Sequence numbers, idempotent sends and client sync
+    instructions: |
+      Build the chat delivery model at both ends: **at-least-once delivery + deduplication on the client**.
+
+      **Server: `MessageLog`**
+      - `Send(chatId, clientMsgId, from, text)`: gives the message a per-chat **sequence number** (`Seq`) that starts at 1 and increases, stores it and returns it. When the network drops, the client may resend the same message: if the same `(chatId, clientMsgId)` arrives a second time, no new number is given and the **first stored** message is returned.
+      - `Since(chatId, afterSeq, limit)`: at most `limit` messages of that chat with numbers greater than `afterSeq`, in ascending order.
+      - May be called from several threads; numbers must have no gaps or repeats.
+
+      **Client: `ChatSync(lastSeq)`** (one chat on one device)
+      - `AckUpTo`: the largest number received without gaps (initially `lastSeq`). It is sent to the server as the `ack`, and as "give me everything after this" when reconnecting.
+      - `Receive(message)`: returns, in order, the messages that **can now be shown** on screen.
+        - If it is the next number (`AckUpTo + 1`), it and the consecutive messages waiting behind it in the buffer are returned.
+        - If it is a later number, it waits in the buffer and an empty list is returned.
+        - A number less than or equal to `AckUpTo`, or one already in the buffer, is a **duplicate**: it is ignored and an empty list is returned.
+      - `Gaps()`: the missing ranges between `AckUpTo` and the largest number in the buffer, as `(From, To)` in ascending order. The client asks the server for these ranges.
+    checks:
+      - The server numbers per chat and deduplicates resends
+      - Since respects the limit and the starting point
+      - The client shows messages in order and drops duplicates
+      - Out-of-order messages are buffered and gaps are reported
+      - Concurrent sends and syncing after a reconnect
+      - Output is 1,2 2
+    hints:
+      - 'On the server, keep a list per chat (index = `Seq − 1`) and a `(chatId, clientMsgId) → message` dictionary; update both under the same `lock`. On a resend, return the message from the dictionary as is.'
+      - 'On the client, keep pending messages in a `SortedDictionary<long, ChatMessage>`. After adding the new message, as long as `pending.Remove(AckUpTo + 1, out var next)` succeeds, add the message to the list and increase `AckUpTo`. For gaps, start the expected number at `AckUpTo + 1` and walk the buffer''s keys in order.'
+
+  - title: The "bucket" in the partition key
+    question: |
+      The message table's primary key was designed as `PRIMARY KEY ((chat_id), seq)`. A year later, reads and repair operations became very slow for some very busy group chats, and one node's disk is much fuller than the others. What is the cause and the fix?
+    options:
+      - Cassandra isn't suitable for this scale; move to a relational database.
+      - Add a secondary index on the `seq` column.
+      - 'A chat''s entire history grows without bound in a single partition; giant partitions load a single set of nodes and slow down operations such as compaction and repair. A time or sequence range (`bucket`: e.g. a month, or every 10,000 messages) is added to the partition key: `PRIMARY KEY ((chat_id, bucket), seq)`. "The last 50 messages" are still read from one partition; older messages are paged from earlier partitions.'
+      - Limit the number of messages per chat and delete the old ones.
+    why: |
+      In wide-column stores the partition is the unit of distribution and of many internal operations. A partition that grows without bound is both a hot spot and a strain on memory and disk during compaction, repair and reads. Adding a range to the partition key keeps partitions bounded without breaking the access pattern: the most frequently read recent messages are in the newest partition. Discord's message store uses the same approach with `(channel_id, bucket)`. A secondary index doesn't change partition size; deleting messages breaks a product requirement.
+
+  - title: Broadcasting presence to everyone
+    question: |
+      Each user has 400 contacts on average, some have 20,000. In the design, every connect and disconnect event is pushed immediately to **all** of the user's contacts. Because of users whose connection drops often on the metro, presence traffic has overtaken message traffic. Which changes are right?
+    options:
+      - Remove presence entirely.
+      - Lower the heartbeat interval from 30 seconds to 1 second.
+      - 'Push status changes only to the people who have the chat screen open or are looking at the list right now, and let the others pull when they open the screen; also delay the "offline" status by a few seconds and don''t publish it at all for short drops (debouncing).'
+      - Write presence to the message store and send it along with every message.
+    why: |
+      Pushing status to all contacts produces events in proportion to connections per user × contacts, and nobody sees most of them. Pushing to viewers and letting the rest pull does only as much work as there is real interest. Delayed publishing for short drops removes the "online ↔ offline" flicker and the needless events it generates. A more frequent heartbeat increases load; removing presence is a product decision, not an engineering fix.

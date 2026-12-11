@@ -1,0 +1,47 @@
+exercises:
+  - title: Range-allocated, scrambled base62 codes
+    instructions: |
+      Build the recommended design: **range-allocated counter + scrambling + base62**.
+
+      **`ShortCode`** (alphabet `0-9a-zA-Z`, i.e. `0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ`; code length 7; space `Space = 62⁷`)
+      - `Encode(value)`: requires 0 ≤ `value` < `Space` (otherwise `ArgumentOutOfRangeException`); converts to base62 and left-pads with `0` to 7 characters.
+      - `Decode(code)`: exactly 7 characters, alphabet characters only; otherwise `FormatException`.
+      - `Scramble(id) = (id × 1 580 030 173 + 982 451 653) mod Space`. Because the multiplier is coprime with `Space`, this is a bijection: consecutive IDs turn into codes that look nothing alike, yet nothing collides. The product doesn't fit in a `long`; use `UInt128` or `Math.BigMul`.
+      - `Unscramble(value)`: the inverse of `Scramble`. Compute the modular inverse of the multiplier modulo `Space` (extended Euclid) once.
+
+      **`CodeGenerator(store, blockSize)`**
+      - The shared `RangeStore` (provided) gives, on each `ReserveBlock(size)` call, the start of a consecutive ID range that doesn't overlap any other.
+      - `Next()`: takes the next ID from its own range and returns `Encode(Scramble(id))`. It goes to the `RangeStore` **only when the range runs out**.
+      - The same generator may be called from several threads.
+    checks:
+      - Base62 encoding and decoding
+      - An invalid value or code is rejected
+      - Scrambling is a reversible bijection and consecutive codes don't look alike
+      - Generators don't collide and only go to the store when a range runs out
+      - The generator is thread-safe
+      - Output is 0000010 62
+    hints:
+      - 'In `Encode`, fill a 7-element character array from right to left: at each step the character for `value % 62`, then `value /= 62`. In `Decode`, go from left to right with `value = value * 62 + digit`; throw `FormatException` on an unknown character.'
+      - 'Multiply with `(UInt128)(ulong)id * Multiplier`. For the inverse, solve `Multiplier · x ≡ 1 (mod Space)` with the extended Euclidean algorithm; `Unscramble(v) = ((v − Offset) mod Space) · x mod Space`. In the generator, update the `next` and `end` fields inside a `lock`.'
+
+  - title: Recording clicks on the redirect path
+    question: |
+      For analytics, every redirect runs `INSERT INTO clicks (...)` synchronously and then returns `302`. During a campaign the analytics database slows down and the redirects' p99 goes from 40 ms to 3 seconds. What is the right design?
+    options:
+      - Move the analytics database to a bigger machine.
+      - 'Take the click off the critical path: the redirect service drops a small event onto a queue (or a local buffer) and redirects immediately; a separate consumer processes the events in batches. If the queue is unreachable, redirects still work; losing a few clicks is acceptable.'
+      - Write the click after the redirect, in the same request, once the `302` has been sent; the user doesn't wait.
+      - Drop analytics and rely on the browser cache with `301`.
+    why: |
+      Redirecting is the service's reason to exist; tying its latency and availability to non-critical work (analytics) carries every analytics problem over to the user. A queue decouples the two systems: the producer only drops a small event, and the consumer writes at its own pace and in batches. The system must keep working while the queue is unreachable too, so dropping the event is a short-timeout operation that swallows errors. Writing on the same server after the response still ties up the thread and the connection; when the database slows down, it clogs the server.
+
+  - title: Two people want the same custom alias
+    question: |
+      The custom alias feature is written like this: if `SELECT 1 FROM links WHERE code = @alias` returns nothing, `INSERT INTO links (code, long_url) VALUES (@alias, @url)`. On a campaign day two users asked for the same alias at the same moment and both got a "success" response. What is the right fix?
+    options:
+      - Put a short wait between the SELECT and the INSERT.
+      - 'Leave the check to the database''s uniqueness constraint: `code` becomes the primary key (or `UNIQUE`), the `INSERT` is done directly, and the request that hits the uniqueness violation returns "this alias is taken" (`409 Conflict`). The SELECT beforehand only gives the user early feedback; the decision is in the constraint.'
+      - Keep aliases in Redis first and move them to the database at night.
+      - Route alias requests to a single application server and use a `lock` there.
+    why: |
+      "Check if it exists, add it if not" is two separate operations; in the window between them another request makes the same decision. A uniqueness constraint makes the check and the write atomic inside the database: only one of the two INSERTs succeeds. This keeps working when the system really grows (with a conditional write in a sharded store). A wait only makes the race rarer; routing to a single server creates a single point of failure and a bottleneck; and a nightly transfer notices the conflict only after the user has been told "success".

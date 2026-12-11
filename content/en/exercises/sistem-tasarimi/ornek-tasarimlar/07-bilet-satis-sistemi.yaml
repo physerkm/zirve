@@ -1,0 +1,48 @@
+exercises:
+  - title: Timed holds and idempotent payment
+    instructions: |
+      Build the recommended option B (holding with status + expiry) and the payment step. The clock is read through `TimeProvider`; the payment provider (`PaymentGateway`) is provided. `TicketOffice(seatIds, holdDuration, payments, time)`:
+
+      - `Reserve(userId, seatIds)`:
+        - The requested seats can't be empty, can't contain duplicates and must all be in the venue; otherwise `ArgumentException`.
+        - A seat counts as free if it is `Available`, or `Reserved` with an **expired** hold (`now ≥ reservedUntil`).
+        - **All or nothing:** if all seats are free, they are all tied to this reservation until `now + holdDuration` and a unique reservation ID is returned. If even one is taken, no seat changes and `null` is returned (409).
+      - `StateOf(seatId)`: an expired hold shows as `Available`.
+      - `Checkout(reservationId, idempotencyKey)`:
+        - An unknown reservation → `NotFound`.
+        - If it was completed before, the **same result** (the same ticket IDs) is returned; payment isn't taken again.
+        - If it has expired → `Expired` (410), no payment is taken.
+        - Otherwise `payments.Charge(idempotencyKey)` is called, the seats become `Sold`, a ticket with the ID `bilet-{seat}` ("ticket-{seat}") is produced for each seat, and `Success` is returned.
+      - May be called from several threads: of 100 people requesting the same seat at the same moment, only one may win.
+    checks:
+      - A hold is all or nothing
+      - An expired hold is freed and can't be paid
+      - Payment is idempotent and a sold seat can't be held again
+      - Invalid requests
+      - Of 100 people requesting the same seat at once, one wins
+      - Output is 409 Success bilet-A1,bilet-A2 Available
+    hints:
+      - 'Keep state, reservation ID and `reservedUntil` per seat. Put "is it free?" in a single helper: `Available` or an expired `Reserved`. `Reserve` first checks all seats and writes only if they are all free; the whole body under one `lock` (in a database this is a single conditional `UPDATE` plus a check of the affected row count).'
+      - 'In `Checkout` the order matters: first look at completed results (repeated clicks), then the existence and expiry checks, payment last. Store the result by `reservationId` so the same reservation isn''t paid twice; also pass the idempotency key to the payment provider.'
+
+  - title: Payment taken, hold expired
+    question: |
+      A user spent 9 minutes 58 seconds on the payment screen. The payment provider returned "success" 4 seconds later; in the meantime the 10-minute hold expired and the seat was held by another user. How should the system be designed?
+    options:
+      - Take the seat from the second user and give it to the user who paid.
+      - Always issue the ticket if payment was taken; selling a seat to two people is an acceptable error.
+      - 'Two measures together: before starting the payment, the hold is extended by a small margin (narrowing the race window). If the seat was still lost, no ticket is issued and the payment is refunded automatically (a compensating action), and the user is told clearly. The uniqueness constraint on `tickets (event_id, seat_id)` prevents double selling in every case.'
+      - Raise the hold time to 1 hour.
+    why: |
+      In a distributed operation (your own database + the payment provider) you can't make both sides atomic; for rare races you design **compensation**. Extending the hold before payment makes the race very rare, and the refund correctly closes the rest. The uniqueness constraint is the last line of defence against double selling, even if everything goes wrong. Taking the seat from the second user violates their valid hold. Raising the hold to an hour locks seats for a long time, in a popular sale, for users who won't pay.
+
+  - title: An unseated festival ticket
+    question: |
+      A festival has no seats, just 50,000 general admission tickets. The stock is kept in a single row: `UPDATE inventory SET remaining = remaining - @n WHERE event_id = @e AND remaining >= @n`. When the sale opens, this row hits lock contention with tens of thousands of updates per second and latency explodes. Which approach is right?
+    options:
+      - Drop the `WHERE remaining >= @n` condition and fix the stock afterwards.
+      - 'Split the stock into sub-counters (e.g. 10 rows of 5,000 tickets each); each request takes from a random or per-user sub-counter, and an empty sub-counter is skipped. Lock contention is spread across the sub-counters; the conditional update on each sub-counter still prevents overselling. A virtual waiting room in front limits the incoming load.'
+      - Keep the stock only in Redis and remove the database entirely.
+      - Run every request at the `SERIALIZABLE` isolation level.
+    why: |
+      A single hot row, however fast the database, puts updates in a queue. Splitting the counter into pieces is the same idea as salting a hot key: contention spreads across the sub-counters, and the conditional update in each piece keeps it correct. The cost is that as the last tickets approach, some sub-counters are empty while others still have stock; the request skips the empty piece and tries another. Dropping the condition leads to overselling; `SERIALIZABLE` doesn't reduce contention, it increases it; Redis alone gives up durability and correctness guarantees.

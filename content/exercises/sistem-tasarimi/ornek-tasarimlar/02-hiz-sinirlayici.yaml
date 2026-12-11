@@ -1,0 +1,208 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 7. Derinleşme soruları
+    title: Çok kurallı, maliyetli jeton kovası
+    language: csharp
+    instructions: |
+      Bir API anahtarı aynı anda birden çok kurala tabi: "saniyede 10 **ve** dakikada 300". Ayrıca pahalı istekler daha çok jeton harcar. `MultiRuleLimiter`'ı yaz. Saat `TimeProvider` ile okunur.
+
+      - Her `(anahtar, kural)` çifti için ayrı bir jeton kovası vardır. Kova **dolu** başlar (`Capacity` jeton) ve saniyede `RefillPerSecond` jetonla dolar, `Capacity`'yi aşmaz. Doldurma **tembel** hesaplanır: zamanlayıcı yok, her istekte geçen süreye bakılır.
+      - `TryAcquire(key, cost = 1)`:
+        - `cost` en az 1 olmalı ve hiçbir kuralın kapasitesini aşmamalı (asla karşılanamaz); değilse `ArgumentOutOfRangeException`.
+        - **Ya hep ya hiç:** bütün kovalarda en az `cost` jeton varsa hepsinden düşülür ve izin verilir. Biri bile yetmiyorsa **hiçbir kovadan düşülmez** ve istek reddedilir.
+        - Sonuç `Decision(Allowed, RetryAfter, Remaining)`:
+          - `RetryAfter`: izin verildiyse sıfır. Reddedildiyse, eksik olan her kova için `(cost − jeton) / RefillPerSecond` saniye; bunların en büyüğü. Bu değer `Retry-After` başlığına yuvarlanarak yazılır.
+          - `Remaining`: işlemden sonra kovalardaki jetonların en küçüğünün tam kısmı (`RateLimit-Remaining`).
+      - Farklı anahtarlar birbirini etkilemez; sınırlayıcı birden çok iş parçacığından çağrılabilir.
+    starter: |
+      var limiter = new MultiRuleLimiter([new Rule("saniye", 3, 1)], TimeProvider.System);
+      var decisions = Enumerable.Range(0, 4).Select(_ => limiter.TryAcquire("api-key-1")).ToList();
+      Console.WriteLine($"{string.Join(" ", decisions.Select(d => d.Allowed))} {Math.Ceiling(decisions[^1].RetryAfter.TotalSeconds)}");
+
+      public sealed record Rule(string Name, int Capacity, double RefillPerSecond);
+      public sealed record Decision(bool Allowed, TimeSpan RetryAfter, int Remaining);
+
+      public sealed class MultiRuleLimiter(IReadOnlyList<Rule> rules, TimeProvider time)
+      {
+          private readonly Dictionary<string, int> counts = [];
+
+          public Decision TryAcquire(string key, int cost = 1)
+          {
+              var used = counts.GetValueOrDefault(key) + cost;
+              counts[key] = used;
+              var limit = rules.Min(r => r.Capacity);
+              return new Decision(used <= limit, TimeSpan.Zero, Math.Max(0, limit - used));
+          }
+      }
+    solution: |
+      var limiter = new MultiRuleLimiter([new Rule("saniye", 3, 1)], TimeProvider.System);
+      var decisions = Enumerable.Range(0, 4).Select(_ => limiter.TryAcquire("api-key-1")).ToList();
+      Console.WriteLine($"{string.Join(" ", decisions.Select(d => d.Allowed))} {Math.Ceiling(decisions[^1].RetryAfter.TotalSeconds)}");
+
+      public sealed record Rule(string Name, int Capacity, double RefillPerSecond);
+      public sealed record Decision(bool Allowed, TimeSpan RetryAfter, int Remaining);
+
+      public sealed class MultiRuleLimiter(IReadOnlyList<Rule> rules, TimeProvider time)
+      {
+          private sealed class Bucket(double tokens, DateTimeOffset updatedAt)
+          {
+              public double Tokens { get; set; } = tokens;
+              public DateTimeOffset UpdatedAt { get; set; } = updatedAt;
+          }
+
+          private readonly Dictionary<string, Bucket[]> buckets = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public Decision TryAcquire(string key, int cost = 1)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(cost, 1);
+              ArgumentOutOfRangeException.ThrowIfGreaterThan(cost, rules.Min(r => r.Capacity));
+
+              lock (gate)
+              {
+                  var now = time.GetUtcNow();
+                  if (!buckets.TryGetValue(key, out var state))
+                  {
+                      state = rules.Select(r => new Bucket(r.Capacity, now)).ToArray();
+                      buckets[key] = state;
+                  }
+
+                  // Tembel doldurma: geçen süre kadar jeton ekle.
+                  for (var i = 0; i < rules.Count; i++)
+                  {
+                      var elapsed = (now - state[i].UpdatedAt).TotalSeconds;
+                      state[i].Tokens = Math.Min(rules[i].Capacity, state[i].Tokens + elapsed * rules[i].RefillPerSecond);
+                      state[i].UpdatedAt = now;
+                  }
+
+                  var retryAfter = TimeSpan.Zero;
+                  for (var i = 0; i < rules.Count; i++)
+                  {
+                      if (state[i].Tokens < cost)
+                      {
+                          var wait = TimeSpan.FromSeconds((cost - state[i].Tokens) / rules[i].RefillPerSecond);
+                          if (wait > retryAfter) retryAfter = wait;
+                      }
+                  }
+
+                  var allowed = retryAfter == TimeSpan.Zero;
+                  if (allowed)
+                  {
+                      foreach (var bucket in state) bucket.Tokens -= cost;   // ya hep ya hiç
+                  }
+
+                  return new Decision(allowed, retryAfter, (int)Math.Floor(state.Min(b => b.Tokens)));
+              }
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Seconds
+      {
+          public static bool About(TimeSpan actual, double expected) => Math.Abs(actual.TotalSeconds - expected) < 0.01;
+      }
+    checks:
+      - name: Ani yüke kapasite kadar izin var, sonra bekleme süresi bildiriliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new MultiRuleLimiter([new Rule("saniye", 10, 2)], new ManualTime());
+              var allowed = Enumerable.Range(0, 10).Count(_ => limiter.TryAcquire("k").Allowed);
+              var denied = limiter.TryAcquire("k");
+              return allowed == 10 && !denied.Allowed && Seconds.About(denied.RetryAfter, 0.5) && denied.Remaining == 0;
+          })()
+      - name: Jetonlar geçen süreyle tembel doluyor ve kapasiteyi aşmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new MultiRuleLimiter([new Rule("saniye", 5, 1)], time);
+              for (var i = 0; i < 5; i++) limiter.TryAcquire("k");
+              time.Advance(TimeSpan.FromSeconds(2.5));
+              var first = limiter.TryAcquire("k");
+              var second = limiter.TryAcquire("k");
+              var third = limiter.TryAcquire("k");
+              time.Advance(TimeSpan.FromHours(1));
+              var afterIdle = Enumerable.Range(0, 7).Count(_ => limiter.TryAcquire("k").Allowed);
+              return first.Allowed && first.Remaining == 1 && second.Allowed && !third.Allowed
+                  && Seconds.About(third.RetryAfter, 0.5) && afterIdle == 5;
+          })()
+      - name: Bütün kurallar uygulanıyor, bekleme en yavaş kuraldan
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new MultiRuleLimiter([new Rule("saniye", 3, 3), new Rule("dakika", 5, 0.5)], time);
+              var burst = Enumerable.Range(0, 4).Select(_ => limiter.TryAcquire("k").Allowed).ToList();
+              time.Advance(TimeSpan.FromSeconds(1));
+              var more = Enumerable.Range(0, 3).Select(_ => limiter.TryAcquire("k")).ToList();
+              return burst.SequenceEqual(new[] { true, true, true, false })
+                  && more[0].Allowed && more[1].Allowed && !more[2].Allowed
+                  && Seconds.About(more[2].RetryAfter, 1.0) && more[2].Remaining == 0
+                  && limiter.TryAcquire("başka").Allowed;
+          })()
+      - name: Reddedilen istek hiçbir kovadan düşmüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new MultiRuleLimiter([new Rule("yavaş", 5, 0.001), new Rule("hızlı", 3, 100)], time);
+              var first = limiter.TryAcquire("k", 3);
+              var denied = limiter.TryAcquire("k", 1);
+              time.Advance(TimeSpan.FromSeconds(1));
+              var second = limiter.TryAcquire("k", 2);
+              return first.Allowed && !denied.Allowed && Seconds.About(denied.RetryAfter, 0.01) && second.Allowed;
+          })()
+      - name: Geçersiz maliyet reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new MultiRuleLimiter([new Rule("a", 10, 1), new Rule("b", 4, 1)], new ManualTime());
+              foreach (var cost in new[] { 0, 5 })
+              {
+                  try { limiter.TryAcquire("k", cost); return false; } catch (ArgumentOutOfRangeException) { }
+              }
+
+              return limiter.TryAcquire("k", 4).Allowed;
+          })()
+      - name: Çıktı True True True False 1
+        output: 'True True True False 1'
+    hints:
+      - 'Anahtar başına, kural sırasıyla bir kova dizisi tut (`jeton`, `son güncelleme`). Her istekte önce bütün kovaları `Math.Min(kapasite, jeton + geçen_saniye × hız)` ile doldur, sonra hangilerinin yetmediğine bak.'
+      - 'Önce yalnızca **kontrol et**: yetmeyen her kova için bekleme süresini hesapla ve en büyüğünü tut. Bekleme sıfırsa ancak o zaman bütün kovalardan `cost` düş. Bütün gövdeyi tek bir `lock` içine al; dağıtık sürümde aynı işi bir Redis Lua betiği atomik yapar.'
+
+  - section: 5. Dağıtık tasarım
+    type: choice
+    title: Yirmi sunucu, yirmi kat sınır
+    question: |
+      "API anahtarı başına dakikada 100 istek" kuralı, her ağ geçidi sunucusunda bellek içi bir sayaçla uygulanıyor. Yük dengeleyicinin arkasında 20 sunucu var. Bir müşteri dakikada ~1 800 istek gönderiyor ve neredeyse hiç `429` almıyor. Sebep ve doğru düzeltme hangisi?
+    options:
+      - Bellek içi sayaçlar sızıntı yapıyor; sunucular sık yeniden başlatılmalı.
+      - 'İstekler 20 sunucuya dağıldığı için her sunucu yalnızca kendi payını görüyor; fiili sınır `100 × 20`. Sayaç paylaşılan bir yerde (Redis) tutulmalı ve "oku–kontrol et–yaz" atomik yapılmalı (`INCR` ya da Lua betiği). Gecikme önemliyse her sunucu küçük bir payı yerelde harcayıp Redis ile toplu eşitler; bu, küçük bir aşımı kabul etmektir.'
+      - Yük dengeleyicide yapışkan oturum açmak kesin çözümdür.
+      - Sınırı sunucu başına 5'e düşürmek her durumda doğrudur.
+    answer: 2
+    why: |
+      Dağıtık sınırlamanın temel sorunu, durumun tek yerde toplanmamasıdır. Sınırı sunucu sayısına bölmek yük eşit dağıldığında işe yarar, ama sunucu sayısı değiştikçe (otomatik ölçekleme) yanlış olur ve dengesiz dağılımda haksız sonuç verir. Yapışkan oturum aynı anahtarın isteklerini tek sunucuya bağlar ama sunucu değiştiğinde sayaç kaybolur ve sıcak müşteri tek sunucuyu yorar. Paylaşılan sayaç ve atomik işlem doğru sonucu verir; yerel ön sayaç ise gecikme ile doğruluk arasındaki bilinçli bir ödünleşimdir.
+
+  - section: 2. Nereye konur
+    type: choice
+    title: Ayda on dışa aktarma
+    question: |
+      Ürün iki sınır istiyor: (1) IP başına dakikada 300 istek, (2) ücretsiz planda **ayda 10 rapor dışa aktarma**; dışa aktarma ancak rapor gerçekten üretilirse sayılmalı, hata olursa hak geri verilmeli. Bu sınırlar en iyi nerede uygulanır?
+    options:
+      - İkisi de istemci uygulamasında; sunucuya yük binmez.
+      - İkisi de API ağ geçidinde; tek yerde yapılandırma her zaman daha iyidir.
+      - 'IP sınırı ağ geçidinde (kaba, iş kuralı içermeyen, her istekte uygulanan). Dışa aktarma kotası rapor servisinin içinde, kalıcı bir kayıtla: hangi planın kotası, işin başarıyla bitip bitmediği ve hakkın geri verilmesi iş mantığıdır ve servisin verisine ihtiyaç duyar.'
+      - İkisi de CDN/WAF katmanında.
+    answer: 3
+    why: |
+      Kaba sınırlar (IP, API anahtarı, uç nokta başına) iş mantığından bağımsızdır ve ağ geçidinde merkezi olarak uygulanmalıdır; kötü niyetli trafik servislere hiç ulaşmaz. Aylık kota ise bir **iş kuralıdır**: planı, işin sonucunu ve iadeyi bilen servis tarafından, kalıcı ve transaction'lı bir sayaçla yönetilir. Ağ geçidi işin başarılı olup olmadığını bilemez. İstemci tarafı sınırlama güvenilmezdir; CDN/WAF ise hacimsel saldırılar içindir, plan bazlı kota bilmez.

@@ -1,0 +1,187 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: '6. İzleme: uyarlanabilir bit hızı'
+    title: Uyarlanabilir bit hızı seçimi
+    language: csharp
+    instructions: |
+      Oynatıcı her segmentten sonra ağı ölçer ve bir sonraki segmentin kalitesini seçer. `AbrController(ladder)`'ı yaz. Kalite merdiveni (`Rendition(Name, BitrateKbps)`) sırasız verilebilir.
+
+      - `RecordSegment(bytes, downloadTime)`: indirilen segmentin hızını kaydeder: `bytes × 8 / 1000 / saniye` kbit/s. `bytes` negatif ya da süre sıfır veya negatifse `ArgumentOutOfRangeException`. Yalnızca **son 3** ölçüm tutulur.
+      - `Next(bufferSeconds)`: sıradaki segmentin kalitesini seçer, mevcut kalite olarak saklar ve döner. Oynatıcı **en düşük** kaliteyle başlar.
+        1. Tampon **5 saniyeden azsa** takılma tehlikesi vardır: en düşük kalite.
+        2. Ölçüm yoksa en düşük kalite.
+        3. Hız tahmini, son ölçümlerin **harmonik ortalamasıdır** (tek bir hızlı ölçüm tahmini şişirmesin diye). Hedef, bit hızı `0,8 × tahmin` değerini aşmayan en yüksek kalitedir; hiçbiri sığmıyorsa en düşük kalite.
+        4. Hedef mevcut kaliteden düşükse doğrudan hedefe inilir.
+        5. Hedef yüksekse en fazla **bir basamak** çıkılır ve bu ancak tampon **en az 10 saniyeyse** yapılır; değilse mevcut kalitede kalınır. Bu, kalitenin sürekli inip çıkmasını önler.
+    starter: |
+      var abr = new AbrController([new Rendition("1080p", 5000), new Rendition("240p", 400), new Rendition("720p", 2500), new Rendition("480p", 1000)]);
+      for (var i = 0; i < 3; i++) abr.RecordSegment(1_250_000, TimeSpan.FromSeconds(1));   // 10 000 kbit/s
+      Console.WriteLine(string.Join(" ", Enumerable.Range(0, 4).Select(_ => abr.Next(20).Name)));
+
+      public sealed record Rendition(string Name, int BitrateKbps);
+
+      public sealed class AbrController(IReadOnlyList<Rendition> ladder)
+      {
+          private double lastKbps;
+
+          public void RecordSegment(long bytes, TimeSpan downloadTime) => lastKbps = bytes * 8 / 1000.0 / downloadTime.TotalSeconds;
+
+          public Rendition Next(double bufferSeconds) =>
+              ladder.Where(r => r.BitrateKbps <= lastKbps).OrderByDescending(r => r.BitrateKbps).FirstOrDefault() ?? ladder[0];
+      }
+    solution: |
+      var abr = new AbrController([new Rendition("1080p", 5000), new Rendition("240p", 400), new Rendition("720p", 2500), new Rendition("480p", 1000)]);
+      for (var i = 0; i < 3; i++) abr.RecordSegment(1_250_000, TimeSpan.FromSeconds(1));   // 10 000 kbit/s
+      Console.WriteLine(string.Join(" ", Enumerable.Range(0, 4).Select(_ => abr.Next(20).Name)));
+
+      public sealed record Rendition(string Name, int BitrateKbps);
+
+      public sealed class AbrController
+      {
+          private const int Window = 3;
+          private const double SafetyFactor = 0.8;
+          private const double PanicBufferSeconds = 5;
+          private const double UpgradeBufferSeconds = 10;
+
+          private readonly Rendition[] ladder;
+          private readonly Queue<double> samples = new();
+          private int current;   // merdivendeki indeks; 0 = en düşük
+
+          public AbrController(IReadOnlyList<Rendition> ladder)
+          {
+              this.ladder = ladder.OrderBy(r => r.BitrateKbps).ToArray();
+          }
+
+          public void RecordSegment(long bytes, TimeSpan downloadTime)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+              if (downloadTime <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(downloadTime));
+
+              samples.Enqueue(bytes * 8 / 1000.0 / downloadTime.TotalSeconds);
+              if (samples.Count > Window) samples.Dequeue();
+          }
+
+          public Rendition Next(double bufferSeconds)
+          {
+              current = Choose(bufferSeconds);
+              return ladder[current];
+          }
+
+          private int Choose(double bufferSeconds)
+          {
+              if (bufferSeconds < PanicBufferSeconds || samples.Count == 0)
+              {
+                  return 0;   // takılmamak her şeyden önemli
+              }
+
+              // Harmonik ortalama: tek bir hızlı ölçüm tahmini şişirmez.
+              var estimate = samples.Count / samples.Sum(s => 1 / Math.Max(s, 1e-9));
+              var target = 0;
+              for (var i = 0; i < ladder.Length; i++)
+              {
+                  if (ladder[i].BitrateKbps <= SafetyFactor * estimate) target = i;
+              }
+
+              if (target <= current) return target;                                   // inmek: hemen
+              return bufferSeconds >= UpgradeBufferSeconds ? current + 1 : current;   // çıkmak: tek basamak
+          }
+      }
+    setup: |
+      public static class Ladder
+      {
+          public static List<Rendition> Standard() =>
+              [new("1080p", 5000), new("240p", 400), new("720p", 2500), new("480p", 1000)];
+
+          /// <summary>Bir saniyede indirilen bu kadar bayt, verilen kbit/s hızına eşittir.</summary>
+          public static long BytesFor(double kbps) => (long)(kbps * 1000 / 8);
+      }
+    checks:
+      - name: Ölçüm yokken ve tampon azken en düşük kalite
+        test: |
+          new Func<bool>(() =>
+          {
+              var abr = new AbrController(Ladder.Standard());
+              var first = abr.Next(30).Name;
+              for (var i = 0; i < 3; i++) abr.RecordSegment(Ladder.BytesFor(10_000), TimeSpan.FromSeconds(1));
+              abr.Next(20);
+              abr.Next(20);
+              var panic = abr.Next(3).Name;
+              return first == "240p" && panic == "240p";
+          })()
+      - name: Yukarı tek basamak tek basamak çıkılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var abr = new AbrController(Ladder.Standard());
+              for (var i = 0; i < 3; i++) abr.RecordSegment(Ladder.BytesFor(10_000), TimeSpan.FromSeconds(1));
+              var steps = Enumerable.Range(0, 4).Select(_ => abr.Next(20).Name).ToList();
+              return steps.SequenceEqual(new[] { "480p", "720p", "1080p", "1080p" });
+          })()
+      - name: Tampon 10 saniyeden azken yükselme yok
+        test: |
+          new Func<bool>(() =>
+          {
+              var abr = new AbrController(Ladder.Standard());
+              for (var i = 0; i < 3; i++) abr.RecordSegment(Ladder.BytesFor(10_000), TimeSpan.FromSeconds(1));
+              var low = abr.Next(8).Name;
+              var up = abr.Next(12).Name;
+              var hold = abr.Next(9.5).Name;
+              return low == "240p" && up == "480p" && hold == "480p";
+          })()
+      - name: Harmonik ortalama ve birden çok basamak inme
+        test: |
+          new Func<bool>(() =>
+          {
+              var abr = new AbrController(Ladder.Standard());
+              for (var i = 0; i < 3; i++) abr.RecordSegment(Ladder.BytesFor(10_000), TimeSpan.FromSeconds(1));
+              for (var i = 0; i < 3; i++) abr.Next(20);   // 1080p
+              abr.RecordSegment(Ladder.BytesFor(4_000), TimeSpan.FromSeconds(1));
+              abr.RecordSegment(Ladder.BytesFor(4_000), TimeSpan.FromSeconds(1));
+              abr.RecordSegment(Ladder.BytesFor(800), TimeSpan.FromSeconds(2));   // 400 kbit/s
+              var dropped = abr.Next(20).Name;   // harmonik ortalama 1000 → 0,8 × 1000 = 800 → 240p
+              for (var i = 0; i < 3; i++) abr.RecordSegment(Ladder.BytesFor(1_500), TimeSpan.FromSeconds(1));
+              var recovered = abr.Next(20).Name;
+              return dropped == "240p" && recovered == "480p";
+          })()
+      - name: Geçersiz ölçüm reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var abr = new AbrController(Ladder.Standard());
+              try { abr.RecordSegment(-1, TimeSpan.FromSeconds(1)); return false; } catch (ArgumentOutOfRangeException) { }
+              try { abr.RecordSegment(1_000, TimeSpan.Zero); return false; } catch (ArgumentOutOfRangeException) { }
+              return true;
+          })()
+      - name: Çıktı 480p 720p 1080p 1080p
+        output: '480p 720p 1080p 1080p'
+    hints:
+      - 'Merdiveni kurucuda bit hızına göre sırala ve mevcut kaliteyi bir indeks olarak tut (başlangıç 0). Ölçümleri en fazla 3 elemanlı bir `Queue<double>` içinde sakla. Harmonik ortalama: `n / Σ(1 / ölçüm)`.'
+      - 'Kuralları sırayla uygula: önce tampon ve ölçüm yokluğu, sonra hedef indeksi bul. Hedef mevcut indeksten küçük ya da eşitse hedefi döndür; büyükse tampon en az 10 ise `current + 1`, değilse `current`. Seçimi `current`''a yazmayı unutma.'
+
+  - section: 5. Dönüştürme hattı
+    type: choice
+    title: İki saatlik filmi dakikalar içinde işlemek
+    question: |
+      Dönüştürme bugün videoyu baştan sona tek bir işçide işliyor; iki saatlik bir film 6 saat sürüyor, işçi çökerse iş en baştan başlıyor. Maliyeti düşürmek için kesintili (spot) makineler de kullanılmak isteniyor. En iyi tasarım hangisi?
+    options:
+      - Daha güçlü, kesintisiz ve pahalı bir makine kiralayıp aynı yöntemi sürdürmek.
+      - 'Videoyu birkaç saniyelik segmentlere bölüp her segment × çözünürlük işini kuyruktan ayrı bir görev olarak dağıtmak; bir orkestratör (DAG iş akışı) adımların durumunu tutar, çöken ya da kesilen işçinin yalnızca o görevi yeniden denenir. Görevler idempotenttir (aynı girdi, aynı çıktı anahtarı), bu yüzden spot makineler güvenle kullanılır; sonunda segmentler paketlenip manifest üretilir.'
+      - Kullanıcıdan videoyu önceden dönüştürülmüş olarak yüklemesini istemek.
+      - Dönüştürmeyi izleme anında, ilk izleyici geldiğinde yapmak.
+    answer: 2
+    why: |
+      Uzun bir işi bağımsız küçük parçalara bölmek hem paralelliği hem hata toleransını getirir: yüzlerce işçi aynı filmi dakikalar içinde işler ve bir hata yalnızca küçük bir parçanın yeniden yapılmasına mal olur. İdempotent görevler, "en az bir kez" çalıştırmayı ve kesilebilen ucuz makineleri güvenli kılar. Orkestratör hangi adımın bittiğini kalıcı olarak tuttuğu için süreç kaldığı yerden devam eder. İzleme anında dönüştürme izleme başlangıcını çok uzatır; ancak az izlenen içerik için sınırlı bir varyant olarak kullanılabilir.
+
+  - section: 7. CDN ve maliyet
+    type: choice
+    title: Uzun kuyruğun CDN faturası
+    question: |
+      Katalogdaki videoların %90'ı ayda 10'dan az izleniyor, ama her biri 5 çözünürlük ve 2 kodekle saklanıp CDN'e itiliyor. Depolama ve CDN maliyeti büyüyor; kenar önbelleğindeki isabet oranı da bu videolar yüzünden düşük. Hangi yaklaşım en mantıklı?
+    options:
+      - Az izlenen videoları silmek.
+      - Bütün videoları bütün kenar sunucularına önceden yüklemek.
+      - 'Popülerliğe göre katmanlamak: popüler videolar ve ilk segmentler kenarda agresif önbelleğe alınır; az izlenen videolar bölgesel önbellekten ya da kaynaktan sunulur, daha az çözünürlükte saklanır ya da bazı varyantları talep geldikçe üretilir. Pahalı yeni kodek (AV1) yalnızca bant genişliği tasarrufunun dönüştürme maliyetini geçtiği popüler videolara uygulanır.'
+      - Herkesi en düşük çözünürlüğe zorlamak.
+    answer: 3
+    why: |
+      Video trafiği çok çarpıktır: az sayıda video trafiğin büyük kısmını alır. Maliyet tasarımı bu çarpıklığı kullanır: popüler içerik kenarda tutulur, uzun kuyruk ise daha ucuz katmanlardan sunulur. Her varyantı her video için üretmek, hiç izlenmeyecek dosyalar için hesaplama ve depolama ödemektir. AV1 gibi verimli kodekler dönüştürmede pahalıdır ama izlemede bant genişliği kazandırır; bu yüzden yalnızca çok izlenen içerikte kendini öder. Önceden yükleme yalnızca kataloğu sınırlı ve izlenmesi öngörülebilir servislerde mantıklıdır.

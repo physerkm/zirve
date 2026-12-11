@@ -1,0 +1,428 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 6. Tekilleştirme
+    title: URL normalleştirme
+    language: csharp
+    instructions: |
+      Aynı sayfaya giden bağlantılar farklı yazılır; "görüldü mü?" sorusundan önce URL'yi tek bir **kanonik** biçime çevir. `UrlNormalizer.Normalize(href, baseUrl)` normalleştirilmiş URL'yi ya da taranmayacaksa `null` döner. Ayrıştırmayı kendin yaz (RFC 3986'daki başvuru çözümlemesinin sadeleştirilmiş hâli; host'lar ASCII).
+
+      **Çözümleme:** önce `href`'in `#` ve sonrası atılır, sonra `href` şu biçimlerden birine göre `baseUrl`'e göre çözülür:
+      - `şema:...` (harfle başlayıp `:` ile biten bir şema): mutlak adres. Şema `http` ya da `https` değilse (`mailto:`, `javascript:`, `ftp:`) → `null`. Şemadan sonra `//` gelmeli.
+      - `//host/...`: şema sayfanınki, gerisi verilen.
+      - `/yol`: host sayfanınki, yol verilen.
+      - `?sorgu`: yol sayfanınki, sorgu verilen. Boş `href`: sayfanın kendisi (yol ve sorgusuyla).
+      - Diğerleri göreli yoldur: sayfanın yolundaki son `/`'a kadar olan kısma eklenir.
+
+      `?`'ten sonrası sorgudur; sorgu verilmeyen biçimlerde sorgu boştur.
+
+      **Kanonik biçim:** `şema://host[:port]yol[?sorgu]`
+      - Şema ve host küçük harf. Host boşsa ya da port 1–65535 arasında bir sayı değilse → `null`. Varsayılan port (http 80, https 443) yazılmaz.
+      - Yoldaki `.` ve `..` parçaları çözülür (`..` kökün ötesine çıkamaz; son parça `.` ya da `..` ise yol `/` ile biter). Boş yol `/` olur; yolun büyük–küçük harfi **korunur**.
+      - Sorgu parametrelerinden izleme parametreleri (`utm_` ile başlayanlar, `fbclid`, `gclid`; büyük–küçük harf duyarsız) atılır. Kalanlar anahtara (`=`'dan önceki kısım) göre ordinal ve **kararlı** sıralanır. Parametre kalmazsa `?` yazılmaz.
+    starter: |
+      Console.WriteLine(UrlNormalizer.Normalize("../Urunler/?utm_source=x&b=2&a=1#yorum", "HTTPS://Ornek.com:443/blog/yazi"));
+
+      public static class UrlNormalizer
+      {
+          public static string? Normalize(string href, string baseUrl) => href.ToLowerInvariant();
+      }
+    solution: |
+      Console.WriteLine(UrlNormalizer.Normalize("../Urunler/?utm_source=x&b=2&a=1#yorum", "HTTPS://Ornek.com:443/blog/yazi"));
+
+      public static class UrlNormalizer
+      {
+          private sealed record Url(string Scheme, string Host, int Port, string Path, string Query);
+
+          private static readonly HashSet<string> TrackingKeys = new(StringComparer.OrdinalIgnoreCase) { "fbclid", "gclid" };
+
+          public static string? Normalize(string href, string baseUrl)
+          {
+              var page = ParseAbsolute(baseUrl);
+              if (page is null) return null;
+
+              var hash = href.IndexOf('#');
+              if (hash >= 0) href = href[..hash];
+
+              var url = Resolve(page, href);
+              if (url is null) return null;
+
+              var parameters = url.Query
+                  .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                  .Where(p => !IsTracking(p.Split('=')[0]))
+                  .OrderBy(p => p.Split('=')[0], StringComparer.Ordinal)   // OrderBy kararlıdır
+                  .ToList();
+
+              var result = new StringBuilder().Append(url.Scheme).Append("://").Append(url.Host);
+              if (url.Port != DefaultPort(url.Scheme)) result.Append(':').Append(url.Port);
+              result.Append(RemoveDotSegments(url.Path));
+              if (parameters.Count > 0) result.Append('?').AppendJoin('&', parameters);
+              return result.ToString();
+          }
+
+          private static Url? Resolve(Url page, string href)
+          {
+              if (HasScheme(href)) return ParseAbsolute(href);
+              if (href.StartsWith("//", StringComparison.Ordinal)) return ParseAbsolute($"{page.Scheme}:{href}");
+
+              var (path, query) = SplitQuery(href);
+              if (href.Length == 0) return page;
+              if (path.Length == 0) return page with { Query = query };   // yalnızca ?sorgu
+              if (path.StartsWith('/')) return page with { Path = path, Query = query };
+
+              var directory = page.Path[..(page.Path.LastIndexOf('/') + 1)];
+              return page with { Path = directory + path, Query = query };
+          }
+
+          private static Url? ParseAbsolute(string text)
+          {
+              var colon = text.IndexOf(':');
+              if (!HasScheme(text)) return null;
+
+              var scheme = text[..colon].ToLowerInvariant();
+              var rest = text[(colon + 1)..];
+              if (scheme is not ("http" or "https") || !rest.StartsWith("//", StringComparison.Ordinal)) return null;
+
+              rest = rest[2..];
+              var end = rest.IndexOfAny(['/', '?']);
+              var authority = end < 0 ? rest : rest[..end];
+              var (path, query) = SplitQuery(end < 0 ? "" : rest[end..]);
+
+              var port = DefaultPort(scheme);
+              var portStart = authority.LastIndexOf(':');
+              if (portStart >= 0)
+              {
+                  if (!int.TryParse(authority[(portStart + 1)..], System.Globalization.NumberStyles.None, null, out port) || port is < 1 or > 65535)
+                  {
+                      return null;
+                  }
+
+                  authority = authority[..portStart];
+              }
+
+              if (authority.Length == 0) return null;
+              return new Url(scheme, authority.ToLowerInvariant(), port, path.Length == 0 ? "/" : path, query);
+          }
+
+          private static bool HasScheme(string text)
+          {
+              var colon = text.IndexOf(':');
+              if (colon <= 0 || !char.IsAsciiLetter(text[0])) return false;
+              return text[..colon].All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.');
+          }
+
+          private static (string Path, string Query) SplitQuery(string text)
+          {
+              var question = text.IndexOf('?');
+              return question < 0 ? (text, "") : (text[..question], text[(question + 1)..]);
+          }
+
+          private static string RemoveDotSegments(string path)
+          {
+              var output = new List<string>();
+              var segments = path.Split('/');
+              for (var i = 1; i < segments.Length; i++)   // yol '/' ile başlar
+              {
+                  var segment = segments[i];
+                  var last = i == segments.Length - 1;
+                  if (segment is "." or "..")
+                  {
+                      if (segment == ".." && output.Count > 0) output.RemoveAt(output.Count - 1);
+                      if (last) output.Add("");   // "/a/b/.." → "/a/"
+                      continue;
+                  }
+
+                  output.Add(segment);
+              }
+
+              return "/" + string.Join('/', output);
+          }
+
+          private static int DefaultPort(string scheme) => scheme == "https" ? 443 : 80;
+
+          private static bool IsTracking(string key) =>
+              key.StartsWith("utm_", StringComparison.OrdinalIgnoreCase) || TrackingKeys.Contains(key);
+      }
+    checks:
+      - name: Göreli yol, nokta parçaları ve parça çözülüyor
+        test: |
+          UrlNormalizer.Normalize("../hakkinda", "https://ornek.com/blog/yazi") == "https://ornek.com/hakkinda"
+              && UrlNormalizer.Normalize("./a/../b/c", "https://ornek.com/x/") == "https://ornek.com/x/b/c"
+              && UrlNormalizer.Normalize("../../../a", "https://ornek.com/x/y") == "https://ornek.com/a"
+              && UrlNormalizer.Normalize("dizin/..", "https://ornek.com/x/y") == "https://ornek.com/x/"
+              && UrlNormalizer.Normalize("#yorumlar", "https://ornek.com/blog/yazi?id=3") == "https://ornek.com/blog/yazi?id=3"
+      - name: Mutlak yol, şemasız adres ve yalnızca sorgu
+        test: |
+          UrlNormalizer.Normalize("/iletisim", "https://ornek.com/blog/yazi?id=3") == "https://ornek.com/iletisim"
+              && UrlNormalizer.Normalize("//cdn.ornek.com/app.js", "https://ornek.com/") == "https://cdn.ornek.com/app.js"
+              && UrlNormalizer.Normalize("?sayfa=2", "https://ornek.com/liste?sayfa=1") == "https://ornek.com/liste?sayfa=2"
+              && UrlNormalizer.Normalize("", "https://ornek.com/liste?sayfa=1") == "https://ornek.com/liste?sayfa=1"
+      - name: Şema, host ve port kanonik
+        test: |
+          UrlNormalizer.Normalize("HTTP://Ornek.COM:80", "https://x.com/") == "http://ornek.com/"
+              && UrlNormalizer.Normalize("https://ornek.com:443/A/B", "https://x.com/") == "https://ornek.com/A/B"
+              && UrlNormalizer.Normalize("http://ornek.com:8080", "https://x.com/") == "http://ornek.com:8080/"
+              && UrlNormalizer.Normalize("https://ornek.com:80/", "https://x.com/") == "https://ornek.com:80/"
+      - name: İzleme parametreleri atılıyor, kalanlar kararlı sıralanıyor
+        test: |
+          UrlNormalizer.Normalize("/ara?q=kalem&UTM_Source=bulten&b=2&a=1&a=0&fbclid=xyz", "https://ornek.com/") == "https://ornek.com/ara?a=1&a=0&b=2&q=kalem"
+              && UrlNormalizer.Normalize("/sayfa?utm_medium=e&gclid=1", "https://ornek.com/") == "https://ornek.com/sayfa"
+      - name: Taranmayacak ve geçersiz bağlantılar null
+        test: |
+          UrlNormalizer.Normalize("mailto:iletisim@ornek.com", "https://ornek.com/") is null
+              && UrlNormalizer.Normalize("javascript:void(0)", "https://ornek.com/") is null
+              && UrlNormalizer.Normalize("ftp://ornek.com/dosya", "https://ornek.com/") is null
+              && UrlNormalizer.Normalize("http://", "https://ornek.com/") is null
+              && UrlNormalizer.Normalize("http://ornek.com:abc/", "https://ornek.com/") is null
+              && UrlNormalizer.Normalize("http://ornek.com:70000/", "https://ornek.com/") is null
+      - name: Çıktı https://ornek.com/Urunler/?a=1&b=2
+        output: 'https://ornek.com/Urunler/?a=1&b=2'
+    hints:
+      - 'Adresi `(şema, host, port, yol, sorgu)` parçalarına ayıran bir `ParseAbsolute` yaz: şemadan sonra `//`, ardından ilk `/` ya da `?`''e kadar host ve isteğe bağlı port gelir. Göreli biçimleri ise sayfanın parçalarını kopyalayıp yalnızca değişen kısmı (`with`) değiştirerek çöz.'
+      - 'Nokta parçaları için yolu `/` ile böl ve bir yığın kullan: `.` atla, `..` yığından bir eleman çıkarır (boşsa hiçbir şey), diğerleri eklenir; son parça `.` ya da `..` ise sona boş bir parça ekle ki yol `/` ile bitsin. Sorguyu `&` ile böl, izleme anahtarlarını süz ve kararlı `OrderBy` ile sırala.'
+
+  - section: 4. URL sınırı (frontier)
+    title: Nazik URL sınırı
+    language: csharp
+    instructions: |
+      Sınır, hangi URL'nin **ne zaman** indirileceğine karar verir. Nezaket kuralı: aynı host'a iki istek arasında en az o host'un bekleme süresi geçmeli. `PoliteFrontier(defaultDelay, time)`'ı yaz; saat `TimeProvider` ile okunur. URL'ler normalleştirilmiş gelir; host'u sağlanan `Hosts.Of(url)` verir.
+
+      - `Add(url)`: URL daha önce eklenmişse `false` (tekilleştirme). Değilse URL'yi host'unun kuyruğunun sonuna ekler ve `true` döner.
+      - `SetCrawlDelay(host, delay)`: o host için bekleme süresi (`robots.txt`'deki `Crawl-delay`); verilmemişse `defaultDelay`.
+      - `Next()`: kuyruğu boş olmayan ve **hazır** olan (hazır olma anı şimdiden büyük olmayan) host'lar arasından hazır olma anı **en erken** olanı seçer (eşitlikte host adına göre ordinal), kuyruğundaki ilk URL'yi döner ve host'un hazır olma anını `şimdi + bekleme süresi` yapar. Hiç hazır host yoksa `null`. Hiç indirilmemiş host hemen hazırdır.
+      - `TimeUntilReady`: bekleyen URL yoksa `null`; varsa en erken hazır olacak host'a kalan süre (hazırsa sıfır).
+      - Milyonlarca host olabilir: `Next` her seferinde bütün host'ları taramamalı; host'ları hazır olma anına göre bir **min-heap**'te tut.
+    starter: |
+      var time = new ManualTime();
+      var frontier = new PoliteFrontier(TimeSpan.FromSeconds(2), time);
+      foreach (var url in new[] { "https://a.com/1", "https://a.com/2", "https://b.com/1" }) frontier.Add(url);
+      var first = new[] { frontier.Next(), frontier.Next(), frontier.Next() };
+      Console.WriteLine($"{string.Join(" ", first.Select(u => u ?? "bekle"))} {frontier.TimeUntilReady?.TotalSeconds}");
+
+      public sealed class PoliteFrontier(TimeSpan defaultDelay, TimeProvider time)
+      {
+          private readonly Queue<string> urls = new();
+
+          public bool Add(string url)
+          {
+              urls.Enqueue(url);
+              return true;
+          }
+
+          public void SetCrawlDelay(string host, TimeSpan delay)
+          {
+          }
+
+          public string? Next() => urls.TryDequeue(out var url) ? url : null;
+
+          public TimeSpan? TimeUntilReady => urls.Count == 0 ? null : TimeSpan.Zero;
+      }
+    solution: |
+      var time = new ManualTime();
+      var frontier = new PoliteFrontier(TimeSpan.FromSeconds(2), time);
+      foreach (var url in new[] { "https://a.com/1", "https://a.com/2", "https://b.com/1" }) frontier.Add(url);
+      var first = new[] { frontier.Next(), frontier.Next(), frontier.Next() };
+      Console.WriteLine($"{string.Join(" ", first.Select(u => u ?? "bekle"))} {frontier.TimeUntilReady?.TotalSeconds}");
+
+      public sealed class PoliteFrontier(TimeSpan defaultDelay, TimeProvider time)
+      {
+          private static readonly IComparer<(DateTimeOffset ReadyAt, string Host)> Order =
+              Comparer<(DateTimeOffset ReadyAt, string Host)>.Create((a, b) =>
+                  a.ReadyAt != b.ReadyAt ? a.ReadyAt.CompareTo(b.ReadyAt) : string.CompareOrdinal(a.Host, b.Host));
+
+          private readonly HashSet<string> seen = [];
+          private readonly Dictionary<string, Queue<string>> queues = [];
+          private readonly Dictionary<string, DateTimeOffset> readyAt = [];
+          private readonly Dictionary<string, TimeSpan> delays = [];
+          private readonly PriorityQueue<string, (DateTimeOffset ReadyAt, string Host)> hosts = new(Order);   // yalnızca bekleyen URL'si olanlar
+
+          public bool Add(string url)
+          {
+              if (!seen.Add(url))
+              {
+                  return false;
+              }
+
+              var host = Hosts.Of(url);
+              if (!queues.TryGetValue(host, out var queue))
+              {
+                  queue = new Queue<string>();
+                  queues[host] = queue;
+              }
+
+              if (queue.Count == 0)
+              {
+                  hosts.Enqueue(host, (readyAt.GetValueOrDefault(host, DateTimeOffset.MinValue), host));
+              }
+
+              queue.Enqueue(url);
+              return true;
+          }
+
+          public void SetCrawlDelay(string host, TimeSpan delay) => delays[host] = delay;
+
+          public string? Next()
+          {
+              var now = time.GetUtcNow();
+              if (!hosts.TryPeek(out var host, out var priority) || priority.ReadyAt > now)
+              {
+                  return null;   // en erken host bile hazır değil
+              }
+
+              hosts.Dequeue();
+              var queue = queues[host];
+              var url = queue.Dequeue();
+              var next = now + delays.GetValueOrDefault(host, defaultDelay);
+              readyAt[host] = next;
+              if (queue.Count > 0)
+              {
+                  hosts.Enqueue(host, (next, host));
+              }
+
+              return url;
+          }
+
+          public TimeSpan? TimeUntilReady
+          {
+              get
+              {
+                  if (!hosts.TryPeek(out _, out var priority)) return null;
+                  var wait = priority.ReadyAt - time.GetUtcNow();
+                  return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+              }
+          }
+      }
+    setup: |
+      public static class Hosts
+      {
+          /// <summary>Normalleştirilmiş bir URL'nin host'u: "https://a.com/x" → "a.com".</summary>
+          public static string Of(string url)
+          {
+              var start = url.IndexOf("://", StringComparison.Ordinal) + 3;
+              var end = url.IndexOfAny(['/', '?', ':'], start);
+              return end < 0 ? url[start..] : url[start..end];
+          }
+      }
+
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Aynı URL ikinci kez eklenmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var frontier = new PoliteFrontier(TimeSpan.FromSeconds(1), new ManualTime());
+              var added = frontier.Add("https://a.com/1");
+              var again = frontier.Add("https://a.com/1");
+              frontier.Next();
+              var afterFetch = frontier.Add("https://a.com/1");
+              return added && !again && !afterFetch && frontier.Next() is null && frontier.TimeUntilReady is null;
+          })()
+      - name: Aynı host'a bekleme süresi dolmadan gidilmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var frontier = new PoliteFrontier(TimeSpan.FromSeconds(2), time);
+              foreach (var url in new[] { "https://b.com/1", "https://a.com/1", "https://a.com/2", "https://a.com/3" }) frontier.Add(url);
+              var order = new List<string?> { frontier.Next(), frontier.Next(), frontier.Next() };
+              var wait = frontier.TimeUntilReady;
+              time.Advance(TimeSpan.FromSeconds(1.5));
+              order.Add(frontier.Next());
+              time.Advance(TimeSpan.FromSeconds(0.5));
+              order.Add(frontier.Next());
+              order.Add(frontier.Next());
+              time.Advance(TimeSpan.FromSeconds(2));
+              order.Add(frontier.Next());
+              return order.SequenceEqual(new[] { "https://a.com/1", "https://b.com/1", null, null, "https://a.com/2", null, "https://a.com/3" })
+                  && wait == TimeSpan.FromSeconds(2);
+          })()
+      - name: Host'a özel Crawl-delay uygulanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var frontier = new PoliteFrontier(TimeSpan.FromSeconds(1), time);
+              frontier.SetCrawlDelay("yavas.com", TimeSpan.FromSeconds(10));
+              for (var i = 0; i < 3; i++)
+              {
+                  frontier.Add($"https://yavas.com/{i}");
+                  frontier.Add($"https://hizli.com/{i}");
+              }
+
+              var fetched = new List<string>();
+              for (var second = 0; second < 12; second++)
+              {
+                  while (frontier.Next() is { } url) fetched.Add(url);
+                  time.Advance(TimeSpan.FromSeconds(1));
+              }
+
+              return fetched.Count(u => u.Contains("hizli")) == 3 && fetched.Count(u => u.Contains("yavas")) == 2
+                  && fetched.Where(u => u.Contains("yavas")).SequenceEqual(new[] { "https://yavas.com/0", "https://yavas.com/1" });
+          })()
+      - name: Çok sayıda host verimli ve nazik işleniyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var frontier = new PoliteFrontier(TimeSpan.FromSeconds(1), time);
+              for (var page = 0; page < 5; page++)
+                  for (var host = 0; host < 20_000; host++)
+                      frontier.Add($"https://h{host}.com/{page}");
+
+              var lastFetch = new Dictionary<string, DateTimeOffset>();
+              var count = 0;
+              var polite = true;
+              for (var tick = 0; tick < 6; tick++)
+              {
+                  while (frontier.Next() is { } url)
+                  {
+                      var host = Hosts.Of(url);
+                      if (lastFetch.TryGetValue(host, out var last) && time.GetUtcNow() - last < TimeSpan.FromSeconds(1)) polite = false;
+                      lastFetch[host] = time.GetUtcNow();
+                      count++;
+                  }
+
+                  time.Advance(TimeSpan.FromSeconds(1));
+              }
+
+              return polite && count == 100_000 && frontier.TimeUntilReady is null;
+          })()
+      - name: Çıktı https://a.com/1 https://b.com/1 bekle 2
+        output: 'https://a.com/1 https://b.com/1 bekle 2'
+    hints:
+      - 'Host başına bir `Queue<string>`, host başına son hazır olma anı ve bekleyen URL''si olan host''lar için `PriorityQueue<string, (DateTimeOffset, string)>` tut. Öncelik karşılaştırıcısı önce zamana, eşitlikte host adına (`string.CompareOrdinal`) bakmalı.'
+      - 'Bir host''u heap''e yalnızca kuyruğu boşken URL eklendiğinde koy. `Next`''te heap''in başına `TryPeek` ile bak; hazırsa çıkar, URL''yi al, hazır olma anını güncelle ve kuyrukta hâlâ URL varsa host''u yeni anla geri ekle.'
+
+  - section: 6. Tekilleştirme
+    type: choice
+    title: Neredeyse aynı sayfalar
+    question: |
+      Bir haber sitesinin binlerce sayfası aynı metni içeriyor; yalnızca kenardaki reklam, tarih ve "en çok okunanlar" kutusu farklı. Sayfa gövdesinin SHA-256 özetiyle yapılan içerik tekilleştirmesi bunları yakalayamıyor ve indeks şişiyor. Hangi yöntem uygundur?
+    options:
+      - SHA-256 yerine MD5 kullanmak.
+      - 'Benzerliği koruyan bir özet kullanmak: SimHash ya da MinHash. Metnin özellikleri (ör. sözcük grupları) üzerinden üretilen 64 bitlik SimHash''te benzer belgelerin özetleri yalnızca birkaç bitte ayrılır; Hamming uzaklığı küçük olan (ör. ≤ 3) sayfalar kopya sayılır. Ana içerik, gürültüyü azaltmak için şablondan (menü, reklam) ayıklanarak özetlenir.'
+      - Bütün sayfaların metnini birbiriyle karşılaştırmak.
+      - Aynı alan adından yalnızca bir sayfa taramak.
+    answer: 2
+    why: |
+      Kriptografik özetler tasarım gereği tek bir bayt değişikliğinde tamamen farklı sonuç verir; tam kopyaları bulur, neredeyse aynıları bulamaz. SimHash ve MinHash ise benzer girdilere benzer özetler üretir. Böylece milyarlarca sayfa arasında "yakın kopya" araması ucuz bit işlemlerine indirgenir (Google'ın web taramasında SimHash kullandığı bilinir). Bütün çiftleri karşılaştırmak `n²` iş demektir; alan adı başına tek sayfa ise içeriğin neredeyse tamamını kaybettirir.
+
+  - section: 7. Tuzaklar ve kalite
+    type: choice
+    title: Bitmeyen takvim
+    question: |
+      Tarayıcının sınırında tek bir siteden 40 milyon URL birikmiş: `/takvim/2026/12/11`, `/takvim/2026/12/12`, ... yıllar öncesine ve sonrasına uzanıyor; ayrıca `?oturum=8f3a...` parametresiyle her ziyarette farklı görünen aynı sayfalar var. Hangi önlemler doğru?
+    options:
+      - Siteyi `robots.txt`'ye bakmadan tamamen engellemek ve başka önlem almamak.
+      - 'Örümcek tuzağı önlemleri: host başına sayfa ve derinlik sınırı, azami URL uzunluğu, tekrarlayan yol desenlerinin tespiti; normalleştirmede oturum kimliği gibi parametrelerin atılması; içerik özetiyle aynı sayfaların bağlantılarının yeniden çıkarılmaması. Düşük değerli bulunan host''un önceliği düşürülür.'
+      - Sınırın kapasitesini 40 milyondan 400 milyona çıkarmak.
+      - Bu siteyi tarayan işçi sayısını artırmak.
+    answer: 2
+    why: |
+      Dinamik olarak üretilen sonsuz URL uzayları, tarayıcının kaynaklarını değersiz sayfalara harcatır. Tek bir önlem yetmez: host başına bütçe ve derinlik sınırı hasarı sınırlar, normalleştirme ve içerik tekilleştirmesi aynı sayfanın farklı adlarını birleştirir, desen tespiti takvim gibi sonsuz dizileri yakalar. Kapasiteyi ya da işçi sayısını artırmak tuzağı daha hızlı doldurmaktan başka işe yaramaz; üstelik nezaket kuralı gereği aynı host'a daha çok işçi göndermek de doğru değildir.

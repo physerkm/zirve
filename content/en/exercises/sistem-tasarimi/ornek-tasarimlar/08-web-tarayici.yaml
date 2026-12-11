@@ -1,0 +1,71 @@
+exercises:
+  - title: URL normalisation
+    instructions: |
+      Links to the same page are written in different ways; before asking "have I seen it?", turn the URL into a single **canonical** form. `UrlNormalizer.Normalize(href, baseUrl)` returns the normalised URL, or `null` if it won't be crawled. Write the parsing yourself (a simplified version of reference resolution from RFC 3986; hosts are ASCII).
+
+      **Resolution:** first drop `#` and everything after it from `href`, then resolve `href` against `baseUrl` according to one of these forms:
+      - `scheme:...` (a scheme that starts with a letter and ends with `:`): an absolute address. If the scheme isn't `http` or `https` (`mailto:`, `javascript:`, `ftp:`) → `null`. `//` must follow the scheme.
+      - `//host/...`: the page's scheme, the rest as given.
+      - `/path`: the page's host, the given path.
+      - `?query`: the page's path, the given query. An empty `href`: the page itself (with its path and query).
+      - Anything else is a relative path: it is appended to the page's path up to its last `/`.
+
+      Everything after `?` is the query; in forms where no query is given, the query is empty.
+
+      **Canonical form:** `scheme://host[:port]path[?query]`
+      - Scheme and host in lowercase. If the host is empty or the port isn't a number between 1 and 65535 → `null`. The default port (http 80, https 443) isn't written.
+      - `.` and `..` segments in the path are resolved (`..` can't go above the root; if the last segment is `.` or `..`, the path ends with `/`). An empty path becomes `/`; the path's case is **preserved**.
+      - Tracking parameters (those starting with `utm_`, `fbclid`, `gclid`; case-insensitive) are dropped from the query. The rest are sorted ordinally and **stably** by key (the part before `=`). If no parameters remain, `?` isn't written.
+    checks:
+      - Relative paths, dot segments and fragments are resolved
+      - Absolute paths, scheme-relative addresses and query-only links
+      - Scheme, host and port are canonical
+      - Tracking parameters are dropped and the rest are sorted stably
+      - Uncrawlable and invalid links give null
+      - Output is https://ornek.com/Urunler/?a=1&b=2
+    hints:
+      - 'Write a `ParseAbsolute` that splits an address into `(scheme, host, port, path, query)` parts: after the scheme comes `//`, then the host and an optional port up to the first `/` or `?`. Resolve the relative forms by copying the page''s parts and changing only the part that differs (`with`).'
+      - 'For dot segments, split the path on `/` and use a stack: skip `.`, `..` pops one element off the stack (nothing if empty), everything else is pushed; if the last segment is `.` or `..`, push an empty segment so the path ends with `/`. Split the query on `&`, filter out tracking keys and sort with a stable `OrderBy`.'
+
+  - title: A polite URL frontier
+    instructions: |
+      The frontier decides which URL is downloaded **when**. The politeness rule: at least that host's delay must pass between two requests to the same host. Write `PoliteFrontier(defaultDelay, time)`; the clock is read through `TimeProvider`. URLs arrive normalised; the provided `Hosts.Of(url)` gives the host.
+
+      - `Add(url)`: `false` if the URL was added before (deduplication). Otherwise adds the URL to the end of its host's queue and returns `true`.
+      - `SetCrawlDelay(host, delay)`: the delay for that host (`Crawl-delay` in `robots.txt`); `defaultDelay` if not given.
+      - `Next()`: among hosts with non-empty queues that are **ready** (their ready time is not later than now), picks the one with the **earliest** ready time (ties by host name, ordinal), returns the first URL in its queue and sets the host's ready time to `now + delay`. `null` if no host is ready. A host that has never been fetched is ready immediately.
+      - `TimeUntilReady`: `null` if no URLs are pending; otherwise the time left until the earliest host is ready (zero if ready).
+      - There may be millions of hosts: `Next` mustn't scan all hosts every time; keep hosts in a **min-heap** by ready time.
+
+      (In the expected output, `bekle` means "wait".)
+    checks:
+      - The same URL isn't added twice
+      - The same host isn't visited before its delay has passed
+      - A per-host Crawl-delay is applied
+      - Many hosts are handled efficiently and politely
+      - Output is https://a.com/1 https://b.com/1 bekle 2
+    hints:
+      - 'Keep a `Queue<string>` per host, the last ready time per host, and a `PriorityQueue<string, (DateTimeOffset, string)>` for hosts with pending URLs. The priority comparer should look at the time first and, on a tie, at the host name (`string.CompareOrdinal`).'
+      - 'Put a host on the heap only when a URL is added while its queue is empty. In `Next`, look at the top of the heap with `TryPeek`; if it''s ready, dequeue it, take the URL, update the ready time and, if URLs remain in the queue, put the host back with the new time.'
+
+  - title: Almost identical pages
+    question: |
+      Thousands of pages on a news site contain the same text; only the side ad, the date and the "most read" box differ. Content deduplication with a SHA-256 hash of the page body can't catch them, and the index is bloating. Which method fits?
+    options:
+      - Use MD5 instead of SHA-256.
+      - 'Use a similarity-preserving hash: SimHash or MinHash. In a 64-bit SimHash built from the text''s features (e.g. word shingles), the hashes of similar documents differ in only a few bits; pages with a small Hamming distance (e.g. ≤ 3) count as duplicates. The main content is hashed after being separated from the template (menus, ads) to reduce noise.'
+      - Compare the text of every page with every other page.
+      - Crawl only one page per domain.
+    why: |
+      Cryptographic hashes are designed to give a completely different result for a one-byte change; they find exact duplicates, not near-duplicates. SimHash and MinHash, on the other hand, produce similar hashes for similar inputs. This reduces the search for "near-duplicates" among billions of pages to cheap bit operations (Google is known to use SimHash in web crawling). Comparing all pairs is `n²` work; one page per domain loses almost all of the content.
+
+  - title: The endless calendar
+    question: |
+      40 million URLs from a single site have piled up in the crawler's frontier: `/takvim/2026/12/11`, `/takvim/2026/12/12`, ... (`takvim` = calendar) stretching years into the past and future; there are also identical pages that look different on every visit because of an `?oturum=8f3a...` (session) parameter. Which measures are right?
+    options:
+      - Block the site entirely without looking at `robots.txt` and take no other measures.
+      - 'Spider trap measures: a page and depth limit per host, a maximum URL length, detection of repeating path patterns; dropping parameters such as session IDs during normalisation; not re-extracting links from identical pages, using content hashes. A host found to be low value gets lower priority.'
+      - Raise the frontier's capacity from 40 million to 400 million.
+      - Add more workers to crawl this site.
+    why: |
+      Dynamically generated, infinite URL spaces make the crawler spend its resources on worthless pages. No single measure is enough: a per-host budget and depth limit cap the damage, normalisation and content deduplication merge different names of the same page, and pattern detection catches infinite sequences like a calendar. Adding capacity or workers only fills the trap faster; and under the politeness rule, sending more workers to the same host isn't right either.
