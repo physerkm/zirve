@@ -1,0 +1,379 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: İzinler
+    title: chmod ve erişim kararı
+    language: csharp
+    instructions: |
+      Dosya izinlerini 9 bitlik bir tamsayı olarak tutan `Perm` sınıfını yaz (sahip `rwx` en üst üç bit, sonra grup, sonra diğerleri; `rwxr-x---` = sekizlik `750`).
+
+      - `ParseSymbolic("rwxr-x---")`: tam 9 karakter; her konumda ya o konumun harfi (`r`, `w`, `x` sırasıyla) ya da `-`. Değilse `FormatException`.
+      - `ToSymbolic(mode)` ve `ToOctal(mode)` (`"750"`, her zaman 3 hane: `"007"`).
+      - `Chmod(mode, spec)`: `spec` ya 3 haneli sekizlik bir sayıdır (`"640"`, haneler 0–7) ve izinleri doğrudan belirler, ya da virgülle ayrılmış sembolik ifadelerdir: `kim` (`u`, `g`, `o`, `a` harflerinden sıfır ya da daha fazlası; boşsa `a`), işlem (`+` ekle, `-` çıkar, `=` tam olarak bu yap) ve izinler (`r`, `w`, `x`'ten sıfır ya da daha fazlası; `o=` diğerlerinin bütün iznini kaldırır). İfadeler soldan sağa uygulanır. Geçersiz her şey `FormatException`.
+      - `CanAccess(file, user, op)`: `op` `'r'`, `'w'` ya da `'x'`. Kullanıcı `root` ise okuma ve yazma her zaman serbesttir, çalıştırma ise üç `x` bitinden en az biri varsa. Diğer kullanıcılar için **yalnızca bir** sınıfın bitlerine bakılır: dosyanın sahibiyse sahip bitleri, değilse ve dosyanın grubundaysa grup bitleri, değilse diğerlerinin bitleri. Yani `---rwxrwx` dosyasını herkes okuyabilir, **sahibi hariç**.
+    starter: |
+      Console.WriteLine($"{Perm.ToOctal(Perm.ParseSymbolic("rwxr-x---"))} {Perm.ToSymbolic(Perm.Chmod(Perm.ParseSymbolic("rw-r--r--"), "u+x,o="))}");
+
+      public static class Perm
+      {
+          public static int ParseSymbolic(string text) =>
+              text.Select((c, i) => c == '-' ? 0 : 1 << (8 - i)).Sum();
+
+          public static string ToSymbolic(int mode) =>
+              string.Concat(Enumerable.Range(0, 9).Select(i => (mode & (1 << (8 - i))) != 0 ? "rwx"[i % 3] : '-'));
+
+          public static string ToOctal(int mode) => Convert.ToString(mode, 8);
+
+          // Yalnızca sekizlik biçimi biliyor; sembolik ifadeleri yok sayıyor.
+          public static int Chmod(int mode, string spec) => spec.All(char.IsAsciiDigit) ? Convert.ToInt32(spec, 8) : mode;
+
+          // Herhangi bir sınıfta izin varsa erişim veriyor.
+          public static bool CanAccess(FileEntry file, UserAccount user, char op)
+          {
+              var bit = op switch { 'r' => 4, 'w' => 2, _ => 1 };
+              return (file.Mode & (bit << 6 | bit << 3 | bit)) != 0;
+          }
+      }
+    solution: |
+      Console.WriteLine($"{Perm.ToOctal(Perm.ParseSymbolic("rwxr-x---"))} {Perm.ToSymbolic(Perm.Chmod(Perm.ParseSymbolic("rw-r--r--"), "u+x,o="))}");
+
+      public static class Perm
+      {
+          private const string Letters = "rwxrwxrwx";
+
+          public static int ParseSymbolic(string text)
+          {
+              if (text.Length != 9) throw new FormatException($"9 karakter bekleniyor: {text}");
+              var mode = 0;
+              for (var i = 0; i < 9; i++)
+              {
+                  if (text[i] == Letters[i]) mode |= 1 << (8 - i);
+                  else if (text[i] != '-') throw new FormatException($"{i + 1}. konumda geçersiz karakter: {text}");
+              }
+              return mode;
+          }
+
+          public static string ToSymbolic(int mode) =>
+              string.Concat(Enumerable.Range(0, 9).Select(i => (mode & (1 << (8 - i))) != 0 ? Letters[i] : '-'));
+
+          public static string ToOctal(int mode) => $"{(mode >> 6) & 7}{(mode >> 3) & 7}{mode & 7}";
+
+          public static int Chmod(int mode, string spec)
+          {
+              if (spec.Length == 3 && spec.All(c => c is >= '0' and <= '7'))
+              {
+                  return (spec[0] - '0') << 6 | (spec[1] - '0') << 3 | (spec[2] - '0');
+              }
+
+              foreach (var clause in spec.Split(','))
+              {
+                  var opAt = clause.IndexOfAny(['+', '-', '=']);
+                  if (opAt < 0) throw new FormatException($"İşlem yok: {clause}");
+
+                  var who = clause[..opAt];
+                  var perms = clause[(opAt + 1)..];
+                  if (who.Any(c => !"ugoa".Contains(c)) || perms.Any(c => !"rwx".Contains(c)))
+                  {
+                      throw new FormatException($"Geçersiz ifade: {clause}");
+                  }
+
+                  var bits = (perms.Contains('r') ? 4 : 0) | (perms.Contains('w') ? 2 : 0) | (perms.Contains('x') ? 1 : 0);
+                  var classes = who.Length == 0 || who.Contains('a') ? "ugo" : who;
+                  foreach (var c in classes)
+                  {
+                      var shift = c switch { 'u' => 6, 'g' => 3, _ => 0 };
+                      mode = clause[opAt] switch
+                      {
+                          '+' => mode | bits << shift,
+                          '-' => mode & ~(bits << shift),
+                          _ => (mode & ~(7 << shift)) | bits << shift,
+                      };
+                  }
+              }
+              return mode & 0x1FF;
+          }
+
+          public static bool CanAccess(FileEntry file, UserAccount user, char op)
+          {
+              var bit = op switch
+              {
+                  'r' => 4,
+                  'w' => 2,
+                  'x' => 1,
+                  _ => throw new ArgumentOutOfRangeException(nameof(op)),
+              };
+
+              if (user.Name == "root") return bit != 1 || (file.Mode & 0b001_001_001) != 0;
+
+              // Yalnızca ilk uyan sınıf: sahip, sonra grup, sonra diğerleri.
+              var shift = user.Name == file.Owner ? 6 : user.Groups.Contains(file.Group) ? 3 : 0;
+              return (file.Mode >> shift & bit) != 0;
+          }
+      }
+    setup: |
+      public sealed record FileEntry(string Path, string Owner, string Group, int Mode);
+      public sealed record UserAccount(string Name, IReadOnlySet<string> Groups);
+
+      public static class Oct
+      {
+          public static int Of(string octal) => Convert.ToInt32(octal, 8);
+
+          public static bool Throws(Action act)
+          {
+              try { act(); return false; }
+              catch (FormatException) { return true; }
+          }
+      }
+    checks:
+      - name: Sembolik ve sekizlik gösterim
+        test: |
+          Perm.ParseSymbolic("rwxr-x---") == Oct.Of("750") && Perm.ParseSymbolic("rw-------") == Oct.Of("600")
+            && Perm.ToSymbolic(Oct.Of("644")) == "rw-r--r--" && Perm.ToOctal(Oct.Of("7")) == "007" && Perm.ToOctal(Oct.Of("750")) == "750"
+            && Oct.Throws(() => Perm.ParseSymbolic("rwxr-x--")) && Oct.Throws(() => Perm.ParseSymbolic("rwzr-x---"))
+            && Oct.Throws(() => Perm.ParseSymbolic("xwrr-x---"))
+      - name: Sembolik chmod
+        test: |
+          Perm.Chmod(Oct.Of("644"), "u+x") == Oct.Of("744") && Perm.Chmod(Oct.Of("644"), "go-r") == Oct.Of("600")
+            && Perm.Chmod(Oct.Of("644"), "a+x") == Oct.Of("755") && Perm.Chmod(Oct.Of("644"), "+x") == Oct.Of("755")
+            && Perm.Chmod(Oct.Of("755"), "o=") == Oct.Of("750") && Perm.Chmod(Oct.Of("777"), "u=rw,g=r,o=") == Oct.Of("640")
+            && Perm.Chmod(Oct.Of("600"), "ug+rw,o-w") == Oct.Of("660") && Perm.Chmod(Oct.Of("640"), "g=,u-w") == Oct.Of("400")
+      - name: Sekizlik chmod ve geçersiz ifadeler
+        test: |
+          Perm.Chmod(Oct.Of("777"), "600") == Oct.Of("600") && Perm.Chmod(0, "007") == Oct.Of("7")
+            && Oct.Throws(() => Perm.Chmod(0, "888")) && Oct.Throws(() => Perm.Chmod(0, "u*x"))
+            && Oct.Throws(() => Perm.Chmod(0, "z+x")) && Oct.Throws(() => Perm.Chmod(0, "u+q"))
+      - name: Yalnızca ilk uyan sınıfın bitleri sayılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var app = new UserAccount("app", new HashSet<string> { "app" });
+              var deploy = new UserAccount("deploy", new HashSet<string> { "app", "deploy" });
+              var guest = new UserAccount("guest", new HashSet<string> { "guest" });
+              var secrets = new FileEntry("/etc/orders/secrets.json", "app", "app", Oct.Of("640"));
+              var odd = new FileEntry("/tmp/odd", "app", "app", Oct.Of("077"));
+              return Perm.CanAccess(secrets, app, 'w') && Perm.CanAccess(secrets, deploy, 'r') && !Perm.CanAccess(secrets, deploy, 'w')
+                  && !Perm.CanAccess(secrets, guest, 'r')
+                  && !Perm.CanAccess(odd, app, 'r') && Perm.CanAccess(odd, deploy, 'r') && Perm.CanAccess(odd, guest, 'x');
+          })()
+      - name: root okur ve yazar; çalıştırmak için bir x biti gerekir
+        test: |
+          new Func<bool>(() =>
+          {
+              var root = new UserAccount("root", new HashSet<string> { "root" });
+              var locked = new FileEntry("/opt/orders/run.sh", "app", "app", Oct.Of("600"));
+              var script = new FileEntry("/opt/orders/deploy.sh", "app", "app", Oct.Of("701"));
+              return Perm.CanAccess(locked, root, 'r') && Perm.CanAccess(locked, root, 'w') && !Perm.CanAccess(locked, root, 'x')
+                  && Perm.CanAccess(script, root, 'x');
+          })()
+      - name: Çıktı 750 rwxr-----
+        output: '750 rwxr-----'
+    hints:
+      - 'Sınıf başına 3 bit: sahip `<< 6`, grup `<< 3`, diğerleri `<< 0`. `+` için `mode | bits << shift`, `-` için `mode & ~(bits << shift)`, `=` için önce o sınıfın üç bitini temizle (`& ~(7 << shift)`), sonra ekle.'
+      - 'Erişimde "en az birinde izin var mı" diye bakma: önce kullanıcının hangi sınıfa düştüğünü bul (sahip → grup → diğerleri), sonra yalnızca o sınıfın bitine bak.'
+
+  - section: Log okumak
+    title: 5xx'ler hangi uç noktadan geliyor?
+    language: csharp
+    instructions: |
+      Dersteki `awk '$9 ~ /^5/ {print $7}' access.log | sort | uniq -c` boru hattını, onun kaçırdıklarını düzelterek C#'ta yaz: `AccessLog.Analyze(lines, top)`.
+
+      Satır biçimi (nginx "combined" ve sonunda saniye cinsinden istek süresi):
+
+      ```text
+      203.0.113.9 - - [11/Dec/2026:10:00:01 +0000] "GET /api/orders/42?expand=lines HTTP/1.1" 502 173 "-" "curl/8.6" 0.215
+      ```
+
+      - Bu kalıba uymayan satırlar (yarım kalmış satır, istek satırı `"-"` olan bağlantılar, sayı olmayan süre) atlanır ve `Skipped` içinde sayılır. Süre `.` ondalık ayıracıyla yazılır; kültürden bağımsız ayrıştır.
+      - Uç nokta `YÖNTEM yol` biçimindedir: sorgu dizgisi atılır, tamamen rakamdan oluşan ya da GUID olan yol parçaları `{id}` olur (`GET /api/orders/{id}`). Yoksa her sipariş numarası ayrı bir satır olur ve asıl sorun görünmez.
+      - Her uç nokta için `EndpointStat(Endpoint, Requests, ServerErrors, P95Seconds)`: istek sayısı, 5xx sayısı ve istek sürelerinin 95. yüzdeliği (en yakın sıra: sıralı dizide `⌈0,95 × n⌉`. eleman).
+      - `Endpoints`: en az bir 5xx'i olan uç noktalar, `ServerErrors`'a göre azalan, eşitlikte `Endpoint`'e göre (ordinal) artan sırada, ilk `top` tanesi.
+    starter: |
+      var lines = new[]
+      {
+          "203.0.113.9 - - [11/Dec/2026:10:00:01 +0000] \"GET /api/orders/42?expand=lines HTTP/1.1\" 502 173 \"-\" \"curl/8.6\" 0.215",
+          "203.0.113.9 - - [11/Dec/2026:10:00:02 +0000] \"GET /api/orders/43 HTTP/1.1\" 502 173 \"-\" \"curl/8.6\" 0.300",
+          "203.0.113.7 - - [11/Dec/2026:10:00:03 +0000] \"-\" 400 0 \"-\" \"-\" 0.000",
+      };
+      var report = AccessLog.Analyze(lines, 5);
+      Console.WriteLine($"{report.Endpoints.Count} {report.Endpoints.FirstOrDefault()?.Endpoint} {report.Skipped}");
+
+      public static class AccessLog
+      {
+          // awk gibi boşluklara bölüyor: 7. alan yol, 9. alan durum kodu.
+          public static LogReport Analyze(IEnumerable<string> lines, int top)
+          {
+              var stats = lines
+                  .Select(l => l.Split(' '))
+                  .Where(f => f.Length > 8 && f[8].StartsWith('5'))
+                  .GroupBy(f => f[6])
+                  .Select(g => new EndpointStat(g.Key, g.Count(), g.Count(), 0))
+                  .OrderByDescending(s => s.ServerErrors)
+                  .Take(top)
+                  .ToList();
+              return new LogReport(stats, 0);
+          }
+      }
+    solution: |
+      using System.Text.RegularExpressions;
+
+      var lines = new[]
+      {
+          "203.0.113.9 - - [11/Dec/2026:10:00:01 +0000] \"GET /api/orders/42?expand=lines HTTP/1.1\" 502 173 \"-\" \"curl/8.6\" 0.215",
+          "203.0.113.9 - - [11/Dec/2026:10:00:02 +0000] \"GET /api/orders/43 HTTP/1.1\" 502 173 \"-\" \"curl/8.6\" 0.300",
+          "203.0.113.7 - - [11/Dec/2026:10:00:03 +0000] \"-\" 400 0 \"-\" \"-\" 0.000",
+      };
+      var report = AccessLog.Analyze(lines, 5);
+      Console.WriteLine($"{report.Endpoints.Count} {report.Endpoints.FirstOrDefault()?.Endpoint} {report.Skipped}");
+
+      public static class AccessLog
+      {
+          private static readonly Regex Line = new(
+              "^(?<ip>\\S+) \\S+ \\S+ \\[[^\\]]+\\] \"(?<method>[A-Z]+) (?<target>\\S+) [^\"]*\" (?<status>\\d{3}) (?:\\d+|-) \"[^\"]*\" \"[^\"]*\" (?<time>\\d+(?:\\.\\d+)?)$",
+              RegexOptions.CultureInvariant);
+
+          private static readonly Regex Guid = new("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+          public static LogReport Analyze(IEnumerable<string> lines, int top)
+          {
+              var skipped = 0;
+              var entries = new List<(string Endpoint, int Status, double Seconds)>();
+
+              foreach (var line in lines)
+              {
+                  var m = Line.Match(line);
+                  if (!m.Success)
+                  {
+                      skipped++;
+                      continue;
+                  }
+
+                  var seconds = double.Parse(m.Groups["time"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                  entries.Add(($"{m.Groups["method"].Value} {Normalize(m.Groups["target"].Value)}", int.Parse(m.Groups["status"].Value), seconds));
+              }
+
+              var stats = entries
+                  .GroupBy(e => e.Endpoint)
+                  .Select(g => new EndpointStat(g.Key, g.Count(), g.Count(e => e.Status >= 500), P95(g.Select(e => e.Seconds))))
+                  .Where(s => s.ServerErrors > 0)
+                  .OrderByDescending(s => s.ServerErrors)
+                  .ThenBy(s => s.Endpoint, StringComparer.Ordinal)
+                  .Take(top)
+                  .ToList();
+
+              return new LogReport(stats, skipped);
+          }
+
+          /// <summary>Sorgu dizgisini at, kimlik gibi görünen parçaları {id} yap: aynı uç nokta tek satırda toplansın.</summary>
+          private static string Normalize(string target)
+          {
+              var path = target.Split('?')[0];
+              var parts = path.Split('/').Select(p => p.Length > 0 && (p.All(char.IsAsciiDigit) || Guid.IsMatch(p)) ? "{id}" : p);
+              return string.Join('/', parts);
+          }
+
+          private static double P95(IEnumerable<double> values)
+          {
+              var sorted = values.Order().ToList();
+              var rank = (int)Math.Ceiling(0.95 * sorted.Count);
+              return sorted[Math.Max(rank, 1) - 1];
+          }
+      }
+    setup: |
+      public sealed record EndpointStat(string Endpoint, int Requests, int ServerErrors, double P95Seconds);
+      public sealed record LogReport(List<EndpointStat> Endpoints, int Skipped);
+
+      public static class Logs
+      {
+          public static string Line(string method, string target, int status, string seconds, string ip = "203.0.113.9") =>
+              $"{ip} - - [11/Dec/2026:10:00:01 +0000] \"{method} {target} HTTP/1.1\" {status} 512 \"https://zirve.dev/\" \"Mozilla/5.0 (X11; Linux x86_64)\" {seconds}";
+
+          /// <summary>Ödeme uç noktası farklı sipariş numaralarıyla 4 kez 502 veriyor; ürünler bir kez 500.</summary>
+          public static List<string> Sample()
+          {
+              var lines = new List<string>();
+              for (var i = 1; i <= 20; i++)
+              {
+                  lines.Add(Line("POST", $"/api/orders/{1000 + i}/pay", i % 5 == 0 ? 502 : 200, $"0.{i:00}0"));
+              }
+              lines.Add(Line("GET", "/api/products?page=2", 500, "1.500"));
+              lines.Add(Line("GET", "/api/products", 200, "0.100"));
+              lines.Add(Line("GET", "/api/users/3f2504e0-4f89-11d3-9a0c-0305e82c3301", 503, "0.050"));
+              lines.Add(Line("GET", "/health", 200, "0.001"));
+              lines.Add("203.0.113.9 - - [11/Dec/2026:10:00:09 +0000] \"GET /api/orders/7 HTTP/1.1\" 500 0 \"-\" \"cu");
+              lines.Add("203.0.113.7 - - [11/Dec/2026:10:00:10 +0000] \"-\" 400 0 \"-\" \"-\" 0.000");
+              lines.Add(Line("GET", "/api/orders/9", 500, "abc"));
+              return lines;
+          }
+      }
+    checks:
+      - name: Kimlikler {id} oluyor, sorgu dizgisi atılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = AccessLog.Analyze(Logs.Sample(), 10);
+              return r.Endpoints.Select(e => e.Endpoint).SequenceEqual(["POST /api/orders/{id}/pay", "GET /api/products", "GET /api/users/{id}"]);
+          })()
+      - name: İstek ve 5xx sayıları
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = AccessLog.Analyze(Logs.Sample(), 10);
+              var pay = r.Endpoints[0];
+              var products = r.Endpoints[1];
+              return pay.Requests == 20 && pay.ServerErrors == 4 && products.Requests == 2 && products.ServerErrors == 1
+                  && r.Endpoints.All(e => e.Endpoint != "GET /health");
+          })()
+      - name: Bozuk satırlar atlanıp sayılıyor
+        test: AccessLog.Analyze(Logs.Sample(), 10).Skipped == 3
+      - name: P95 en yakın sıra yöntemiyle
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = AccessLog.Analyze(Logs.Sample(), 10);
+              // ödeme süreleri 0,01 … 0,20 sn: ⌈0,95 × 20⌉ = 19. değer = 0,19
+              return Math.Abs(r.Endpoints[0].P95Seconds - 0.19) < 1e-9 && Math.Abs(r.Endpoints[1].P95Seconds - 1.5) < 1e-9;
+          })()
+      - name: Eşitlikte ada göre sıralanıyor ve top uygulanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var lines = new List<string>
+              {
+                  Logs.Line("GET", "/b", 500, "0.1"), Logs.Line("GET", "/a", 502, "0.1"), Logs.Line("GET", "/c", 504, "0.1"),
+                  Logs.Line("GET", "/c", 500, "0.1"), Logs.Line("DELETE", "/a", 500, "0.1"),
+              };
+              var r = AccessLog.Analyze(lines, 3);
+              return r.Endpoints.Select(e => e.Endpoint).SequenceEqual(["GET /c", "DELETE /a", "GET /a"]) && r.Skipped == 0;
+          })()
+      - name: Çıktı 1 GET /api/orders/{id} 1
+        output: '1 GET /api/orders/{id} 1'
+    hints:
+      - 'Satırı boşluklara bölmek, içinde boşluk olan User-Agent yüzünden alanları kaydırır. Bir düzenli ifadeyle istek satırını (`"YÖNTEM hedef PROTOKOL"`), durum kodunu ve en sondaki süreyi yakala; eşleşmeyen satırı say ve geç.'
+      - '`double.Parse(..., System.Globalization.CultureInfo.InvariantCulture)`: Türkçe kültürde `0.215` başka türlü okunur. P95 için sırala, sıra `(int)Math.Ceiling(0.95 * n)`, indeks `sıra − 1`.'
+
+  - section: Kaynak kullanımı
+    type: choice
+    title: Yük ortalaması yüksek, CPU boşta
+    question: |
+      4 çekirdekli bir sunucuda `uptime` yük ortalamasını `11.8` gösteriyor ve API çok yavaş. Ama `top`'ta CPU'nun büyük kısmı boşta görünüyor; `wa` (I/O wait) %45, `vmstat 1`'in `b` sütununda 8–10 süreç var ve `iostat -x 1` diskte `%util` 100'e yakın. En doğru yorum hangisi?
+    options:
+      - CPU yetersiz; çekirdek sayısını artırmak gerekir.
+      - 'Linux''ta yük ortalaması yalnızca CPU bekleyenleri değil, kesintisiz uykudaki (D durumu, genellikle disk G/Ç bekleyen) süreçleri de sayar. Darboğaz disk: süreçler G/Ç bekliyor. `iotop` ya da `pidstat -d 1` ile diski kimin kullandığını bulmak (yoğun log yazımı, takas/swap, bir yedekleme işi, sorgu planı bozulmuş bir veritabanı); sonra kaynağı düzeltmek.'
+      - Yük ortalaması 4'ün üstündeyse makine her durumda yeniden başlatılmalıdır.
+      - Bellek sızıntısıdır; `free -h` çıktısına bakmadan uygulamayı yeniden başlatmak gerekir.
+    answer: 2
+    why: |
+      Yük ortalaması çekirdek sayısıyla birlikte okunur, ama tek başına darboğazın türünü söylemez; Linux'ta G/Ç bekleyen süreçler de yüke eklenir. Yüksek `wa`, `b` sütunundaki bekleyen süreçler ve doygun disk birlikte G/Ç darboğazını gösterir; çekirdek eklemek işe yaramaz. Takas yoğunsa sorun bellekle başlıyor olabilir, bu yüzden `free -h` ve `vmstat`'taki `si/so` da kontrol edilir; ama körlemesine yeniden başlatmak nedeni silip olayı tekrarlatır.
+
+  - section: Kaynak kullanımı
+    type: choice
+    title: Too many open files
+    question: |
+      Bir .NET servisi birkaç saat çalıştıktan sonra `System.Net.Sockets.SocketException: Too many open files` vermeye başlıyor; yeniden başlatınca düzeliyor. `lsof -p <pid> | wc -l` zamanla sürekli artıyor, `ss -s` binlerce `TIME_WAIT` ve `ESTAB` bağlantı gösteriyor. Kodda her dış çağrıda `using var client = new HttpClient();` var. En doğru adım hangisi?
+    options:
+      - '`ulimit -n`''i çok yüksek bir değere çıkarmak; sorun kalıcı olarak çözülür.'
+      - 'Kaynak sızıntısı ya da tükenmesi var: her çağrıda yeni `HttpClient` (ve yeni bağlantı havuzu) oluşturmak soketleri hızla tüketir, kapatılan bağlantılar da bir süre `TIME_WAIT`''te kalır. `IHttpClientFactory` ya da uzun ömürlü, paylaşılan bir `HttpClient` (`SocketsHttpHandler` ve `PooledConnectionLifetime` ile) kullanmak; `lsof` sayısının düzleştiğini doğrulamak. Sınırı yükseltmek ancak gerçek ihtiyaç ölçüldükten sonra yapılır.'
+      - Servisi her gece otomatik yeniden başlatmak.
+      - '`kill -9` ile süreci öldürüp systemd''nin `Restart=always` ile açmasına güvenmek.'
+    answer: 2
+    why: |
+      Sürekli artan açık dosya sayısı, sınırın değil kullanımın sorunlu olduğunu gösterir; sınırı yükseltmek çöküşü yalnızca erteler. Soketler de dosya tanımlayıcısıdır. `HttpClient`'ı her istekte oluşturup atmak bağlantıları yeniden kullanmayı engeller; uzun ömürlü istemci ya da fabrika bağlantı havuzunu paylaşır, `PooledConnectionLifetime` de DNS değişikliklerini yakalar. Düzenli yeniden başlatma ve `kill -9` belirtiyi gizler, yarım kalan işlere de zarar verir.

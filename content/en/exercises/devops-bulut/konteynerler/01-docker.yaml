@@ -1,0 +1,62 @@
+exercises:
+  - title: Which files does .dockerignore leave out?
+    instructions: |
+      `.dockerignore` says which files are **not sent** to the build context: `bin/`, `obj/`, `.git/` and secret files never reach the image or the cache key. Write Docker's matching rules: `DockerIgnore(lines)` and `IsExcluded(path)`. `path` is relative to the context root and separated by `/` (`src/Api/bin/Debug/a.dll`).
+
+      - Lines are trimmed; empty lines and lines starting with `#` are ignored. A line starting with `!` is an **exception** (it includes the file again).
+      - Leading and trailing `/` are removed from the pattern. Patterns are **anchored at the context root**: unlike `.gitignore`, `bin` only matches the `bin` at the root; for any depth write `**/bin`.
+      - `*`: any sequence of characters other than `/` (may be empty). `?`: a single character other than `/`. `**/`: zero or more folders (`**/obj` matches `obj` too). Any other `**`: everything, `/` included. Every other character matches itself (`.` included).
+      - A path matches if the pattern matches the path itself **or one of its parent folders**: the `bin` pattern also covers `bin/Debug/a.dll`.
+      - Rules are evaluated in order and the **last match** decides; if none matches, the path is included.
+
+      You can use `System.Text.RegularExpressions` (add a `using` at the top of the file).
+    checks:
+      - Patterns are anchored at the context root and cover folder contents
+      - '* and ? don''t cross folder boundaries'
+      - '** matches any depth'
+      - Exceptions and the last matching rule
+      - Comments and empty lines aren't patterns
+      - Output is True True False
+    hints:
+      - 'Turn each pattern into a regular expression once: `*` → `[^/]*`, `?` → `[^/]`, `**/` → `(?:.*/)?`, any remaining `**` → `.*`, other characters through `Regex.Escape`. Put `^` at the start and `$` at the end so the pattern is anchored at the root.'
+      - 'Try the path and its parent folders (`a`, `a/b`, `a/b/c`) as candidates. Walk the rules in order and update the result on every matching rule: included if it is an exception, excluded otherwise.'
+
+  - title: Does a deleted secret stay in the image?
+    instructions: |
+      An image is made of layers; each layer adds new files or deletes a file/folder from the layers below with a **whiteout** entry. Deleting only removes it from the final view: anyone who pulls the image can open the layer archives one by one. Write `ImageInspector`:
+
+      - `Flatten(layers)`: the final file system the container sees (`path → content`). Layers are applied in order. Within a layer, whiteouts are applied first to **the layers below** (the path itself and everything starting with `path/` is deleted), then the layer's own files are added (overwriting the same path). Don't modify the input.
+      - `FindSecrets(layers)`: a `SecretFinding(LayerIndex, Path, VisibleInFinalImage)` for each file **added** by any layer for which `SecretRules.LooksSecret(path, content)` is true. `VisibleInFinalImage` is whether the final file system has the same path **with the same content**. The result is sorted by layer order, then by path (ordinal).
+
+      Findings with `VisibleInFinalImage == false` are the secrets people think are safe because "I deleted it later". The right fix is never putting the secret in a layer: in a multi-stage build only the last stage's layers are shipped, and build-time secrets use `RUN --mount=type=secret`. The demo files' contents are Turkish ("kod" means code).
+    checks:
+      - A whiteout deletes the path and everything under it
+      - A file deleted and re-added in the same layer stays; similar names are kept
+      - Deleted secrets are found in their layers
+      - An overwritten secret isn't visible in the final image
+      - Output is 1 1 False
+    hints:
+      - 'For whiteouts loop over a copy of `files.Keys` (`ToList()`): deleting while iterating a dictionary throws. Deleting `cfg` must keep `cfg-backup`; that''s why the prefix must be `cfg/`.'
+      - '`FindSecrets` looks at every layer''s `Files`, not at the final view. For visibility call `Flatten` once and check whether the same path is there with the same content.'
+
+  - title: Why does docker stop take 10 seconds?
+    question: |
+      The last line of the Dockerfile is `ENTRYPOINT dotnet Orders.Api.dll` (without square brackets). `docker stop` waits exactly 10 seconds every time, the container exits with code `137`, and the cleanup code in the application's `ApplicationStopping` never runs. Why, and what is the right fix?
+    options:
+      - The application shuts down too slowly; extending the timeout with `docker stop -t 60` is enough.
+      - 'The **shell form** of `ENTRYPOINT` starts the application under `/bin/sh -c`: PID 1 is the shell, and it doesn''t forward `SIGTERM` to the application. When the timeout expires Docker sends `SIGKILL` (137 = 128 + 9). Switch to the exec form: `ENTRYPOINT ["dotnet", "Orders.Api.dll"]`; then the .NET process is PID 1, receives `SIGTERM` and shuts down cleanly. If a wrapper script is needed, its last line should be `exec dotnet ...`, or an init process like `--init`/tini should be used.'
+      - Add `STOPSIGNAL SIGKILL`; if it will be killed anyway, there is no point in waiting.
+      - The container exceeds its memory limit; `--memory` must be increased.
+    why: |
+      Code 137 also shows up on memory overruns, but the symptom here is waiting **exactly 10 seconds** every time: Docker's default wait after `SIGTERM`. In the shell form the shell receives the signal, and most shells don't forward it to the child process. Extending the timeout only extends the wait; making `SIGKILL` the default deliberately throws away in-flight requests and cleanup. On Kubernetes the same problem turns into waiting for `terminationGracePeriodSeconds` (30 s) and then a forced kill.
+
+  - title: Same tag, different code
+    question: |
+      The Kubernetes Deployment uses `image: ghcr.io/acme/orders-api:latest`, and the pipeline pushes `latest` again on every merge. When a node failed, the two recreated pods started running the new version while the others kept the old one; bug reports can't tell which code was running, and `kubectl rollout undo` doesn't go back to the old code. What is the right fix?
+    options:
+      - 'Add `imagePullPolicy: Always`, so every pod always pulls the newest image.'
+      - Regularly clear the image cache on the nodes.
+      - 'Instead of mutable tags like `latest`, publish every build with an immutable tag (a commit SHA or a version number) and use that tag in the manifest, or most robustly the `@sha256:` digest. Then every pod runs exactly the same image, a rollback goes back to the previous manifest and therefore the previous image, and which code is running is always known.'
+      - Use a second tag named `stable` instead of `latest`.
+    why: |
+      A mutable tag means the same name points to different images at different times; which pod runs what depends on when the image was pulled. `imagePullPolicy: Always` brings in new code on every restart, but that is an uncontrolled deployment, and rollback still doesn't work. `stable` is a mutable tag too. An immutable tag or digest ties the deployment to a manifest change: what runs, when it changed and how to roll it back are all clear.

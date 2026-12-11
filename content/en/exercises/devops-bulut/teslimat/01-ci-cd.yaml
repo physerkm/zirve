@@ -1,0 +1,64 @@
+exercises:
+  - title: Evaluate the canary automatically
+    instructions: |
+      In a progressive deployment, after every step the metrics of the canary (new version) are compared with those of the baseline (old version) **running at the same time**. Write `CanaryAnalyzer(policy)`:
+
+      - Initially `Weight` (the percentage of traffic going to the new version) is `policy.Steps[0]`.
+      - `Evaluate(baseline, canary)` takes a pair of `Window(Requests, Errors, P99Ms)` and returns a `Verdict`:
+        1. If the decision was already `Promote` or `Rollback`, it returns the same decision; nothing changes.
+        2. If either window has fewer than `MinRequests` requests, `Continue`; the weight doesn't change (not enough data).
+        3. If the error rate (`Errors / Requests`) difference `canary − baseline` **exceeds** `MaxErrorRateIncrease`, or `canary.P99Ms > baseline.P99Ms × MaxLatencyRatio`, then `Rollback`; `Weight` becomes 0.
+        4. Otherwise the step has passed: if there is a next step, `Weight` becomes that step and the result is `Continue`; if the last step has also passed, `Weight` becomes 100 and the result is `Promote`.
+
+      Why compare with the baseline instead of an absolute threshold: when a shared dependency goes down, both versions' error rates rise; that isn't the new version's fault. Conversely, when night traffic is low and calm, the baseline's good values make even a small regression in the canary visible.
+    checks:
+      - No decision with too little data
+      - Steps are passed in order and then promoted
+      - An error-rate increase rolls back and the decision is final
+      - If both versions are bad during a shared outage, the canary isn't blamed
+      - The latency ratio limit
+      - Output is Continue 25
+    hints:
+      - 'Decisions in order: first the final decision (a `Verdict?` field), then whether there is enough data, then the error-rate difference and latency, and finally advancing the step. Compute the error rate with `(double)Errors / Requests`; `long` division gives 0.'
+      - 'Keep a step index: increment it on every passing evaluation; if the index reaches `Steps.Length`, it is a promote decision.'
+
+  - title: Calculate the DORA metrics correctly
+    instructions: |
+      Calculate the four DORA metrics that measure a team's delivery performance from the deployments made in the `[from, to)` range: `Dora.Report(deployments, from, to)`. Deployments outside the range are ignored.
+
+      - `DeploymentsPerWeek`: deployment count / (number of days in the range / 7).
+      - `LeadTimeMedian`: the time a **change** takes; for **every commit** included in a deployment, `DeployedAt − commit time`, the **median** over all commits (for an even count, the average of the two middle values). Looking only at the first commit per deployment hides big deployments; an average gets skewed by a single old branch. `null` if there are no commits.
+      - `ChangeFailureRate`: the share of deployments with `CausedFailure`; 0 if there are no deployments.
+      - `TimeToRestoreMedian`: the median of `RestoredAt − DeployedAt` for deployments that caused a failure. Those not yet restored (`RestoredAt == null`) are **not skipped**: their time is counted up to `to`; otherwise the worst incidents drop out of the measurement. `null` if there are no failed deployments.
+    checks:
+      - Out-of-range deployments aren't counted; frequency and failure rate are correct
+      - Lead time is the per-commit median
+      - With an even count the median is the average of the two middle values
+      - Unrestored incidents are counted until the end of the range
+      - An empty range
+      - Output is 2 3 50 1
+    hints:
+      - 'First filter the deployments in the range; then for lead time collect all commits'' durations into a single list with `SelectMany`. For the median, sort; with an odd count take the middle value, with an even count the average of the two middle values (`TimeSpan`s can be added and divided by 2).'
+      - 'For restore time use `(d.RestoredAt ?? to) - d.DeployedAt`: an incident that isn''t fixed yet is part of the measurement.'
+
+  - title: Renaming a column during a rolling update
+    question: |
+      The new version comes with a migration that renames the `customers.name` column to `full_name`, and code that uses the new name. The pipeline runs the migration first, then updates the pods with a rolling update. During the update the old pods fail with "column name does not exist"; rolling back doesn't help either because of the new schema. What is the right approach?
+    options:
+      - Run the migration **after** the pods have been updated.
+      - Instead of a rolling update, stop all pods at once and start the new version.
+      - 'Expand-contract: (1) add the `full_name` column, have the application write to both columns and backfill the old rows; (2) switch reads to `full_name`; (3) once the old code no longer runs anywhere and no rollback is needed, remove `name` in a separate release. At every step both the previous and the next version can work with the schema.'
+      - Use two separate databases for the old and new versions.
+    why: |
+      In rolling updates, canaries and blue-green, two versions run side by side for a while; the schema must be compatible with both. Running the migration afterwards breaks the new pods instead. Stopping everything at once means downtime and doesn't solve the rollback problem. Two databases split the data. Expand-contract breaks a breaking change into small steps that are each backward compatible; rollback stays possible at every step.
+
+  - title: PRs from forks and secrets
+    question: |
+      To run the package publishing test on external PRs too, an open-source repository triggers its workflow with `on: pull_request_target`, passes `ref: ${{ github.event.pull_request.head.sha }}` to `actions/checkout` and then runs `dotnet test`; the workflow can access the `NUGET_API_KEY` secret. What is the risk of this setup, and what is the right setup?
+    options:
+      - There is no risk; secrets are masked in the logs, so they can't leak.
+      - '`pull_request_target` runs with the target repository''s permissions and secrets; checking out and building or testing the PR''s code means running anyone''s code from a fork with those secrets (MSBuild targets, test code, `Directory.Build.props` can do anything). Untrusted code should run with `pull_request`, without secrets and with a read-only token; steps that need secrets should run only on merged code or after a maintainer''s approval, with the narrowest `permissions:`.'
+      - Just removing the `permissions:` block is enough.
+      - Running `dotnet build` instead of `dotnet test` removes the risk.
+    why: |
+      Masking only stops the secret from being written to the log verbatim; code can encode it and send it out. Building runs code too: MSBuild targets and source generators execute during the build. Removing the `permissions:` block doesn't narrow the token's permissions, it can widen them. Running untrusted code in a context without secrets and tying privileged steps to merged, reviewed code is the known fix for this "pwn request" attack class.

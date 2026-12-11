@@ -1,0 +1,66 @@
+exercises:
+  - title: chmod and the access decision
+    instructions: |
+      Write the `Perm` class, which keeps file permissions as a 9-bit integer (owner `rwx` in the top three bits, then group, then others; `rwxr-x---` = octal `750`).
+
+      - `ParseSymbolic("rwxr-x---")`: exactly 9 characters; each position holds either that position's letter (`r`, `w`, `x` in order) or `-`. Otherwise `FormatException`.
+      - `ToSymbolic(mode)` and `ToOctal(mode)` (`"750"`, always 3 digits: `"007"`).
+      - `Chmod(mode, spec)`: `spec` is either a 3-digit octal number (`"640"`, digits 0–7) that sets the permissions directly, or comma-separated symbolic clauses: `who` (zero or more of the letters `u`, `g`, `o`, `a`; `a` if empty), an operation (`+` add, `-` remove, `=` set exactly) and permissions (zero or more of `r`, `w`, `x`; `o=` removes all of others' permissions). Clauses are applied left to right. Anything invalid throws `FormatException`.
+      - `CanAccess(file, user, op)`: `op` is `'r'`, `'w'` or `'x'`. For the user `root`, reading and writing are always allowed, and executing is allowed if at least one of the three `x` bits is set. For other users, **only one** class's bits are checked: the owner bits if they own the file, otherwise the group bits if they are in the file's group, otherwise the others bits. So everyone can read a `---rwxrwx` file **except its owner**.
+    checks:
+      - Symbolic and octal notation
+      - Symbolic chmod
+      - Octal chmod and invalid clauses
+      - Only the first matching class's bits count
+      - root reads and writes; executing needs an x bit
+      - Output is 750 rwxr-----
+    hints:
+      - '3 bits per class: owner `<< 6`, group `<< 3`, others `<< 0`. For `+` use `mode | bits << shift`, for `-` use `mode & ~(bits << shift)`, for `=` first clear that class''s three bits (`& ~(7 << shift)`), then add.'
+      - 'For access don''t ask "is it allowed in at least one class": first find which class the user falls into (owner → group → others), then check only that class''s bit.'
+
+  - title: Which endpoint are the 5xx errors coming from?
+    instructions: |
+      Write the lesson's `awk '$9 ~ /^5/ {print $7}' access.log | sort | uniq -c` pipeline in C#, fixing what it misses: `AccessLog.Analyze(lines, top)`.
+
+      Line format (nginx "combined" plus the request time in seconds at the end):
+
+      ```text
+      203.0.113.9 - - [11/Dec/2026:10:00:01 +0000] "GET /api/orders/42?expand=lines HTTP/1.1" 502 173 "-" "curl/8.6" 0.215
+      ```
+
+      - Lines that don't fit this pattern (a truncated line, connections whose request line is `"-"`, a non-numeric time) are skipped and counted in `Skipped`. The time is written with `.` as the decimal separator; parse it independently of culture.
+      - An endpoint has the form `METHOD path`: the query string is dropped, and path segments made entirely of digits or that are GUIDs become `{id}` (`GET /api/orders/{id}`). Otherwise every order number becomes a separate row and the real problem doesn't show.
+      - For each endpoint an `EndpointStat(Endpoint, Requests, ServerErrors, P95Seconds)`: the request count, the 5xx count and the 95th percentile of request times (nearest rank: the `⌈0.95 × n⌉`-th element of the sorted array).
+      - `Endpoints`: the endpoints with at least one 5xx, sorted by `ServerErrors` descending, ties by `Endpoint` (ordinal) ascending, the first `top` of them.
+    checks:
+      - IDs become {id} and the query string is dropped
+      - Request and 5xx counts
+      - Malformed lines are skipped and counted
+      - P95 with the nearest-rank method
+      - Ties are sorted by name and top is applied
+      - Output is 1 GET /api/orders/{id} 1
+    hints:
+      - 'Splitting the line on spaces shifts the fields because of a User-Agent containing spaces. Capture the request line (`"METHOD target PROTOCOL"`), the status code and the time at the very end with a regular expression; count and skip lines that don''t match.'
+      - '`double.Parse(..., System.Globalization.CultureInfo.InvariantCulture)`: under Turkish culture `0.215` is read differently. For P95 sort, the rank is `(int)Math.Ceiling(0.95 * n)`, the index is `rank − 1`.'
+
+  - title: High load average, idle CPU
+    question: |
+      On a 4-core server `uptime` shows a load average of `11.8` and the API is very slow. But `top` shows most of the CPU as idle; `wa` (I/O wait) is 45%, the `b` column of `vmstat 1` has 8–10 processes, and `iostat -x 1` shows the disk's `%util` near 100. What is the most accurate interpretation?
+    options:
+      - The CPU is insufficient; the core count must be increased.
+      - 'On Linux the load average counts not only processes waiting for CPU but also those in uninterruptible sleep (D state, usually waiting for disk I/O). The bottleneck is the disk: processes are waiting for I/O. Find who is using the disk with `iotop` or `pidstat -d 1` (heavy log writing, swapping, a backup job, a database with a broken query plan); then fix the source.'
+      - If the load average is above 4, the machine must be restarted in every case.
+      - It is a memory leak; restart the application without looking at `free -h`.
+    why: |
+      The load average is read together with the core count, but on its own it doesn't tell you the type of bottleneck; on Linux processes waiting for I/O also add to the load. High `wa`, waiting processes in the `b` column and a saturated disk together point to an I/O bottleneck; adding cores doesn't help. If swapping is heavy the problem may start with memory, so `free -h` and `si/so` in `vmstat` are checked too; but blindly restarting erases the cause and lets the incident repeat.
+
+  - title: Too many open files
+    question: |
+      After running for a few hours a .NET service starts throwing `System.Net.Sockets.SocketException: Too many open files`; a restart fixes it. `lsof -p <pid> | wc -l` keeps growing over time, and `ss -s` shows thousands of `TIME_WAIT` and `ESTAB` connections. The code has `using var client = new HttpClient();` on every outgoing call. What is the right step?
+    options:
+      - Raise `ulimit -n` to a very high value; the problem is solved for good.
+      - 'There is a resource leak or exhaustion: creating a new `HttpClient` (and a new connection pool) on every call quickly uses up sockets, and closed connections stay in `TIME_WAIT` for a while. Use `IHttpClientFactory` or a long-lived, shared `HttpClient` (with `SocketsHttpHandler` and `PooledConnectionLifetime`); confirm that the `lsof` count levels off. Raise the limit only after measuring a real need.'
+      - Restart the service automatically every night.
+      - Kill the process with `kill -9` and rely on systemd's `Restart=always` to bring it back.
+    why: |
+      An ever-growing open file count shows that the usage, not the limit, is the problem; raising the limit only postpones the crash. Sockets are file descriptors too. Creating and disposing `HttpClient` on every request prevents reusing connections; a long-lived client or the factory shares the connection pool, and `PooledConnectionLifetime` also picks up DNS changes. Regular restarts and `kill -9` hide the symptom and damage in-flight work.

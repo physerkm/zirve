@@ -1,0 +1,298 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Kimlik ve gizli bilgiler
+    title: Bu kimlik bu işlemi yapabilir mi?
+    language: csharp
+    instructions: |
+      "En az yetki" ilkesini uygulayabilmek için Azure RBAC'ın nasıl karar verdiğini bilmek gerekir. Kararı veren `Rbac.IsAllowed(principalId, action, scope)`'u yaz.
+
+      - **Kapsam hiyerarşisi:** kapsamlar `/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/docs` gibi yollardır. Bir atama, kendi kapsamında ve onun **altındaki** her kapsamda geçerlidir: hedef kapsam atamanın kapsamına eşitse ya da `atamaKapsamı + "/"` ile başlıyorsa. Karşılaştırma büyük/küçük harf duyarsızdır (`resourceGroups` ile `resourcegroups` aynıdır). `.../rg`'ye yapılan atama `.../rg-prod`'u kapsamaz.
+      - **İşlem eşleme:** `Actions` ve `NotActions` desenlerinde `*` herhangi bir karakter dizisini (`/` dahil) eşler: `*`, `Microsoft.Storage/*`, `Microsoft.Authorization/*/Write`. Eşleme büyük/küçük harf duyarsızdır.
+      - Bir rol bir işlemi, `Actions`'tan biri eşleşip `NotActions`'tan **hiçbiri** eşleşmezse verir. `NotActions` bir yasak değildir: yalnızca **o rolün** verdiklerinden çıkarır; başka bir rol aynı işlemi verebilir.
+      - İzin: o kimliğin geçerli atamalarından birinin rolü işlemi veriyorsa. Tanımsız bir role yapılan atama yok sayılır.
+      - **Deny assignment** her şeyin önüne geçer: kimliğe geçerli kapsamda, işlemi eşleyen bir yasak varsa sonuç `false`.
+    starter: |
+      var rbac = new Rbac(
+          [new RoleDefinition("Reader", ["*/read"], [])],
+          [new RoleAssignment("app-1", "Reader", "/subscriptions/s1")],
+          []);
+      Console.WriteLine(rbac.IsAllowed("app-1", "Microsoft.Storage/storageAccounts/read", "/subscriptions/s1/resourceGroups/rg"));
+
+      public sealed class Rbac(IEnumerable<RoleDefinition> roles, IEnumerable<RoleAssignment> assignments, IEnumerable<DenyAssignment> denies)
+      {
+          // Yalnızca tam kapsam ve tam işlem adı: kalıtım, joker, NotActions ve yasak yok.
+          public bool IsAllowed(string principalId, string action, string scope) =>
+              assignments.Any(a => a.PrincipalId == principalId && a.Scope == scope
+                  && roles.Any(r => r.Name == a.RoleName && r.Actions.Contains(action)));
+      }
+    solution: |
+      var rbac = new Rbac(
+          [new RoleDefinition("Reader", ["*/read"], [])],
+          [new RoleAssignment("app-1", "Reader", "/subscriptions/s1")],
+          []);
+      Console.WriteLine(rbac.IsAllowed("app-1", "Microsoft.Storage/storageAccounts/read", "/subscriptions/s1/resourceGroups/rg"));
+
+      public sealed class Rbac(IEnumerable<RoleDefinition> roles, IEnumerable<RoleAssignment> assignments, IEnumerable<DenyAssignment> denies)
+      {
+          private readonly Dictionary<string, RoleDefinition> roleByName = roles.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
+
+          public bool IsAllowed(string principalId, string action, string scope)
+          {
+              // Yasak her zaman kazanır.
+              if (denies.Any(d => d.PrincipalId == principalId && Covers(d.Scope, scope) && d.Actions.Any(p => Matches(p, action))))
+              {
+                  return false;
+              }
+
+              return assignments
+                  .Where(a => a.PrincipalId == principalId && Covers(a.Scope, scope))
+                  .Select(a => roleByName.GetValueOrDefault(a.RoleName))
+                  .OfType<RoleDefinition>()
+                  .Any(role => role.Actions.Any(p => Matches(p, action)) && !role.NotActions.Any(p => Matches(p, action)));
+          }
+
+          /// <summary>Atama kendi kapsamında ve altındaki her kapsamda geçerlidir.</summary>
+          private static bool Covers(string assignmentScope, string target)
+          {
+              var parent = assignmentScope.TrimEnd('/');
+              return string.Equals(parent, target.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                  || target.StartsWith(parent + "/", StringComparison.OrdinalIgnoreCase);
+          }
+
+          /// <summary>* herhangi bir dizi (/ dahil); geri kalan karakterler birebir, harf duyarsız.</summary>
+          private static bool Matches(string pattern, string action)
+          {
+              var parts = pattern.Split('*');
+              if (parts.Length == 1) return string.Equals(pattern, action, StringComparison.OrdinalIgnoreCase);
+              if (!action.StartsWith(parts[0], StringComparison.OrdinalIgnoreCase)) return false;
+
+              var position = parts[0].Length;
+              for (var i = 1; i < parts.Length - 1; i++)
+              {
+                  var found = action.IndexOf(parts[i], position, StringComparison.OrdinalIgnoreCase);
+                  if (found < 0) return false;
+                  position = found + parts[i].Length;
+              }
+
+              var last = parts[^1];
+              return action.Length - position >= last.Length && action.EndsWith(last, StringComparison.OrdinalIgnoreCase);
+          }
+      }
+    setup: |
+      public sealed record RoleDefinition(string Name, string[] Actions, string[] NotActions);
+      public sealed record RoleAssignment(string PrincipalId, string RoleName, string Scope);
+      public sealed record DenyAssignment(string PrincipalId, string[] Actions, string Scope);
+
+      public static class Azure
+      {
+          public const string Sub = "/subscriptions/s1";
+          public const string Rg = Sub + "/resourceGroups/orders";
+          public const string RgProd = Sub + "/resourceGroups/orders-prod";
+          public const string Storage = Rg + "/providers/Microsoft.Storage/storageAccounts/docs";
+
+          public static readonly RoleDefinition[] Roles =
+          [
+              new("Reader", ["*/read"], []),
+              new("Contributor", ["*"], ["Microsoft.Authorization/*/Delete", "Microsoft.Authorization/*/Write", "Microsoft.Authorization/elevateAccess/Action"]),
+              new("User Access Administrator", ["*/read", "Microsoft.Authorization/*"], []),
+              new("Storage Blob Data Reader", ["Microsoft.Storage/storageAccounts/blobServices/containers/read"], []),
+          ];
+
+          public const string ReadBlobs = "Microsoft.Storage/storageAccounts/blobServices/containers/read";
+          public const string WriteStorage = "Microsoft.Storage/storageAccounts/write";
+          public const string AssignRole = "Microsoft.Authorization/roleAssignments/write";
+      }
+    checks:
+      - name: Atama alt kapsamlara kalıtılıyor, kardeş kapsamlara değil
+        test: |
+          new Func<bool>(() =>
+          {
+              var rbac = new Rbac(Azure.Roles, [new("app", "Reader", Azure.Rg)], []);
+              return rbac.IsAllowed("app", "Microsoft.Web/sites/read", Azure.Rg)
+                  && rbac.IsAllowed("app", "Microsoft.Storage/storageAccounts/read", Azure.Storage)
+                  && !rbac.IsAllowed("app", "Microsoft.Storage/storageAccounts/read", Azure.RgProd)
+                  && !rbac.IsAllowed("app", "Microsoft.Storage/storageAccounts/read", Azure.Sub)
+                  && !rbac.IsAllowed("other", "Microsoft.Web/sites/read", Azure.Rg);
+          })()
+      - name: Jokerler ve büyük/küçük harf duyarsızlık
+        test: |
+          new Func<bool>(() =>
+          {
+              var rbac = new Rbac(Azure.Roles, [new("app", "Reader", "/SUBSCRIPTIONS/s1/resourcegroups/ORDERS")], []);
+              return rbac.IsAllowed("app", "microsoft.storage/storageaccounts/READ", Azure.Storage)
+                  && !rbac.IsAllowed("app", Azure.WriteStorage, Azure.Storage)
+                  && !rbac.IsAllowed("app", "Microsoft.Storage/storageAccounts/listKeys/action", Azure.Storage)
+                  && !rbac.IsAllowed("app", "read", Azure.Storage);
+          })()
+      - name: NotActions yalnızca o rolden çıkarıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var contributor = new Rbac(Azure.Roles, [new("dev", "Contributor", Azure.Rg)], []);
+              var both = new Rbac(Azure.Roles, [new("dev", "Contributor", Azure.Rg), new("dev", "User Access Administrator", Azure.Rg)], []);
+              return contributor.IsAllowed("dev", Azure.WriteStorage, Azure.Storage)
+                  && !contributor.IsAllowed("dev", Azure.AssignRole, Azure.Storage)
+                  && !contributor.IsAllowed("dev", "microsoft.authorization/roleassignments/WRITE", Azure.Rg)
+                  && both.IsAllowed("dev", Azure.AssignRole, Azure.Storage);
+          })()
+      - name: Yasak her izni eziyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var rbac = new Rbac(
+                  Azure.Roles,
+                  [new("dev", "Contributor", Azure.Sub), new("dev", "User Access Administrator", Azure.Sub)],
+                  [new("dev", ["Microsoft.Storage/*/delete", Azure.AssignRole], Azure.RgProd)]);
+              return !rbac.IsAllowed("dev", "Microsoft.Storage/storageAccounts/delete", Azure.RgProd + "/providers/Microsoft.Storage/storageAccounts/x")
+                  && !rbac.IsAllowed("dev", Azure.AssignRole, Azure.RgProd)
+                  && rbac.IsAllowed("dev", "Microsoft.Storage/storageAccounts/delete", Azure.Storage)
+                  && rbac.IsAllowed("dev", Azure.WriteStorage, Azure.RgProd);
+          })()
+      - name: Veri rolü yalnızca kendi işlemini veriyor; tanımsız rol yok sayılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var rbac = new Rbac(Azure.Roles, [new("app", "Storage Blob Data Reader", Azure.Storage), new("app", "Owner", Azure.Sub)], []);
+              return rbac.IsAllowed("app", Azure.ReadBlobs, Azure.Storage + "/blobServices/default/containers/invoices")
+                  && !rbac.IsAllowed("app", Azure.ReadBlobs, Azure.Rg)
+                  && !rbac.IsAllowed("app", Azure.WriteStorage, Azure.Storage);
+          })()
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - 'Kapsam için `hedef == kapsam` ya da `hedef.StartsWith(kapsam + "/")`, ikisi de `StringComparison.OrdinalIgnoreCase` ile. Sondaki `/` ile `rg-prod`''un `rg` tarafından kapsanması engellenir.'
+      - 'Joker eşleme için deseni `*`''lardan böl: ilk parça başta, son parça sonda olmalı, aradakiler sırayla bulunmalı. Ya da deseni `Regex.Escape` edip `\*`''ları `.*` ile değiştirerek `RegexOptions.IgnoreCase` ile eşle.'
+
+  - section: Dayanıklılık ve maliyet
+    title: Bileşik erişilebilirlik
+    language: csharp
+    instructions: |
+      Bulut servislerinin SLA'ları tek tek yüksektir, ama bir isteğin geçtiği her bileşen hesaba katılınca toplam düşer. `Sla` sınıfını yaz:
+
+      - `Availability(component)`: `Service(Ad, Erişilebilirlik)` kendi değerini verir. `Serial(...)` isteğin **hepsinden** geçtiği zincirdir: değerlerin çarpımı. `Redundant(...)` birbirinin yerine geçebilen kopyalardır, biri ayakta olsa yeter: `1 − Π(1 − aᵢ)`. Bileşenler iç içe olabilir.
+      - `AllowedDowntime(availability, period)`: erişilebilirliğe göre `period` içinde izin verilen kesinti, `(1 − availability) × period`.
+      - `ReplicasNeeded(single, target)`: her biri `single` erişilebilirlikte, bağımsız kopyalardan en az kaç tane gerektiği (`1 − (1 − single)ⁿ ≥ target` olan en küçük `n ≥ 1`). `single` (0, 1] aralığında değilse ya da `target` (0, 1) aralığında değilse `ArgumentOutOfRangeException`.
+
+      Not: kopya formülü arızaların **bağımsız** olduğunu varsayar. Aynı bölgedeki, aynı yapılandırmayı ya da aynı dağıtımı paylaşan kopyalar birlikte düşer; gerçek bağımsızlık ayrı erişilebilirlik alanları ve bölgelerle aranır.
+    starter: |
+      var api = new Serial(new Service("App Service", 0.9995), new Service("SQL", 0.9999), new Service("Redis", 0.999));
+      Console.WriteLine($"{Sla.AllowedDowntime(Sla.Availability(api), TimeSpan.FromDays(30)).TotalMinutes:F0} {Sla.ReplicasNeeded(0.99, 0.99995)}");
+
+      public static class Sla
+      {
+          // Zincirin en zayıf halkasını alıyor; kopyaları bilmiyor.
+          public static double Availability(Component component) => component switch
+          {
+              Service s => s.Availability,
+              Serial s => s.Parts.Min(Availability),
+              Redundant r => r.Replicas.Min(Availability),
+              _ => throw new ArgumentException(nameof(component)),
+          };
+
+          public static TimeSpan AllowedDowntime(double availability, TimeSpan period) => period * (1 - availability);
+
+          public static int ReplicasNeeded(double single, double target) => 2;
+      }
+    solution: |
+      var api = new Serial(new Service("App Service", 0.9995), new Service("SQL", 0.9999), new Service("Redis", 0.999));
+      Console.WriteLine($"{Sla.AllowedDowntime(Sla.Availability(api), TimeSpan.FromDays(30)).TotalMinutes:F0} {Sla.ReplicasNeeded(0.99, 0.99995)}");
+
+      public static class Sla
+      {
+          public static double Availability(Component component) => component switch
+          {
+              Service s => s.Availability,
+              // Zincir: hepsi ayakta olmalı.
+              Serial s => s.Parts.Aggregate(1.0, (product, part) => product * Availability(part)),
+              // Kopyalar: hepsinin birden düşmesi gerekir.
+              Redundant r => 1 - r.Replicas.Aggregate(1.0, (product, part) => product * (1 - Availability(part))),
+              _ => throw new ArgumentException("Bilinmeyen bileşen", nameof(component)),
+          };
+
+          public static TimeSpan AllowedDowntime(double availability, TimeSpan period) => period * (1 - availability);
+
+          public static int ReplicasNeeded(double single, double target)
+          {
+              if (single <= 0 || single > 1) throw new ArgumentOutOfRangeException(nameof(single));
+              if (target <= 0 || target >= 1) throw new ArgumentOutOfRangeException(nameof(target));
+
+              var n = 1;
+              var unavailable = 1 - single;
+              while (1 - Math.Pow(unavailable, n) < target) n++;
+              return n;
+          }
+      }
+    setup: |
+      public abstract record Component;
+      public sealed record Service(string Name, double Availability) : Component;
+      public sealed record Serial(params Component[] Parts) : Component;
+      public sealed record Redundant(params Component[] Replicas) : Component;
+
+      public static class Approx
+      {
+          public static bool Eq(double a, double b) => Math.Abs(a - b) < 1e-9;
+      }
+    checks:
+      - name: Zincir çarpımla hesaplanıyor
+        test: |
+          Approx.Eq(Sla.Availability(new Serial(new Service("a", 0.9995), new Service("b", 0.9999), new Service("c", 0.999))), 0.9995 * 0.9999 * 0.999)
+            && Approx.Eq(Sla.Availability(new Service("x", 0.97)), 0.97)
+      - name: Kopyalar birlikte düşmedikçe ayakta
+        test: |
+          Approx.Eq(Sla.Availability(new Redundant(new Service("a", 0.99), new Service("b", 0.99))), 0.9999)
+            && Approx.Eq(Sla.Availability(new Redundant(new Service("a", 0.9), new Service("b", 0.8), new Service("c", 0.5))), 0.99)
+      - name: İç içe mimari
+        test: |
+          new Func<bool>(() =>
+          {
+              var region = new Serial(new Service("app", 0.999), new Service("db", 0.999));
+              var global = new Serial(new Service("front door", 0.9999), new Redundant(region, region));
+              var regionA = 0.999 * 0.999;
+              return Approx.Eq(Sla.Availability(global), 0.9999 * (1 - (1 - regionA) * (1 - regionA)));
+          })()
+      - name: İzin verilen kesinti
+        test: |
+          Math.Abs(Sla.AllowedDowntime(0.999, TimeSpan.FromDays(30)).TotalMinutes - 43.2) < 1e-6
+            && Math.Abs(Sla.AllowedDowntime(0.9999, TimeSpan.FromDays(365)).TotalMinutes - 52.56) < 1e-6
+      - name: Gereken kopya sayısı ve geçersiz girdiler
+        test: |
+          new Func<bool>(() =>
+          {
+              bool Throws(Action act) { try { act(); return false; } catch (ArgumentOutOfRangeException) { return true; } }
+              return Sla.ReplicasNeeded(0.99, 0.99995) == 3 && Sla.ReplicasNeeded(0.9, 0.99995) == 5
+                  && Sla.ReplicasNeeded(0.999, 0.99) == 1 && Sla.ReplicasNeeded(0.95, 0.99999) == 4
+                  && Throws(() => Sla.ReplicasNeeded(0, 0.9)) && Throws(() => Sla.ReplicasNeeded(1.2, 0.9)) && Throws(() => Sla.ReplicasNeeded(0.9, 1));
+          })()
+      - name: Çıktı 69 3
+        output: "69 3"
+    hints:
+      - '`switch` ifadesiyle bileşen türüne göre dallan ve iç bileşenler için `Availability`''yi özyinelemeli çağır. `Aggregate(1.0, ...)` çarpım için uygundur.'
+      - '`ReplicasNeeded` için `n = 1`''den başlayıp `1 − (1 − single)ⁿ` hedefe ulaşana kadar artır. Önce girdileri doğrula; yoksa `single = 0` sonsuz döngüye girer.'
+
+  - section: Altyapıyı kodla yönetmek (IaC)
+    type: choice
+    title: Terraform state dosyası
+    question: |
+      Ekip Terraform'u her geliştiricinin kendi makinesinden çalıştırıyor; `terraform.tfstate` depoda commit'li. Aynı gün iki kişi `apply` yaptı: biri diğerinin eklediği kaynağı sildi, üstelik state dosyasında veritabanı yönetici parolası açık metin olarak duruyor. Doğru düzen hangisi?
+    options:
+      - State dosyasını `.gitignore`'a ekleyip herkesin kendi yerel state'ini tutması.
+      - 'State''i kilitleme destekleyen, şifrelenmiş ve erişimi kısıtlı bir uzak arka uçta tutmak (Azure Storage blob kiralaması ya da S3 + DynamoDB/yerleşik kilit, Terraform Cloud); depodaki state''i kaldırıp sızan parolayı değiştirmek; `plan`/`apply`''ı PR''da gözden geçirilen plan üzerinden yalnızca hattın kimliğiyle (OIDC) çalıştırmak; mümkünse parolayı Terraform''a hiç vermeyip Key Vault ya da Entra kimlik doğrulaması kullanmak.'
+      - '`terraform apply -auto-approve` ile işlemi hızlandırıp çakışma ihtimalini azaltmak.'
+      - Kaynakları Terraform yerine portaldan yönetmek.
+    answer: 2
+    why: |
+      State, Terraform'un gerçek dünyayla kodu eşleştirdiği tek kaynaktır: herkesin farklı bir kopyası olursa her `apply` diğerlerinin kaynaklarını "fazlalık" sanıp silebilir. Kilitleme eşzamanlı `apply`'ı önler. State, kaynak özniteliklerini (parolalar dahil) açık metin içerebilir; bu yüzden şifreli ve erişimi kısıtlı tutulur, depoya girmiş bir sır ise sızmış sayılıp değiştirilir. `-auto-approve` incelemeyi kaldırır; portala dönmek tekrarlanabilirliği ve denetimi kaybettirir.
+
+  - section: Ağ ve dış kapı
+    type: choice
+    title: Veritabanı güvenlik duvarında "Azure servislerine izin ver"
+    question: |
+      Azure SQL veritabanı herkese açık uç noktayla çalışıyor; uygulamanın bağlanabilmesi için güvenlik duvarında "Allow Azure services and resources to access this server" açılmış ve bağlantı dizgisinde SQL kullanıcı adı ve parolası var. Güvenlik incelemesi bunu yüksek risk olarak işaretledi. Neden ve doğru düzen hangisi?
+    options:
+      - Risk yok; trafik zaten Azure içinden geliyor.
+      - 'Bu ayar yalnızca sizin aboneliğinizi değil, **herhangi bir** Azure müşterisinin kaynaklarından gelen bağlantılara ağ düzeyinde izin verir; geriye yalnızca parola kalır. Veritabanına Private Endpoint ile özel ağdan erişmek ve herkese açık ağ erişimini kapatmak, uygulamanın VNet entegrasyonuyla o ağa bağlanması, SQL parolası yerine Managed Identity ile Entra kimlik doğrulaması kullanmak.'
+      - Parolayı daha uzun yapmak yeterlidir.
+      - Güvenlik duvarına geliştiricilerin ev IP adreslerini eklemek.
+    answer: 2
+    why: |
+      "Azure servislerine izin ver", Azure'un genel IP aralıklarından gelen bağlantılara kapı açar; saldırgan da Azure'da bir kaynak açıp oradan deneyebilir. Derinlemesine savunmada veritabanı internetten hiç görünmez: Private Endpoint ile yalnızca özel ağdan erişilir, kimlik doğrulama da parolasız yapılır. Uzun parola tek savunma katmanını güçlendirir ama ağ açıklığını kapatmaz; ev IP'leri eklemek açıklığı büyütür.

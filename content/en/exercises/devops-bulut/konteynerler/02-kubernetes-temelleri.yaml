@@ -1,0 +1,64 @@
+exercises:
+  - title: Probes and graceful shutdown
+    instructions: |
+      Write the decisions behind a pod's health endpoints and shutdown behaviour: `PodHealth(time, options)`.
+
+      The application reports: startup finished (`MarkStarted`), the request pipeline is still turning (`Heartbeat`, a watchdog calls it every few seconds), a dependency's state (`SetDependency(name, healthy)`; an unreported dependency counts as healthy) and `SIGTERM` arrived (`BeginShutdown`).
+
+      - `Startup()`: `true` once startup has finished.
+      - `Liveness()`: is the process stuck? `true` before startup finishes (Kubernetes doesn't ask liveness until startup passes). After that, `false` if **more** than `HeartbeatTimeout` has passed since the last `Heartbeat` (or since startup). It does **not** look at dependencies: restarting every pod because the database is down makes the problem bigger. The same rule applies during shutdown.
+      - `Readiness()`: ready to take traffic? `true` if startup has finished, shutdown hasn't started and all dependencies in `CriticalDependencies` are healthy. A non-critical dependency (like a recommendation service) doesn't take the pod out of traffic; the application serves that feature in a degraded way.
+      - `AcceptsRequests()`: should an incoming request be handled? Still `true` for `PreStopDelay` after shutdown starts: requests that arrive while the pod's removal from the Service propagates through the cluster must not be rejected. Once that time has passed (inclusive), `false`.
+      - `CanExit(inFlight)`: can the process exit now? `false` if shutdown hasn't started. `true` if `GracePeriod` has passed (inclusive): it will be killed anyway. `false` if `PreStopDelay` hasn't passed. Otherwise `true` only when no requests are in flight (`inFlight == 0`).
+    checks:
+      - No traffic before startup finishes, but no restart either
+      - A critical dependency going down only drops readiness
+      - Liveness drops when the heartbeat stops
+      - Requests are accepted during preStop after SIGTERM
+      - Exit waits for in-flight requests and happens when time runs out
+      - Output is True False
+    hints:
+      - 'Keep the states as timestamps: `startedAt`, `lastHeartbeat`, `shutdownAt` (`DateTimeOffset?`). Every decision looks at the difference between `time.GetUtcNow()` and these timestamps; watch which bounds are inclusive.'
+      - 'Readiness only walks over `CriticalDependencies`; use `GetValueOrDefault(name, true)` for dependencies missing from the dictionary. If `BeginShutdown` is called twice, keep the first time (`??=`).'
+
+  - title: How many pods does the HPA want?
+    instructions: |
+      Write a simplified version of the Horizontal Pod Autoscaler's CPU-based decision algorithm: `Hpa(spec, time)` and `Recommend(currentReplicas, pods)`.
+
+      1. Only **ready** (`Ready`) pods are counted: the high CPU of a pod that is still warming up (JIT, cache filling) is misleading. If there are no ready pods, the raw recommendation is `currentReplicas`.
+      2. Utilization percentage = **total** usage / **total** request of the ready pods × 100 (not the average of per-pod ratios).
+      3. `ratio = utilization / TargetUtilization`. If `|ratio − 1| <= Tolerance`, the raw recommendation is `currentReplicas` (the pod count shouldn't jitter on small fluctuations). Otherwise the raw recommendation is `⌈readyPodCount × ratio⌉`.
+      4. The recommendation is clamped to `[MinReplicas, MaxReplicas]`.
+      5. **Scale-down stabilization:** every clamped recommendation is stored with its time; the returned value is the **largest** of the recommendations within the last `ScaleDownStabilization` period (inclusive). That way scaling up happens immediately, while scaling down happens only if the load stayed low for that whole period. Older entries are dropped.
+    checks:
+      - Ratio and tolerance
+      - Utilization is computed from totals
+      - Pods that aren't ready aren't counted
+      - The recommendation stays between min and max
+      - Scale-down waits for the window, scale-up doesn't
+      - Output is 7
+    hints:
+      - 'First compute the raw recommendation in a separate function: filter the ready pods, divide the totals, check the tolerance, `Math.Ceiling(ready × ratio)`. Then clamp with `Math.Clamp`.'
+      - 'Keep recommendations in a `(time, count)` list; on each call add the new one, drop those where `now − time > window`, and return the largest remaining.'
+
+  - title: CPU is low but p99 latency is high
+    question: |
+      A .NET API pod has a CPU request and limit of `500m`. The dashboard shows average CPU usage at 40%, but p99 latency jumps from 80 ms to 600 ms under load; the pod never restarts. The `container_cpu_cfs_throttled_periods_total` metric is rising quickly. What is the most likely explanation, and the right step?
+    options:
+      - There is a memory leak; the memory limit must be increased.
+      - 'The CPU limit causes **throttling**: the quota is enforced in 100 ms periods; short bursts from GC and many threads use up the period''s quota in a few milliseconds, and the container is held for the rest of the period. The average looks low while tail latencies grow. Set the CPU request to real usage and remove the limit or raise it significantly, watch the throttling metric and p99; leave horizontal scaling to the HPA.'
+      - Reduce the number of pods; each pod gets more CPU.
+      - Increase the liveness probe's timeout.
+    why: |
+      A container that exceeds its CPU limit isn't killed, it is slowed down; that's why there are no restarts. Average usage is computed over seconds, while the quota is enforced in 100 ms windows; short bursts don't show in the average but they hold requests up. The memory limit is irrelevant here (exceeding it would give OOMKilled). Reducing pods increases the load on each; a probe setting doesn't change the cause of the latency.
+
+  - title: Migrations at startup
+    question: |
+      `Program.cs` calls `db.Database.Migrate()` at startup. The Deployment has 4 replicas; when a new version ships, two of the pods fall into `CrashLoopBackOff`, the logs show "relation already exists" and lock timeout errors, and once a half-finished migration had to be cleaned up by hand. What is the right setup?
+    options:
+      - Reduce replicas to 1; a single pod runs the migration safely.
+      - Run the migration after the liveness probe succeeds.
+      - 'Take the migration out of application startup: run it **once** in the deployment pipeline or in a separate Kubernetes **Job** (Helm hook, Argo CD sync wave), and update the application pods only if the migration succeeds. Migrations are written backward compatible following expand-contract, so the old and new versions can work with the same schema during a rolling update.'
+      - Give each pod a different startup delay.
+    why: |
+      When several replicas start at once they race on the same migration; it also lengthens startup, can exceed the startup probe, and requires granting schema-change rights to the application identity. A single replica lowers availability and brings the problem back when scaling; delays only make the race less likely. Making the migration a single, observable step also makes it possible to stop the deployment on failure.

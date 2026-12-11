@@ -1,0 +1,321 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Geri alma ve ölçüm
+    title: Canary'yi otomatik değerlendir
+    language: csharp
+    instructions: |
+      Kademeli dağıtımda her adımdan sonra canary (yeni sürüm) ile **aynı anda çalışan** baseline'ın (eski sürüm) metrikleri karşılaştırılır. `CanaryAnalyzer(policy)`'yi yaz:
+
+      - Başlangıçta `Weight` (yeni sürüme giden trafik yüzdesi) `policy.Steps[0]`'dır.
+      - `Evaluate(baseline, canary)` bir `Window(Requests, Errors, P99Ms)` çifti alır ve `Verdict` döndürür:
+        1. Karar daha önce `Promote` ya da `Rollback` olduysa aynı kararı döndürür; hiçbir şey değişmez.
+        2. İki pencereden birinde `MinRequests`'ten az istek varsa `Continue`; ağırlık değişmez (veri yetersiz).
+        3. Hata oranı (`Errors / Requests`) farkı `canary − baseline`, `MaxErrorRateIncrease`'i **aşarsa** ya da `canary.P99Ms > baseline.P99Ms × MaxLatencyRatio` ise `Rollback`; `Weight` 0 olur.
+        4. Aksi halde adım geçilmiştir: sonraki adım varsa `Weight` o adım olur ve `Continue`; son adım da geçildiyse `Weight` 100 olur ve `Promote`.
+
+      Mutlak eşik yerine baseline'la karşılaştırmanın nedeni: ortak bir bağımlılık çöktüğünde iki sürümün hata oranı da yükselir; bu yeni sürümün suçu değildir. Tersine, gece trafiği düşük ve sakinken baseline'ın iyi değerleri canary'nin küçük bir gerilemesini de görünür kılar.
+    starter: |
+      var analyzer = new CanaryAnalyzer(new CanaryPolicy([5, 25, 50], 500, 0.01, 1.2));
+      var verdict = analyzer.Evaluate(new Window(10_000, 50, 180), new Window(600, 3, 190));
+      Console.WriteLine($"{verdict} {analyzer.Weight}");
+
+      public enum Verdict { Continue, Promote, Rollback }
+      public sealed record Window(long Requests, long Errors, double P99Ms);
+      public sealed record CanaryPolicy(int[] Steps, long MinRequests, double MaxErrorRateIncrease, double MaxLatencyRatio);
+
+      public sealed class CanaryAnalyzer(CanaryPolicy policy)
+      {
+          public int Weight { get; private set; } = policy.Steps[0];
+
+          // Mutlak eşik: %1'den fazla hata varsa geri al, yoksa hemen yayınla.
+          public Verdict Evaluate(Window baseline, Window canary)
+          {
+              if ((double)canary.Errors / canary.Requests > 0.01)
+              {
+                  Weight = 0;
+                  return Verdict.Rollback;
+              }
+              Weight = 100;
+              return Verdict.Promote;
+          }
+      }
+    solution: |
+      var analyzer = new CanaryAnalyzer(new CanaryPolicy([5, 25, 50], 500, 0.01, 1.2));
+      var verdict = analyzer.Evaluate(new Window(10_000, 50, 180), new Window(600, 3, 190));
+      Console.WriteLine($"{verdict} {analyzer.Weight}");
+
+      public enum Verdict { Continue, Promote, Rollback }
+      public sealed record Window(long Requests, long Errors, double P99Ms);
+      public sealed record CanaryPolicy(int[] Steps, long MinRequests, double MaxErrorRateIncrease, double MaxLatencyRatio);
+
+      public sealed class CanaryAnalyzer(CanaryPolicy policy)
+      {
+          private int step;
+          private Verdict? final;
+
+          public int Weight { get; private set; } = policy.Steps[0];
+
+          public Verdict Evaluate(Window baseline, Window canary)
+          {
+              if (final is { } decided) return decided;
+
+              // Az veriyle verilen karar gürültüdür.
+              if (baseline.Requests < policy.MinRequests || canary.Requests < policy.MinRequests) return Verdict.Continue;
+
+              var errorIncrease = ErrorRate(canary) - ErrorRate(baseline);
+              if (errorIncrease > policy.MaxErrorRateIncrease || canary.P99Ms > baseline.P99Ms * policy.MaxLatencyRatio)
+              {
+                  Weight = 0;
+                  final = Verdict.Rollback;
+                  return Verdict.Rollback;
+              }
+
+              step++;
+              if (step < policy.Steps.Length)
+              {
+                  Weight = policy.Steps[step];
+                  return Verdict.Continue;
+              }
+
+              Weight = 100;
+              final = Verdict.Promote;
+              return Verdict.Promote;
+          }
+
+          private static double ErrorRate(Window w) => (double)w.Errors / w.Requests;
+      }
+    setup: |
+      public static class Traffic
+      {
+          public static CanaryPolicy Policy() => new([1, 5, 25, 50], 500, 0.01, 1.2);
+
+          /// <summary>Sağlıklı bir pencere: %0,5 hata, p99 200 ms.</summary>
+          public static Window Healthy(long requests) => new(requests, requests / 200, 200);
+      }
+    checks:
+      - name: Az veriyle karar verilmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new CanaryAnalyzer(Traffic.Policy());
+              var v = a.Evaluate(Traffic.Healthy(50_000), new Window(120, 0, 150));
+              var v2 = a.Evaluate(new Window(400, 0, 150), Traffic.Healthy(2_000));
+              return v == Verdict.Continue && v2 == Verdict.Continue && a.Weight == 1;
+          })()
+      - name: Adımlar sırayla geçiliyor ve yayınlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new CanaryAnalyzer(Traffic.Policy());
+              var weights = new List<int>();
+              var verdicts = new List<Verdict>();
+              for (var i = 0; i < 4; i++)
+              {
+                  verdicts.Add(a.Evaluate(Traffic.Healthy(20_000), Traffic.Healthy(2_000)));
+                  weights.Add(a.Weight);
+              }
+              return weights.SequenceEqual([5, 25, 50, 100])
+                  && verdicts.SequenceEqual([Verdict.Continue, Verdict.Continue, Verdict.Continue, Verdict.Promote])
+                  && a.Evaluate(Traffic.Healthy(20_000), new Window(2_000, 1_000, 900)) == Verdict.Promote && a.Weight == 100;
+          })()
+      - name: Hata oranı artışı geri aldırıyor ve karar kalıcı
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new CanaryAnalyzer(Traffic.Policy());
+              a.Evaluate(Traffic.Healthy(20_000), Traffic.Healthy(2_000));
+              var bad = a.Evaluate(new Window(20_000, 100, 200), new Window(2_000, 32, 200));   // %0,5 → %1,6
+              var after = a.Evaluate(Traffic.Healthy(20_000), Traffic.Healthy(2_000));
+              return bad == Verdict.Rollback && after == Verdict.Rollback && a.Weight == 0;
+          })()
+      - name: Ortak bir arızada iki sürüm birlikte kötüyse canary suçlanmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var a = new CanaryAnalyzer(Traffic.Policy());
+              var v = a.Evaluate(new Window(20_000, 1_000, 900), new Window(2_000, 104, 950));   // %5 ve %5,2
+              var edge = new CanaryAnalyzer(Traffic.Policy())
+                  .Evaluate(new Window(10_000, 0, 200), new Window(1_000, 10, 200));               // fark tam %1: aşmıyor
+              return v == Verdict.Continue && a.Weight == 5 && edge == Verdict.Continue;
+          })()
+      - name: Gecikme oranı sınırı
+        test: |
+          new Func<bool>(() =>
+          {
+              var ok = new CanaryAnalyzer(Traffic.Policy()).Evaluate(Traffic.Healthy(20_000), new Window(2_000, 10, 239));
+              var slow = new CanaryAnalyzer(Traffic.Policy()).Evaluate(Traffic.Healthy(20_000), new Window(2_000, 10, 241));
+              return ok == Verdict.Continue && slow == Verdict.Rollback;
+          })()
+      - name: Çıktı Continue 25
+        output: 'Continue 25'
+    hints:
+      - 'Kararlar sırayla: önce kalıcı karar (`Verdict?` alanı), sonra veri yeterli mi, sonra hata oranı farkı ve gecikme, en son adım ilerletme. Hata oranını `(double)Errors / Requests` ile hesapla; `long` bölmesi 0 verir.'
+      - 'Adım indeksini tut: geçilen her değerlendirmede bir artır; indeks `Steps.Length`''e ulaştıysa yayın kararıdır.'
+
+  - section: Geri alma ve ölçüm
+    title: DORA metriklerini doğru hesapla
+    language: csharp
+    instructions: |
+      Ekibin teslim performansını ölçen dört DORA metriğini, `[from, to)` aralığında yapılan dağıtımlardan hesapla: `Dora.Report(deployments, from, to)`. Aralık dışındaki dağıtımlar yok sayılır.
+
+      - `DeploymentsPerWeek`: dağıtım sayısı / (aralığın gün sayısı / 7).
+      - `LeadTimeMedian`: **değişiklik** için geçen süre; dağıtıma giren **her commit** için `DeployedAt − commit zamanı`, bütün commit'ler üzerinden **medyan** (çift sayıda değerde ortadaki ikisinin ortalaması). Dağıtım başına ilk commit'e bakmak büyük dağıtımları gizler; ortalama ise tek bir eski dalla bozulur. Hiç commit yoksa `null`.
+      - `ChangeFailureRate`: `CausedFailure` olan dağıtımların oranı; dağıtım yoksa 0.
+      - `TimeToRestoreMedian`: hataya yol açan dağıtımlar için `RestoredAt − DeployedAt` medyanı. Henüz düzelmemiş olanlar (`RestoredAt == null`) **atlanmaz**: süreleri `to`'ya kadar sayılır; yoksa en kötü olaylar ölçümden düşer. Hatalı dağıtım yoksa `null`.
+    starter: |
+      var start = new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+      var deploys = new List<Deployment>
+      {
+          new(start.AddHours(10), [start.AddHours(8), start.AddHours(-62)], false, null),
+          new(start.AddDays(2), [start.AddDays(2).AddHours(-3)], true, start.AddDays(2).AddHours(1)),
+      };
+      var report = Dora.Report(deploys, start, start.AddDays(7));
+      Console.WriteLine($"{report.DeploymentsPerWeek} {report.LeadTimeMedian?.TotalHours} {report.ChangeFailureRate * 100} {report.TimeToRestoreMedian?.TotalHours}");
+
+      public sealed record Deployment(DateTimeOffset DeployedAt, IReadOnlyList<DateTimeOffset> CommitTimes, bool CausedFailure, DateTimeOffset? RestoredAt);
+      public sealed record DoraReport(double DeploymentsPerWeek, TimeSpan? LeadTimeMedian, double ChangeFailureRate, TimeSpan? TimeToRestoreMedian);
+
+      public static class Dora
+      {
+          public static DoraReport Report(IReadOnlyList<Deployment> deployments, DateTimeOffset from, DateTimeOffset to)
+          {
+              var weeks = (to - from).TotalDays / 7;
+              var leadTimes = deployments.Select(d => (d.DeployedAt - d.CommitTimes.Max()).TotalHours).ToList();
+              var failed = deployments.Where(d => d.CausedFailure && d.RestoredAt is not null).ToList();
+              return new DoraReport(
+                  deployments.Count / weeks,
+                  leadTimes.Count == 0 ? null : TimeSpan.FromHours(leadTimes.Average()),
+                  deployments.Count == 0 ? 0 : (double)failed.Count / deployments.Count,
+                  failed.Count == 0 ? null : TimeSpan.FromHours(failed.Average(d => (d.RestoredAt!.Value - d.DeployedAt).TotalHours)));
+          }
+      }
+    solution: |
+      var start = new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+      var deploys = new List<Deployment>
+      {
+          new(start.AddHours(10), [start.AddHours(8), start.AddHours(-62)], false, null),
+          new(start.AddDays(2), [start.AddDays(2).AddHours(-3)], true, start.AddDays(2).AddHours(1)),
+      };
+      var report = Dora.Report(deploys, start, start.AddDays(7));
+      Console.WriteLine($"{report.DeploymentsPerWeek} {report.LeadTimeMedian?.TotalHours} {report.ChangeFailureRate * 100} {report.TimeToRestoreMedian?.TotalHours}");
+
+      public sealed record Deployment(DateTimeOffset DeployedAt, IReadOnlyList<DateTimeOffset> CommitTimes, bool CausedFailure, DateTimeOffset? RestoredAt);
+      public sealed record DoraReport(double DeploymentsPerWeek, TimeSpan? LeadTimeMedian, double ChangeFailureRate, TimeSpan? TimeToRestoreMedian);
+
+      public static class Dora
+      {
+          public static DoraReport Report(IReadOnlyList<Deployment> deployments, DateTimeOffset from, DateTimeOffset to)
+          {
+              var inRange = deployments.Where(d => d.DeployedAt >= from && d.DeployedAt < to).ToList();
+              var weeks = (to - from).TotalDays / 7;
+
+              // Her commit ayrı bir değişikliktir.
+              var leadTimes = inRange.SelectMany(d => d.CommitTimes.Select(c => d.DeployedAt - c)).ToList();
+
+              var failed = inRange.Where(d => d.CausedFailure).ToList();
+              // Düzelmemiş olay ölçümden düşmez: şimdiye (to) kadar sürüyor sayılır.
+              var restoreTimes = failed.Select(d => (d.RestoredAt ?? to) - d.DeployedAt).ToList();
+
+              return new DoraReport(
+                  inRange.Count / weeks,
+                  Median(leadTimes),
+                  inRange.Count == 0 ? 0 : (double)failed.Count / inRange.Count,
+                  Median(restoreTimes));
+          }
+
+          private static TimeSpan? Median(List<TimeSpan> values)
+          {
+              if (values.Count == 0) return null;
+              var sorted = values.Order().ToList();
+              var mid = sorted.Count / 2;
+              return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+          }
+      }
+    setup: |
+      public static class Week
+      {
+          public static readonly DateTimeOffset Start = new(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+
+          public static DateTimeOffset At(double days, double hours = 0) => Start.AddDays(days).AddHours(hours);
+
+          /// <summary>İki haftalık örnek: dört dağıtım, biri aralık dışında, biri hâlâ düzelmemiş bir olaya yol açmış.</summary>
+          public static List<Deployment> Sample() =>
+          [
+              new(At(-1), [At(-2)], true, At(-1, 1)),                                   // aralık dışında
+              new(At(1), [At(1, -1), At(1, -2), At(1, -3)], false, null),               // 1, 2, 3 saat
+              new(At(3), [At(3, -4)], true, At(3, 2)),                                  // 4 saat; 2 saatte düzeldi
+              new(At(8), [At(8, -5), At(1, -200)], false, null),                        // 5 saat ve uzun ömürlü bir dal: 15 gün 8 saat
+              new(At(12), [At(12, -6)], true, null),                                    // 6 saat; düzelmedi
+          ];
+      }
+    checks:
+      - name: Aralık dışı sayılmıyor, frekans ve hata oranı doğru
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Dora.Report(Week.Sample(), Week.Start, Week.At(14));
+              return r.DeploymentsPerWeek == 2 && r.ChangeFailureRate == 0.5;
+          })()
+      - name: Teslim süresi commit başına medyan
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Dora.Report(Week.Sample(), Week.Start, Week.At(14));
+              // 1, 2, 3, 4, 5, 6 saat ve 15 gün 8 saat → medyan 4 saat
+              return r.LeadTimeMedian == TimeSpan.FromHours(4);
+          })()
+      - name: Çift sayıda değerde medyan ortadaki ikisinin ortalaması
+        test: |
+          new Func<bool>(() =>
+          {
+              var deploys = new List<Deployment> { new(Week.At(1), [Week.At(1, -1), Week.At(1, -2), Week.At(1, -10), Week.At(1, -40)], false, null) };
+              return Dora.Report(deploys, Week.Start, Week.At(7)).LeadTimeMedian == TimeSpan.FromHours(6);
+          })()
+      - name: Düzelmemiş olaylar aralığın sonuna kadar sayılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Dora.Report(Week.Sample(), Week.Start, Week.At(14));
+              // 2 saat ve 2 gün → medyan 25 saat
+              return r.TimeToRestoreMedian == TimeSpan.FromHours(25);
+          })()
+      - name: Boş aralık
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Dora.Report(Week.Sample(), Week.At(20), Week.At(27));
+              return r.DeploymentsPerWeek == 0 && r.LeadTimeMedian is null && r.ChangeFailureRate == 0 && r.TimeToRestoreMedian is null;
+          })()
+      - name: Çıktı 2 3 50 1
+        output: "2 3 50 1"
+    hints:
+      - 'Önce aralıktaki dağıtımları süz; sonra teslim süresi için `SelectMany` ile bütün commit''lerin sürelerini tek listeye topla. Medyan için sırala; tek sayıda değerde ortadaki, çiftte ortadaki iki değerin ortalaması (`TimeSpan`''ler toplanıp 2''ye bölünebilir).'
+      - 'Geri getirme süresinde `(d.RestoredAt ?? to) - d.DeployedAt`: henüz düzelmemiş olay da ölçümün parçasıdır.'
+
+  - section: Ortamlar
+    type: choice
+    title: Rolling update sırasında sütun adı değişikliği
+    question: |
+      Yeni sürüm, `customers.name` sütununu `full_name` olarak yeniden adlandıran bir migration ve bu adı kullanan kodla geliyor. Hat önce migration'ı çalıştırıyor, sonra pod'ları rolling update ile güncelliyor. Güncelleme sürerken eski pod'lar "column name does not exist" hatası veriyor; geri almak da yeni şema yüzünden işe yaramıyor. Doğru yaklaşım hangisi?
+    options:
+      - Migration'ı pod'lar güncellendikten **sonra** çalıştırmak.
+      - Rolling update yerine bütün pod'ları aynı anda durdurup yeni sürümü başlatmak.
+      - 'Genişlet-daralt (expand-contract): (1) `full_name` sütununu ekle, uygulama iki sütuna da yazsın ve eski satırlar doldurulsun; (2) okumalar `full_name`''e geçsin; (3) eski kod artık hiçbir yerde çalışmıyor ve geri alma gereksinimi kalmadığında, ayrı bir sürümde `name`''i kaldır. Her adımda hem önceki hem sonraki sürüm şemayla çalışabilir.'
+      - Eski ve yeni sürüm için iki ayrı veritabanı kullanmak.
+    answer: 3
+    why: |
+      Rolling update, canary ve blue-green'de iki sürüm bir süre birlikte çalışır; şema ikisiyle de uyumlu olmalıdır. Migration'ı sonra çalıştırmak bu kez yeni pod'ları kırar. Hepsini birden durdurmak kesinti demektir ve geri alma sorununu çözmez. İki veritabanı veriyi böler. Genişlet-daralt, kırıcı değişikliği her biri geriye uyumlu küçük adımlara böler; geri alma her adımda mümkün kalır.
+
+  - section: GitHub Actions ile .NET hattı
+    type: choice
+    title: Fork'tan gelen PR ve gizli değerler
+    question: |
+      Açık kaynak bir depo, dışarıdan gelen PR'larda da paket yayın testini çalıştırmak için iş akışını `on: pull_request_target` ile tetikliyor, `actions/checkout`'a `ref: ${{ github.event.pull_request.head.sha }}` veriyor ve sonra `dotnet test` çalıştırıyor; iş akışı `NUGET_API_KEY` secret'ına erişebiliyor. Bu düzenin riski nedir ve doğru düzen hangisi?
+    options:
+      - Risk yok; secret'lar loglarda maskelendiği için sızamaz.
+      - '`pull_request_target` hedef deponun yetkileri ve secret''larıyla çalışır; PR''ın kodunu checkout edip derlemek ya da test etmek, fork''tan gelen herhangi birinin kodunu bu secret''larla çalıştırmak demektir (MSBuild hedefleri, test kodu, `Directory.Build.props` her şeyi yapabilir). Güvenilmeyen kod `pull_request` ile, secret''sız ve salt okunur token''la çalışmalı; secret gerektiren adımlar yalnızca birleştirilmiş kodda ya da bir bakımcının onayından sonra, en dar `permissions:` ile çalışmalı.'
+      - Yalnızca `permissions:` bloğunu kaldırmak yeterli.
+      - '`dotnet test` yerine `dotnet build` çalıştırmak riski ortadan kaldırır.'
+    answer: 2
+    why: |
+      Maskeleme yalnızca secret'ın birebir log'a yazılmasını engeller; kod onu kodlayıp dışarı gönderebilir. Derleme de kod çalıştırır: MSBuild hedefleri ve kaynak üreteçleri derleme sırasında yürür. `permissions:` bloğunu kaldırmak token yetkisini daraltmaz, genişletebilir. Güvenilmeyen kodu secret'sız bağlamda çalıştırmak ve ayrıcalıklı adımları birleştirilmiş, incelenmiş koda bağlamak bu "pwn request" saldırı türünün bilinen çözümüdür.
