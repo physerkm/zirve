@@ -1,0 +1,291 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Üç seçenek
+    title: Modül sınırlarını koruyan mimari testi
+    language: csharp
+    instructions: |
+      Modüler monolitte modüller birbirine yalnızca **genel arayüz** katmanı (`<Modül>.Api`) üzerinden erişebilir. Bu kuralı derleme sonrası denetleyen bir mimari testinin çekirdeğini yaz. Bağımlılıklar tam tip adlarıyla veriliyor: `Ordering.Core.OrderService` → modül `Ordering`, katman `Core`.
+
+      **`FindViolations(dependencies)`**
+      - Aynı modül içindeki bağımlılıklar serbesttir.
+      - Başka bir modüle yalnızca onun `Api` katmanındaki tiplere bağımlı olunabilir.
+      - `Shared` modülü (paylaşılan çekirdek) herkese açıktır.
+      - Her ihlal için `Ordering → Inventory.Infrastructure.StockDbContext` biçiminde (kaynak **modül** → hedef tip) bir satır dön; tekrarları at ve sırala (ordinal).
+
+      **`HasModuleCycle(dependencies)`**
+      - Modüller arası bağımlılık grafiğinde (Shared hariç) döngü varsa `true` dön. Döngü ikiden uzun olabilir: Ordering → Billing → Inventory → Ordering.
+    starter: |
+      Dependency[] dependencies =
+      [
+          new("Ordering.Core.OrderService", "Inventory.Api.IInventoryModule"),
+          new("Ordering.Core.OrderService", "Inventory.Infrastructure.StockDbContext"),
+          new("Ordering.Core.OrderService", "Shared.Money"),
+      ];
+
+      Console.WriteLine(string.Join(" | ", ArchitectureRules.FindViolations(dependencies)));
+
+      public sealed record Dependency(string From, string To);
+
+      public static class ArchitectureRules
+      {
+          public static IReadOnlyList<string> FindViolations(IEnumerable<Dependency> dependencies) =>
+              dependencies
+                  .Where(d => d.To.Contains("Infrastructure"))
+                  .Select(d => $"{d.From} → {d.To}")
+                  .ToList();
+
+          public static bool HasModuleCycle(IEnumerable<Dependency> dependencies) => false;
+      }
+    solution: |
+      Dependency[] dependencies =
+      [
+          new("Ordering.Core.OrderService", "Inventory.Api.IInventoryModule"),
+          new("Ordering.Core.OrderService", "Inventory.Infrastructure.StockDbContext"),
+          new("Ordering.Core.OrderService", "Shared.Money"),
+      ];
+
+      Console.WriteLine(string.Join(" | ", ArchitectureRules.FindViolations(dependencies)));
+
+      public sealed record Dependency(string From, string To);
+
+      public static class ArchitectureRules
+      {
+          private const string SharedKernel = "Shared";
+
+          public static IReadOnlyList<string> FindViolations(IEnumerable<Dependency> dependencies) =>
+              dependencies
+                  .Where(d => !IsAllowed(d))
+                  .Select(d => $"{Module(d.From)} → {d.To}")
+                  .Distinct()
+                  .Order(StringComparer.Ordinal)
+                  .ToList();
+
+          public static bool HasModuleCycle(IEnumerable<Dependency> dependencies)
+          {
+              var graph = dependencies
+                  .Select(d => (From: Module(d.From), To: Module(d.To)))
+                  .Where(e => e.From != e.To && e.From != SharedKernel && e.To != SharedKernel)
+                  .GroupBy(e => e.From)
+                  .ToDictionary(g => g.Key, g => g.Select(e => e.To).ToHashSet());
+
+              // Derinlik öncelikli arama: "yolda" olan bir düğüme yeniden varmak döngü demektir.
+              var visiting = new HashSet<string>();
+              var done = new HashSet<string>();
+
+              bool Visit(string module)
+              {
+                  if (done.Contains(module)) return false;
+                  if (!visiting.Add(module)) return true;
+
+                  foreach (var next in graph.GetValueOrDefault(module) ?? [])
+                  {
+                      if (Visit(next)) return true;
+                  }
+
+                  visiting.Remove(module);
+                  done.Add(module);
+                  return false;
+              }
+
+              return graph.Keys.Any(Visit);
+          }
+
+          private static bool IsAllowed(Dependency dependency)
+          {
+              var from = Module(dependency.From);
+              var to = Module(dependency.To);
+              return from == to || to == SharedKernel || Layer(dependency.To) == "Api";
+          }
+
+          private static string Module(string typeName) => typeName.Split('.')[0];
+
+          private static string Layer(string typeName) => typeName.Split('.') is { Length: > 2 } parts ? parts[1] : "";
+      }
+    checks:
+      - name: Yalnızca Api ve Shared'e modüller arası erişim serbest
+        test: |
+          ArchitectureRules.FindViolations([
+              new("Ordering.Core.OrderService", "Inventory.Api.IInventoryModule"),
+              new("Ordering.Core.OrderService", "Ordering.Infrastructure.OrderDbContext"),
+              new("Ordering.Core.OrderService", "Shared.Money"),
+          ]).Count == 0
+      - name: Başka modülün iç katmanına erişim ihlal
+        test: |
+          ArchitectureRules.FindViolations([
+              new("Ordering.Core.OrderService", "Inventory.Infrastructure.StockDbContext"),
+              new("Billing.Api.InvoiceEndpoints", "Ordering.Core.Order"),
+          ]).SequenceEqual(new[] { "Billing → Ordering.Core.Order", "Ordering → Inventory.Infrastructure.StockDbContext" })
+      - name: Aynı ihlal bir kez raporlanıyor
+        test: |
+          ArchitectureRules.FindViolations([
+              new("Ordering.Core.OrderService", "Inventory.Core.Stock"),
+              new("Ordering.Core.CartService", "Inventory.Core.Stock"),
+          ]).Count == 1
+      - name: Uzun döngüler bulunuyor, Shared döngü sayılmıyor
+        test: |
+          ArchitectureRules.HasModuleCycle([
+              new("Ordering.Core.A", "Billing.Api.B"),
+              new("Billing.Core.C", "Inventory.Api.D"),
+              new("Inventory.Core.E", "Ordering.Api.F"),
+          ])
+          && !ArchitectureRules.HasModuleCycle([
+              new("Ordering.Core.A", "Billing.Api.B"),
+              new("Billing.Core.C", "Shared.Money"),
+              new("Shared.Money", "Ordering.Api.F"),
+          ])
+      - name: Çıktı tek ihlal
+        output: 'Ordering → Inventory.Infrastructure.StockDbContext'
+    hints:
+      - 'Modül adı tip adının ilk parçası, katman ikinci parçasıdır: `typeName.Split(''.'')`. İzinli durumlar: aynı modül, hedef `Shared` ya da hedef katman `Api`.'
+      - 'Döngü için modülleri düğüm, modüller arası bağımlılıkları kenar yap ve derinlik öncelikli ara. Şu an yolunda bulunan (`visiting`) bir modüle yeniden varırsan döngü vardır; bitirdiklerini (`done`) tekrar gezme.'
+
+  - section: Veri
+    type: choice
+    title: Başka servisin verisi
+    question: |
+      Sipariş servisinin listeleme ekranı her siparişin yanında müşterinin adını göstermeli. Müşteri bilgisi Müşteri servisinin veritabanında. Servis başına veritabanı kuralı geçerli. En uygun yaklaşım hangisi?
+    options:
+      - Sipariş servisi Müşteri veritabanına bağlanıp JOIN yapar.
+      - Listedeki her sipariş için Müşteri API'si ayrı ayrı çağrılır.
+      - 'Sipariş servisi müşteri adının yerel bir kopyasını tutar ve `CustomerRenamed` gibi olaylarla günceller; liste tek yerel sorguyla çizilir.'
+      - İki servis ortak bir veritabanı görünümü (view) kullanır.
+    answer: 3
+    why: |
+      JOIN ve ortak görünüm, servisleri birbirinin şemasına bağlar: Müşteri servisi bir sütunun adını değiştiremez hâle gelir. Bu, dağıtık monolittir. Satır başına API çağrısı ağ üzerinden bir N+1'dir: 50 satırlık liste 50 çağrı yapar ve Müşteri servisi çökünce liste de çöker. Yerel kopya (veri çoğaltma) okuma yolunu bağımsız ve hızlı tutar. Bedeli nihai tutarlılıktır: ad değiştiğinde liste kısa bir süre eski adı gösterebilir. Bir sipariş listesi için bu genellikle kabul edilebilirdir.
+
+  - section: 'Strangler fig: eski sistemi modernleştirmek'
+    title: Kademeli geçiş yapan yönlendirici
+    language: csharp
+    instructions: |
+      Eski sistemin önündeki yönlendirici, taşınan yetenekleri yeni servise gönderiyor. `Route(path, userId)` `"new"` ya da `"legacy"` dönmeli:
+
+      - Kurallar yol önekleriyle (`/api/orders`) tanımlanır ve her kuralın bir yüzde değeri vardır (0–100). İstek, **en uzun** eşleşen öneki olan kurala göre yönlenir; `/api/orders/export` kuralı `/api/orders` kuralından önce gelir. Önek, yol parçası sınırında eşleşmeli: `/api/orders` kuralı `/api/orders-archive`'ı kapsamaz.
+      - Eşleşen kural yoksa `"legacy"`.
+      - Yüzde, kullanıcıların ne kadarının yeniye gideceğidir ve karar **kullanıcı başına kararlı** olmalı: aynı kullanıcı her istekte ve **uygulama yeniden başlasa bile** aynı tarafa gitmeli. Kullanıcı kimliğini kararlı bir hash ile 0–99 arası bir kovaya çevir: kimliğin UTF-8 baytları üzerinde 32 bitlik **FNV-1a**, kova `hash % 100`; kova yüzdeden küçükse `"new"`. `string.GetHashCode()` her süreçte farklı değer üretir; kullanma.
+    starter: |
+      var router = new StranglerRouter([
+          new RouteRule("/api/orders", Percent: 100),
+          new RouteRule("/api/orders/export", Percent: 0),
+      ]);
+
+      Console.WriteLine($"{router.Route("/api/orders/42", "ayse")} {router.Route("/api/orders/export", "ayse")} {router.Route("/api/invoices", "ayse")}");
+
+      public sealed record RouteRule(string Prefix, int Percent);
+
+      public sealed class StranglerRouter(IReadOnlyList<RouteRule> rules)
+      {
+          public string Route(string path, string userId)
+          {
+              var rule = rules.FirstOrDefault(r => path.StartsWith(r.Prefix));
+              if (rule is null)
+              {
+                  return "legacy";
+              }
+
+              return Math.Abs(userId.GetHashCode()) % 100 < rule.Percent ? "new" : "legacy";
+          }
+      }
+    solution: |
+      var router = new StranglerRouter([
+          new RouteRule("/api/orders", Percent: 100),
+          new RouteRule("/api/orders/export", Percent: 0),
+      ]);
+
+      Console.WriteLine($"{router.Route("/api/orders/42", "ayse")} {router.Route("/api/orders/export", "ayse")} {router.Route("/api/invoices", "ayse")}");
+
+      public sealed record RouteRule(string Prefix, int Percent);
+
+      public sealed class StranglerRouter(IReadOnlyList<RouteRule> rules)
+      {
+          // En uzun önek önce denensin.
+          private readonly RouteRule[] ordered = [.. rules.OrderByDescending(r => r.Prefix.Length)];
+
+          public string Route(string path, string userId)
+          {
+              var rule = ordered.FirstOrDefault(r => Matches(path, r.Prefix));
+              if (rule is null)
+              {
+                  return "legacy";
+              }
+
+              return Bucket(userId) < rule.Percent ? "new" : "legacy";
+          }
+
+          private static bool Matches(string path, string prefix) =>
+              path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+              && (path.Length == prefix.Length || path[prefix.Length] is '/' or '?');
+
+          /// <summary>FNV-1a: süreçten sürece değişmeyen, kararlı bir hash.</summary>
+          private static int Bucket(string userId)
+          {
+              const uint offset = 2166136261;
+              const uint prime = 16777619;
+
+              var hash = offset;
+              foreach (var b in Encoding.UTF8.GetBytes(userId))
+              {
+                  hash = (hash ^ b) * prime;
+              }
+
+              return (int)(hash % 100);
+          }
+      }
+    checks:
+      - name: En uzun önek kazanıyor ve parça sınırına bakılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var router = new StranglerRouter([new RouteRule("/api/orders", 100), new RouteRule("/api/orders/export", 0)]);
+              return router.Route("/api/orders/42", "u1") == "new"
+                  && router.Route("/api/orders/export/csv", "u1") == "legacy"
+                  && router.Route("/api/orders-archive", "u1") == "legacy"
+                  && router.Route("/api/invoices", "u1") == "legacy";
+          })()
+      - name: Yüzde yaklaşık olarak tutuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var router = new StranglerRouter([new RouteRule("/api/orders", 25)]);
+              var share = Enumerable.Range(0, 20_000).Count(i => router.Route("/api/orders", $"kullanici-{i}") == "new") / 20_000.0;
+              return share is > 0.23 and < 0.27;
+          })()
+      - name: Karar kullanıcı başına kararlı ve süreçten bağımsız
+        test: |
+          new Func<bool>(() =>
+          {
+              var router = new StranglerRouter([new RouteRule("/api/orders", 50)]);
+              var again = new StranglerRouter([new RouteRule("/api/orders", 50)]);
+              var users = Enumerable.Range(0, 200).Select(i => $"u{i}").ToList();
+              return users.All(u => router.Route("/api/orders", u) == again.Route("/api/orders", u))
+                  && Hashing.MatchesReference(u => router.Route("/api/orders", u) == "new", users, 50);
+          })()
+      - name: string.GetHashCode kullanılmıyor
+        pattern: '^(?![\s\S]*\.GetHashCode\s*\()'
+      - name: Çıktı new legacy legacy
+        output: 'new legacy legacy'
+    setup: |
+      public static class Hashing
+      {
+          /// <summary>Kararlı bir hash'in 0–99 kovasını FNV-1a ile hesaplar ve öğrencinin kararlarıyla karşılaştırır.</summary>
+          public static bool MatchesReference(Func<string, bool> isNew, IEnumerable<string> users, int percent)
+          {
+              foreach (var user in users)
+              {
+                  var hash = 2166136261u;
+                  foreach (var b in Encoding.UTF8.GetBytes(user))
+                  {
+                      hash = (hash ^ b) * 16777619u;
+                  }
+
+                  if (isNew(user) != (hash % 100 < percent))
+                  {
+                      return false;
+                  }
+              }
+
+              return true;
+          }
+      }
+    hints:
+      - 'Kuralları önek uzunluğuna göre azalan sırala ve ilk eşleşeni al. Parça sınırı için önekten sonraki karakterin yolun sonu, `/` ya da `?` olduğuna bak.'
+      - 'FNV-1a: `hash = 2166136261u`; her UTF-8 bayt için `hash = (hash ^ b) * 16777619u`. Kova `hash % 100`. Bu değer her süreçte ve her makinede aynıdır; `string.GetHashCode()` ise güvenlik için süreç başına rastgeleleştirilir.'

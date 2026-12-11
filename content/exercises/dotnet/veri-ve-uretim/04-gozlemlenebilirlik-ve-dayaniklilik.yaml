@@ -1,0 +1,561 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da Polly, ILogger ve OpenTelemetry yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Yapılandırılmış loglama
+    title: Mesaj şablonu ve gizli alanlar
+    language: csharp
+    instructions: |
+      `ILogger`'ın mesaj şablonlarını nasıl işlediğini kendin kur. `LogTemplate.Format(template, args)` bir `LogEvent` döner: şablonun kendisi, okunur mesaj ve **adlandırılmış alanlar** (properties). Log sisteminde arama ve gruplama bu alanlarla yapılır.
+
+      - `{Ad}` yer tutucuları argümanlarla **sırayla** eşleşir (adla değil). Her yer tutucu, adıyla birlikte değerini alanlara ekler.
+      - `{{` ve `}}` düz `{` ve `}` olarak yazılır; yer tutucu sayılmaz.
+      - Argüman yetmezse yer tutucu mesajda olduğu gibi (`{Ad}`) kalır ve alan eklenmez. Fazla argümanlar yok sayılır.
+      - Mesajda değerler **kültürden bağımsız** yazılır (`CultureInfo.InvariantCulture`): log, sunucunun dil ayarına göre değişmemeli. `null` değer mesajda `(null)` olarak yazılır, alanda `null` kalır.
+      - Gizli alanlar (`Password`, `Token`, `CardNumber`; büyük/küçük harf duyarsız) hem mesajda hem alanlarda `***` olarak yer alır. Gizli veri log'a hiç girmemeli.
+    starter: |
+      var e = LogTemplate.Format("Sipariş {OrderId} {Amount} TL ile ödendi", 8412, 149.90m);
+      Console.WriteLine(e.Message);
+
+      public sealed record LogEvent(string Template, string Message, IReadOnlyDictionary<string, object?> Properties);
+
+      public static class LogTemplate
+      {
+          public static LogEvent Format(string template, params object?[] args) =>
+              new(template, string.Format(template.Replace("{OrderId}", "{0}").Replace("{Amount}", "{1}"), args), new Dictionary<string, object?>());
+      }
+    solution: |
+      using System.Globalization;
+
+      var e = LogTemplate.Format("Sipariş {OrderId} {Amount} TL ile ödendi", 8412, 149.90m);
+      Console.WriteLine(e.Message);
+
+      public sealed record LogEvent(string Template, string Message, IReadOnlyDictionary<string, object?> Properties);
+
+      public static class LogTemplate
+      {
+          private static readonly HashSet<string> Sensitive = new(StringComparer.OrdinalIgnoreCase) { "Password", "Token", "CardNumber" };
+
+          public static LogEvent Format(string template, params object?[] args)
+          {
+              var message = new StringBuilder();
+              var properties = new Dictionary<string, object?>();
+              var next = 0;
+
+              for (var i = 0; i < template.Length; i++)
+              {
+                  var c = template[i];
+                  var doubled = i + 1 < template.Length && template[i + 1] == c;
+                  if ((c == '{' || c == '}') && doubled)
+                  {
+                      message.Append(c);   // {{ ve }} kaçış dizileri
+                      i++;
+                      continue;
+                  }
+
+                  var close = c == '{' ? template.IndexOf('}', i + 1) : -1;
+                  if (close < 0)
+                  {
+                      message.Append(c);
+                      continue;
+                  }
+
+                  var name = template[(i + 1)..close];
+                  if (next < args.Length)
+                  {
+                      var value = Sensitive.Contains(name) ? "***" : args[next];
+                      properties[name] = value;
+                      message.Append(Render(value));
+                  }
+                  else
+                  {
+                      message.Append('{').Append(name).Append('}');
+                  }
+
+                  next++;
+                  i = close;
+              }
+
+              return new LogEvent(template, message.ToString(), properties);
+          }
+
+          private static string Render(object? value) => value switch
+          {
+              null => "(null)",
+              IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+              _ => value.ToString() ?? "",
+          };
+      }
+    setup: |
+      public static class Turkish
+      {
+          public static T Run<T>(Func<T> action)
+          {
+              var previous = System.Globalization.CultureInfo.CurrentCulture;
+              System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+              try { return action(); }
+              finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
+          }
+      }
+    checks:
+      - name: Alanlar adlarıyla sırayla eşleşiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var e = LogTemplate.Format("Sipariş {OrderId} ödendi, müşteri {CustomerId}", 8412, "c-7");
+              return e.Message == "Sipariş 8412 ödendi, müşteri c-7"
+                  && e.Template == "Sipariş {OrderId} ödendi, müşteri {CustomerId}"
+                  && e.Properties.Count == 2
+                  && Equals(e.Properties["OrderId"], 8412) && Equals(e.Properties["CustomerId"], "c-7");
+          })()
+      - name: Kaçış dizileri ve eksik argüman
+        test: |
+          new Func<bool>(() =>
+          {
+              var escaped = LogTemplate.Format("{{sabit}} {Name}", "Ada");
+              var missing = LogTemplate.Format("{A} ve {B}", 1);
+              return escaped.Message == "{sabit} Ada" && escaped.Properties.Count == 1 && escaped.Properties.ContainsKey("Name")
+                  && missing.Message == "1 ve {B}" && missing.Properties.Count == 1 && !missing.Properties.ContainsKey("B");
+          })()
+      - name: Gizli alanlar maskeleniyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var e = LogTemplate.Format("Giriş: {User} {password} {CardNumber}", "ada", "S3cret!", "4111111111111111");
+              return e.Message == "Giriş: ada *** ***"
+                  && Equals(e.Properties["password"], "***") && Equals(e.Properties["CardNumber"], "***")
+                  && !e.Message.Contains("S3cret") && !e.Properties.Values.Contains("4111111111111111");
+          })()
+      - name: Mesaj kültürden bağımsız, null destekleniyor
+        test: |
+          Turkish.Run(() =>
+          {
+              var e = LogTemplate.Format("{Amount} TL, {Paid}, not: {Note}", 1234.5m, true, null);
+              return e.Message == "1234.5 TL, True, not: (null)" && e.Properties.ContainsKey("Note") && e.Properties["Note"] is null;
+          })
+      - name: Çıktı Sipariş 8412 149.90 TL ile ödendi
+        output: 'Sipariş 8412 149.90 TL ile ödendi'
+    hints:
+      - 'Şablonu karakter karakter dolaş. `{{` ya da `}}` görürsen tek karakter yaz ve bir adım fazla ilerle. Tek `{` görürsen kapanan `}`''yi bul; aradaki metin alan adıdır ve sıradaki argümanı alır.'
+      - 'Değeri mesaja yazarken `IFormattable` ise `ToString(null, CultureInfo.InvariantCulture)` kullan; Türkçe kültürde `1234.5m` aksi halde `1234,5` olur. Gizli adları `StringComparer.OrdinalIgnoreCase` ile kurulmuş bir `HashSet` içinde tut.'
+
+  - section: Korelasyon ve dağıtık iz
+    type: choice
+    title: Kuyrukta kopan iz
+    question: |
+      Sipariş servisi HTTP isteğini işleyip RabbitMQ'ya `OrderPlaced` yayımlıyor; fatura servisi mesajı tüketip ödeme servisine HTTP çağrısı yapıyor. Dağıtık izde HTTP kısmı birbirine bağlı görünüyor, ama fatura servisindeki işlem **yeni ve ilgisiz** bir trace olarak başlıyor. Doğru düzeltme hangisi?
+    options:
+      - Fatura servisinde her mesaj için `Guid.NewGuid()` ile yeni bir korelasyon kimliği üretip loglamak.
+      - 'Üretici, mesajı yayımlarken güncel `Activity`''nin W3C `traceparent` değerini mesaj başlıklarına eklemeli; tüketici bu başlığı okuyup işlem `Activity`''sini o üst bağlamla başlatmalı. MassTransit ya da broker istemcilerinin OpenTelemetry enstrümantasyonu bunu kendiliğinden yapar.'
+      - İki servisin loglarını aynı Elasticsearch dizinine yazmak yeterlidir.
+      - '`HttpClient` zaten `traceparent` taşıdığı için ödeme çağrısını tekrar etkinleştirmek gerekir; mesaj kuyruğu ile ilgisi yoktur.'
+    answer: 2
+    why: |
+      `HttpClient` ve ASP.NET Core bağlamı HTTP başlıklarıyla otomatik taşır; ama broker sınırında bunu yapan bir şey yoksa bağlam kaybolur ve tüketici yeni bir trace başlatır. Çözüm, aynı W3C Trace Context'i mesaj başlıklarıyla yaymaktır: üretici `traceparent` (ve `tracestate`) değerini enjekte eder, tüketici çıkarıp `ActivitySource.StartActivity(..., ActivityKind.Consumer, parentContext)` ile devam eder. OpenTelemetry'nin `Propagators.DefaultTextMapPropagator.Inject/Extract` API'si ve hazır enstrümantasyonlar bunu sağlar. Yeni bir kimlik üretmek ya da logları aynı yere yazmak iki parçayı birbirine bağlamaz.
+
+  - section: 'Dayanıklılık: geçici hataları yönetmek'
+    title: Üstel bekleme ve jitter ile yeniden deneme
+    language: csharp
+    instructions: |
+      `RetryPolicy.ExecuteAsync`'i kurallara uygun yaz. Bekleme ve rastgelelik dışarıdan verilir (`delay`, `random`) ki politika hızlı ve tekrarlanabilir test edilsin.
+
+      - En fazla `maxAttempts` deneme yapılır (ilk deneme dahil). Son denemenin istisnası olduğu gibi fırlatılır.
+      - Yalnızca **geçici** hatalar yeniden denenir: `TransientException` ve `TimeoutException`. Diğer istisnalar hemen fırlatılır.
+      - İptal (`OperationCanceledException`) yeniden denenmez.
+      - `n`'inci yeniden denemeden önceki bekleme **full jitter**'dır: `tavan = min(maxDelay, baseDelay × 2^(n−1))`, bekleme `= tavan × random()`. `random()` [0, 1) aralığında değer döner.
+      - Sunucu `TransientException.RetryAfter` ile ne kadar bekleneceğini söylediyse jitter yerine o süre beklenir.
+    starter: |
+      using System.Threading;
+
+      var attempts = 0;
+      var waits = new List<TimeSpan>();
+      var policy = new RetryPolicy(
+          maxAttempts: 4,
+          baseDelay: TimeSpan.FromMilliseconds(100),
+          maxDelay: TimeSpan.FromSeconds(2),
+          random: () => 0.5,
+          delay: (wait, _) => { waits.Add(wait); return Task.CompletedTask; });
+
+      var result = await policy.ExecuteAsync(_ => ++attempts < 3 ? throw new TransientException("503") : Task.FromResult("ok"));
+      Console.WriteLine($"{attempts} deneme, bekleme: {string.Join(", ", waits.Select(w => w.TotalMilliseconds))} ms");
+
+      public sealed class RetryPolicy(int maxAttempts, TimeSpan baseDelay, TimeSpan maxDelay, Func<double> random, Func<TimeSpan, CancellationToken, Task> delay)
+      {
+          public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken ct = default)
+          {
+              for (var attempt = 1; ; attempt++)
+              {
+                  try
+                  {
+                      return await operation(ct);
+                  }
+                  catch when (attempt < maxAttempts)
+                  {
+                      await delay(baseDelay, ct);
+                  }
+              }
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      var attempts = 0;
+      var waits = new List<TimeSpan>();
+      var policy = new RetryPolicy(
+          maxAttempts: 4,
+          baseDelay: TimeSpan.FromMilliseconds(100),
+          maxDelay: TimeSpan.FromSeconds(2),
+          random: () => 0.5,
+          delay: (wait, _) => { waits.Add(wait); return Task.CompletedTask; });
+
+      var result = await policy.ExecuteAsync(_ => ++attempts < 3 ? throw new TransientException("503") : Task.FromResult("ok"));
+      Console.WriteLine($"{attempts} deneme, bekleme: {string.Join(", ", waits.Select(w => w.TotalMilliseconds))} ms");
+
+      public sealed class RetryPolicy(int maxAttempts, TimeSpan baseDelay, TimeSpan maxDelay, Func<double> random, Func<TimeSpan, CancellationToken, Task> delay)
+      {
+          public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken ct = default)
+          {
+              for (var attempt = 1; ; attempt++)
+              {
+                  try
+                  {
+                      return await operation(ct);
+                  }
+                  catch (Exception exception) when (attempt < maxAttempts && IsTransient(exception))
+                  {
+                      await delay(WaitBefore(retry: attempt, exception), ct);
+                  }
+              }
+          }
+
+          private static bool IsTransient(Exception exception) => exception is TransientException or TimeoutException;
+
+          private TimeSpan WaitBefore(int retry, Exception exception)
+          {
+              if (exception is TransientException { RetryAfter: { } retryAfter })
+              {
+                  return retryAfter;   // sunucunun istediği süreye uy
+              }
+
+              var ceiling = TimeSpan.FromTicks((long)Math.Min(maxDelay.Ticks, baseDelay.Ticks * Math.Pow(2, retry - 1)));
+              return ceiling * random();   // full jitter: istemciler aynı anda geri dönmesin
+          }
+      }
+    setup: |
+      public sealed class TransientException(string message, TimeSpan? retryAfter = null) : Exception(message)
+      {
+          public TimeSpan? RetryAfter { get; } = retryAfter;
+      }
+
+      public sealed class Waits
+      {
+          public List<TimeSpan> Recorded { get; } = [];
+
+          public Task Delay(TimeSpan wait, System.Threading.CancellationToken ct)
+          {
+              ct.ThrowIfCancellationRequested();
+              Recorded.Add(wait);
+              return Task.CompletedTask;
+          }
+
+          /// <summary>Kaydedilen beklemeler verilen milisaniyelerle (1 tick tolerans) aynı mı?</summary>
+          public bool Are(params double[] milliseconds) =>
+              Recorded.Count == milliseconds.Length
+              && Recorded.Zip(milliseconds).All(p => Math.Abs(p.First.Ticks - TimeSpan.FromMilliseconds(p.Second).Ticks) <= 1);
+      }
+
+      public static class Sequence
+      {
+          public static Func<double> Of(params double[] values)
+          {
+              var index = 0;
+              return () => values[index++ % values.Length];
+          }
+      }
+    checks:
+      - name: Bekleme üstel büyüyor ve jitter uygulanıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var waits = new Waits();
+              var calls = 0;
+              var policy = new RetryPolicy(4, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), Sequence.Of(0.1, 0.9, 0.5), waits.Delay);
+              var result = await policy.ExecuteAsync(_ => ++calls < 4 ? throw new TimeoutException() : Task.FromResult(42));
+              return result == 42 && calls == 4 && waits.Are(10, 180, 200);
+          })()
+      - name: Bekleme tavanı maxDelay ve deneme sınırı
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var waits = new Waits();
+              var calls = 0;
+              var policy = new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(300), () => 0.5, waits.Delay);
+              try
+              {
+                  await policy.ExecuteAsync<int>(_ => throw new TransientException($"hata {++calls}"));
+                  return false;
+              }
+              catch (TransientException e)
+              {
+                  return calls == 5 && e.Message == "hata 5" && waits.Are(50, 100, 150, 150);
+              }
+          })()
+      - name: Kalıcı hata ve iptal yeniden denenmiyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var waits = new Waits();
+              var policy = new RetryPolicy(4, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1), () => 0.5, waits.Delay);
+              var calls = 0;
+              try { await policy.ExecuteAsync<int>(_ => { calls++; throw new InvalidOperationException("doğrulama hatası"); }); return false; }
+              catch (InvalidOperationException) { }
+
+              using var cts = new System.Threading.CancellationTokenSource();
+              cts.Cancel();
+              try { await policy.ExecuteAsync<int>(ct => { calls++; ct.ThrowIfCancellationRequested(); return Task.FromResult(1); }, cts.Token); return false; }
+              catch (OperationCanceledException) { }
+
+              return calls == 2 && waits.Recorded.Count == 0;
+          })()
+      - name: Retry-After'a uyuluyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var waits = new Waits();
+              var calls = 0;
+              var policy = new RetryPolicy(3, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1), () => 0.5, waits.Delay);
+              await policy.ExecuteAsync(_ => ++calls == 1 ? throw new TransientException("429", TimeSpan.FromSeconds(2)) : Task.FromResult(true));
+              return waits.Are(2000);
+          })()
+      - name: Çıktı 3 deneme, bekleme 50, 100 ms
+        output: '3 deneme, bekleme: 50, 100 ms'
+    hints:
+      - '`catch (Exception e) when (attempt < maxAttempts && IsTransient(e))` filtresi iki işi birden görür: kalıcı hatalar ve son deneme yakalanmaz, istisna yığın izi bozulmadan yükselir.'
+      - 'Tavanı `baseDelay.Ticks * Math.Pow(2, retry - 1)` ile hesapla ve `maxDelay.Ticks` ile sınırla; sonra `TimeSpan * random()` ile çarp. `RetryAfter` doluysa onu dön: `exception is TransientException { RetryAfter: { } after }`.'
+
+  - section: 'Dayanıklılık: geçici hataları yönetmek'
+    title: Circuit breaker
+    language: csharp
+    instructions: |
+      Çöken bir bağımlılığa yüklenmeyi durduran `CircuitBreaker`'ı yaz. Saat `TimeProvider` ile okunur.
+
+      - **Closed:** çağrılar yapılır. Art arda `failureThreshold` hata olursa devre **Open** olur. Başarılı bir çağrı sayacı sıfırlar.
+      - **Open:** `breakDuration` boyunca çağrılar **hiç yapılmaz**, hemen `BrokenCircuitException` fırlatılır.
+      - **HalfOpen:** süre dolunca durum `HalfOpen` görünür ve **yalnızca bir** deneme çağrısına izin verilir; deneme sürerken gelen diğer çağrılar `BrokenCircuitException` alır. Deneme başarılıysa devre `Closed` olur, başarısızsa yeniden `Open` olur ve süre baştan başlar.
+      - İptal (`OperationCanceledException`) bağımlılığın hatası değildir; hata sayılmaz. Yarıda kalan bir deneme iptal edilirse sıradaki çağrı yeni deneme olabilir.
+      - Çağrının istisnası her durumda çağırana olduğu gibi iletilir.
+    starter: |
+      var breaker = new CircuitBreaker(failureThreshold: 2, breakDuration: TimeSpan.FromSeconds(30), TimeProvider.System);
+      for (var i = 0; i < 2; i++)
+      {
+          try { await breaker.ExecuteAsync<int>(() => throw new TimeoutException()); }
+          catch (TimeoutException) { }
+      }
+
+      Console.WriteLine(breaker.State);
+
+      public enum CircuitState { Closed, Open, HalfOpen }
+
+      public sealed class CircuitBreaker(int failureThreshold, TimeSpan breakDuration, TimeProvider time)
+      {
+          public CircuitState State => CircuitState.Closed;
+
+          public Task<T> ExecuteAsync<T>(Func<Task<T>> action) => action();
+      }
+    solution: |
+      var breaker = new CircuitBreaker(failureThreshold: 2, breakDuration: TimeSpan.FromSeconds(30), TimeProvider.System);
+      for (var i = 0; i < 2; i++)
+      {
+          try { await breaker.ExecuteAsync<int>(() => throw new TimeoutException()); }
+          catch (TimeoutException) { }
+      }
+
+      Console.WriteLine(breaker.State);
+
+      public enum CircuitState { Closed, Open, HalfOpen }
+
+      public sealed class CircuitBreaker(int failureThreshold, TimeSpan breakDuration, TimeProvider time)
+      {
+          private readonly System.Threading.Lock gate = new();
+          private bool open;
+          private DateTimeOffset openedAt;
+          private int failures;
+          private bool trialInProgress;
+
+          public CircuitState State
+          {
+              get
+              {
+                  lock (gate)
+                  {
+                      return CurrentState();
+                  }
+              }
+          }
+
+          public async Task<T> ExecuteAsync<T>(Func<Task<T>> action)
+          {
+              bool isTrial;
+              lock (gate)
+              {
+                  var state = CurrentState();
+                  if (state == CircuitState.Open || (state == CircuitState.HalfOpen && trialInProgress))
+                  {
+                      throw new BrokenCircuitException();
+                  }
+
+                  isTrial = state == CircuitState.HalfOpen;
+                  trialInProgress |= isTrial;
+              }
+
+              try
+              {
+                  var result = await action();
+                  lock (gate)
+                  {
+                      open = false;
+                      failures = 0;
+                      trialInProgress = false;
+                  }
+
+                  return result;
+              }
+              catch (OperationCanceledException)
+              {
+                  lock (gate)
+                  {
+                      if (isTrial) trialInProgress = false;   // deneme yarıda kaldı; hata sayılmaz
+                  }
+
+                  throw;
+              }
+              catch
+              {
+                  lock (gate)
+                  {
+                      if (isTrial || ++failures >= failureThreshold)
+                      {
+                          open = true;
+                          openedAt = time.GetUtcNow();
+                          failures = 0;
+                      }
+
+                      if (isTrial) trialInProgress = false;
+                  }
+
+                  throw;
+              }
+          }
+
+          private CircuitState CurrentState() =>
+              !open ? CircuitState.Closed
+              : time.GetUtcNow() - openedAt >= breakDuration ? CircuitState.HalfOpen
+              : CircuitState.Open;
+      }
+    setup: |
+      public sealed class BrokenCircuitException() : Exception("Devre açık: çağrı yapılmadı.");
+
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Calls
+      {
+          public static async Task<string> Outcome(CircuitBreaker breaker, Func<Task<int>> action)
+          {
+              try { await breaker.ExecuteAsync(action); return "ok"; }
+              catch (BrokenCircuitException) { return "açık"; }
+              catch (OperationCanceledException) { return "iptal"; }
+              catch (Exception) { return "hata"; }
+          }
+
+          public static Task<int> Fail() => Task.FromException<int>(new TimeoutException("Bağımlılık yanıt vermedi."));
+
+          public static Task<int> Succeed() => Task.FromResult(1);
+      }
+    checks:
+      - name: Eşikte açılıyor ve açıkken çağrı yapmıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var breaker = new CircuitBreaker(3, TimeSpan.FromSeconds(30), new ManualTime());
+              var calls = 0;
+              Func<Task<int>> failing = () => { calls++; return Calls.Fail(); };
+              var outcomes = new List<string>();
+              for (var i = 0; i < 5; i++) outcomes.Add(await Calls.Outcome(breaker, failing));
+              return string.Join(",", outcomes) == "hata,hata,hata,açık,açık" && calls == 3 && breaker.State == CircuitState.Open;
+          })()
+      - name: Başarı sayacı sıfırlıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var breaker = new CircuitBreaker(3, TimeSpan.FromSeconds(30), new ManualTime());
+              foreach (var action in new Func<Task<int>>[] { Calls.Fail, Calls.Fail, Calls.Succeed, Calls.Fail, Calls.Fail })
+              {
+                  await Calls.Outcome(breaker, action);
+              }
+
+              return breaker.State == CircuitState.Closed;
+          })()
+      - name: Süre dolunca yarı açık, başarılı deneme devreyi kapatıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var time = new ManualTime();
+              var breaker = new CircuitBreaker(2, TimeSpan.FromSeconds(30), time);
+              await Calls.Outcome(breaker, Calls.Fail);
+              await Calls.Outcome(breaker, Calls.Fail);
+              time.Advance(TimeSpan.FromSeconds(29));
+              var stillOpen = breaker.State == CircuitState.Open && await Calls.Outcome(breaker, Calls.Succeed) == "açık";
+              time.Advance(TimeSpan.FromSeconds(1));
+              var halfOpen = breaker.State == CircuitState.HalfOpen;
+              var trial = await Calls.Outcome(breaker, Calls.Succeed);
+              return stillOpen && halfOpen && trial == "ok" && breaker.State == CircuitState.Closed;
+          })()
+      - name: Başarısız deneme devreyi süre baştan olacak şekilde açıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var time = new ManualTime();
+              var breaker = new CircuitBreaker(2, TimeSpan.FromSeconds(30), time);
+              await Calls.Outcome(breaker, Calls.Fail);
+              await Calls.Outcome(breaker, Calls.Fail);
+              time.Advance(TimeSpan.FromSeconds(30));
+              var trial = await Calls.Outcome(breaker, Calls.Fail);
+              time.Advance(TimeSpan.FromSeconds(20));
+              var reopened = breaker.State == CircuitState.Open;
+              time.Advance(TimeSpan.FromSeconds(10));
+              return trial == "hata" && reopened && breaker.State == CircuitState.HalfOpen;
+          })()
+      - name: Yarı açıkken yalnızca bir deneme
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var time = new ManualTime();
+              var breaker = new CircuitBreaker(1, TimeSpan.FromSeconds(30), time);
+              await Calls.Outcome(breaker, Calls.Fail);
+              time.Advance(TimeSpan.FromSeconds(30));
+              var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+              var trial = Calls.Outcome(breaker, () => pending.Task);
+              var second = await Calls.Outcome(breaker, Calls.Succeed);
+              pending.SetResult(1);
+              return second == "açık" && await trial == "ok" && breaker.State == CircuitState.Closed;
+          })()
+      - name: İptal hata sayılmıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var breaker = new CircuitBreaker(2, TimeSpan.FromSeconds(30), new ManualTime());
+              Func<Task<int>> canceled = () => Task.FromCanceled<int>(new System.Threading.CancellationToken(canceled: true));
+              var outcomes = new[] { await Calls.Outcome(breaker, canceled), await Calls.Outcome(breaker, canceled), await Calls.Outcome(breaker, canceled) };
+              return outcomes.All(o => o == "iptal") && breaker.State == CircuitState.Closed;
+          })()
+      - name: Çıktı Open
+        output: 'Open'
+    hints:
+      - 'Durumu saklamak yerine hesapla: `open` bayrağı ve açıldığı an (`openedAt`) yeter. Açıksa ve `şimdi - openedAt >= breakDuration` ise durum `HalfOpen`''dır.'
+      - 'Kararı (çağrı yapılsın mı, bu deneme mi) bir `lock` içinde ver, `action()`''ı kilidin **dışında** bekle, sonucu yine kilit içinde işle. Yarı açık durumda ilk çağıran `trialInProgress = true` yapar; sonuç ne olursa olsun bayrağı geri bırakmayı unutma.'

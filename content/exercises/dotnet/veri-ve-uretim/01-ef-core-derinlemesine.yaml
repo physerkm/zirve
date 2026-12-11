@@ -1,0 +1,315 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da EF Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Varlık durumları
+    title: Anlık görüntüyle değişiklik izleme
+    language: csharp
+    instructions: |
+      EF Core'un değişiklik izleyicisinin çekirdeğini yaz. Varlık okunduğunda değerlerinin bir **anlık görüntüsü** (snapshot) alınır; `SaveChanges` öncesinde şimdiki değerler bu görüntüyle karşılaştırılır. Değerler `read(entity)` ile `kolon adı → değer` sözlüğü olarak okunur.
+
+      - `Attach(entity)`: varlık `Unchanged` olarak izlenmeye başlar (anlık görüntü alınır).
+      - `Add(entity)`: `Added`.
+      - `Remove(entity)`: `Added` bir varlık silinirse hiç yazılmamalı, izlenmez (`Detached`) olur; diğerleri `Deleted`.
+      - `StateOf(entity)`: izlenmiyorsa `Detached`. İzlenen bir varlık, değerleri anlık görüntüden farklıysa `Modified`, aynıysa (değiştirilip geri alınmış olsa bile) `Unchanged`.
+      - `DetectChanges()`: yazılacak değişiklikler, `Id`'ye göre sıralı. `Added` için bütün kolonlar, `Modified` için **yalnızca değişen** kolonlar, `Deleted` için boş liste; kolon adları ordinal sıralı. `Unchanged` varlıklar listede yer almaz.
+      - `AcceptChanges()`: kaydetmeden sonra çağrılır. `Added` ve `Modified` varlıklar yeni anlık görüntüyle `Unchanged` olur, `Deleted` varlıklar izlenmez olur.
+
+      Varlıklar kimlikleriyle (referansla) izlenir; aynı değerlere sahip iki ayrı nesne iki ayrı varlıktır.
+    starter: |
+      var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+      var keyboard = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+      tracker.Attach(keyboard);
+      keyboard.Price = 850m;
+
+      Console.WriteLine(string.Join(" | ", tracker.DetectChanges().Select(c => $"{c.State} {c.Id} [{string.Join(",", c.Columns)}]")));
+
+      public sealed class Product
+      {
+          public int Id { get; set; }
+          public string Name { get; set; } = "";
+          public decimal Price { get; set; }
+          public int Stock { get; set; }
+
+          public IReadOnlyDictionary<string, object?> Values() => new Dictionary<string, object?>
+          {
+              ["Id"] = Id, ["Name"] = Name, ["Price"] = Price, ["Stock"] = Stock,
+          };
+      }
+
+      public enum EntityState { Detached, Added, Unchanged, Modified, Deleted }
+
+      public sealed record Change(EntityState State, int Id, IReadOnlyList<string> Columns);
+
+      public sealed class ChangeTracker<T>(Func<T, int> key, Func<T, IReadOnlyDictionary<string, object?>> read)
+          where T : class
+      {
+          private readonly List<T> entities = [];
+
+          public void Attach(T entity) => entities.Add(entity);
+
+          public void Add(T entity) => entities.Add(entity);
+
+          public void Remove(T entity) => entities.Remove(entity);
+
+          public EntityState StateOf(T entity) => entities.Contains(entity) ? EntityState.Modified : EntityState.Detached;
+
+          public IReadOnlyList<Change> DetectChanges() =>
+              entities.Select(e => new Change(EntityState.Modified, key(e), read(e).Keys.ToList())).ToList();
+
+          public void AcceptChanges()
+          {
+          }
+      }
+    solution: |
+      var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+      var keyboard = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+      tracker.Attach(keyboard);
+      keyboard.Price = 850m;
+
+      Console.WriteLine(string.Join(" | ", tracker.DetectChanges().Select(c => $"{c.State} {c.Id} [{string.Join(",", c.Columns)}]")));
+
+      public sealed class Product
+      {
+          public int Id { get; set; }
+          public string Name { get; set; } = "";
+          public decimal Price { get; set; }
+          public int Stock { get; set; }
+
+          public IReadOnlyDictionary<string, object?> Values() => new Dictionary<string, object?>
+          {
+              ["Id"] = Id, ["Name"] = Name, ["Price"] = Price, ["Stock"] = Stock,
+          };
+      }
+
+      public enum EntityState { Detached, Added, Unchanged, Modified, Deleted }
+
+      public sealed record Change(EntityState State, int Id, IReadOnlyList<string> Columns);
+
+      public sealed class ChangeTracker<T>(Func<T, int> key, Func<T, IReadOnlyDictionary<string, object?>> read)
+          where T : class
+      {
+          private sealed class Entry(EntityState state, IReadOnlyDictionary<string, object?> snapshot)
+          {
+              public EntityState State = state;
+              public IReadOnlyDictionary<string, object?> Snapshot = snapshot;
+          }
+
+          // Varlıklar Equals'a göre değil, referansa göre izlenir.
+          private readonly Dictionary<T, Entry> entries = new(ReferenceEqualityComparer.Instance);
+
+          public void Attach(T entity) => entries[entity] = new Entry(EntityState.Unchanged, Copy(entity));
+
+          public void Add(T entity) => entries[entity] = new Entry(EntityState.Added, Copy(entity));
+
+          public void Remove(T entity)
+          {
+              if (!entries.TryGetValue(entity, out var entry))
+              {
+                  return;
+              }
+
+              if (entry.State == EntityState.Added)
+              {
+                  entries.Remove(entity);   // hiç yazılmamış varlık: unutmak yeterli
+              }
+              else
+              {
+                  entry.State = EntityState.Deleted;
+              }
+          }
+
+          public EntityState StateOf(T entity)
+          {
+              if (!entries.TryGetValue(entity, out var entry))
+              {
+                  return EntityState.Detached;
+              }
+
+              if (entry.State is EntityState.Added or EntityState.Deleted)
+              {
+                  return entry.State;
+              }
+
+              return ChangedColumns(entity, entry).Count > 0 ? EntityState.Modified : EntityState.Unchanged;
+          }
+
+          public IReadOnlyList<Change> DetectChanges() =>
+              entries
+                  .Select(pair => (Entity: pair.Key, State: StateOf(pair.Key), pair.Value))
+                  .Where(item => item.State != EntityState.Unchanged)
+                  .Select(item => new Change(item.State, key(item.Entity), item.State switch
+                  {
+                      EntityState.Added => [.. read(item.Entity).Keys.Order(StringComparer.Ordinal)],
+                      EntityState.Modified => ChangedColumns(item.Entity, item.Value),
+                      _ => [],
+                  }))
+                  .OrderBy(change => change.Id)
+                  .ToList();
+
+          public void AcceptChanges()
+          {
+              foreach (var (entity, entry) in entries.ToList())
+              {
+                  if (entry.State == EntityState.Deleted)
+                  {
+                      entries.Remove(entity);
+                  }
+                  else
+                  {
+                      entry.State = EntityState.Unchanged;
+                      entry.Snapshot = Copy(entity);
+                  }
+              }
+          }
+
+          private IReadOnlyList<string> ChangedColumns(T entity, Entry entry)
+          {
+              var current = read(entity);
+              return [.. current
+                  .Where(column => !Equals(column.Value, entry.Snapshot.GetValueOrDefault(column.Key)))
+                  .Select(column => column.Key)
+                  .Order(StringComparer.Ordinal)];
+          }
+
+          // Okuma sözlüğü canlı bir görünüm olabilir; anlık görüntü bağımsız bir kopya olmalı.
+          private Dictionary<string, object?> Copy(T entity) => new(read(entity));
+      }
+    setup: |
+      public static class Describe
+      {
+          public static string All(IEnumerable<Change> changes) =>
+              string.Join(" | ", changes.Select(c => $"{c.State} {c.Id} [{string.Join(",", c.Columns)}]"));
+      }
+    checks:
+      - name: Yalnızca değişen kolonlar yazılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+              var a = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              var b = new Product { Id = 2, Name = "Fare", Price = 300m, Stock = 9 };
+              tracker.Attach(a);
+              tracker.Attach(b);
+              a.Stock = 4;
+              a.Price = 850m;
+              return Describe.All(tracker.DetectChanges()) == "Modified 1 [Price,Stock]" && tracker.StateOf(b) == EntityState.Unchanged;
+          })()
+      - name: Değiştirilip geri alınan varlık Unchanged
+        test: |
+          new Func<bool>(() =>
+          {
+              var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+              var a = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              tracker.Attach(a);
+              a.Price = 1m;
+              a.Price = 900m;
+              return tracker.StateOf(a) == EntityState.Unchanged && tracker.DetectChanges().Count == 0;
+          })()
+      - name: Eklenen, silinen ve eklenip silinen varlıklar
+        test: |
+          new Func<bool>(() =>
+          {
+              var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+              var existing = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              var added = new Product { Id = 2, Name = "Fare", Price = 300m, Stock = 9 };
+              var temporary = new Product { Id = 3, Name = "Kablo", Price = 50m, Stock = 1 };
+              tracker.Attach(existing);
+              tracker.Add(added);
+              tracker.Add(temporary);
+              tracker.Remove(existing);
+              tracker.Remove(temporary);
+              return Describe.All(tracker.DetectChanges()) == "Deleted 1 [] | Added 2 [Id,Name,Price,Stock]"
+                  && tracker.StateOf(temporary) == EntityState.Detached;
+          })()
+      - name: AcceptChanges sonrası yeni anlık görüntü
+        test: |
+          new Func<bool>(() =>
+          {
+              var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+              var a = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              var b = new Product { Id = 2, Name = "Fare", Price = 300m, Stock = 9 };
+              tracker.Attach(a);
+              tracker.Attach(b);
+              a.Price = 850m;
+              tracker.Remove(b);
+              tracker.AcceptChanges();
+              var clean = tracker.DetectChanges().Count == 0 && tracker.StateOf(b) == EntityState.Detached;
+              a.Stock = 4;
+              return clean && Describe.All(tracker.DetectChanges()) == "Modified 1 [Stock]";
+          })()
+      - name: Aynı değerli iki nesne ayrı varlık
+        test: |
+          new Func<bool>(() =>
+          {
+              var tracker = new ChangeTracker<Product>(p => p.Id, p => p.Values());
+              var a = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              var copy = new Product { Id = 1, Name = "Klavye", Price = 900m, Stock = 5 };
+              tracker.Attach(a);
+              return tracker.StateOf(copy) == EntityState.Detached;
+          })()
+      - name: Çıktı Modified 1 [Price]
+        output: 'Modified 1 [Price]'
+    hints:
+      - 'Varlık başına durum ve anlık görüntüyü bir sözlükte tut: `new Dictionary<T, Entry>(ReferenceEqualityComparer.Instance)`. Anlık görüntü, `read(entity)` sonucunun **kopyası** olmalı: `new Dictionary<string, object?>(read(entity))`.'
+      - '`Unchanged`/`Modified` ayrımını saklama, her seferinde hesapla: şimdiki değerleri anlık görüntüyle `Equals(a, b)` ile karşılaştır (değerler kutulanmış olduğundan `==` referans karşılaştırır). Değişen kolon yoksa `Unchanged`.'
+
+  - section: N+1 sorunu
+    type: choice
+    title: Üç koleksiyonu Include etmek
+    question: |
+      ```csharp
+      var order = await db.Orders
+          .Include(o => o.Lines)       // 20 satır
+          .Include(o => o.Payments)    // 5 ödeme
+          .Include(o => o.Shipments)   // 3 gönderim
+          .SingleAsync(o => o.Id == id, ct);
+      ```
+
+      Bu sorgu veritabanından kaç satır döndürür ve ne yapılmalı?
+    options:
+      - 28 satır; sorun yok.
+      - 'Yaklaşık 300 satır (20 × 5 × 3): koleksiyonlar tek bir JOIN''de çarpılır. `AsSplitQuery()` ile her koleksiyon ayrı sorguda okunmalı ya da ekranın ihtiyacı olan özet bir projeksiyonla getirilmeli.'
+      - 1 satır; EF Core koleksiyonları JSON olarak birleştirir.
+      - 'Sorun yalnızca N+1''dir; `Include` zaten çözümdür.'
+    answer: 2
+    why: |
+      Birden çok koleksiyonu aynı sorguda `Include` etmek **kartezyen patlamaya** yol açar: JOIN her satırı her ödemeyle ve her gönderimle eşler. Siparişin sütunları 300 kez tekrar eder ve ağ ile bellek boşa harcanır. `AsSplitQuery()` dört ayrı sorgu çalıştırır (20 + 5 + 3 + 1 satır). Bedeli, sorgular arasında veri değişebilmesidir; gerekirse snapshot yalıtımlı bir transaction kullanılır. Çoğu ekran için en iyisi, yalnızca gereken alanları `Select` ile çekmektir.
+
+  - section: Transaction'lar
+    type: choice
+    title: Yeniden deneme ve elle açılan transaction
+    question: |
+      `UseSqlServer(..., o => o.EnableRetryOnFailure())` açık. Bir geliştirici iki `SaveChangesAsync` çağrısını tek transaction'da toplamak için şunu yazıyor:
+
+      ```csharp
+      await using var tx = await db.Database.BeginTransactionAsync(ct);
+      db.Orders.Add(order);
+      await db.SaveChangesAsync(ct);
+      db.Stock.Update(stock);
+      await db.SaveChangesAsync(ct);
+      await tx.CommitAsync(ct);
+      ```
+
+      Ne olur?
+    options:
+      - Sorunsuz çalışır; geçici bir hatada EF Core yalnızca başarısız `SaveChangesAsync`'i tekrarlar.
+      - 'EF Core bu kodu reddeder: yeniden deneyen execution strategy, kullanıcının açtığı transaction''ı desteklemez. İşlemlerin tamamı `db.Database.CreateExecutionStrategy().ExecuteAsync(...)` içine alınmalı; böylece hata olursa transaction baştan tekrarlanır.'
+      - İkinci `SaveChangesAsync` ilk transaction'ı kapatır.
+      - '`EnableRetryOnFailure` transaction''ları kapatır, iki kayıt ayrı ayrı yazılır.'
+    answer: 2
+    why: |
+      Yeniden deneme mantığı, başarısız bir işlemi baştan çalıştırabilmeye dayanır. Elle açılmış bir transaction'ın ortasında hata olursa yalnızca son adımı tekrarlamak tutarsız sonuç verir: ilk `SaveChanges` geri alınmış, ikincisi tekrar edilmiş olur. Bu yüzden EF Core, retry stratejisi açıkken kullanıcının başlattığı transaction'ı görünce `InvalidOperationException` fırlatır. Doğrusu, transaction'ın tamamını `strategy.ExecuteAsync(async () => { ... })` içine koymaktır; hata olursa blok bir bütün olarak yeniden çalışır. Bloğun içi bu yüzden tekrarlanabilir (idempotent) yazılmalıdır.
+
+  - section: Migration'lar
+    type: choice
+    title: Kesintisiz kolon yeniden adlandırma
+    question: |
+      `Customers.Phone` kolonunu `PhoneNumber` olarak yeniden adlandırmanız gerekiyor. Uygulama dört örnekle çalışıyor ve dağıtım sırayla (rolling) yapılıyor; kesinti olmamalı. Hangi plan doğru?
+    options:
+      - Tek bir migration ile `RenameColumn` yapıp yeni kodu dağıtmak.
+      - 'Genişlet-daralt: önce `PhoneNumber`''ı ekle ve kod iki kolona birden yazsın; veriyi taşı; kod yeni kolondan okusun; bütün örnekler yeni sürümdeyken eski kolonu ayrı bir dağıtımda sil.'
+      - Uygulamayı gece kapatıp migration'ı açılışta `Database.Migrate()` ile çalıştırmak.
+      - Kolon adını değiştirmeden yalnızca C# özelliğinin adını değiştirmek her zaman yeterlidir.
+    answer: 2
+    why: |
+      Rolling dağıtımda bir süre eski ve yeni sürümler **aynı şemayla** birlikte çalışır. Tek adımlık yeniden adlandırma, hâlâ `Phone` kolonunu arayan eski örnekleri anında bozar. Genişlet-daralt (expand/contract) her adımı geriye uyumlu tutar: şema önce genişler (iki kolon), kod geçiş yapar, şema en son daralır. Bu, kesintisiz dağıtımın standart yoludur. Yalnızca C# özelliğini `HasColumnName` ile eski kolona eşlemek bazen geçerli bir seçenektir, ama veritabanı adını değiştirme ihtiyacını karşılamaz. Açılışta `Migrate()` çalıştırmak çok örnekli ortamda yarışa yol açar.

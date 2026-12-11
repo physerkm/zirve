@@ -1,0 +1,81 @@
+exercises:
+  - title: A test that breaks on every refactor
+    question: |
+      ```csharp
+      [Fact]
+      public async Task Applies_discount()
+      {
+          var repo = Substitute.For<IOrderRepository>();
+          var calculator = Substitute.For<IDiscountCalculator>();
+          repo.GetAsync(7).Returns(OrderBuilder.WithTotal(1000m));
+          calculator.Calculate(Arg.Any<Order>()).Returns(100m);
+          var service = new CheckoutService(repo, calculator);
+
+          await service.ApplyDiscountAsync(7);
+
+          await repo.Received(1).GetAsync(7);
+          calculator.Received(1).Calculate(Arg.Any<Order>());
+          await repo.Received(1).SaveAsync(Arg.Any<Order>());
+      }
+      ```
+
+      The team complains that tests like this break on every refactor and don't catch real bugs either. What is the best improvement?
+    options:
+      - Add more `Received` calls and verify the call order too.
+      - 'Verify the observable outcome: if the discount rule lives in pure domain code, test it without fakes; at the service level, use a fake repository and verify that the saved order''s total is 900. Use mocks only for effects that leave the system (email, payment).'
+      - Delete the tests entirely and rely only on end-to-end tests.
+      - Make every dependency `internal` and write the tests with `InternalsVisibleTo`.
+    why: |
+      This test verifies **how** the work is done (which method was called how many times), not **what** was done. Because the calculator returns 100, even applying the discount wrongly to the order (for example making the total 1100) passes the test. Meanwhile, every refactor that doesn't change behaviour, such as caching the read or merging two calls, breaks it. A good test verifies the outcome: the total of the saved order, the return value or an outgoing message. Interaction verification (mocks) is reserved for calls that really matter: those that cross the system boundary.
+
+  - title: A fake repository true to the real one
+    instructions: |
+      In unit tests, a **fake** running in memory will be used instead of PostgreSQL. If the fake behaves differently from the real database, tests pass but production breaks. That is why both implementations must pass the same **contract tests**. `IUserRepository`, `User` and `DuplicateEmailException` are provided; write `InMemoryUserRepository` to honour the contract:
+
+      - **`Add(user)`:** email is unique and, as in the database, compared **case-insensitively** (`ADA@x.com` and `ada@x.com` are the same). If it already exists, throw `DuplicateEmailException`.
+      - **`FindByEmail(email)`:** searches case-insensitively; `null` if not found.
+      - **`Update(user)`:** changes a user with a known ID; `KeyNotFoundException` if unknown. If the email changes and collides with another user's, `DuplicateEmailException`.
+      - **Isolation:** a database doesn't store object references. Changing the object passed to `Add` or returned from `FindByEmail` must **not** change the stored data unless `Update` is called. Use `user.Copy()` to copy.
+    checks:
+      - Email is unique, case-insensitively
+      - An unsaved change doesn't leak into stored data
+      - Update makes the change permanent
+      - Update fails for an unknown user and a colliding email
+      - Updating while keeping one's own email is not a collision
+      - Output is Ada
+    hints:
+      - Keep users in a `Dictionary<Guid, User>`. Use `Copy()` when storing and when handing out; that way the outside object and the stored object are never the same reference.
+      - Use `StringComparison.OrdinalIgnoreCase` for email comparisons. In `Update`, the uniqueness check must exclude the user being updated.
+
+  - title: Test cases that kill mutants
+    instructions: |
+      The shipping fee rule (`Shipping.Fee(total, isMember)`, provided):
+
+      - If the total is 0 or negative, `ArgumentOutOfRangeException`.
+      - If the total is **500 or more**, shipping is free (0).
+      - For a member customer, shipping is free if the total is **250 or more**.
+      - Otherwise shipping is 49.
+
+      The current test cases cover every line but don't catch changes that break the code. **Mutation testing** measures this: the tool breaks the code with small changes (`>` instead of `>=`, `||` instead of `&&`, deleting a guard), and each broken version is called a **mutant**. If at least one test fails, the mutant is **killed**.
+
+      Fill `Cases()` with cases that all pass on the real rule and kill all six provided mutants. A case is a `FeeCase(Total, IsMember, Expected)`; if `Expected` is null, an `ArgumentOutOfRangeException` is expected for that input. Think about boundary values: exactly at the boundary and one below it. The program prints `6/6 mutant öldürüldü` ("6/6 mutants killed").
+    checks:
+      - All cases pass on the real rule
+      - The boundary mutants are killed
+      - The logic mutants are killed
+      - The guard mutants are killed
+      - Output is 6/6 mutant öldürüldü
+    hints:
+      - 'The only input that can tell `>=` from `>` is the boundary itself: 500 and 250. Add the one below (499, 249) too, so the boundary''s position is pinned exactly.'
+      - The `||`-instead-of-`&&` mutant can only be killed by a **non-member** customer with a total between 250 and 499. For the guard, try 0 (the difference between `<` and `<=`) and a negative total; the expected result is `null`.
+
+  - title: Tests that pass alone and fail together
+    question: |
+      The integration tests share a single PostgreSQL container through `IClassFixture<ApiFactory>`. Each test passes when run alone; when they all run together, assertions like `Assert.Equal(1, orders.Count)` sometimes find 3 or 4. What is the right fix?
+    options:
+      - Add automatic retries to flaky tests.
+      - Replace the database with the EF Core InMemory provider.
+      - 'Isolate the tests from each other: each test should work with its own data (a unique customer or order ID) and verify only that data; if needed, tables are cleaned with Respawn after each test, or the test runs inside a transaction that is rolled back.'
+      - Starting a separate Docker container for each test class and turning off parallelism is the only right way.
+    why: |
+      The tests see each other's data in the shared database: an "all orders" query also counts rows added by other tests. This violates the **Isolated** requirement of the FIRST principles. Retries hide the flakiness without fixing its cause. The InMemory provider loses real database behaviour (constraints, transactions, SQL translation). A container per test works but is very slow. The lasting fix is for each test to create its own data and verify only that, or to reset the data between tests (Respawn, rolling back a transaction).

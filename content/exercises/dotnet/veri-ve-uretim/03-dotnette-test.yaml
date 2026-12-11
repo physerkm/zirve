@@ -1,0 +1,315 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da xUnit yok: alıştırmalar test düşüncesini (sınır değerleri, sahte sözleşmesi) düz C# ile çalıştırır.
+exercises:
+  - section: İyi bir birim testi
+    type: choice
+    title: Her refactor'da kırılan test
+    question: |
+      ```csharp
+      [Fact]
+      public async Task Applies_discount()
+      {
+          var repo = Substitute.For<IOrderRepository>();
+          var calculator = Substitute.For<IDiscountCalculator>();
+          repo.GetAsync(7).Returns(OrderBuilder.WithTotal(1000m));
+          calculator.Calculate(Arg.Any<Order>()).Returns(100m);
+          var service = new CheckoutService(repo, calculator);
+
+          await service.ApplyDiscountAsync(7);
+
+          await repo.Received(1).GetAsync(7);
+          calculator.Received(1).Calculate(Arg.Any<Order>());
+          await repo.Received(1).SaveAsync(Arg.Any<Order>());
+      }
+      ```
+
+      Ekip bu tarz testlerin her refactor'da kırıldığından ve gerçek hataları da yakalamadığından şikâyetçi. En iyi iyileştirme hangisi?
+    options:
+      - Daha fazla `Received` ekleyip çağrı sırasını da doğrulamak.
+      - 'Gözlemlenebilir sonucu doğrulamak: indirim kuralı saf domain kodundaysa sahte olmadan test edilir; servis düzeyinde ise sahte (fake) bir repository kullanıp kaydedilen siparişin tutarının 900 olduğu doğrulanır. Mock yalnızca sistemin dışına çıkan etkiler (e-posta, ödeme) için kullanılır.'
+      - Testleri tamamen silip yalnızca uçtan uca testlere güvenmek.
+      - Bütün bağımlılıkları `internal` yapıp testleri `InternalsVisibleTo` ile yazmak.
+    answer: 2
+    why: |
+      Bu test **nasıl** yapıldığını (hangi metot kaç kez çağrıldı) doğruluyor, **ne** yapıldığını değil. Hesaplayıcı 100 döndüğü için indirimin siparişe yanlış uygulanması bile (örneğin tutarın 1100 yapılması) testten geçer. Okumayı önbelleğe almak ya da iki çağrıyı birleştirmek gibi davranışı değiştirmeyen her refactor ise testi kırar. İyi test sonucu doğrular: kaydedilen siparişin tutarı, dönen değer ya da dışarı giden mesaj. Etkileşim doğrulaması (mock) gerçekten önemli olan, sistemin sınırından çıkan çağrılar için ayrılır.
+
+  - section: Test çiftleri
+    title: Gerçeğe sadık bir sahte repository
+    language: csharp
+    instructions: |
+      Birim testlerde PostgreSQL yerine bellekte çalışan bir **fake** kullanılacak. Sahte, gerçek veritabanından farklı davranırsa testler geçer ama üretim bozulur. Bu yüzden iki uygulama da aynı **sözleşme testlerinden** geçmelidir. `IUserRepository`, `User` ve `DuplicateEmailException` sağlanmış; `InMemoryUserRepository`'yi sözleşmeye uygun yaz:
+
+      - **`Add(user)`:** e-posta benzersizdir ve veritabanındaki gibi **büyük/küçük harf duyarsız** karşılaştırılır (`ADA@x.com` ile `ada@x.com` aynı). Aynısı varsa `DuplicateEmailException`.
+      - **`FindByEmail(email)`:** büyük/küçük harf duyarsız arar; yoksa `null`.
+      - **`Update(user)`:** kimliği bilinen kullanıcıyı değiştirir; bilinmiyorsa `KeyNotFoundException`. E-posta değişip başka bir kullanıcınınkiyle çakışırsa `DuplicateEmailException`.
+      - **Yalıtım:** veritabanı nesne referansı saklamaz. `Add`'e verilen ya da `FindByEmail`'den dönen nesneyi değiştirmek, `Update` çağrılmadan saklanan veriyi **değiştirmemeli**. Kopyalamak için `user.Copy()` kullan.
+    starter: |
+      var repository = new InMemoryUserRepository();
+      repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+
+      var loaded = repository.FindByEmail("ada@example.com")!;
+      loaded.Name = "Kaydedilmemiş değişiklik";
+      Console.WriteLine(repository.FindByEmail("ADA@example.com")?.Name ?? "bulunamadı");
+
+      public sealed class InMemoryUserRepository : IUserRepository
+      {
+          private readonly List<User> users = [];
+
+          public void Add(User user) => users.Add(user);
+
+          public User? FindByEmail(string email) => users.FirstOrDefault(u => u.Email == email);
+
+          public void Update(User user)
+          {
+          }
+      }
+    solution: |
+      var repository = new InMemoryUserRepository();
+      repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+
+      var loaded = repository.FindByEmail("ada@example.com")!;
+      loaded.Name = "Kaydedilmemiş değişiklik";
+      Console.WriteLine(repository.FindByEmail("ADA@example.com")?.Name ?? "bulunamadı");
+
+      public sealed class InMemoryUserRepository : IUserRepository
+      {
+          private readonly Dictionary<Guid, User> users = [];
+
+          public void Add(User user)
+          {
+              EnsureEmailIsFree(user.Email, exceptId: null);
+              users.Add(user.Id, user.Copy());   // çağıranın nesnesi değil, kopyası saklanır
+          }
+
+          public User? FindByEmail(string email) =>
+              users.Values.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase))?.Copy();
+
+          public void Update(User user)
+          {
+              if (!users.ContainsKey(user.Id))
+              {
+                  throw new KeyNotFoundException($"Kullanıcı bulunamadı: {user.Id}");
+              }
+
+              EnsureEmailIsFree(user.Email, exceptId: user.Id);
+              users[user.Id] = user.Copy();
+          }
+
+          private void EnsureEmailIsFree(string email, Guid? exceptId)
+          {
+              if (users.Values.Any(u => u.Id != exceptId && string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
+              {
+                  throw new DuplicateEmailException(email);
+              }
+          }
+      }
+    setup: |
+      public sealed class User(Guid id, string email, string name)
+      {
+          public Guid Id { get; } = id;
+          public string Email { get; set; } = email;
+          public string Name { get; set; } = name;
+
+          public User Copy() => new(Id, Email, Name);
+      }
+
+      public interface IUserRepository
+      {
+          void Add(User user);
+          User? FindByEmail(string email);
+          void Update(User user);
+      }
+
+      public sealed class DuplicateEmailException(string email) : Exception($"E-posta zaten kayıtlı: {email}");
+
+      /// <summary>Gerçek repository de aynı testlerden geçer (Testcontainers ile).</summary>
+      public static class Contract
+      {
+          public static bool Throws<TException>(Action action) where TException : Exception
+          {
+              try { action(); return false; }
+              catch (TException) { return true; }
+          }
+      }
+    checks:
+      - name: E-posta büyük/küçük harf duyarsız benzersiz
+        test: |
+          new Func<bool>(() =>
+          {
+              IUserRepository repository = new InMemoryUserRepository();
+              repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+              return Contract.Throws<DuplicateEmailException>(() => repository.Add(new User(Guid.NewGuid(), "ADA@Example.com", "Kopya")))
+                  && repository.FindByEmail("Ada@Example.COM")?.Name == "Ada"
+                  && repository.FindByEmail("yok@example.com") is null;
+          })()
+      - name: Kaydedilmemiş değişiklik saklanan veriye sızmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              IUserRepository repository = new InMemoryUserRepository();
+              var original = new User(Guid.NewGuid(), "ada@example.com", "Ada");
+              repository.Add(original);
+              original.Name = "Sonradan değişti";
+              repository.FindByEmail("ada@example.com")!.Name = "Yüklenip değişti";
+              return repository.FindByEmail("ada@example.com")!.Name == "Ada";
+          })()
+      - name: Update değişikliği kalıcı yapıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              IUserRepository repository = new InMemoryUserRepository();
+              repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+              var user = repository.FindByEmail("ada@example.com")!;
+              user.Name = "Ada Lovelace";
+              user.Email = "lovelace@example.com";
+              repository.Update(user);
+              return repository.FindByEmail("lovelace@example.com")?.Name == "Ada Lovelace"
+                  && repository.FindByEmail("ada@example.com") is null;
+          })()
+      - name: Update bilinmeyen kullanıcıda ve çakışan e-postada hata veriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              IUserRepository repository = new InMemoryUserRepository();
+              repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+              repository.Add(new User(Guid.NewGuid(), "alan@example.com", "Alan"));
+              var alan = repository.FindByEmail("alan@example.com")!;
+              alan.Email = "ADA@example.com";
+              return Contract.Throws<KeyNotFoundException>(() => repository.Update(new User(Guid.NewGuid(), "yeni@example.com", "Yeni")))
+                  && Contract.Throws<DuplicateEmailException>(() => repository.Update(alan))
+                  && repository.FindByEmail("alan@example.com")?.Name == "Alan";
+          })()
+      - name: Kendi e-postasını koruyarak güncellemek çakışma sayılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              IUserRepository repository = new InMemoryUserRepository();
+              repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
+              var ada = repository.FindByEmail("ada@example.com")!;
+              ada.Email = "ADA@example.com";
+              ada.Name = "Ada L.";
+              repository.Update(ada);
+              return repository.FindByEmail("ada@example.com")?.Name == "Ada L.";
+          })()
+      - name: Çıktı Ada
+        output: 'Ada'
+    hints:
+      - 'Kullanıcıları `Dictionary<Guid, User>` içinde tut. Saklarken ve dışarı verirken `Copy()` kullan; böylece dışarıdaki nesne ile depodaki nesne hiçbir zaman aynı referans olmaz.'
+      - 'E-posta karşılaştırmalarında `StringComparison.OrdinalIgnoreCase` kullan. `Update`''te benzersizlik denetimi güncellenen kullanıcının kendisini hariç tutmalı.'
+
+  - section: Kapsam (coverage) ve CI
+    title: Mutantları öldüren test durumları
+    language: csharp
+    instructions: |
+      Kargo ücreti kuralı (`Shipping.Fee(total, isMember)`, sağlanmış):
+
+      - Tutar 0 ya da negatifse `ArgumentOutOfRangeException`.
+      - Tutar **500 ve üstündeyse** kargo ücretsiz (0).
+      - Üye müşteride tutar **250 ve üstündeyse** kargo ücretsiz.
+      - Diğer durumlarda kargo 49.
+
+      Mevcut test durumları satırların hepsini kapsıyor, ama kodu bozan değişiklikleri yakalamıyor. **Mutation testing** bunu ölçer: araç kodu küçük değişikliklerle bozar (`>=` yerine `>`, `&&` yerine `||`, korumayı silmek) ve her bozuk sürüme **mutant** denir. Testlerden en az biri başarısız olursa mutant **öldürülmüş** olur.
+
+      `Cases()`'i, gerçek kuralda hepsi geçen ve sağlanan altı mutantın hepsini öldüren durumlarla doldur. Bir durum `FeeCase(Total, IsMember, Expected)`'dır; `Expected` null ise o girdide `ArgumentOutOfRangeException` beklenir. Sınır değerlerini düşün: sınırın tam üstü ve bir altı.
+    starter: |
+      Console.WriteLine($"{Mutation.Killed(Cases())}/{Mutation.Mutants.Count} mutant öldürüldü");
+
+      static IReadOnlyList<FeeCase> Cases() =>
+      [
+          new(Total: 100, IsMember: false, Expected: 49),
+          new(Total: 1000, IsMember: false, Expected: 0),
+          new(Total: 400, IsMember: true, Expected: 0),
+      ];
+    solution: |
+      Console.WriteLine($"{Mutation.Killed(Cases())}/{Mutation.Mutants.Count} mutant öldürüldü");
+
+      static IReadOnlyList<FeeCase> Cases() =>
+      [
+          // Koruma: sınırın kendisi ve altı
+          new(Total: 0, IsMember: false, Expected: null),
+          new(Total: -10, IsMember: false, Expected: null),
+          new(Total: 1, IsMember: false, Expected: 49),
+
+          // Herkes için 500 sınırı
+          new(Total: 499, IsMember: false, Expected: 49),
+          new(Total: 500, IsMember: false, Expected: 0),
+
+          // Üyeler için 250 sınırı
+          new(Total: 249, IsMember: true, Expected: 49),
+          new(Total: 250, IsMember: true, Expected: 0),
+
+          // Üye olmayan, üye sınırının üstünde: && ile || ayrımı
+          new(Total: 300, IsMember: false, Expected: 49),
+      ];
+    setup: |
+      public sealed record FeeCase(int Total, bool IsMember, int? Expected);
+
+      public static class Shipping
+      {
+          public static int Fee(int total, bool isMember)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegativeOrZero(total);
+              return total >= 500 || (isMember && total >= 250) ? 0 : 49;
+          }
+      }
+
+      public static class Mutation
+      {
+          private static void Guard(int total) => ArgumentOutOfRangeException.ThrowIfNegativeOrZero(total);
+
+          public static readonly IReadOnlyList<(string Name, Func<int, bool, int> Fee)> Mutants = new (string, Func<int, bool, int>)[]
+          {
+              ("500 sınırı: >= yerine >", (t, m) => { Guard(t); return t > 500 || (m && t >= 250) ? 0 : 49; }),
+              ("250 sınırı: >= yerine >", (t, m) => { Guard(t); return t >= 500 || (m && t > 250) ? 0 : 49; }),
+              ("&& yerine ||", (t, m) => { Guard(t); return t >= 500 || (m || t >= 250) ? 0 : 49; }),
+              ("Üyede tutar şartı silindi", (t, m) => { Guard(t); return t >= 500 || m ? 0 : 49; }),
+              ("Koruma: <= 0 yerine < 0", (t, m) => { ArgumentOutOfRangeException.ThrowIfNegative(t); return t >= 500 || (m && t >= 250) ? 0 : 49; }),
+              ("Koruma silindi", (t, m) => t >= 500 || (m && t >= 250) ? 0 : 49),
+          };
+
+          public static bool Passes(Func<int, bool, int> fee, FeeCase testCase)
+          {
+              try
+              {
+                  return fee(testCase.Total, testCase.IsMember) == testCase.Expected;
+              }
+              catch (ArgumentOutOfRangeException)
+              {
+                  return testCase.Expected is null;
+              }
+          }
+
+          public static bool Kills(string mutantName, IReadOnlyList<FeeCase> cases) =>
+              cases.Any(c => !Passes(Mutants.Single(m => m.Name == mutantName).Fee, c));
+
+          public static int Killed(IReadOnlyList<FeeCase> cases) =>
+              Mutants.Count(m => cases.Any(c => !Passes(m.Fee, c)));
+      }
+    checks:
+      - name: Bütün durumlar gerçek kuralda geçiyor
+        test: Cases().Count > 0 && Cases().All(c => Mutation.Passes(Shipping.Fee, c))
+      - name: Sınır mutantları öldürüldü
+        test: 'Mutation.Kills("500 sınırı: >= yerine >", Cases()) && Mutation.Kills("250 sınırı: >= yerine >", Cases())'
+      - name: Mantık mutantları öldürüldü
+        test: 'Mutation.Kills("&& yerine ||", Cases()) && Mutation.Kills("Üyede tutar şartı silindi", Cases())'
+      - name: Koruma mutantları öldürüldü
+        test: 'Mutation.Kills("Koruma: <= 0 yerine < 0", Cases()) && Mutation.Kills("Koruma silindi", Cases())'
+      - name: Çıktı 6/6 mutant öldürüldü
+        output: '6/6 mutant öldürüldü'
+    hints:
+      - '`>=` ile `>`''yı ayırabilen tek girdi sınırın kendisidir: 500 ve 250. Bir altını (499, 249) da ekle ki sınırın yeri tam belli olsun.'
+      - '`&&` yerine `||` mutantını ancak **üye olmayan** ve tutarı 250–499 arasında olan bir müşteri öldürür. Koruma için 0''ı (`<` ile `<=` farkı) ve negatif bir tutarı dene; beklenen sonuç `null`.'
+
+  - section: 'Entegrasyon testi: WebApplicationFactory'
+    type: choice
+    title: Tek başına geçen, birlikte kalan testler
+    question: |
+      Entegrasyon testleri `IClassFixture<ApiFactory>` ile tek bir PostgreSQL konteynerini paylaşıyor. Her test tek başına çalıştırıldığında geçiyor; hepsi birlikte çalışınca bazen `Assert.Equal(1, orders.Count)` gibi doğrulamalar 3 ya da 4 buluyor. Doğru düzeltme hangisi?
+    options:
+      - Kararsız testlere otomatik yeniden deneme (retry) eklemek.
+      - Veritabanını EF Core InMemory sağlayıcısıyla değiştirmek.
+      - 'Testleri birbirinden yalıtmak: her test kendine özgü verilerle (benzersiz müşteri ya da sipariş kimliği) çalışıp yalnızca o veriyi doğrulamalı; gerekirse her testten sonra Respawn ile tablolar temizlenir ya da test bir transaction içinde çalışıp geri alınır.'
+      - Her test sınıfı için ayrı bir Docker konteyneri başlatmak ve paralelliği kapatmak tek doğru yoldur.
+    answer: 3
+    why: |
+      Testler paylaşılan veritabanında birbirinin verisini görüyor: "bütün siparişler" sorgusu başka testlerin eklediği satırları da sayar. Bu, FIRST ilkesindeki **Isolated** şartının ihlalidir. Yeniden deneme kararsızlığı gizler, nedenini çözmez. InMemory sağlayıcı gerçek veritabanı davranışını (kısıtlar, transaction, SQL çevirisi) kaybettirir. Test başına konteyner işe yarar ama çok yavaştır. Kalıcı çözüm, her testin kendi verisini oluşturup yalnızca onu doğrulaması ya da veriyi testler arasında sıfırlamaktır (Respawn, transaction geri alma).

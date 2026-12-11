@@ -1,0 +1,449 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da broker ve veritabanı yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: RabbitMQ
+    title: Topic exchange eşleştirmesi
+    language: csharp
+    instructions: |
+      Topic exchange, mesajın routing key'ini binding desenleriyle karşılaştırıp kuyruklara dağıtır. `TopicMatches(pattern, routingKey)`'i RabbitMQ kurallarıyla yaz:
+
+      - Anahtar ve desen `.` ile ayrılmış **kelimelerden** oluşur.
+      - `*` tam olarak **bir** kelimeyle eşleşir.
+      - `#` **sıfır ya da daha çok** kelimeyle eşleşir ve desenin herhangi bir yerinde olabilir (`order.#.failed`).
+      - Diğer kelimeler birebir eşleşmeli.
+
+      | Desen | Anahtar | Sonuç |
+      | --- | --- | --- |
+      | `order.*` | `order.created` | eşleşir |
+      | `order.*` | `order.created.tr` | eşleşmez |
+      | `order.#` | `order` | eşleşir |
+      | `order.#.failed` | `order.payment.card.failed` | eşleşir |
+      | `#` | `herhangi.bir.anahtar` | eşleşir |
+    starter: |
+      Console.WriteLine($"{TopicMatches("order.*", "order.created")} {TopicMatches("order.#", "order")}");
+
+      static bool TopicMatches(string pattern, string routingKey) =>
+          routingKey.StartsWith(pattern.TrimEnd('*', '#'));
+    solution: |
+      Console.WriteLine($"{TopicMatches("order.*", "order.created")} {TopicMatches("order.#", "order")}");
+
+      static bool TopicMatches(string pattern, string routingKey) =>
+          Match(pattern.Split('.'), 0, routingKey.Split('.'), 0, new Dictionary<(int, int), bool>());
+
+      // p: desendeki konum, k: anahtardaki konum. Not defteri (memo) üstel patlamayı önler.
+      static bool Match(string[] pattern, int p, string[] key, int k, Dictionary<(int, int), bool> memo)
+      {
+          if (memo.TryGetValue((p, k), out var cached))
+          {
+              return cached;
+          }
+
+          bool result;
+          if (p == pattern.Length)
+          {
+              result = k == key.Length;
+          }
+          else if (pattern[p] == "#")
+          {
+              // # hiçbir kelimeyi yutmaz ya da bir kelime yutup yerinde kalır.
+              result = Match(pattern, p + 1, key, k, memo) || (k < key.Length && Match(pattern, p, key, k + 1, memo));
+          }
+          else
+          {
+              result = k < key.Length
+                  && (pattern[p] == "*" || pattern[p] == key[k])
+                  && Match(pattern, p + 1, key, k + 1, memo);
+          }
+
+          memo[(p, k)] = result;
+          return result;
+      }
+    checks:
+      - name: '* tam olarak bir kelime'
+        test: TopicMatches("order.*", "order.created") && !TopicMatches("order.*", "order.created.tr") && !TopicMatches("order.*", "order") && TopicMatches("*.created", "invoice.created")
+      - name: '# sıfır ya da daha çok kelime'
+        test: TopicMatches("order.#", "order") && TopicMatches("order.#", "order.a.b.c") && TopicMatches("#", "herhangi.bir.anahtar") && !TopicMatches("order.#", "orders.created")
+      - name: '# ortada da çalışıyor'
+        test: TopicMatches("order.#.failed", "order.failed") && TopicMatches("order.#.failed", "order.payment.card.failed") && !TopicMatches("order.#.failed", "order.payment.ok")
+      - name: Kelimeler birebir eşleşiyor
+        test: '!TopicMatches("order.created", "order.createdx") && !TopicMatches("order.created", "orderx.created") && TopicMatches("a.*.#.z", "a.b.z")'
+      - name: Çıktı True True
+        output: 'True True'
+    hints:
+      - 'Desen ve anahtarı `Split(''.'')` ile kelimelere ayır, iki konum üzerinde özyinelemeli eşleştir. Desen bittiğinde anahtar da bitmiş olmalı.'
+      - '`#` için iki seçenek dene: hiçbir kelime yutmadan desende ilerle ya da anahtardan bir kelime yutup desende **kal**. `(p, k)` sonuçlarını bir sözlükte saklamak, `#.#.#` gibi desenlerde üstel yavaşlamayı önler.'
+
+  - section: RabbitMQ mı, Kafka mı?
+    type: choice
+    title: Yeni servis, eski olaylar
+    question: |
+      Bir analiz servisi yazılıyor ve devreye girdiğinde son 30 günün bütün `OrderPlaced` olaylarını baştan işlemesi gerekiyor. Ayrıca ileride hatalı bir hesaplamayı düzeltmek için aynı olayları yeniden işleyebilmek isteniyor. Hangi altyapı ihtiyaca doğal olarak uyar?
+    options:
+      - 'RabbitMQ: tüketici onayladığında mesaj kuyruktan silindiği için en hızlısıdır.'
+      - 'Kafka: olaylar okunduktan sonra da retention süresince diskte kalır; yeni bir consumer group en baştan okuyabilir ve offset geri alınarak yeniden oynatılabilir.'
+      - İkisi de olur; RabbitMQ'da kuyruğu 30 gün dolu tutmak yeterli.
+      - Hiçbiri; olaylar her zaman veritabanından yeniden üretilmeli.
+    answer: 2
+    why: |
+      RabbitMQ bir mesaj aracısıdır: mesaj onaylanınca kuyruktan silinir ve yeni bağlanan bir kuyruk yalnızca bundan sonraki mesajları alır (RabbitMQ Streams bu açığı kısmen kapatır ama klasik kuyrukların davranışı budur). Kafka ise kalıcı bir log'dur: tüketiciler kendi offset'lerini tutar, mesajlar retention boyunca durur. Yeni bir consumer group `AutoOffsetReset.Earliest` ile geçmişi baştan okur, hatalı işleme sonrasında da offset geri alınıp yeniden oynatılır. Yeniden oynatma, tüketicinin idempotent olmasını zorunlu kılar.
+
+  - section: İdempotent tüketici
+    title: Faturayı bir kez kesen tüketici
+    language: csharp
+    instructions: |
+      `OrderPaid` mesajlarını işleyen tüketici her mesaj için fatura kesiyor. Broker **en az bir kez** teslim ettiği için aynı mesaj tekrar gelebiliyor ve müşteri iki fatura alıyor. `InvoiceConsumer.Handle`'ı idempotent yap. Veritabanı (`Database`) sağlanmış ve değiştirilmemeli: `BeginTransaction`, `Commit`, `Rollback`, işlenmiş mesaj tablosu ve `OrderId` üzerinde **benzersiz** fatura tablosu var.
+
+      - Mesaj daha önce işlendiyse hiçbir şey yapma.
+      - İşlenmiş mesaj kaydı ile fatura **aynı transaction'da** yazılmalı: biri olup diğeri olmamalı.
+      - Fatura hesaplaması (`calculate`) istisna fırlatırsa transaction geri alınmalı ve istisna yükselmeli; mesaj işlenmiş sayılmamalı ki broker tekrar teslim ettiğinde yeniden denensin.
+      - Aynı sipariş için **farklı kimlikli** ikinci bir mesaj gelirse (üretici olayı yeniden yayımladı) fatura tablosundaki benzersizlik ihlali (`DuplicateKeyException`) yakalanmalı: işlem geri alınır, ikinci fatura kesilmez ve mesaj başarıyla tüketilmiş sayılır.
+    starter: |
+      var db = new Database();
+      var consumer = new InvoiceConsumer(db, orderId => 149.90m);
+
+      var message = new OrderPaid(MessageId: Guid.NewGuid(), OrderId: 42);
+      consumer.Handle(message);
+      consumer.Handle(message);   // broker tekrar teslim etti
+      Console.WriteLine(db.Invoices.Count);
+
+      public sealed record OrderPaid(Guid MessageId, int OrderId);
+
+      public sealed class InvoiceConsumer(Database db, Func<int, decimal> calculate)
+      {
+          public void Handle(OrderPaid message)
+          {
+              db.BeginTransaction();
+              db.AddInvoice(message.OrderId, calculate(message.OrderId));
+              db.Commit();
+          }
+      }
+
+      // ---- Sağlanan veritabanı: değiştirme ----
+      public sealed class DuplicateKeyException(string message) : Exception(message);
+
+      public sealed class Database
+      {
+          private readonly HashSet<Guid> processed = [];
+          private readonly Dictionary<int, decimal> invoices = [];
+          private List<Action>? pending;
+
+          public IReadOnlyDictionary<int, decimal> Invoices => invoices;
+
+          public bool IsProcessed(Guid messageId) => processed.Contains(messageId);
+
+          public void BeginTransaction() => pending = [];
+
+          public void MarkProcessed(Guid messageId) => Pending().Add(() => processed.Add(messageId));
+
+          public void AddInvoice(int orderId, decimal amount)
+          {
+              if (invoices.ContainsKey(orderId))
+              {
+                  throw new DuplicateKeyException($"Sipariş {orderId} için zaten fatura var.");
+              }
+
+              Pending().Add(() => invoices[orderId] = amount);
+          }
+
+          public void Commit()
+          {
+              foreach (var write in Pending()) write();
+              pending = null;
+          }
+
+          public void Rollback() => pending = null;
+
+          private List<Action> Pending() => pending ?? throw new InvalidOperationException("Açık transaction yok.");
+      }
+    solution: |
+      var db = new Database();
+      var consumer = new InvoiceConsumer(db, orderId => 149.90m);
+
+      var message = new OrderPaid(MessageId: Guid.NewGuid(), OrderId: 42);
+      consumer.Handle(message);
+      consumer.Handle(message);   // broker tekrar teslim etti
+      Console.WriteLine(db.Invoices.Count);
+
+      public sealed record OrderPaid(Guid MessageId, int OrderId);
+
+      public sealed class InvoiceConsumer(Database db, Func<int, decimal> calculate)
+      {
+          public void Handle(OrderPaid message)
+          {
+              if (db.IsProcessed(message.MessageId))
+              {
+                  return;   // aynı mesaj tekrar geldi
+              }
+
+              db.BeginTransaction();
+              try
+              {
+                  db.MarkProcessed(message.MessageId);
+                  db.AddInvoice(message.OrderId, calculate(message.OrderId));
+                  db.Commit();
+              }
+              catch (DuplicateKeyException)
+              {
+                  db.Rollback();   // aynı sipariş için fatura zaten var: iş tamam, mesajı tüket
+              }
+              catch
+              {
+                  db.Rollback();   // hiçbir şey yazılmadı; broker tekrar teslim edince yeniden denenir
+                  throw;
+              }
+          }
+      }
+
+      // ---- Sağlanan veritabanı: değiştirme ----
+      public sealed class DuplicateKeyException(string message) : Exception(message);
+
+      public sealed class Database
+      {
+          private readonly HashSet<Guid> processed = [];
+          private readonly Dictionary<int, decimal> invoices = [];
+          private List<Action>? pending;
+
+          public IReadOnlyDictionary<int, decimal> Invoices => invoices;
+
+          public bool IsProcessed(Guid messageId) => processed.Contains(messageId);
+
+          public void BeginTransaction() => pending = [];
+
+          public void MarkProcessed(Guid messageId) => Pending().Add(() => processed.Add(messageId));
+
+          public void AddInvoice(int orderId, decimal amount)
+          {
+              if (invoices.ContainsKey(orderId))
+              {
+                  throw new DuplicateKeyException($"Sipariş {orderId} için zaten fatura var.");
+              }
+
+              Pending().Add(() => invoices[orderId] = amount);
+          }
+
+          public void Commit()
+          {
+              foreach (var write in Pending()) write();
+              pending = null;
+          }
+
+          public void Rollback() => pending = null;
+
+          private List<Action> Pending() => pending ?? throw new InvalidOperationException("Açık transaction yok.");
+      }
+    checks:
+      - name: Aynı mesaj ikinci kez gelince fatura tekrarlanmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new Database();
+              var consumer = new InvoiceConsumer(db, _ => 10m);
+              var message = new OrderPaid(Guid.NewGuid(), 1);
+              consumer.Handle(message);
+              consumer.Handle(message);
+              return db.Invoices.Count == 1 && db.IsProcessed(message.MessageId);
+          })()
+      - name: Hesaplama hatasında hiçbir şey yazılmıyor, tekrar denenebiliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new Database();
+              var fail = true;
+              var consumer = new InvoiceConsumer(db, _ => fail ? throw new TimeoutException("Vergi servisi yanıt vermedi.") : 10m);
+              var message = new OrderPaid(Guid.NewGuid(), 1);
+              try { consumer.Handle(message); return false; }
+              catch (TimeoutException) { }
+
+              var clean = !db.IsProcessed(message.MessageId) && db.Invoices.Count == 0;
+              fail = false;
+              consumer.Handle(message);
+              return clean && db.Invoices.Count == 1 && db.IsProcessed(message.MessageId);
+          })()
+      - name: Aynı sipariş için farklı kimlikli mesaj ikinci fatura kesmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var db = new Database();
+              var consumer = new InvoiceConsumer(db, _ => 10m);
+              consumer.Handle(new OrderPaid(Guid.NewGuid(), 7));
+              consumer.Handle(new OrderPaid(Guid.NewGuid(), 7));
+              return db.Invoices.Count == 1;
+          })()
+      - name: Çıktı 1
+        output: '1'
+    hints:
+      - 'Önce `db.IsProcessed(message.MessageId)` ile erken çık. Sonra aynı transaction içinde `MarkProcessed` ve `AddInvoice`, en sonda `Commit`. İkisi birlikte yazılır ya da hiçbiri yazılmaz.'
+      - '`DuplicateKeyException` "iş zaten yapılmış" demektir: `Rollback` yap ve istisnayı yutarak mesajı tüket. Diğer istisnalarda da `Rollback` yap ama yeniden fırlat (`throw;`), yoksa broker mesajın işlendiğini sanır.'
+
+  - section: 'Outbox: veritabanı ve mesajı birlikte tutarlı yazmak'
+    title: Outbox aktarıcısı
+    language: csharp
+    instructions: |
+      Sipariş kaydedilip ardından olay doğrudan broker'a yayımlanıyor; ikisinin arasında çökme olursa sipariş var ama olay yok. Transactional outbox'ı kur:
+
+      - **`PlaceOrder(order)`:** siparişi ve `OrderCreated` olayını **aynı transaction'da** kaydet (`store.Save(order, outboxMessage)`). Burada broker'a **hiçbir şey** gönderme.
+      - **`RelayOnce()`:** henüz gönderilmemiş outbox mesajlarını **eklenme sırasıyla** yayımla; her başarılı yayından sonra mesajı gönderildi olarak işaretle. Yayımlanan mesaj sayısını dön.
+      - Yayın istisna fırlatırsa dur: o mesaj ve sonrakiler gönderilmemiş kalır, sıra bozulmaz. Bir sonraki `RelayOnce` kaldığı yerden devam eder. Gönderilmiş mesajlar tekrar yayımlanmaz.
+    starter: |
+      var store = new OutboxStore();
+      var published = new List<string>();
+      var service = new OrderService(store, message => published.Add(message.Type));
+
+      service.PlaceOrder(new Order(1, 250m));
+      service.PlaceOrder(new Order(2, 90m));
+      Console.WriteLine($"{published.Count} {service.RelayOnce()} {published.Count}");
+
+      public sealed record Order(int Id, decimal Total);
+      public sealed record OutboxMessage(Guid Id, string Type, string Payload);
+
+      public sealed class OrderService(OutboxStore store, Action<OutboxMessage> publish)
+      {
+          public void PlaceOrder(Order order)
+          {
+              store.Save(order, null);
+              publish(new OutboxMessage(Guid.NewGuid(), "OrderCreated", $"{{\"orderId\":{order.Id}}}"));
+          }
+
+          public int RelayOnce() => 0;
+      }
+
+      // ---- Sağlanan depo: değiştirme ----
+      public sealed class OutboxStore
+      {
+          private readonly List<Order> orders = [];
+          private readonly List<(OutboxMessage Message, bool Sent)> outbox = [];
+
+          public IReadOnlyList<Order> Orders => orders;
+
+          /// <summary>Siparişi ve (varsa) outbox mesajını tek transaction'da yazar.</summary>
+          public void Save(Order order, OutboxMessage? message)
+          {
+              orders.Add(order);
+              if (message is not null)
+              {
+                  outbox.Add((message, false));
+              }
+          }
+
+          /// <summary>Gönderilmemiş mesajlar, eklenme sırasıyla.</summary>
+          public IReadOnlyList<OutboxMessage> Unsent() => [.. outbox.Where(e => !e.Sent).Select(e => e.Message)];
+
+          public void MarkSent(Guid messageId)
+          {
+              var index = outbox.FindIndex(e => e.Message.Id == messageId);
+              outbox[index] = (outbox[index].Message, true);
+          }
+      }
+    solution: |
+      var store = new OutboxStore();
+      var published = new List<string>();
+      var service = new OrderService(store, message => published.Add(message.Type));
+
+      service.PlaceOrder(new Order(1, 250m));
+      service.PlaceOrder(new Order(2, 90m));
+      Console.WriteLine($"{published.Count} {service.RelayOnce()} {published.Count}");
+
+      public sealed record Order(int Id, decimal Total);
+      public sealed record OutboxMessage(Guid Id, string Type, string Payload);
+
+      public sealed class OrderService(OutboxStore store, Action<OutboxMessage> publish)
+      {
+          public void PlaceOrder(Order order)
+          {
+              var message = new OutboxMessage(Guid.NewGuid(), "OrderCreated", $"{{\"orderId\":{order.Id}}}");
+              store.Save(order, message);   // sipariş ve olay birlikte yazılır ya da hiçbiri
+          }
+
+          public int RelayOnce()
+          {
+              var count = 0;
+              foreach (var message in store.Unsent())
+              {
+                  publish(message);           // hata olursa burada durulur; sıra korunur
+                  store.MarkSent(message.Id); // yayından sonra işaretle: en az bir kez
+                  count++;
+              }
+
+              return count;
+          }
+      }
+
+      // ---- Sağlanan depo: değiştirme ----
+      public sealed class OutboxStore
+      {
+          private readonly List<Order> orders = [];
+          private readonly List<(OutboxMessage Message, bool Sent)> outbox = [];
+
+          public IReadOnlyList<Order> Orders => orders;
+
+          /// <summary>Siparişi ve (varsa) outbox mesajını tek transaction'da yazar.</summary>
+          public void Save(Order order, OutboxMessage? message)
+          {
+              orders.Add(order);
+              if (message is not null)
+              {
+                  outbox.Add((message, false));
+              }
+          }
+
+          /// <summary>Gönderilmemiş mesajlar, eklenme sırasıyla.</summary>
+          public IReadOnlyList<OutboxMessage> Unsent() => [.. outbox.Where(e => !e.Sent).Select(e => e.Message)];
+
+          public void MarkSent(Guid messageId)
+          {
+              var index = outbox.FindIndex(e => e.Message.Id == messageId);
+              outbox[index] = (outbox[index].Message, true);
+          }
+      }
+    checks:
+      - name: Sipariş kaydında broker'a hiçbir şey gitmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new OutboxStore();
+              var published = 0;
+              var service = new OrderService(store, _ => published++);
+              service.PlaceOrder(new Order(1, 10m));
+              return published == 0 && store.Orders.Count == 1 && store.Unsent().Count == 1;
+          })()
+      - name: Aktarıcı sırayla yayımlıyor ve işaretliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new OutboxStore();
+              var payloads = new List<string>();
+              var service = new OrderService(store, m => payloads.Add(m.Payload));
+              foreach (var id in new[] { 1, 2, 3 }) service.PlaceOrder(new Order(id, 10m));
+              var first = service.RelayOnce();
+              var second = service.RelayOnce();
+              return first == 3 && second == 0 && store.Unsent().Count == 0
+                  && payloads.SequenceEqual(new[] { "{\"orderId\":1}", "{\"orderId\":2}", "{\"orderId\":3}" });
+          })()
+      - name: Yayın hatasında durup kaldığı yerden devam ediyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new OutboxStore();
+              var payloads = new List<string>();
+              var brokerDown = false;
+              var service = new OrderService(store, m =>
+              {
+                  if (brokerDown && m.Payload.Contains('2')) throw new TimeoutException("Broker yanıt vermedi.");
+                  payloads.Add(m.Payload);
+              });
+              foreach (var id in new[] { 1, 2, 3 }) service.PlaceOrder(new Order(id, 10m));
+
+              brokerDown = true;
+              try { service.RelayOnce(); return false; }
+              catch (TimeoutException) { }
+
+              var afterFailure = store.Unsent().Count == 2 && payloads.Count == 1;
+              brokerDown = false;
+              return afterFailure && service.RelayOnce() == 2
+                  && payloads.SequenceEqual(new[] { "{\"orderId\":1}", "{\"orderId\":2}", "{\"orderId\":3}" });
+          })()
+      - name: Çıktı 0 2 2
+        output: '0 2 2'
+    hints:
+      - '`PlaceOrder`, olayı yayımlamak yerine outbox mesajı olarak `store.Save(order, message)` ile siparişle birlikte yazar. Böylece "sipariş var, olay yok" ya da tersi mümkün olmaz.'
+      - '`RelayOnce` içinde `store.Unsent()` sırasıyla dolaş: önce `publish`, **sonra** `MarkSent`. Yayın istisna fırlatırsa döngüden çıkılır ve mesaj işaretlenmez. Bu en az bir kez teslim demektir; tüketiciler idempotent olmalı.'

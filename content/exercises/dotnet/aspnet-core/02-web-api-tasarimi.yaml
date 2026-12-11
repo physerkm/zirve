@@ -1,0 +1,575 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Kaynak odaklı URL ve doğru HTTP fiilleri
+    type: choice
+    title: GET ile iptal
+    question: |
+      Bir e-postadaki "Siparişi iptal et" bağlantısı `GET /api/orders/5/cancel` adresine gidiyor ve uç nokta siparişi iptal ediyor. Bir süre sonra müşteriler hiç tıklamadıkları siparişlerin iptal edildiğini bildiriyor. En olası sebep ve doğru tasarım hangisi?
+    options:
+      - Kimlik doğrulama eksik; uç noktaya `RequireAuthorization()` eklemek yeterli.
+      - 'GET güvenli (safe) kabul edilir: e-posta tarayıcıları, bağlantı önizleyicileri ve önbellekler onu serbestçe çağırır. Durum değiştiren işlem `POST /api/orders/5/cancellation` gibi güvenli olmayan bir fiille yapılmalı; bağlantı yalnızca onay sayfasını açmalı.'
+      - Uç nokta idempotent değil; iki kez çağrılınca hata veriyor.
+      - 'Yanıt önbelleğe alınıyor; `Cache-Control: no-store` eklemek sorunu çözer.'
+    answer: 2
+    why: |
+      HTTP'de GET'in **güvenli** olduğu, yani sunucuda durum değiştirmediği varsayılır. Kurumsal e-posta güvenlik tarayıcıları bağlantıları açıp içeriğini inceler, sohbet uygulamaları önizleme için çağırır, tarayıcılar önceden yükleyebilir. Hepsi "zararsız" sandıkları bir GET gönderir. Kimlik doğrulama tek başına çözmez: oturumu açık kullanıcının tarayıcısı da önceden yükleyebilir. Durum değiştiren her işlem POST, PUT, PATCH ya da DELETE ile yapılmalı. E-postadaki bağlantı, kullanıcının bir düğmeyle onaylayacağı bir sayfayı açmalı.
+
+  - section: Sayfalama, filtreleme ve sıralama
+    title: İmleçle (keyset) sayfalama
+    language: csharp
+    instructions: |
+      Sipariş listesi bugün offset ile sayfalanıyor (`imleç` aslında sayfa numarası). Bu üç soruna yol açıyor:
+      - Sayfalar arasında başa yeni sipariş eklenirse kayıtlar kayıyor ve bir sipariş iki kez görünüyor.
+      - Sayı sayfa boyutunun katıysa son sayfadan sonra boş bir sayfa isteniyor.
+      - `limit` sınırsız.
+
+      `GetPage`'i imleçle sayfalamaya çevir:
+
+      - Sıra: `CreatedAt` azalan, eşitlikte `Id` azalan. Bu sıra her zaman kesin ve değişmez olmalı.
+      - `NextCursor`, sayfanın son kaydının `(CreatedAt, Id)` değerini taşıyan **opak** bir dizgi olsun; istemci onu çözmeye çalışmaz. Sonraki sayfa yoksa `null`.
+      - Sonraki sayfa olup olmadığını anlamak için `limit + 1` kayıt oku.
+      - `limit` 1 ile 100 arasına sıkıştırılır.
+      - Çözülemeyen bir imleç `ArgumentException` fırlatır (uç nokta bunu 400'e çevirir).
+    starter: |
+      var orders = Enumerable.Range(1, 5)
+          .Select(id => new Order(id, new DateTimeOffset(2026, 11, 20, 10, id, 0, TimeSpan.Zero)))
+          .ToList();
+
+      var first = GetPage(orders, cursor: null, limit: 2);
+      Console.WriteLine(string.Join(",", first.Items.Select(o => o.Id)));
+
+      static Page GetPage(IReadOnlyList<Order> orders, string? cursor, int limit)
+      {
+          var page = cursor is null ? 0 : int.Parse(cursor);
+          var items = orders
+              .OrderByDescending(o => o.CreatedAt)
+              .Skip(page * limit)
+              .Take(limit)
+              .ToList();
+
+          return new Page(items, items.Count == limit ? (page + 1).ToString() : null);
+      }
+
+      public sealed record Order(int Id, DateTimeOffset CreatedAt);
+      public sealed record Page(IReadOnlyList<Order> Items, string? NextCursor);
+    solution: |
+      var orders = Enumerable.Range(1, 5)
+          .Select(id => new Order(id, new DateTimeOffset(2026, 11, 20, 10, id, 0, TimeSpan.Zero)))
+          .ToList();
+
+      var first = GetPage(orders, cursor: null, limit: 2);
+      Console.WriteLine(string.Join(",", first.Items.Select(o => o.Id)));
+
+      static Page GetPage(IReadOnlyList<Order> orders, string? cursor, int limit)
+      {
+          limit = Math.Clamp(limit, 1, 100);
+
+          IEnumerable<Order> query = orders;
+          if (cursor is not null)
+          {
+              var (createdAt, id) = Cursor.Decode(cursor);
+              query = query.Where(o => o.CreatedAt < createdAt || (o.CreatedAt == createdAt && o.Id < id));
+          }
+
+          var rows = query
+              .OrderByDescending(o => o.CreatedAt)
+              .ThenByDescending(o => o.Id)
+              .Take(limit + 1)              // bir fazla oku: sonraki sayfa var mı?
+              .ToList();
+
+          var hasMore = rows.Count > limit;
+          var items = rows.Take(limit).ToList();
+          return new Page(items, hasMore ? Cursor.Encode(items[^1]) : null);
+      }
+
+      public sealed record Order(int Id, DateTimeOffset CreatedAt);
+      public sealed record Page(IReadOnlyList<Order> Items, string? NextCursor);
+
+      public static class Cursor
+      {
+          public static string Encode(Order last) =>
+              Convert.ToBase64String(Encoding.UTF8.GetBytes($"{last.CreatedAt.UtcTicks}_{last.Id}"));
+
+          public static (DateTimeOffset CreatedAt, int Id) Decode(string cursor)
+          {
+              try
+              {
+                  var parts = Encoding.UTF8.GetString(Convert.FromBase64String(cursor)).Split('_');
+                  if (parts.Length == 2 && long.TryParse(parts[0], out var ticks) && int.TryParse(parts[1], out var id))
+                  {
+                      return (new DateTimeOffset(ticks, TimeSpan.Zero), id);
+                  }
+              }
+              catch (FormatException)
+              {
+              }
+
+              throw new ArgumentException("Geçersiz imleç.", nameof(cursor));
+          }
+      }
+    setup: |
+      public static class Sample
+      {
+          /// <summary>İkişer ikişer aynı CreatedAt değerine sahip siparişler (eşitlik durumunu sınamak için).</summary>
+          public static List<Order> Orders(int count) =>
+              Enumerable.Range(1, count)
+                  .Select(id => new Order(id, new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero).AddMinutes((id + 1) / 2)))
+                  .ToList();
+
+          public static List<List<int>> Walk(IReadOnlyList<Order> orders, int limit, Func<IReadOnlyList<Order>, string?, int, Page> getPage)
+          {
+              var pages = new List<List<int>>();
+              string? cursor = null;
+              do
+              {
+                  var page = getPage(orders, cursor, limit);
+                  pages.Add(page.Items.Select(o => o.Id).ToList());
+                  cursor = page.NextCursor;
+              }
+              while (cursor is not null && pages.Count < 50);
+
+              return pages;
+          }
+      }
+    checks:
+      - name: Bütün sayfalar dolaşılınca her sipariş bir kez ve doğru sırada geliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var orders = Sample.Orders(7);
+              var pages = Sample.Walk(orders, 3, (o, c, l) => GetPage(o, c, l));
+              var expected = orders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Select(o => o.Id);
+              return pages.Count == 3 && pages.SelectMany(p => p).SequenceEqual(expected);
+          })()
+      - name: Sayfalar arasında başa eklenen sipariş kaymaya yol açmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var orders = Sample.Orders(6);
+              var first = GetPage(orders, null, 3);
+              orders.Add(new Order(99, new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+              var second = GetPage(orders, first.NextCursor, 3);
+              return !second.Items.Any(o => first.Items.Contains(o)) && second.Items.Count == 3;
+          })()
+      - name: Kayıt sayısı limitin katıysa son sayfada imleç yok
+        test: Sample.Walk(Sample.Orders(6), 3, (o, c, l) => GetPage(o, c, l)).Count == 2
+      - name: limit 1 ile 100 arasına sıkıştırılıyor
+        test: GetPage(Sample.Orders(150), null, 1000).Items.Count == 100 && GetPage(Sample.Orders(5), null, 0).Items.Count == 1
+      - name: Bozuk imleç ArgumentException
+        test: |
+          new Func<bool>(() =>
+          {
+              try { GetPage(Sample.Orders(5), "çöp", 2); return false; }
+              catch (ArgumentException) { return true; }
+          })()
+      - name: Çıktı 5,4
+        output: '5,4'
+    hints:
+      - 'İmleçten sonrasını iste: `o.CreatedAt < c.CreatedAt || (o.CreatedAt == c.CreatedAt && o.Id < c.Id)`. Sıralamayı da aynı iki alanla yap (`OrderByDescending(...).ThenByDescending(o => o.Id)`); ikinci alan olmadan eşit zamanlı kayıtların sırası belirsizdir.'
+      - '`Take(limit + 1)` ile bir fazla oku; fazladan kayıt geldiyse sonraki sayfa vardır. İmleci `Convert.ToBase64String` ile opak yap; çözerken `FormatException`''ı `ArgumentException`''a çevir.'
+
+  - section: Idempotency anahtarı
+    title: Bir kez çekilen ödeme
+    language: csharp
+    instructions: |
+      Ödeme uç noktası `Idempotency-Key` başlığını alıyor ama henüz kullanmıyor; istemci zaman aşımından sonra tekrar denediğinde müşteriden iki kez para çekiliyor. `IdempotentPayments.HandleAsync`'i düzelt:
+
+      - Anahtar ilk kez geliyorsa ödemeyi çek (`charge`) ve sonucu istekle birlikte sakla.
+      - Aynı anahtar **aynı istekle** tekrar gelirse ödemeyi yeniden çekme; saklanan yanıtı dön.
+      - Aynı anahtar **farklı bir istekle** gelirse ödeme çekmeden `PaymentResponse(422, "")` dön (istemci anahtarı yanlış kullanıyor).
+      - Aynı anahtarla iki istek **aynı anda** gelirse ödeme yine yalnızca bir kez çekilmeli; ikisi de aynı yanıtı almalı.
+      - Ödeme çekme hata verirse anahtar saklanmamalı; istemci aynı anahtarla yeniden deneyebilmeli.
+    starter: |
+      var calls = 0;
+      var payments = new IdempotentPayments(request =>
+      {
+          calls++;
+          return Task.FromResult(new PaymentResponse(201, $"pay_{calls}"));
+      });
+
+      var request = new PaymentRequest("4242", 149.90m);
+      var first = await payments.HandleAsync("6f1c2b7e", request);
+      var retry = await payments.HandleAsync("6f1c2b7e", request);
+      Console.WriteLine($"{first.PaymentId} {retry.PaymentId} {calls}");
+
+      public sealed record PaymentRequest(string Card, decimal Amount);
+      public sealed record PaymentResponse(int Status, string PaymentId);
+
+      public sealed class IdempotentPayments(Func<PaymentRequest, Task<PaymentResponse>> charge)
+      {
+          public Task<PaymentResponse> HandleAsync(string idempotencyKey, PaymentRequest request) => charge(request);
+      }
+    solution: |
+      using System.Collections.Concurrent;
+
+      var calls = 0;
+      var payments = new IdempotentPayments(request =>
+      {
+          calls++;
+          return Task.FromResult(new PaymentResponse(201, $"pay_{calls}"));
+      });
+
+      var request = new PaymentRequest("4242", 149.90m);
+      var first = await payments.HandleAsync("6f1c2b7e", request);
+      var retry = await payments.HandleAsync("6f1c2b7e", request);
+      Console.WriteLine($"{first.PaymentId} {retry.PaymentId} {calls}");
+
+      public sealed record PaymentRequest(string Card, decimal Amount);
+      public sealed record PaymentResponse(int Status, string PaymentId);
+
+      public sealed class IdempotentPayments(Func<PaymentRequest, Task<PaymentResponse>> charge)
+      {
+          private sealed record Entry(PaymentRequest Request, Lazy<Task<PaymentResponse>> Response);
+
+          private readonly ConcurrentDictionary<string, Entry> entries = new();
+
+          public async Task<PaymentResponse> HandleAsync(string idempotencyKey, PaymentRequest request)
+          {
+              // GetOrAdd fabrikayı yarışta iki kez çalıştırabilir, ama Lazy sayesinde ödeme yalnızca saklanan girdide çekilir.
+              var entry = entries.GetOrAdd(idempotencyKey, _ => new Entry(request, new Lazy<Task<PaymentResponse>>(() => charge(request))));
+
+              if (entry.Request != request)
+              {
+                  return new PaymentResponse(422, "");
+              }
+
+              try
+              {
+                  return await entry.Response.Value;
+              }
+              catch
+              {
+                  entries.TryRemove(new KeyValuePair<string, Entry>(idempotencyKey, entry));   // yeniden denenebilsin
+                  throw;
+              }
+          }
+      }
+    checks:
+      - name: Aynı anahtar ve istekle ödeme bir kez çekiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var calls = 0;
+              var payments = new IdempotentPayments(_ => { calls++; return Task.FromResult(new PaymentResponse(201, "pay_" + calls)); });
+              var request = new PaymentRequest("4242", 10m);
+              var a = await payments.HandleAsync("k1", request);
+              var b = await payments.HandleAsync("k1", request with { });
+              return calls == 1 && a == b;
+          })()
+      - name: Farklı anahtarlar ayrı ödemeler
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var calls = 0;
+              var payments = new IdempotentPayments(_ => { calls++; return Task.FromResult(new PaymentResponse(201, "pay_" + calls)); });
+              await payments.HandleAsync("k1", new PaymentRequest("4242", 10m));
+              await payments.HandleAsync("k2", new PaymentRequest("4242", 10m));
+              return calls == 2;
+          })()
+      - name: Aynı anahtar farklı istekle 422
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var calls = 0;
+              var payments = new IdempotentPayments(_ => { calls++; return Task.FromResult(new PaymentResponse(201, "pay_" + calls)); });
+              await payments.HandleAsync("k1", new PaymentRequest("4242", 10m));
+              var conflict = await payments.HandleAsync("k1", new PaymentRequest("4242", 999m));
+              return conflict.Status == 422 && calls == 1;
+          })()
+      - name: Aynı anda gelen iki istek tek ödeme
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var calls = 0;
+              var gate = new TaskCompletionSource<PaymentResponse>();
+              var payments = new IdempotentPayments(_ => { calls++; return gate.Task; });
+              var request = new PaymentRequest("4242", 10m);
+              var first = payments.HandleAsync("k1", request);
+              var second = payments.HandleAsync("k1", request);
+              gate.SetResult(new PaymentResponse(201, "pay_1"));
+              var results = await Task.WhenAll(first, second);
+              return calls == 1 && results[0] == results[1];
+          })()
+      - name: Başarısız ödeme saklanmıyor, yeniden denenebiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var calls = 0;
+              var payments = new IdempotentPayments(_ =>
+              {
+                  calls++;
+                  return calls == 1
+                      ? Task.FromException<PaymentResponse>(new TimeoutException("Banka yanıt vermedi."))
+                      : Task.FromResult(new PaymentResponse(201, "pay_2"));
+              });
+              var request = new PaymentRequest("4242", 10m);
+              try { await payments.HandleAsync("k1", request); return false; }
+              catch (TimeoutException) { }
+
+              var retried = await payments.HandleAsync("k1", request);
+              return retried.PaymentId == "pay_2" && calls == 2;
+          })()
+      - name: Çıktı pay_1 pay_1 1
+        output: 'pay_1 pay_1 1'
+    hints:
+      - Anahtar başına isteği ve yanıtın **görevini** (`Task<PaymentResponse>`) sakla. Görevi saklamak, ikinci istek ilki bitmeden gelse bile aynı görevi beklemesini sağlar.
+      - '`ConcurrentDictionary.GetOrAdd` yarışta fabrikayı iki kez çalıştırabilir; ödemeyi fabrikanın içinde değil, `new Lazy<Task<PaymentResponse>>(() => charge(request))` içinde başlat. Hata olursa girdiyi `TryRemove` ile çıkar.'
+
+  - section: 'Eşzamanlı güncelleme: ETag'
+    title: If-Match ile kayıp güncellemeyi önlemek
+    language: csharp
+    instructions: |
+      `ProductStore.Update` şu an `If-Match` başlığını yok sayıp her isteği uyguluyor; iki yönetici aynı ürünü düzenlerse sonradan kaydeden öncekinin değişikliğini sessizce eziyor. Koşullu güncellemeyi uygula. ETag, ürünün sürümünün tırnak içindeki hâlidir (`"3"`).
+
+      | Durum | Yanıt |
+      | --- | --- |
+      | Ürün yok | 404 |
+      | `If-Match` gönderilmemiş | 428 Precondition Required |
+      | `If-Match` güncel ETag'i içeriyor ya da `*` | Fiyatı güncelle, sürümü 1 artır, 200 ve yeni ETag |
+      | Eski ETag ya da zayıf ETag (`W/"3"`) | 412, ürün değişmez |
+
+      `If-Match` virgülle ayrılmış birden çok ETag içerebilir (`"2", "3"`); biri tutarsa yeterli. If-Match **güçlü** karşılaştırma kullanır: zayıf ETag hiçbir zaman eşleşmez.
+    starter: |
+      var store = new ProductStore();
+      store.Add(new Product(1, "Klavye", 900m, Version: 3));
+      Console.WriteLine(store.Update(1, ifMatch: "\"2\"", newPrice: 850m).Status);
+
+      public sealed record Product(int Id, string Name, decimal Price, int Version);
+      public sealed record UpdateResult(int Status, string? ETag);
+
+      public sealed class ProductStore
+      {
+          private readonly Dictionary<int, Product> products = [];
+
+          public void Add(Product product) => products[product.Id] = product;
+
+          public Product? Find(int id) => products.GetValueOrDefault(id);
+
+          public static string ETagOf(Product product) => $"\"{product.Version}\"";
+
+          public UpdateResult Update(int id, string? ifMatch, decimal newPrice)
+          {
+              var product = products[id];
+              var updated = product with { Price = newPrice, Version = product.Version + 1 };
+              products[id] = updated;
+              return new UpdateResult(200, ETagOf(updated));
+          }
+      }
+    solution: |
+      var store = new ProductStore();
+      store.Add(new Product(1, "Klavye", 900m, Version: 3));
+      Console.WriteLine(store.Update(1, ifMatch: "\"2\"", newPrice: 850m).Status);
+
+      public sealed record Product(int Id, string Name, decimal Price, int Version);
+      public sealed record UpdateResult(int Status, string? ETag);
+
+      public sealed class ProductStore
+      {
+          private readonly Dictionary<int, Product> products = [];
+
+          public void Add(Product product) => products[product.Id] = product;
+
+          public Product? Find(int id) => products.GetValueOrDefault(id);
+
+          public static string ETagOf(Product product) => $"\"{product.Version}\"";
+
+          public UpdateResult Update(int id, string? ifMatch, decimal newPrice)
+          {
+              if (!products.TryGetValue(id, out var product))
+              {
+                  return new UpdateResult(404, null);
+              }
+
+              if (ifMatch is null)
+              {
+                  return new UpdateResult(428, null);
+              }
+
+              var current = ETagOf(product);
+              var matches = ifMatch
+                  .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                  .Any(tag => tag == "*" || tag == current);   // güçlü karşılaştırma: W/"3" hiçbir zaman eşleşmez
+
+              if (!matches)
+              {
+                  return new UpdateResult(412, ETagOf(product));
+              }
+
+              var updated = product with { Price = newPrice, Version = product.Version + 1 };
+              products[id] = updated;
+              return new UpdateResult(200, ETagOf(updated));
+          }
+      }
+    checks:
+      - name: Güncel ETag ile güncelleniyor, yeni ETag dönüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new ProductStore();
+              store.Add(new Product(1, "Klavye", 900m, 3));
+              var result = store.Update(1, "\"3\"", 850m);
+              return result == new UpdateResult(200, "\"4\"") && store.Find(1)!.Price == 850m;
+          })()
+      - name: Eski ETag 412 ve ürün değişmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new ProductStore();
+              store.Add(new Product(1, "Klavye", 900m, 3));
+              return store.Update(1, "\"2\"", 1m).Status == 412 && store.Find(1)!.Price == 900m && store.Find(1)!.Version == 3;
+          })()
+      - name: If-Match yoksa 428, ürün yoksa 404
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new ProductStore();
+              store.Add(new Product(1, "Klavye", 900m, 3));
+              return store.Update(1, null, 1m).Status == 428 && store.Find(1)!.Price == 900m && store.Update(7, "\"1\"", 1m).Status == 404;
+          })()
+      - name: Yıldız ve ETag listesi eşleşiyor, zayıf ETag eşleşmiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var store = new ProductStore();
+              store.Add(new Product(1, "Klavye", 900m, 3));
+              var list = store.Update(1, "\"1\", \"3\"", 800m).Status == 200;
+              var star = store.Update(1, "*", 700m).Status == 200;
+              var weak = store.Update(1, "W/\"5\"", 600m).Status == 412;
+              return list && star && weak && store.Find(1)!.Price == 700m;
+          })()
+      - name: Çıktı 412
+        output: '412'
+    hints:
+      - 'Önce varlığı, sonra başlığın varlığını denetle: ürün yoksa 404, `ifMatch` null ise 428. İstemciyi koşullu istek göndermeye zorlamak, kayıp güncellemeyi baştan önler.'
+      - '`ifMatch.Split('','', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)` ile listeyi ayır ve her parçayı `*` ya da güncel ETag ile **tam** karşılaştır. `W/"5"` hiçbir zaman `"5"`''e eşit olmadığı için zayıf ETag kendiliğinden reddedilir.'
+
+  - section: Hız sınırlama
+    title: Belirteç kovası
+    language: csharp
+    instructions: |
+      ASP.NET Core'un `TokenBucketRateLimiter`'ının çekirdeğini, bölüm (partition) anahtarı başına ayrı bir kova tutacak biçimde yaz:
+
+      - Her kova **dolu** başlar (`tokenLimit` belirteç). `TryAcquire` bir belirteç harcar; belirteç yoksa `false` döner (uç nokta 429 verir).
+      - Her **tam** `period` geçtiğinde kovaya `tokensPerPeriod` belirteç eklenir; kova hiçbir zaman `tokenLimit`'i aşmaz.
+      - Yarım kalan süre kaybolmamalı: 600 ms + 600 ms bekleyince bir periyot (1 sn) dolmuş sayılır.
+      - Farklı bölüm anahtarları (ör. kullanıcılar) birbirini etkilemez.
+
+      Saat yapıcıdan gelen `TimeProvider` ile okunur; denetimler saati elle ilerletiyor.
+    starter: |
+      var limiter = new TokenBucketLimiter(tokenLimit: 3, tokensPerPeriod: 1, period: TimeSpan.FromSeconds(1), TimeProvider.System);
+      Console.WriteLine(string.Join(",", Enumerable.Range(0, 4).Select(_ => limiter.TryAcquire("ayse"))));
+
+      public sealed class TokenBucketLimiter(int tokenLimit, int tokensPerPeriod, TimeSpan period, TimeProvider time)
+      {
+          public bool TryAcquire(string partitionKey) => true;
+      }
+    solution: |
+      var limiter = new TokenBucketLimiter(tokenLimit: 3, tokensPerPeriod: 1, period: TimeSpan.FromSeconds(1), TimeProvider.System);
+      Console.WriteLine(string.Join(",", Enumerable.Range(0, 4).Select(_ => limiter.TryAcquire("ayse"))));
+
+      public sealed class TokenBucketLimiter(int tokenLimit, int tokensPerPeriod, TimeSpan period, TimeProvider time)
+      {
+          private sealed class Bucket(int tokens, DateTimeOffset lastRefill)
+          {
+              public int Tokens = tokens;
+              public DateTimeOffset LastRefill = lastRefill;
+          }
+
+          private readonly Dictionary<string, Bucket> buckets = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public bool TryAcquire(string partitionKey)
+          {
+              lock (gate)
+              {
+                  var now = time.GetUtcNow();
+                  if (!buckets.TryGetValue(partitionKey, out var bucket))
+                  {
+                      bucket = new Bucket(tokenLimit, now);
+                      buckets[partitionKey] = bucket;
+                  }
+
+                  // Yalnızca tamamlanan periyotlar sayılır; artan süre bir sonraki çağrıya kalır.
+                  var periods = (now - bucket.LastRefill).Ticks / period.Ticks;
+                  if (periods > 0)
+                  {
+                      bucket.Tokens = (int)Math.Min(tokenLimit, bucket.Tokens + periods * tokensPerPeriod);
+                      bucket.LastRefill += TimeSpan.FromTicks(periods * period.Ticks);
+                  }
+
+                  if (bucket.Tokens == 0)
+                  {
+                      return false;
+                  }
+
+                  bucket.Tokens--;
+                  return true;
+              }
+          }
+      }
+    setup: |
+      /// <summary>Elle ilerletilen saat.</summary>
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Burst
+      {
+          public static int Count(TokenBucketLimiter limiter, string key, int attempts) =>
+              Enumerable.Range(0, attempts).Count(_ => limiter.TryAcquire(key));
+      }
+    checks:
+      - name: Dolu kova sınıra kadar izin veriyor, sonra reddediyor
+        test: Burst.Count(new TokenBucketLimiter(20, 10, TimeSpan.FromSeconds(1), new ManualTime()), "ayse", 25) == 20
+      - name: Tam periyot dolunca belirteç ekleniyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new TokenBucketLimiter(20, 10, TimeSpan.FromSeconds(1), time);
+              Burst.Count(limiter, "ayse", 20);
+              time.Advance(TimeSpan.FromMilliseconds(999));
+              var early = limiter.TryAcquire("ayse");
+              time.Advance(TimeSpan.FromMilliseconds(1));
+              return !early && Burst.Count(limiter, "ayse", 15) == 10;
+          })()
+      - name: Kova sınırı aşmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new TokenBucketLimiter(20, 10, TimeSpan.FromSeconds(1), time);
+              limiter.TryAcquire("ayse");
+              time.Advance(TimeSpan.FromMinutes(10));
+              return Burst.Count(limiter, "ayse", 30) == 20;
+          })()
+      - name: Yarım periyotlar kaybolmuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var limiter = new TokenBucketLimiter(2, 1, TimeSpan.FromSeconds(1), time);
+              Burst.Count(limiter, "ayse", 2);
+              time.Advance(TimeSpan.FromMilliseconds(600));
+              var first = limiter.TryAcquire("ayse");
+              time.Advance(TimeSpan.FromMilliseconds(600));
+              return !first && limiter.TryAcquire("ayse");
+          })()
+      - name: Bölümler birbirini etkilemiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new TokenBucketLimiter(2, 1, TimeSpan.FromSeconds(1), new ManualTime());
+              return Burst.Count(limiter, "ayse", 5) == 2 && Burst.Count(limiter, "can", 5) == 2;
+          })()
+      - name: Çıktı True,True,True,False
+        output: 'True,True,True,False'
+    hints:
+      - 'Her bölüm için kalan belirteç sayısını ve son doldurma anını sakla. Geçen tam periyot sayısı: `(now - lastRefill).Ticks / period.Ticks` (tam sayı bölmesi).'
+      - 'Son doldurma anını `now` yapma; yalnızca harcanan periyotlar kadar ilerlet: `lastRefill += periods * period`. Böylece artan 200 ms bir sonraki hesaba kalır. Sözlüğe birden çok istek aynı anda erişeceği için gövdeyi `lock` içine al.'

@@ -1,0 +1,181 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: İstek içinde yapılmaması gerekenler
+    type: choice
+    title: Task.Run ile e-posta
+    question: |
+      ```csharp
+      app.MapPost("/orders", async (CreateOrder command, AppDbContext db, IEmailSender email) =>
+      {
+          var order = Order.Create(command);
+          db.Orders.Add(order);
+          await db.SaveChangesAsync();
+
+          _ = Task.Run(() => email.SendConfirmationAsync(order.Id));   // kullanıcı beklemesin
+          return Results.Created($"/orders/{order.Id}", order.Id);
+      });
+      ```
+
+      Bu yaklaşımla ilgili en doğru değerlendirme hangisi?
+    options:
+      - Doğru; iş thread havuzunda çalışır ve yanıt hızlanır.
+      - 'Sorunlu: süreç yeniden başlarsa (dağıtım, ölçekleme, çökme) e-posta sessizce kaybolur, hata kimseye ulaşmaz ve iş istek kapsamındaki scoped servisleri kullanıyorsa onlar çoktan atılmış olabilir. Kaybolmaması gereken iş kalıcı bir yere (outbox tablosu, kuyruk) yazılmalı.'
+      - '`Task.Run` yerine `async void` bir metot kullanılırsa sorun kalmaz.'
+      - Tek sorun thread havuzu açlığıdır; `TaskCreationOptions.LongRunning` eklemek yeterli.
+    answer: 2
+    why: |
+      Yanıt döndükten sonra bu görevi kimse beklemez ve izlemez. Uygulama kapanırken host onu bilmediği için durmasını beklemez; görev yarıda kalır. Fırlattığı istisna gözlemlenmez ve hiçbir yere loglanmaz. `IEmailSender` scoped bir `DbContext`'e bağlıysa, istek kapsamı atıldıktan sonra `ObjectDisposedException` alır. E-posta "kaybolabilir" ise süreç içi bir `Channel` ve bir `BackgroundService` yeterlidir. Kaybolmaması gerekiyorsa iş, siparişle aynı transaction'da bir outbox tablosuna yazılır ve ayrı bir işçi gönderir.
+
+  - section: 'Süreç içi kuyruk: Channel'
+    title: Sınırlı kuyruk ve dayanıklı işçi
+    language: csharp
+    instructions: |
+      İstekler e-posta işlerini `EmailQueue`'ya bırakıyor, arka plandaki işçi (`RunWorkerAsync`) sırayla gönderiyor. Mevcut kodun üç sorunu var: kuyruk sınırsız büyüyor, tek bir hatalı iş işçiyi öldürüyor ve kapanışta işçi istisnayla çıkıyor.
+
+      - **Sınır:** kuyrukta en fazla `capacity` iş beklesin. Kuyruk doluysa `TryEnqueue` hemen `false` dönsün (uç nokta 503 verir); bellek sınırsız büyümesin.
+      - **Sıra:** işler geldiği sırayla işlenir.
+      - **Dayanıklılık:** `send` bir işte istisna fırlatırsa `onError(job, exception)` çağrılsın ve işçi sonraki işle devam etsin.
+      - **Düzgün kapanış:** `Complete()` çağrılınca işçi kuyrukta kalanların **hepsini** işleyip normal biçimde bitsin.
+      - **İptal:** token iptal edilince işçi istisna fırlatmadan dönsün.
+    starter: |
+      using System.Threading;
+      using System.Threading.Channels;
+
+      var queue = new EmailQueue(capacity: 2);
+      Console.WriteLine($"{queue.TryEnqueue(new EmailJob("a@ornek.com", 1))} {queue.TryEnqueue(new EmailJob("b@ornek.com", 2))} {queue.TryEnqueue(new EmailJob("c@ornek.com", 3))}");
+
+      public sealed record EmailJob(string To, int OrderId);
+
+      public sealed class EmailQueue(int capacity)
+      {
+          private readonly Channel<EmailJob> channel = Channel.CreateUnbounded<EmailJob>();
+
+          public bool TryEnqueue(EmailJob job) => channel.Writer.TryWrite(job);
+
+          public void Complete() => channel.Writer.Complete();
+
+          public async Task RunWorkerAsync(
+              Func<EmailJob, CancellationToken, Task> send,
+              Action<EmailJob, Exception> onError,
+              CancellationToken cancellationToken)
+          {
+              await foreach (var job in channel.Reader.ReadAllAsync(cancellationToken))
+              {
+                  await send(job, cancellationToken);
+              }
+          }
+      }
+    solution: |
+      using System.Threading;
+      using System.Threading.Channels;
+
+      var queue = new EmailQueue(capacity: 2);
+      Console.WriteLine($"{queue.TryEnqueue(new EmailJob("a@ornek.com", 1))} {queue.TryEnqueue(new EmailJob("b@ornek.com", 2))} {queue.TryEnqueue(new EmailJob("c@ornek.com", 3))}");
+
+      public sealed record EmailJob(string To, int OrderId);
+
+      public sealed class EmailQueue(int capacity)
+      {
+          private readonly Channel<EmailJob> channel = Channel.CreateBounded<EmailJob>(new BoundedChannelOptions(capacity)
+          {
+              FullMode = BoundedChannelFullMode.Wait,   // TryWrite doluyken false döner; WriteAsync ise bekler
+              SingleReader = true,
+          });
+
+          public bool TryEnqueue(EmailJob job) => channel.Writer.TryWrite(job);
+
+          public void Complete() => channel.Writer.Complete();
+
+          public async Task RunWorkerAsync(
+              Func<EmailJob, CancellationToken, Task> send,
+              Action<EmailJob, Exception> onError,
+              CancellationToken cancellationToken)
+          {
+              try
+              {
+                  // Yazıcı tamamlanınca ReadAllAsync kalanları verir ve sonra biter.
+                  await foreach (var job in channel.Reader.ReadAllAsync(cancellationToken))
+                  {
+                      try
+                      {
+                          await send(job, cancellationToken);
+                      }
+                      catch (Exception exception) when (exception is not OperationCanceledException)
+                      {
+                          onError(job, exception);   // tek bir iş işçiyi öldürmesin
+                      }
+                  }
+              }
+              catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+              {
+                  // Kapanış: sessizce çık.
+              }
+          }
+      }
+    checks:
+      - name: Kuyruk doluysa TryEnqueue false
+        test: |
+          new Func<bool>(() =>
+          {
+              var queue = new EmailQueue(2);
+              return queue.TryEnqueue(new EmailJob("a", 1)) && queue.TryEnqueue(new EmailJob("b", 2)) && !queue.TryEnqueue(new EmailJob("c", 3));
+          })()
+      - name: Complete sonrası kalan bütün işler sırayla işleniyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var queue = new EmailQueue(10);
+              foreach (var id in new[] { 1, 2, 3 }) queue.TryEnqueue(new EmailJob("x", id));
+              queue.Complete();
+
+              var sent = new List<int>();
+              await queue.RunWorkerAsync((job, _) => { sent.Add(job.OrderId); return Task.CompletedTask; }, (_, _) => { }, CancellationToken.None);
+              return sent.SequenceEqual(new[] { 1, 2, 3 });
+          })()
+      - name: Hatalı iş işçiyi durdurmuyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var queue = new EmailQueue(10);
+              foreach (var id in new[] { 1, 2, 3 }) queue.TryEnqueue(new EmailJob("x", id));
+              queue.Complete();
+
+              var sent = new List<int>();
+              var failed = new List<int>();
+              await queue.RunWorkerAsync(
+                  (job, _) => job.OrderId == 2 ? throw new InvalidOperationException("SMTP reddetti.") : Task.Run(() => sent.Add(job.OrderId)),
+                  (job, _) => failed.Add(job.OrderId),
+                  CancellationToken.None);
+              return sent.SequenceEqual(new[] { 1, 3 }) && failed.SequenceEqual(new[] { 2 });
+          })()
+      - name: İptal edilince işçi istisnasız dönüyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var queue = new EmailQueue(10);
+              using var cts = new CancellationTokenSource();
+              var worker = queue.RunWorkerAsync((_, _) => Task.CompletedTask, (_, _) => { }, cts.Token);
+              cts.Cancel();
+              await worker;
+              return worker.IsCompletedSuccessfully;
+          })()
+      - name: Çıktı True True False
+        output: 'True True False'
+    hints:
+      - '`Channel.CreateBounded<EmailJob>(new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.Wait })` kapasiteyi sınırlar. Bu kipte `TryWrite` doluyken `false` döner, `WriteAsync` ise yer açılana kadar bekler (geri basınç).'
+      - 'Her işi kendi `try`/`catch` bloğuna al ve `OperationCanceledException` dışındakileri `onError`''a ver. Döngünün tamamını da `catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)` ile sar. `Complete()` sonrası `ReadAllAsync` kalanları verip kendiliğinden biter.'
+
+  - section: 'gRPC: servisler arası hızlı iletişim'
+    type: choice
+    title: Alan numarasını yeniden kullanmak
+    question: |
+      `ReserveRequest` mesajında artık kullanılmayan `string warehouse_code = 3;` alanını sildiniz. Bir sprint sonra yeni bir alan eklediniz: `int32 priority = 3;`. Bazı istemciler hâlâ eski `.proto` ile derlenmiş. Ne olur?
+    options:
+      - Hiçbir şey; Protobuf alanları adlarıyla eşleştirir.
+      - 'Eski istemcilerin gönderdiği `warehouse_code` (3 numara, dizgi) yeni sunucuda `priority` olarak çözülmeye çalışılır: tel tipi uyuşmazlığı ya da anlamsız veri. Silinen alanın numarası ve adı `reserved 3; reserved "warehouse_code";` ile kilitlenmeli, yeni alan yeni bir numara almalıydı.'
+      - Derleyici aynı numarayı iki kez kullanmaya izin vermez, hata verir.
+      - gRPC sürüm uyuşmazlığını algılar ve bağlantıyı reddeder.
+    answer: 2
+    why: |
+      Protobuf'ta telde ad yoktur, yalnızca **alan numarası** ve tel tipi vardır. Ad yalnızca kodu üretirken kullanılır. Eski istemci 3 numaralı alana bir dizgi yazar; yeni sunucu 3 numarayı `int32` bekler ve veri ya atlanır ya da yanlış yorumlanır. Uyumluluk hatası sessizdir, derleyici ve gRPC bunu fark etmez. Kural: numaraları asla değiştirme ya da yeniden kullanma; silinen alanları `reserved` ile kilitle. Yeni alanlar yeni numara alır ve eski istemciler bilinmeyen alanları zararsızca yok sayar.

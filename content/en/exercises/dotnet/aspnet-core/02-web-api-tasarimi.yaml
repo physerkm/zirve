@@ -1,0 +1,99 @@
+exercises:
+  - title: Cancelling with GET
+    question: |
+      A "Cancel order" link in an email points to `GET /api/orders/5/cancel`, and the endpoint cancels the order. After a while, customers report orders being cancelled that they never clicked. What is the most likely cause, and what is the right design?
+    options:
+      - Authentication is missing; adding `RequireAuthorization()` to the endpoint is enough.
+      - 'GET is considered safe: email scanners, link previewers and caches call it freely. A state-changing operation must use an unsafe verb such as `POST /api/orders/5/cancellation`; the link should only open a confirmation page.'
+      - The endpoint is not idempotent; it fails when called twice.
+      - 'The response is being cached; adding `Cache-Control: no-store` fixes the problem.'
+    why: |
+      In HTTP, GET is assumed to be **safe**, meaning it does not change state on the server. Corporate email security scanners open links to inspect their content, chat apps call them for previews, browsers may prefetch them. All of them send a GET they believe is "harmless". Authentication alone does not fix it: the browser of a logged-in user can prefetch too. Every state-changing operation must use POST, PUT, PATCH or DELETE. The link in the email should open a page where the user confirms with a button.
+
+  - title: Cursor (keyset) pagination
+    instructions: |
+      The order list is currently paginated with an offset (the `cursor` is really a page number). This causes three problems:
+      - If a new order is added at the top between pages, records shift and an order appears twice.
+      - If the count is a multiple of the page size, an empty page is requested after the last one.
+      - `limit` is unbounded.
+
+      Convert `GetPage` to cursor pagination:
+
+      - Order: `CreatedAt` descending, ties broken by `Id` descending. This order must always be total and stable.
+      - `NextCursor` should be an **opaque** string carrying the `(CreatedAt, Id)` of the page's last record; the client does not try to decode it. `null` if there is no next page.
+      - Read `limit + 1` records to find out whether there is a next page.
+      - `limit` is clamped between 1 and 100.
+      - A cursor that cannot be decoded throws `ArgumentException` (the endpoint turns it into 400).
+    checks:
+      - Walking all pages returns every order once, in the right order
+      - An order added at the top between pages causes no shift
+      - When the record count is a multiple of the limit, the last page has no cursor
+      - limit is clamped between 1 and 100
+      - A broken cursor throws ArgumentException
+      - Output is 5,4
+    hints:
+      - 'Ask for what comes after the cursor: `o.CreatedAt < c.CreatedAt || (o.CreatedAt == c.CreatedAt && o.Id < c.Id)`. Sort by the same two fields (`OrderByDescending(...).ThenByDescending(o => o.Id)`); without the second field, the order of records with equal timestamps is undefined.'
+      - Read one extra with `Take(limit + 1)`; if the extra record arrives, there is a next page. Make the cursor opaque with `Convert.ToBase64String`; when decoding, turn `FormatException` into `ArgumentException`.
+
+  - title: A payment charged once
+    instructions: |
+      The payment endpoint receives an `Idempotency-Key` header but does not use it yet; when the client retries after a timeout, the customer is charged twice. Fix `IdempotentPayments.HandleAsync`:
+
+      - If the key arrives for the first time, charge the payment (`charge`) and store the result together with the request.
+      - If the same key arrives again **with the same request**, don't charge again; return the stored response.
+      - If the same key arrives **with a different request**, return `PaymentResponse(422, "")` without charging (the client is misusing the key).
+      - If two requests with the same key arrive **at the same time**, the payment must still be charged only once; both must get the same response.
+      - If charging fails, the key must not be stored; the client must be able to retry with the same key.
+    checks:
+      - The same key and request charge the payment once
+      - Different keys are separate payments
+      - The same key with a different request gives 422
+      - Two simultaneous requests make one payment
+      - A failed payment is not stored and can be retried
+      - Output is pay_1 pay_1 1
+    hints:
+      - Store, per key, the request and the **task** of the response (`Task<PaymentResponse>`). Storing the task lets a second request that arrives before the first finishes wait for the same task.
+      - '`ConcurrentDictionary.GetOrAdd` may run the factory twice under a race; start the payment not inside the factory but inside `new Lazy<Task<PaymentResponse>>(() => charge(request))`. If it fails, remove the entry with `TryRemove`.'
+
+  - title: Preventing lost updates with If-Match
+    instructions: |
+      `ProductStore.Update` currently ignores the `If-Match` header and applies every request; if two admins edit the same product, the one who saves later silently overwrites the other's change. Implement conditional updates. The ETag is the product's version in quotes (`"3"`).
+
+      | Situation | Response |
+      | --- | --- |
+      | Product does not exist | 404 |
+      | No `If-Match` sent | 428 Precondition Required |
+      | `If-Match` contains the current ETag or `*` | Update the price, increment the version by 1, 200 and the new ETag |
+      | An old ETag or a weak ETag (`W/"3"`) | 412, the product does not change |
+
+      `If-Match` may contain several comma-separated ETags (`"2", "3"`); one matching is enough. If-Match uses **strong** comparison: a weak ETag never matches.
+    checks:
+      - The current ETag updates and returns a new ETag
+      - An old ETag gives 412 and the product does not change
+      - 428 without If-Match, 404 if the product does not exist
+      - The star and an ETag list match, a weak ETag does not
+      - Output is 412
+    hints:
+      - 'Check existence first, then the presence of the header: 404 if the product does not exist, 428 if `ifMatch` is null. Forcing the client to send conditional requests prevents lost updates from the start.'
+      - Split the list with `ifMatch.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)` and compare each part **exactly** with `*` or the current ETag. Since `W/"5"` is never equal to `"5"`, a weak ETag is rejected automatically.
+
+  - title: Token bucket
+    instructions: |
+      Write the core of ASP.NET Core's `TokenBucketRateLimiter`, keeping a separate bucket per partition key:
+
+      - Each bucket starts **full** (`tokenLimit` tokens). `TryAcquire` spends one token; if there is none, it returns `false` (the endpoint returns 429).
+      - Every **whole** `period` that passes adds `tokensPerPeriod` tokens to the bucket; the bucket never exceeds `tokenLimit`.
+      - Leftover time must not be lost: waiting 600 ms + 600 ms counts as one full period (1 s).
+      - Different partition keys (for example users) don't affect each other.
+
+      The clock is read from the `TimeProvider` passed to the constructor; the checks advance it by hand.
+    checks:
+      - A full bucket allows up to the limit, then rejects
+      - Tokens are added when a full period passes
+      - The bucket does not exceed its limit
+      - Partial periods are not lost
+      - Partitions don't affect each other
+      - Output is True,True,True,False
+    hints:
+      - 'Store the remaining tokens and the last refill time for each partition. The number of whole periods passed: `(now - lastRefill).Ticks / period.Ticks` (integer division).'
+      - 'Don''t set the last refill time to `now`; advance it only by the periods used: `lastRefill += periods * period`. That way the leftover 200 ms carries over to the next calculation. Since several requests will reach the dictionary at once, wrap the body in a `lock`.'

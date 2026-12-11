@@ -1,0 +1,283 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Vertical Slice mimarisi
+    type: choice
+    title: İki dilimde aynı kural
+    question: |
+      Özelliğe göre düzenlenmiş bir projede `PlaceOrder` ve `ReorderPreviousOrder` dilimlerinin ikisi de "bir siparişte aynı üründen en fazla 10 adet olabilir" kuralını kendi işleyicisinde ayrı ayrı denetliyor. Kural 20'ye çıkınca biri güncellenmiş, diğeri unutulmuş. Doğru düzeltme hangisi?
+    options:
+      - 'Dilimler bağımsız olmalı; tekrar Vertical Slice''ın doğal bedelidir, iki dosyayı birlikte güncellemeyi unutmamak gerekir.'
+      - 'Kuralı domain modeline taşımak: `Order.AddLine(product, quantity)` kuralı tek yerde uygular ve iki dilim de siparişi bu metotla değiştirir.'
+      - Bir `Shared/Helpers/OrderRules.cs` statik sınıfı açıp iki dilimden çağırmak.
+      - İki dilimi tek bir dilimde birleştirmek.
+    answer: 2
+    why: |
+      Vertical Slice, **uç nokta, doğrulama ve veri erişimi** gibi özelliğe özgü kodu bir arada tutar. Özellikler arasında paylaşılan **iş kuralları** ise domain modelinin işidir: bir sipariş kendi değişmezlerini (invariant) korur ve hangi dilimden çağrılırsa çağrılsın aynı kural geçerli olur. Statik yardımcı sınıf kuralı tek yere toplar ama uygulanmasını zorunlu kılmaz: yeni bir dilim onu çağırmayı unutabilir. Domain metodu ise siparişi değiştirmenin tek yoludur. Dilimleri birleştirmek iki ayrı kullanım senaryosunu karıştırır.
+
+  - section: MediatR ve pipeline davranışları
+    title: Doğrulama ve transaction davranışları
+    language: csharp
+    instructions: |
+      Her isteğin etrafına kesişen kaygıları bir kez eklemek için iki pipeline davranışı yaz. `next` zincirdeki bir sonraki adımı (sonunda işleyiciyi) çağırır.
+
+      **`ValidationBehavior`**
+      - İstek tipi için kayıtlı **bütün** doğrulayıcıları çalıştır ve hataları topla; ilk hatada durma.
+      - Hata varsa hepsini taşıyan bir `ValidationException` fırlat ve `next`'i **hiç çağırma**.
+      - Hata yoksa `next`'in sonucunu dön.
+
+      **`TransactionBehavior`**
+      - Yalnızca durum değiştiren **komutlarda** (`ICommand` uygulayan istekler) transaction aç; sorgular doğrudan `next`'e gider.
+      - Komutlarda: `BeginAsync`, sonra `next`, sonra `CommitAsync`.
+      - `next` istisna fırlatırsa `RollbackAsync` çağır ve istisnayı **olduğu gibi** yeniden fırlat; commit yapma.
+    starter: |
+      var behavior = new ValidationBehavior<PlaceOrder, Guid>([new QuantityRange()]);
+      try
+      {
+          await behavior.HandleAsync(new PlaceOrder(Guid.NewGuid(), Quantity: 0), () => Task.FromResult(Guid.NewGuid()));
+          Console.WriteLine("işleyici çalıştı");
+      }
+      catch (ValidationException e)
+      {
+          Console.WriteLine(string.Join(" | ", e.Errors));
+      }
+
+      // İstekler
+      public sealed record PlaceOrder(Guid ProductId, int Quantity) : ICommand;
+      public sealed record GetOrder(Guid OrderId);
+
+      // Altyapı sözleşmeleri
+      public interface ICommand;
+
+      public interface IPipelineBehavior<TRequest, TResponse>
+      {
+          Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next);
+      }
+
+      public interface IValidator<in TRequest>
+      {
+          IEnumerable<string> Validate(TRequest request);
+      }
+
+      public interface IUnitOfWork
+      {
+          Task BeginAsync();
+          Task CommitAsync();
+          Task RollbackAsync();
+      }
+
+      public sealed class ValidationException(IReadOnlyList<string> errors)
+          : Exception(string.Join(" ", errors))
+      {
+          public IReadOnlyList<string> Errors { get; } = errors;
+      }
+
+      public sealed class QuantityRange : IValidator<PlaceOrder>
+      {
+          public IEnumerable<string> Validate(PlaceOrder request)
+          {
+              if (request.Quantity is < 1 or > 100)
+              {
+                  yield return "Adet 1 ile 100 arasında olmalı.";
+              }
+          }
+      }
+
+      // Davranışlar
+      public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators)
+          : IPipelineBehavior<TRequest, TResponse>
+      {
+          public Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next) => next();
+      }
+
+      public sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitOfWork)
+          : IPipelineBehavior<TRequest, TResponse>
+      {
+          public Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next) => next();
+      }
+    solution: |
+      var behavior = new ValidationBehavior<PlaceOrder, Guid>([new QuantityRange()]);
+      try
+      {
+          await behavior.HandleAsync(new PlaceOrder(Guid.NewGuid(), Quantity: 0), () => Task.FromResult(Guid.NewGuid()));
+          Console.WriteLine("işleyici çalıştı");
+      }
+      catch (ValidationException e)
+      {
+          Console.WriteLine(string.Join(" | ", e.Errors));
+      }
+
+      // İstekler
+      public sealed record PlaceOrder(Guid ProductId, int Quantity) : ICommand;
+      public sealed record GetOrder(Guid OrderId);
+
+      // Altyapı sözleşmeleri
+      public interface ICommand;
+
+      public interface IPipelineBehavior<TRequest, TResponse>
+      {
+          Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next);
+      }
+
+      public interface IValidator<in TRequest>
+      {
+          IEnumerable<string> Validate(TRequest request);
+      }
+
+      public interface IUnitOfWork
+      {
+          Task BeginAsync();
+          Task CommitAsync();
+          Task RollbackAsync();
+      }
+
+      public sealed class ValidationException(IReadOnlyList<string> errors)
+          : Exception(string.Join(" ", errors))
+      {
+          public IReadOnlyList<string> Errors { get; } = errors;
+      }
+
+      public sealed class QuantityRange : IValidator<PlaceOrder>
+      {
+          public IEnumerable<string> Validate(PlaceOrder request)
+          {
+              if (request.Quantity is < 1 or > 100)
+              {
+                  yield return "Adet 1 ile 100 arasında olmalı.";
+              }
+          }
+      }
+
+      // Davranışlar
+      public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators)
+          : IPipelineBehavior<TRequest, TResponse>
+      {
+          public Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next)
+          {
+              var errors = validators.SelectMany(validator => validator.Validate(request)).ToList();
+              return errors.Count > 0 ? throw new ValidationException(errors) : next();
+          }
+      }
+
+      public sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitOfWork)
+          : IPipelineBehavior<TRequest, TResponse>
+      {
+          public async Task<TResponse> HandleAsync(TRequest request, Func<Task<TResponse>> next)
+          {
+              if (request is not ICommand)
+              {
+                  return await next();   // sorgular transaction açmaz
+              }
+
+              await unitOfWork.BeginAsync();
+              try
+              {
+                  var response = await next();
+                  await unitOfWork.CommitAsync();
+                  return response;
+              }
+              catch
+              {
+                  await unitOfWork.RollbackAsync();
+                  throw;   // "throw e" değil: yığın izi korunur
+              }
+          }
+      }
+    setup: |
+      public sealed class KnownProduct : IValidator<PlaceOrder>
+      {
+          public IEnumerable<string> Validate(PlaceOrder request)
+          {
+              if (request.ProductId == Guid.Empty)
+              {
+                  yield return "Ürün seçilmeli.";
+              }
+          }
+      }
+
+      public sealed class RecordingUnitOfWork : IUnitOfWork
+      {
+          public List<string> Log { get; } = [];
+          public Task BeginAsync() { Log.Add("begin"); return Task.CompletedTask; }
+          public Task CommitAsync() { Log.Add("commit"); return Task.CompletedTask; }
+          public Task RollbackAsync() { Log.Add("rollback"); return Task.CompletedTask; }
+      }
+
+      public sealed class StockException(string message) : Exception(message);
+    checks:
+      - name: Bütün doğrulama hataları toplanıyor, işleyici çalışmıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var called = false;
+              var behavior = new ValidationBehavior<PlaceOrder, Guid>([new QuantityRange(), new KnownProduct()]);
+              try
+              {
+                  await behavior.HandleAsync(new PlaceOrder(Guid.Empty, 0), () => { called = true; return Task.FromResult(Guid.NewGuid()); });
+                  return false;
+              }
+              catch (ValidationException e)
+              {
+                  return e.Errors.Count == 2 && !called;
+              }
+          })()
+      - name: Geçerli istek işleyicinin sonucunu dönüyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var id = Guid.NewGuid();
+              var behavior = new ValidationBehavior<PlaceOrder, Guid>([new QuantityRange(), new KnownProduct()]);
+              return await behavior.HandleAsync(new PlaceOrder(Guid.NewGuid(), 3), () => Task.FromResult(id)) == id;
+          })()
+      - name: Komut transaction içinde çalışıp commit ediliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var uow = new RecordingUnitOfWork();
+              var behavior = new TransactionBehavior<PlaceOrder, Guid>(uow);
+              await behavior.HandleAsync(new PlaceOrder(Guid.NewGuid(), 1), () => { uow.Log.Add("handler"); return Task.FromResult(Guid.NewGuid()); });
+              return string.Join(",", uow.Log) == "begin,handler,commit";
+          })()
+      - name: Hata olunca rollback, istisna olduğu gibi yükseliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var uow = new RecordingUnitOfWork();
+              var behavior = new TransactionBehavior<PlaceOrder, Guid>(uow);
+              try
+              {
+                  await behavior.HandleAsync(new PlaceOrder(Guid.NewGuid(), 1), () => Task.FromException<Guid>(new StockException("Stok yetersiz.")));
+                  return false;
+              }
+              catch (StockException)
+              {
+                  return string.Join(",", uow.Log) == "begin,rollback";
+              }
+          })()
+      - name: Sorgu transaction açmıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var uow = new RecordingUnitOfWork();
+              var behavior = new TransactionBehavior<GetOrder, string>(uow);
+              var result = await behavior.HandleAsync(new GetOrder(Guid.NewGuid()), () => Task.FromResult("sipariş"));
+              return result == "sipariş" && uow.Log.Count == 0;
+          })()
+      - name: Çıktı doğrulama hatası
+        output: 'Adet 1 ile 100 arasında olmalı.'
+    hints:
+      - '`validators.SelectMany(v => v.Validate(request)).ToList()` bütün doğrulayıcıların bütün hatalarını tek listede toplar. Liste boş değilse `next()`''i çağırmadan fırlat.'
+      - '`request is not ICommand` ise doğrudan `return await next();`. Komutta `try` içinde `next` ve `CommitAsync`, `catch` içinde `RollbackAsync` ve yalın `throw;`.'
+
+  - section: Hangi yapı ne zaman?
+    type: choice
+    title: Üç kişilik ekip, yirmi CRUD ekranı
+    question: |
+      Üç geliştiricilik bir ekip, çoğu basit liste ve form olan yirmi ekranlık bir iç yönetim paneli yazacak. Mimar şunu öneriyor: dört projeli Clean Architecture, her uç nokta için MediatR komut/sorgu ve işleyici, her varlık için ayrı DTO ve AutoMapper profili, okuma için ayrı bir Elasticsearch modeli. En iyi değerlendirme hangisi?
+    options:
+      - Uygun; büyüyebilecek her proje baştan en esnek yapıyla kurulmalı.
+      - 'Fazla: ihtiyaç ve yük bunu gerektirmiyor. Dikey dilimler ve doğrudan EF Core ile başlamak, zengin kurallar ortaya çıkan yerde domain modeli eklemek daha uygun. Ayrı okuma modeli ancak okuma yükü ya da şekli gerçekten farklılaşınca gerekir.'
+      - Yalnızca Elasticsearch fazla; geri kalanı her projede standart olmalı.
+      - Tek bir `Program.cs` dosyasında her şeyi yazmak en doğrusu.
+    answer: 2
+    why: |
+      Mimari, bugünkü ve yakın gelecekteki ihtiyaçla orantılı olmalıdır. Önerilen yapıda basit bir alan eklemek dört projeye, bir DTO'ya, bir eşleme profiline ve bir işleyiciye dokunmayı gerektirir; ayrı okuma modeli ise nihai tutarlılık ve senkronizasyon altyapısı getirir. Bunların hiçbiri yirmi CRUD ekranına değer katmaz. Dikey dilimler bir özelliği tek yerde tutar ve büyüdükçe karmaşık dilimlere domain modeli eklenebilir. Mülakatta da beklenen, karmaşıklığı ihtiyaç doğunca eklediğini ve hangi sinyalde ekleyeceğini söyleyebilmektir.

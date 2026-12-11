@@ -1,0 +1,329 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Bounded context
+    type: choice
+    title: Kırk alanlı müşteri
+    question: |
+      Satış, faturalama ve kargo ekipleri aynı `Customer` sınıfını paylaşıyor. Sınıf kırk alana ulaştı: satış "müşteri adayı puanı" ekledi, faturalama "vergi dairesi", kargo "teslimat penceresi". Her değişiklik üç ekibin de testlerini kırıyor. DDD'ye göre en iyi yön hangisi?
+    options:
+      - Ortak `Customer` sınıfını korumak, alanları gruplamak için `partial class` kullanmak.
+      - 'Her bağlamın kendi modelini tutması: satışta `Lead`/`Account`, faturalamada `BillingAccount`, kargoda `Recipient`. Bağlamlar birbirine yalnızca müşteri kimliği ve yayımlanmış olaylarla bağlanır.'
+      - Bütün alanları tek bir JSON sütununda saklayıp sınıfı küçültmek.
+      - 'Kalıtımla `SalesCustomer : Customer`, `BillingCustomer : Customer` türetmek.'
+    answer: 2
+    why: |
+      "Müşteri" her bağlamda farklı bir kavramdır ve farklı kurallarla değişir. Tek bir model bütün anlamları taşımaya çalıştıkça şişer ve ekipleri birbirine kilitler. Bounded context, bir modelin ve dilinin geçerli olduğu sınırdır: her bağlam yalnızca ihtiyaç duyduğu alanları ve kuralları tutar. Bağlamlar arasında paylaşılan şey kimlik (`CustomerId`) ve olaylardır (`CustomerRegistered`). Kalıtım ortak tabanı yine paylaşır ve aynı kilitlenmeyi sürdürür.
+
+  - section: Taktik yapı taşları
+    title: Kuruşu kaybetmeyen Money
+    language: csharp
+    instructions: |
+      `Money` bugün herkesin değiştirebildiği bir veri torbası; geçersiz değerler oluşturulabiliyor ve tutarı paylara bölerken kuruşlar kayboluyor. Onu gerçek bir **value object** yap:
+
+      - **Değişmez:** oluşturulduktan sonra değiştirilemez (kodda `set;` kalmasın).
+      - **Değer eşitliği:** aynı tutar ve para birimi aynı değerdir.
+      - **Doğrulama:** negatif tutar `ArgumentOutOfRangeException`; para birimi 3 harfli olmalı (`ArgumentException`) ve büyük harfe çevrilir (`try` → `TRY`). Tutar kuruşa (2 ondalık) yuvarlanmış olmalı; daha fazla ondalık `ArgumentException`.
+      - **`Add`:** farklı para birimleri toplanamaz (`InvalidOperationException`).
+      - **`Allocate(parts)`:** tutarı `parts` paya böler. Paylar kuruş cinsindendir, toplamları **tam olarak** asıl tutara eşittir ve en fazla 1 kuruş farklıdır; artan kuruşlar baştaki paylara verilir. 100 TL'nin üçe bölümü: 33,34 + 33,33 + 33,33.
+    starter: |
+      var total = new Money { Amount = 100m, Currency = "TRY" };
+      Console.WriteLine(string.Join(" + ", total.Allocate(3).Select(m => m.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+
+      public sealed class Money
+      {
+          public decimal Amount { get; set; }
+          public string Currency { get; set; } = "TRY";
+
+          public Money() { }
+
+          public Money(decimal amount, string currency)
+          {
+              Amount = amount;
+              Currency = currency;
+          }
+
+          public Money Add(Money other) => new(Amount + other.Amount, Currency);
+
+          public IReadOnlyList<Money> Allocate(int parts) =>
+              Enumerable.Range(0, parts).Select(_ => new Money(Amount / parts, Currency)).ToList();
+      }
+    solution: |
+      var total = new Money(100m, "TRY");
+      Console.WriteLine(string.Join(" + ", total.Allocate(3).Select(m => m.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+
+      public sealed record Money
+      {
+          public decimal Amount { get; }
+          public string Currency { get; }
+
+          public Money(decimal amount, string currency)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegative(amount);
+              if (decimal.Round(amount, 2) != amount)
+              {
+                  throw new ArgumentException("Tutar en fazla iki ondalık basamak içerebilir.", nameof(amount));
+              }
+
+              if (currency is not { Length: 3 } || !currency.All(char.IsAsciiLetter))
+              {
+                  throw new ArgumentException("ISO 4217 para birimi kodu bekleniyor.", nameof(currency));
+              }
+
+              Amount = amount;
+              Currency = currency.ToUpperInvariant();
+          }
+
+          public Money Add(Money other) => other.Currency == Currency
+              ? new Money(Amount + other.Amount, Currency)
+              : throw new InvalidOperationException("Farklı para birimleri toplanamaz.");
+
+          public IReadOnlyList<Money> Allocate(int parts)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegativeOrZero(parts);
+
+              // Kuruş cinsinden çalış: ondalık bölmede kaybolan küsurat burada ortaya çıkar.
+              var cents = (long)(Amount * 100);
+              var share = cents / parts;
+              var remainder = cents % parts;
+
+              return Enumerable.Range(0, parts)
+                  .Select(i => new Money((share + (i < remainder ? 1 : 0)) / 100m, Currency))
+                  .ToList();
+          }
+      }
+    checks:
+      - name: Paylar kuruş cinsinden ve toplamı tam
+        test: |
+          new Func<bool>(() =>
+          {
+              var parts = new Money(100m, "TRY").Allocate(3);
+              return parts.Select(p => p.Amount).SequenceEqual(new[] { 33.34m, 33.33m, 33.33m })
+                  && parts.Aggregate((a, b) => a.Add(b)) == new Money(100m, "TRY");
+          })()
+      - name: Küçük tutarlar da doğru bölünüyor
+        test: new Money(0.05m, "TRY").Allocate(3).Select(p => p.Amount).SequenceEqual(new[] { 0.02m, 0.02m, 0.01m })
+      - name: Değer eşitliği ve para birimi büyük harfe çevriliyor
+        test: new Money(10m, "try") == new Money(10m, "TRY") && new Money(10m, "TRY").Currency == "TRY"
+      - name: Geçersiz değer oluşturulamıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              static bool Throws<T>(Action action) where T : Exception
+              {
+                  try { action(); return false; }
+                  catch (T) { return true; }
+              }
+
+              return Throws<ArgumentOutOfRangeException>(() => new Money(-1m, "TRY"))
+                  && Throws<ArgumentException>(() => new Money(1m, "TL"))
+                  && Throws<ArgumentException>(() => new Money(1.005m, "TRY"));
+          })()
+      - name: Farklı para birimleri toplanmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              try { new Money(1m, "TRY").Add(new Money(1m, "EUR")); return false; }
+              catch (InvalidOperationException) { return true; }
+          })()
+      - name: Değişmez (set yok)
+        pattern: '^(?![\s\S]*\bset\s*;)'
+      - name: Çıktı 33.34 + 33.33 + 33.33
+        output: '33.34 + 33.33 + 33.33'
+    hints:
+      - 'Bölmeyi kuruş cinsinden tam sayılarla yap: `cents / parts` her payın tabanı, `cents % parts` artan kuruş sayısıdır. İlk `remainder` paya birer kuruş ekle.'
+      - '`sealed record` değer eşitliğini hazır verir. Özellikleri yalnızca `get` ile tanımla ve bütün kuralları yapıcıda uygula; böylece geçersiz bir `Money` hiç var olamaz.'
+
+  - section: Taktik yapı taşları
+    title: Kurallarını koruyan sipariş
+    language: csharp
+    instructions: |
+      `Order` aggregate kökü, ama kuralları korumuyor. Aşağıdaki değişmezleri (invariant) aggregate'in **içinde** uygula; her ihlalde `DomainException` fırlat:
+
+      - Ürün yalnızca **taslak** (`Draft`) siparişe eklenebilir.
+      - Aynı ürün ikinci kez eklenirse yeni satır açılmaz, adet mevcut satıra eklenir. Bir üründen toplam en fazla **10** adet olabilir; adet en az 1'dir.
+      - `Submit`: boş sipariş gönderilemez. Gönderilince durum `Submitted` olur ve **bir kez** `OrderSubmitted(OrderId, Total)` olayı eklenir. Gönderilmiş sipariş tekrar gönderilemez.
+      - `Lines` dışarıya salt okunur açılmalı: kimse `Lines`'ı bir listeye çevirip kuralları atlayamamalı.
+    starter: |
+      var order = new Order(Guid.NewGuid());
+      order.AddLine("KALEM", unitPrice: 12.5m, quantity: 2);
+      order.AddLine("KALEM", unitPrice: 12.5m, quantity: 3);
+      order.Submit();
+      Console.WriteLine($"{order.Lines.Count} {order.Lines[0].Quantity} {order.Status} {order.DomainEvents.Count}");
+
+      public enum OrderStatus { Draft, Submitted }
+
+      public sealed record OrderLine(string ProductId, decimal UnitPrice, int Quantity)
+      {
+          public decimal Subtotal => UnitPrice * Quantity;
+      }
+
+      public sealed record OrderSubmitted(Guid OrderId, decimal Total);
+
+      public sealed class DomainException(string message) : Exception(message);
+
+      public sealed class Order(Guid id)
+      {
+          private readonly List<OrderLine> lines = [];
+          private readonly List<object> events = [];
+
+          public Guid Id { get; } = id;
+          public OrderStatus Status { get; private set; } = OrderStatus.Draft;
+          public IReadOnlyList<OrderLine> Lines => lines;
+          public IReadOnlyList<object> DomainEvents => events;
+          public decimal Total => lines.Sum(line => line.Subtotal);
+
+          public void AddLine(string productId, decimal unitPrice, int quantity) =>
+              lines.Add(new OrderLine(productId, unitPrice, quantity));
+
+          public void Submit() => Status = OrderStatus.Submitted;
+      }
+    solution: |
+      var order = new Order(Guid.NewGuid());
+      order.AddLine("KALEM", unitPrice: 12.5m, quantity: 2);
+      order.AddLine("KALEM", unitPrice: 12.5m, quantity: 3);
+      order.Submit();
+      Console.WriteLine($"{order.Lines.Count} {order.Lines[0].Quantity} {order.Status} {order.DomainEvents.Count}");
+
+      public enum OrderStatus { Draft, Submitted }
+
+      public sealed record OrderLine(string ProductId, decimal UnitPrice, int Quantity)
+      {
+          public decimal Subtotal => UnitPrice * Quantity;
+      }
+
+      public sealed record OrderSubmitted(Guid OrderId, decimal Total);
+
+      public sealed class DomainException(string message) : Exception(message);
+
+      public sealed class Order(Guid id)
+      {
+          public const int MaxQuantityPerProduct = 10;
+
+          private readonly List<OrderLine> lines = [];
+          private readonly List<object> events = [];
+
+          public Guid Id { get; } = id;
+          public OrderStatus Status { get; private set; } = OrderStatus.Draft;
+
+          // AsReadOnly: dışarıdan (List<OrderLine>) dönüşümüyle kuralları atlamak mümkün olmasın.
+          public IReadOnlyList<OrderLine> Lines => lines.AsReadOnly();
+          public IReadOnlyList<object> DomainEvents => events.AsReadOnly();
+          public decimal Total => lines.Sum(line => line.Subtotal);
+
+          public void AddLine(string productId, decimal unitPrice, int quantity)
+          {
+              if (Status != OrderStatus.Draft)
+              {
+                  throw new DomainException("Yalnızca taslak siparişe ürün eklenebilir.");
+              }
+
+              if (quantity < 1)
+              {
+                  throw new DomainException("Adet en az 1 olmalı.");
+              }
+
+              var index = lines.FindIndex(line => line.ProductId == productId);
+              var current = index >= 0 ? lines[index].Quantity : 0;
+              if (current + quantity > MaxQuantityPerProduct)
+              {
+                  throw new DomainException($"Bir üründen en fazla {MaxQuantityPerProduct} adet sipariş edilebilir.");
+              }
+
+              if (index >= 0)
+              {
+                  lines[index] = lines[index] with { Quantity = current + quantity };
+              }
+              else
+              {
+                  lines.Add(new OrderLine(productId, unitPrice, quantity));
+              }
+          }
+
+          public void Submit()
+          {
+              if (Status != OrderStatus.Draft)
+              {
+                  throw new DomainException("Sipariş zaten gönderildi.");
+              }
+
+              if (lines.Count == 0)
+              {
+                  throw new DomainException("Boş sipariş gönderilemez.");
+              }
+
+              Status = OrderStatus.Submitted;
+              events.Add(new OrderSubmitted(Id, Total));
+          }
+      }
+    setup: |
+      public static class Expect
+      {
+          public static bool Domain(Action action)
+          {
+              try { action(); return false; }
+              catch (DomainException) { return true; }
+          }
+      }
+    checks:
+      - name: Aynı ürün tek satırda birleşiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var order = new Order(Guid.NewGuid());
+              order.AddLine("KALEM", 12.5m, 2);
+              order.AddLine("DEFTER", 30m, 1);
+              order.AddLine("KALEM", 12.5m, 3);
+              return order.Lines.Count == 2 && order.Lines.Single(l => l.ProductId == "KALEM").Quantity == 5 && order.Total == 92.5m;
+          })()
+      - name: Adet kuralları korunuyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var order = new Order(Guid.NewGuid());
+              order.AddLine("KALEM", 12.5m, 8);
+              return Expect.Domain(() => order.AddLine("KALEM", 12.5m, 3))
+                  && Expect.Domain(() => order.AddLine("DEFTER", 30m, 0))
+                  && order.Lines.Single().Quantity == 8;
+          })()
+      - name: Gönderim kuralları ve tek olay
+        test: |
+          new Func<bool>(() =>
+          {
+              var empty = new Order(Guid.NewGuid());
+              var order = new Order(Guid.NewGuid());
+              order.AddLine("KALEM", 12.5m, 2);
+              order.Submit();
+              return Expect.Domain(empty.Submit)
+                  && order.Status == OrderStatus.Submitted
+                  && Expect.Domain(order.Submit)
+                  && Expect.Domain(() => order.AddLine("DEFTER", 30m, 1))
+                  && order.DomainEvents.Count == 1
+                  && order.DomainEvents[0] is OrderSubmitted { Total: 25m } submitted && submitted.OrderId == order.Id;
+          })()
+      - name: Lines dışarıdan değiştirilemiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var order = new Order(Guid.NewGuid());
+              order.AddLine("KALEM", 12.5m, 1);
+              return order.Lines is not List<OrderLine> && order.Lines is ICollection<OrderLine> { IsReadOnly: true };
+          })()
+      - name: Çıktı 1 5 Submitted 1
+        output: '1 5 Submitted 1'
+    hints:
+      - 'Her kuralı ilgili metodun başında denetle ve ihlalde `DomainException` fırlat. Aynı ürünü bulmak için `lines.FindIndex(l => l.ProductId == productId)`; satır bir record olduğundan `lines[index] with { Quantity = ... }` ile değiştir.'
+      - '`IReadOnlyList<T>` yalnızca bir görünümdür: alttaki nesne hâlâ `List<T>` ise çağıran onu geri çevirip `Add` yapabilir. `lines.AsReadOnly()` gerçekten salt okunur bir sarmalayıcı döner.'
+
+  - section: Taktik yapı taşları
+    type: choice
+    title: Olayları ne zaman dağıtmalı?
+    question: |
+      `OrderSubmitted` olayının işleyicisi müşteriye onay e-postası gönderiyor. Ekip olayları, `SaveChangesAsync` çağrılmadan **önce** dağıtıyor. Bir gün `SaveChangesAsync` eşzamanlılık çakışması yüzünden başarısız oluyor. Ne olur ve doğru sıra hangisi?
+    options:
+      - Hiçbir şey; e-posta işleyicisi transaction'a otomatik katılır ve geri alınır.
+      - 'Sipariş kaydedilmediği hâlde müşteriye onay e-postası gider. Olaylar, kayıt (transaction) başarıyla bittikten **sonra** dağıtılmalı; servis dışına çıkan olaylar ise aynı transaction''da outbox''a yazılıp sonra yayımlanmalı.'
+      - E-posta gitmez, çünkü istisna olay işleyicisini de durdurur.
+      - Olaylar hiç kullanılmamalı; e-posta doğrudan `Submit` metodundan gönderilmeli.
+    answer: 2
+    why: |
+      E-posta, veritabanı transaction'ının parçası değildir; gönderildiyse geri alınamaz. Olay "bir şey **oldu**" demektir, oysa kayıt başarısız olduğunda hiçbir şey olmamıştır. Doğru akış: aggregate olayları kendi listesine ekler; `SaveChanges` başarıyla bitince (çoğu zaman bir EF Core interceptor'ı ile) olaylar toplanıp dağıtılır. Başka servislere gidecek entegrasyon olayları ise aynı transaction içinde outbox tablosuna yazılır, böylece "kaydedildi ama yayımlanmadı" ya da tersi yaşanmaz. Aggregate'in içinden e-posta göndermek domain modelini altyapıya bağlar.

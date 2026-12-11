@@ -1,0 +1,50 @@
+exercises:
+  - title: An architecture test that guards module boundaries
+    instructions: |
+      In a modular monolith, modules may reach each other only through the **public interface** layer (`<Module>.Api`). Write the core of an architecture test that checks this rule after the build. Dependencies are given as full type names: `Ordering.Core.OrderService` → module `Ordering`, layer `Core`.
+
+      **`FindViolations(dependencies)`**
+      - Dependencies within the same module are free.
+      - Another module may only be depended on through types in its `Api` layer.
+      - The `Shared` module (the shared kernel) is open to everyone.
+      - For each violation, return a line in the form `Ordering → Inventory.Infrastructure.StockDbContext` (source **module** → target type); drop duplicates and sort (ordinal).
+
+      **`HasModuleCycle(dependencies)`**
+      - Return `true` if the dependency graph between modules (excluding Shared) has a cycle. A cycle may be longer than two: Ordering → Billing → Inventory → Ordering.
+    checks:
+      - Cross-module access is free only to Api and Shared
+      - Access to another module's internal layer is a violation
+      - The same violation is reported once
+      - Long cycles are found, Shared doesn't count as a cycle
+      - Output is a single violation
+    hints:
+      - 'The module name is the first part of the type name and the layer is the second: `typeName.Split(''.'')`. Allowed cases: the same module, the target is `Shared`, or the target layer is `Api`.'
+      - For cycles, make modules the nodes and cross-module dependencies the edges, and run a depth-first search. If you reach a module that is on the current path (`visiting`) again, there is a cycle; don't revisit the ones you have finished (`done`).
+
+  - title: Another service's data
+    question: |
+      The order service's list screen must show the customer's name next to each order. Customer information lives in the Customer service's database. The database-per-service rule applies. Which approach fits best?
+    options:
+      - The order service connects to the Customer database and does a JOIN.
+      - The Customer API is called separately for each order in the list.
+      - The order service keeps a local copy of the customer name and updates it with events such as `CustomerRenamed`; the list is drawn with a single local query.
+      - The two services use a shared database view.
+    why: |
+      A JOIN or a shared view ties the services to each other's schema: the Customer service can no longer rename a column. That is a distributed monolith. One API call per row is an N+1 over the network: a 50-row list makes 50 calls, and when the Customer service goes down the list goes down too. A local copy (data replication) keeps the read path independent and fast. The price is eventual consistency: after a name changes, the list may show the old name for a short while. For an order list this is usually acceptable.
+
+  - title: A router that migrates gradually
+    instructions: |
+      The router in front of the legacy system sends migrated capabilities to the new service. `Route(path, userId)` must return `"new"` or `"legacy"`:
+
+      - Rules are defined by path prefixes (`/api/orders`) and each rule has a percentage (0–100). A request is routed by the rule with the **longest** matching prefix; the `/api/orders/export` rule comes before the `/api/orders` rule. The prefix must match on a path segment boundary: the `/api/orders` rule doesn't cover `/api/orders-archive`.
+      - If no rule matches, `"legacy"`.
+      - The percentage is the share of users sent to the new service, and the decision must be **stable per user**: the same user must go the same way on every request and **even after the application restarts**. Turn the user ID into a bucket from 0 to 99 with a stable hash: 32-bit **FNV-1a** over the UTF-8 bytes of the ID, bucket `hash % 100`; `"new"` if the bucket is less than the percentage. `string.GetHashCode()` produces a different value in every process; don't use it.
+    checks:
+      - The longest prefix wins and segment boundaries are respected
+      - The percentage holds approximately
+      - The decision is stable per user and independent of the process
+      - string.GetHashCode is not used
+      - Output is new legacy legacy
+    hints:
+      - Sort the rules by prefix length in descending order and take the first match. For the segment boundary, check that the character after the prefix is the end of the path, `/` or `?`.
+      - 'FNV-1a: `hash = 2166136261u`; for each UTF-8 byte, `hash = (hash ^ b) * 16777619u`. The bucket is `hash % 100`. This value is the same in every process and on every machine, while `string.GetHashCode()` is randomised per process for security.'

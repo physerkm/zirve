@@ -1,0 +1,506 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: İstek hattı
+    type: choice
+    title: Doğrulama nereye?
+    question: |
+      `POST /orders` uç noktasına gelen `CreateOrderRequest` gövdesini, uç nokta çalışmadan önce doğrulamak ve geçersizse 400 dönmek istiyorsunuz. Diğer uç noktalar bu doğrulamadan etkilenmemeli. Doğrulama nereye konmalı?
+    options:
+      - 'Bir middleware''e: her isteğin gövdesini okuyup `CreateOrderRequest` olarak ayrıştırmayı dener.'
+      - 'Yalnızca bu uç noktaya bağlanan bir endpoint filter''a (`AddEndpointFilter`): model bağlama bitmiş olur ve filtre bağlanmış argümana doğrudan erişir.'
+      - '`UseAuthorization`''dan önce çalışan özel bir middleware''e.'
+      - '`Program.cs`''te uygulama açılırken.'
+    answer: 2
+    why: |
+      Middleware her istek için ve uç noktadan bağımsız çalışır; gövdenin hangi tipe bağlanacağını bilmez ve onu kendisi okursa akışı tüketip başka sorunlar çıkarır. Filtre ise belirli bir uç noktaya bağlanır ve **model bağlamadan sonra** çalışır; `context.GetArgument<CreateOrderRequest>(0)` ile hazır nesneyi alır, geçersizse `Results.ValidationProblem(...)` ile kısa devre yapar. Kural: her isteği ilgilendiren kesişen işler (günlükleme, CORS, kimlik doğrulama) middleware'e, uç noktaya özgü işler (doğrulama, kaynağa özel yetki) filtreye.
+
+  - section: Dependency Injection
+    title: Küçük bir DI kapsayıcısı
+    language: csharp
+    instructions: |
+      Bir DI kapsayıcısının çekirdeğini yaz. Kayıtlar `ServiceCollection.Add<T>(ömür, fabrika)` ile yapılıyor; fabrika bağımlılıklarını kendisine verilen `IResolver`'dan alıyor. Şu anki kod her `Get` çağrısında yeni nesne üretiyor.
+
+      - **Singleton:** bütün kapsamlarda tek örnek.
+      - **Scoped:** her kapsamda (`CreateScope`) bir örnek.
+      - **Transient:** her `Get` çağrısında yeni örnek.
+      - **Kapsam doğrulaması:** bir singleton oluşturulurken (doğrudan ya da dolaylı olarak) scoped bir servis istenirse `InvalidOperationException` fırlat. Bu, tutsak bağımlılığı (captive dependency) yakalar.
+      - **Atma:** kapsam atılınca (`Dispose`) o kapsamın oluşturduğu scoped ve transient `IDisposable` nesneler atılır; singleton'lar atılmaz.
+      - Kayıtlı olmayan bir servis istenirse `InvalidOperationException` fırlat.
+    starter: |
+      var services = new ServiceCollection()
+          .Add(Lifetime.Scoped, _ => new RequestContext());
+
+      var provider = services.Build();
+      using var scope = provider.CreateScope();
+      Console.WriteLine(ReferenceEquals(scope.Get<RequestContext>(), scope.Get<RequestContext>()));
+
+      public sealed class RequestContext
+      {
+          public Guid Id { get; } = Guid.NewGuid();
+      }
+
+      public enum Lifetime { Singleton, Scoped, Transient }
+
+      public interface IResolver
+      {
+          T Get<T>() where T : class;
+      }
+
+      public sealed record Registration(Lifetime Lifetime, Func<IResolver, object> Factory);
+
+      public sealed class ServiceCollection
+      {
+          private readonly Dictionary<Type, Registration> registrations = [];
+
+          public ServiceCollection Add<T>(Lifetime lifetime, Func<IResolver, T> factory) where T : class
+          {
+              registrations[typeof(T)] = new Registration(lifetime, factory);
+              return this;
+          }
+
+          public ServiceProvider Build() => new(new Dictionary<Type, Registration>(registrations));
+      }
+
+      public sealed class ServiceProvider(IReadOnlyDictionary<Type, Registration> registrations)
+      {
+          public Scope CreateScope() => new(this, registrations);
+      }
+
+      public sealed class Scope(ServiceProvider provider, IReadOnlyDictionary<Type, Registration> registrations) : IResolver, IDisposable
+      {
+          public T Get<T>() where T : class => (T)registrations[typeof(T)].Factory(this);
+
+          public void Dispose()
+          {
+          }
+      }
+    solution: |
+      var services = new ServiceCollection()
+          .Add(Lifetime.Scoped, _ => new RequestContext());
+
+      var provider = services.Build();
+      using var scope = provider.CreateScope();
+      Console.WriteLine(ReferenceEquals(scope.Get<RequestContext>(), scope.Get<RequestContext>()));
+
+      public sealed class RequestContext
+      {
+          public Guid Id { get; } = Guid.NewGuid();
+      }
+
+      public enum Lifetime { Singleton, Scoped, Transient }
+
+      public interface IResolver
+      {
+          T Get<T>() where T : class;
+      }
+
+      public sealed record Registration(Lifetime Lifetime, Func<IResolver, object> Factory);
+
+      public sealed class ServiceCollection
+      {
+          private readonly Dictionary<Type, Registration> registrations = [];
+
+          public ServiceCollection Add<T>(Lifetime lifetime, Func<IResolver, T> factory) where T : class
+          {
+              registrations[typeof(T)] = new Registration(lifetime, factory);
+              return this;
+          }
+
+          public ServiceProvider Build() => new(new Dictionary<Type, Registration>(registrations));
+      }
+
+      public sealed class ServiceProvider(IReadOnlyDictionary<Type, Registration> registrations)
+      {
+          private readonly Dictionary<Type, object> singletons = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public Scope CreateScope() => new(this);
+
+          internal Registration Find(Type type) =>
+              registrations.TryGetValue(type, out var registration)
+                  ? registration
+                  : throw new InvalidOperationException($"{type.Name} kayıtlı değil.");
+
+          internal object GetSingleton(Type type, Registration registration)
+          {
+              lock (gate)
+              {
+                  if (!singletons.TryGetValue(type, out var instance))
+                  {
+                      // Singleton'ın bağımlılıkları kök çözücüden gelir: orada scoped servis yoktur.
+                      instance = registration.Factory(new RootResolver(this));
+                      singletons[type] = instance;
+                  }
+
+                  return instance;
+              }
+          }
+
+          private sealed class RootResolver(ServiceProvider provider) : IResolver
+          {
+              public T Get<T>() where T : class
+              {
+                  var registration = provider.Find(typeof(T));
+                  return registration.Lifetime switch
+                  {
+                      Lifetime.Singleton => (T)provider.GetSingleton(typeof(T), registration),
+                      Lifetime.Transient => (T)registration.Factory(this),
+                      _ => throw new InvalidOperationException(
+                          $"Scoped {typeof(T).Name}, singleton bir servisin içinde çözülemez (tutsak bağımlılık)."),
+                  };
+              }
+          }
+      }
+
+      public sealed class Scope(ServiceProvider provider) : IResolver, IDisposable
+      {
+          private readonly Dictionary<Type, object> scoped = [];
+          private readonly List<IDisposable> disposables = [];
+
+          public T Get<T>() where T : class
+          {
+              var registration = provider.Find(typeof(T));
+
+              switch (registration.Lifetime)
+              {
+                  case Lifetime.Singleton:
+                      return (T)provider.GetSingleton(typeof(T), registration);
+
+                  case Lifetime.Scoped:
+                      if (!scoped.TryGetValue(typeof(T), out var instance))
+                      {
+                          instance = Track(registration.Factory(this));
+                          scoped[typeof(T)] = instance;
+                      }
+
+                      return (T)instance;
+
+                  default:
+                      return (T)Track(registration.Factory(this));
+              }
+          }
+
+          private object Track(object instance)
+          {
+              if (instance is IDisposable disposable)
+              {
+                  disposables.Add(disposable);
+              }
+
+              return instance;
+          }
+
+          public void Dispose()
+          {
+              // Oluşturulma sırasının tersiyle: bağımlı olan, bağımlılığından önce atılır.
+              for (var i = disposables.Count - 1; i >= 0; i--)
+              {
+                  disposables[i].Dispose();
+              }
+
+              disposables.Clear();
+          }
+      }
+    setup: |
+      public sealed class Clock { }
+
+      public sealed class Db : IDisposable
+      {
+          public bool Disposed { get; private set; }
+          public void Dispose() => Disposed = true;
+      }
+
+      public sealed class Repo(Db db)
+      {
+          public Db Db { get; } = db;
+      }
+
+      public sealed class ReportCache(Repo repo)
+      {
+          public Repo Repo { get; } = repo;
+      }
+
+      public sealed class SharedConnection : IDisposable
+      {
+          public bool Disposed { get; private set; }
+          public void Dispose() => Disposed = true;
+      }
+    checks:
+      - name: Singleton tek, scoped kapsam başına, transient her seferinde
+        test: |
+          new Func<bool>(() =>
+          {
+              var provider = new ServiceCollection()
+                  .Add(Lifetime.Singleton, _ => new Clock())
+                  .Add(Lifetime.Scoped, _ => new Db())
+                  .Add(Lifetime.Transient, r => new Repo(r.Get<Db>()))
+                  .Build();
+
+              using var first = provider.CreateScope();
+              using var second = provider.CreateScope();
+
+              var singleton = ReferenceEquals(first.Get<Clock>(), second.Get<Clock>());
+              var scoped = ReferenceEquals(first.Get<Db>(), first.Get<Db>()) && !ReferenceEquals(first.Get<Db>(), second.Get<Db>());
+              var transient = !ReferenceEquals(first.Get<Repo>(), first.Get<Repo>()) && ReferenceEquals(first.Get<Repo>().Db, first.Get<Db>());
+              return singleton && scoped && transient;
+          })()
+      - name: Tutsak bağımlılık yakalanıyor (dolaylı olsa bile)
+        test: |
+          new Func<bool>(() =>
+          {
+              var provider = new ServiceCollection()
+                  .Add(Lifetime.Scoped, _ => new Db())
+                  .Add(Lifetime.Transient, r => new Repo(r.Get<Db>()))
+                  .Add(Lifetime.Singleton, r => new ReportCache(r.Get<Repo>()))
+                  .Build();
+
+              using var scope = provider.CreateScope();
+              try { scope.Get<ReportCache>(); return false; }
+              catch (InvalidOperationException) { return true; }
+          })()
+      - name: Kapsam kapanınca scoped nesneler atılıyor, singleton atılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var provider = new ServiceCollection()
+                  .Add(Lifetime.Scoped, _ => new Db())
+                  .Add(Lifetime.Singleton, _ => new SharedConnection())
+                  .Build();
+
+              var scope = provider.CreateScope();
+              var db = scope.Get<Db>();
+              var connection = scope.Get<SharedConnection>();
+              scope.Dispose();
+              return db.Disposed && !connection.Disposed;
+          })()
+      - name: Kayıtsız servis InvalidOperationException
+        test: |
+          new Func<bool>(() =>
+          {
+              using var scope = new ServiceCollection().Build().CreateScope();
+              try { scope.Get<Clock>(); return false; }
+              catch (InvalidOperationException) { return true; }
+          })()
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - Singleton'ları sağlayıcıda (`ServiceProvider`), scoped örnekleri kapsamda (`Scope`) bir sözlükte sakla. Transient'i hiç saklama; yalnızca atılacaklar listesine ekle.
+      - Tutsak bağımlılığı yakalamanın en temiz yolu, singleton'ın fabrikasına kapsamı değil, scoped servis istenince hata fırlatan ayrı bir "kök" çözücü vermektir. Transient bağımlılıklar da o çözücüyle oluşturulduğu için dolaylı istekler de yakalanır.
+
+  - section: 'Yapılandırma: Options deseni'
+    title: Katmanlı yapılandırma ve açılışta doğrulama
+    language: csharp
+    instructions: |
+      `LoadSmtpOptions`, yapılandırma kaynaklarını (önce `appsettings.json`, sonra ortam değişkenleri gibi) sırayla alıp `SmtpOptions` üretiyor. Kuralları uygula:
+
+      - **Katmanlar:** sonraki kaynak öncekini ezer. Anahtarlar büyük-küçük harf duyarsızdır (`smtp:host` ile `Smtp:Host` aynı anahtardır).
+      - **Ortam değişkenleri:** `:` yerine `__` kullanılır; `Smtp__Port` anahtarı `Smtp:Port` sayılır.
+      - **Bağlama:** `Smtp:Host` ve `Smtp:Port`. Port verilmemişse varsayılanı 587.
+      - **Doğrulama:** Host boş olamaz; port 1–65535 arasında bir tam sayı olmalı. Hatalar **ilk hatada durmadan** toplanır ve hepsi tek bir `OptionsValidationException` içinde fırlatılır. Uygulama hatalı ayarla hiç açılmamalı.
+    starter: |
+      var options = LoadSmtpOptions(
+          new Dictionary<string, string> { ["Smtp:Host"] = "localhost", ["Smtp:Port"] = "25" },
+          new Dictionary<string, string> { ["SMTP__HOST"] = "smtp.example.com" });
+      Console.WriteLine($"{options.Host}:{options.Port}");
+
+      static SmtpOptions LoadSmtpOptions(params IReadOnlyDictionary<string, string>[] sources)
+      {
+          var first = sources[0];
+          return new SmtpOptions(first["Smtp:Host"], int.Parse(first["Smtp:Port"]));
+      }
+
+      public sealed record SmtpOptions(string Host, int Port);
+
+      public sealed class OptionsValidationException(IReadOnlyList<string> failures)
+          : Exception(string.Join(" ", failures))
+      {
+          public IReadOnlyList<string> Failures { get; } = failures;
+      }
+    solution: |
+      var options = LoadSmtpOptions(
+          new Dictionary<string, string> { ["Smtp:Host"] = "localhost", ["Smtp:Port"] = "25" },
+          new Dictionary<string, string> { ["SMTP__HOST"] = "smtp.example.com" });
+      Console.WriteLine($"{options.Host}:{options.Port}");
+
+      static SmtpOptions LoadSmtpOptions(params IReadOnlyDictionary<string, string>[] sources)
+      {
+          var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+          foreach (var source in sources)
+          {
+              foreach (var (key, value) in source)
+              {
+                  merged[key.Replace("__", ":")] = value;   // sonraki kaynak öncekini ezer
+              }
+          }
+
+          var failures = new List<string>();
+
+          var host = merged.GetValueOrDefault("Smtp:Host") ?? "";
+          if (string.IsNullOrWhiteSpace(host))
+          {
+              failures.Add("Smtp:Host boş olamaz.");
+          }
+
+          var port = 587;
+          if (merged.TryGetValue("Smtp:Port", out var rawPort)
+              && (!int.TryParse(rawPort, out port) || port is < 1 or > 65535))
+          {
+              failures.Add("Smtp:Port 1 ile 65535 arasında bir tam sayı olmalı.");
+          }
+
+          return failures.Count > 0
+              ? throw new OptionsValidationException(failures)
+              : new SmtpOptions(host, port);
+      }
+
+      public sealed record SmtpOptions(string Host, int Port);
+
+      public sealed class OptionsValidationException(IReadOnlyList<string> failures)
+          : Exception(string.Join(" ", failures))
+      {
+          public IReadOnlyList<string> Failures { get; } = failures;
+      }
+    checks:
+      - name: Sonraki kaynak öncekini eziyor
+        test: |
+          LoadSmtpOptions(
+              new Dictionary<string, string> { ["Smtp:Host"] = "a", ["Smtp:Port"] = "25" },
+              new Dictionary<string, string> { ["Smtp:Port"] = "2525" }) == new SmtpOptions("a", 2525)
+      - name: Anahtarlar büyük-küçük harf duyarsız, __ iki nokta sayılıyor
+        test: |
+          LoadSmtpOptions(
+              new Dictionary<string, string> { ["smtp:host"] = "a" },
+              new Dictionary<string, string> { ["SMTP__HOST"] = "b", ["Smtp__Port"] = "465" }) == new SmtpOptions("b", 465)
+      - name: Port verilmezse 587
+        test: LoadSmtpOptions(new Dictionary<string, string> { ["Smtp:Host"] = "a" }).Port == 587
+      - name: Bütün hatalar birlikte raporlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              try
+              {
+                  LoadSmtpOptions(new Dictionary<string, string> { ["Smtp:Host"] = " ", ["Smtp:Port"] = "70000" });
+                  return false;
+              }
+              catch (OptionsValidationException e)
+              {
+                  return e.Failures.Count == 2;
+              }
+          })()
+      - name: Sayı olmayan port bir doğrulama hatası
+        test: |
+          new Func<bool>(() =>
+          {
+              try
+              {
+                  LoadSmtpOptions(new Dictionary<string, string> { ["Smtp:Host"] = "a", ["Smtp:Port"] = "yirmibeş" });
+                  return false;
+              }
+              catch (OptionsValidationException e)
+              {
+                  return e.Failures.Count == 1;
+              }
+          })()
+      - name: Çıktı smtp.example.com:25
+        output: 'smtp.example.com:25'
+    hints:
+      - 'Bütün kaynakları sırayla tek bir `new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)` içine yaz; aynı anahtara sonradan yazılan değer öncekinin yerini alır. Anahtarı yazarken `key.Replace("__", ":")`.'
+      - 'Hataları bir `List<string>`''e topla ve en sonda, liste boş değilse tek bir `OptionsValidationException` fırlat. Port için `int.TryParse` ve `port is < 1 or > 65535`.'
+
+  - section: Hata yönetimi
+    title: İstisnadan ProblemDetails
+    language: csharp
+    instructions: |
+      Merkezî hata işleyicinin çekirdeğini yaz: `ToProblemJson(exception, isDevelopment)` bir istisnayı RFC 9457 biçiminde bir JSON gövdesine çevirir.
+
+      | İstisna | `status` | `title` | `detail` |
+      | --- | --- | --- | --- |
+      | `NotFoundException` | 404 | `Kaynak bulunamadı.` | istisnanın iletisi |
+      | `DomainValidationException` | 400 | `İstek geçersiz.` | istisnanın iletisi |
+      | Diğer her şey | 500 | `Beklenmeyen bir hata oluştu.` | geliştirmede `exception.ToString()`, üretimde **hiç yok** |
+
+      - Alan adları küçük harfle başlar (`status`, `title`, `detail`); değeri olmayan `detail` JSON'a hiç yazılmaz.
+      - Üretimde 500 yanıtı istisnanın iletisini, tipini ya da yığın izini **asla** sızdırmamalı.
+    starter: |
+      using System.Text.Json;
+
+      Console.WriteLine(ToProblemJson(new NotFoundException("Sipariş 42 bulunamadı."), isDevelopment: false));
+
+      static string ToProblemJson(Exception exception, bool isDevelopment) =>
+          JsonSerializer.Serialize(new Problem(500, exception.GetType().Name, exception.ToString()));
+
+      public sealed record Problem(int Status, string Title, string? Detail);
+
+      public sealed class NotFoundException(string message) : Exception(message);
+      public sealed class DomainValidationException(string message) : Exception(message);
+    solution: |
+      using System.Text.Json;
+      using System.Text.Json.Serialization;
+
+      Console.WriteLine(ToProblemJson(new NotFoundException("Sipariş 42 bulunamadı."), isDevelopment: false));
+
+      static string ToProblemJson(Exception exception, bool isDevelopment)
+      {
+          var problem = exception switch
+          {
+              NotFoundException e => new Problem(404, "Kaynak bulunamadı.", e.Message),
+              DomainValidationException e => new Problem(400, "İstek geçersiz.", e.Message),
+              _ => new Problem(500, "Beklenmeyen bir hata oluştu.", isDevelopment ? exception.ToString() : null),
+          };
+
+          return JsonSerializer.Serialize(problem, ProblemJson.Options);
+      }
+
+      public sealed record Problem(int Status, string Title, string? Detail);
+
+      public sealed class NotFoundException(string message) : Exception(message);
+      public sealed class DomainValidationException(string message) : Exception(message);
+
+      public static class ProblemJson
+      {
+          // Web varsayılanları camelCase alan adları verir; null alanlar yazılmaz.
+          public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+          {
+              DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+          };
+      }
+    setup: |
+      using System.Text.Json;
+
+      public static class Json
+      {
+          public static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+
+          public static bool Has(string json, string name) => Parse(json).TryGetProperty(name, out _);
+      }
+
+      public sealed class DatabaseException(string message) : Exception(message);
+    checks:
+      - name: NotFoundException 404 ve iletisi
+        test: |
+          new Func<bool>(() =>
+          {
+              var json = Json.Parse(ToProblemJson(new NotFoundException("Sipariş 42 bulunamadı."), false));
+              return json.GetProperty("status").GetInt32() == 404
+                  && json.GetProperty("title").GetString() == "Kaynak bulunamadı."
+                  && json.GetProperty("detail").GetString() == "Sipariş 42 bulunamadı.";
+          })()
+      - name: DomainValidationException 400
+        test: Json.Parse(ToProblemJson(new DomainValidationException("Adet pozitif olmalı."), false)).GetProperty("status").GetInt32() == 400
+      - name: Üretimde 500 yanıtı iç ayrıntı sızdırmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var json = ToProblemJson(new DatabaseException("Login failed for user 'sa' on db-prod-01"), false);
+              return Json.Parse(json).GetProperty("status").GetInt32() == 500
+                  && !Json.Has(json, "detail")
+                  && !json.Contains("db-prod-01") && !json.Contains("DatabaseException");
+          })()
+      - name: Geliştirmede 500 yanıtı ayrıntıyı gösteriyor
+        test: Json.Parse(ToProblemJson(new DatabaseException("bağlantı koptu"), true)).GetProperty("detail").GetString()!.Contains("bağlantı koptu")
+      - name: Alan adları küçük harfle başlıyor
+        test: Json.Has(ToProblemJson(new NotFoundException("x"), false), "status") && !Json.Has(ToProblemJson(new NotFoundException("x"), false), "Status")
+    hints:
+      - 'İstisna tipine göre bir `switch` ifadesi kur: `NotFoundException e => new Problem(404, "Kaynak bulunamadı.", e.Message)`. Son kol (`_`) bilinmeyen hatalar içindir; `detail`''i yalnızca `isDevelopment` ise doldur.'
+      - '`new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }` hem camelCase alan adları verir hem de null alanları atlar. Seçenekleri her çağrıda yeniden oluşturma; statik bir alanda tut.'

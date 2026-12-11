@@ -1,0 +1,72 @@
+exercises:
+  - title: Where does validation go?
+    question: |
+      You want to validate the `CreateOrderRequest` body sent to `POST /orders` before the endpoint runs, and return 400 if it is invalid. Other endpoints must not be affected by this validation. Where should the validation go?
+    options:
+      - In a middleware that reads every request body and tries to parse it as `CreateOrderRequest`.
+      - 'In an endpoint filter attached only to this endpoint (`AddEndpointFilter`): model binding has already finished and the filter has direct access to the bound argument.'
+      - In a custom middleware that runs before `UseAuthorization`.
+      - In `Program.cs`, while the application starts.
+    why: |
+      Middleware runs for every request, independently of the endpoint; it does not know which type the body will be bound to, and if it reads the body itself it consumes the stream and causes other problems. A filter is attached to a specific endpoint and runs **after model binding**: it gets the ready object with `context.GetArgument<CreateOrderRequest>(0)` and short-circuits with `Results.ValidationProblem(...)` if it is invalid. Rule of thumb: cross-cutting concerns that apply to every request (logging, CORS, authentication) belong in middleware; endpoint-specific concerns (validation, resource-specific authorization) belong in a filter.
+
+  - title: A small DI container
+    instructions: |
+      Write the core of a DI container. Registrations are made with `ServiceCollection.Add<T>(lifetime, factory)`; the factory gets its dependencies from the `IResolver` passed to it. The current code creates a new object on every `Get` call.
+
+      - **Singleton:** one instance across all scopes.
+      - **Scoped:** one instance per scope (`CreateScope`).
+      - **Transient:** a new instance on every `Get` call.
+      - **Scope validation:** if a scoped service is requested (directly or indirectly) while a singleton is being created, throw `InvalidOperationException`. This catches a captive dependency.
+      - **Disposal:** when a scope is disposed (`Dispose`), the scoped and transient `IDisposable` objects created by that scope are disposed; singletons are not.
+      - If an unregistered service is requested, throw `InvalidOperationException`.
+    checks:
+      - Singleton once, scoped per scope, transient every time
+      - A captive dependency is caught (even indirectly)
+      - Scoped objects are disposed when the scope closes, the singleton is not
+      - An unregistered service throws InvalidOperationException
+      - Output is True
+    hints:
+      - Keep singletons in a dictionary in the provider (`ServiceProvider`) and scoped instances in a dictionary in the scope (`Scope`). Never store transients; only add them to the list of things to dispose.
+      - The cleanest way to catch a captive dependency is to give the singleton's factory not the scope but a separate "root" resolver that throws when a scoped service is requested. Transient dependencies are created with that resolver too, so indirect requests are caught as well.
+
+  - title: Layered configuration and validation at startup
+    instructions: |
+      `LoadSmtpOptions` takes configuration sources in order (first `appsettings.json`, then things like environment variables) and produces `SmtpOptions`. Apply the rules:
+
+      - **Layers:** a later source overrides an earlier one. Keys are case-insensitive (`smtp:host` and `Smtp:Host` are the same key).
+      - **Environment variables:** use `__` instead of `:`; the key `Smtp__Port` counts as `Smtp:Port`.
+      - **Binding:** `Smtp:Host` and `Smtp:Port`. If no port is given, the default is 587.
+      - **Validation:** Host cannot be empty; the port must be an integer between 1 and 65535. Errors are collected **without stopping at the first one** and all are thrown together in a single `OptionsValidationException`. The application must never start with invalid settings.
+    checks:
+      - A later source overrides an earlier one
+      - Keys are case-insensitive and __ counts as a colon
+      - Port defaults to 587
+      - All errors are reported together
+      - A non-numeric port is a validation error
+      - Output is smtp.example.com:25
+    hints:
+      - Write every source in order into a single `new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)`; a value written later for the same key replaces the earlier one. Use `key.Replace("__", ":")` when writing the key.
+      - 'Collect errors in a `List<string>` and, at the end, throw a single `OptionsValidationException` if the list is not empty. For the port: `int.TryParse` and `port is < 1 or > 65535`.'
+
+  - title: From exception to ProblemDetails
+    instructions: |
+      Write the core of a central error handler: `ToProblemJson(exception, isDevelopment)` turns an exception into a JSON body in RFC 9457 format. The titles stay in Turkish because the shared checks compare them.
+
+      | Exception | `status` | `title` | `detail` |
+      | --- | --- | --- | --- |
+      | `NotFoundException` | 404 | `Kaynak bulunamadı.` ("Resource not found.") | the exception's message |
+      | `DomainValidationException` | 400 | `İstek geçersiz.` ("The request is invalid.") | the exception's message |
+      | Anything else | 500 | `Beklenmeyen bir hata oluştu.` ("An unexpected error occurred.") | `exception.ToString()` in development, **absent** in production |
+
+      - Field names start with a lowercase letter (`status`, `title`, `detail`); a `detail` with no value is not written to the JSON at all.
+      - In production, a 500 response must **never** leak the exception's message, type or stack trace.
+    checks:
+      - NotFoundException gives 404 and its message
+      - DomainValidationException gives 400
+      - In production a 500 response leaks no internal details
+      - In development a 500 response shows the details
+      - Field names start with a lowercase letter
+    hints:
+      - 'Build a `switch` expression on the exception type: `NotFoundException e => new Problem(404, "Kaynak bulunamadı.", e.Message)`. The last arm (`_`) is for unknown errors; fill in `detail` only if `isDevelopment`.'
+      - '`new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }` gives camelCase field names and skips null fields. Don''t create the options on every call; keep them in a static field.'
