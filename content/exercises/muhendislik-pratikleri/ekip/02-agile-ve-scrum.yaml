@@ -1,0 +1,308 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Kanban
+    title: Akış metrikleri ve yaşlanan işler
+    language: csharp
+    instructions: |
+      Kanban panosundaki kartların durum geçişlerinden akış metriklerini hesapla: `Flow.Report(items, from, to)`. Her `WorkItem`'ın oluşturulma zamanı ve sıralı olmayabilecek `Transition(At, To)` listesi vardır. Durumlar: `To Do`, `In Progress`, `Code Review`, `QA`, `Done`; ortadaki üçü **aktif** durumlardır.
+
+      - Rapor `to` anındaki görünüme göre hazırlanır: `At < to` olan geçişler hesaba katılır, sonrakiler yok sayılır. Kartın durumu, bu geçişlerden en sonuncusudur.
+      - **Bitiş zamanı:** son geçiş `Done` ise onun zamanı. Yeniden açılıp tekrar kapanan bir iş bir kez sayılır ve son kapanışı esas alınır.
+      - **Başlangıç zamanı:** ilk aktif duruma geçiş. Hiç aktif duruma girmeden `Done`'a taşınan işin başlangıcı yoktur.
+      - `Throughput`: bitiş zamanı `[from, to)` aralığında olan iş sayısı.
+      - `CycleTimeP85`: bu işlerden başlangıcı olanların çevrim süresinin (bitiş − başlangıç) 85. yüzdeliği, en yakın sıra yöntemiyle (sıralı dizinin `⌈0,85 × n⌉`'inci elemanı). Hiç yoksa `null`. Çevrim süresi oluşturulmadan değil, **işe başlanmasından** ölçülür; backlog'da bekleyen süre başka bir metriğin (lead time) konusudur.
+      - `Wip`: `to` anında aktif durumda olan iş sayısı. Backlog'a geri alınan iş WIP değildir.
+      - `Aging`: aktif durumdaki işlerden **yaşı** (`to` − başlangıç) `CycleTimeP85`'i aşanların anahtarları; yaşa göre azalan, eşitlikte anahtara göre (ordinal) sıralı. P85 yoksa boş.
+
+      Yaşlanan işler listesi günlük toplantının en iyi gündemidir: "bu iş, bitirdiğimiz işlerin %85'inden daha uzun süredir açık; neye takıldı?"
+    starter: |
+      var r = Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14));
+      Console.WriteLine($"{r.Throughput} {r.CycleTimeP85?.TotalDays} {r.Wip} {string.Join(",", r.Aging)}");
+
+      public static class Flow
+      {
+          // Çevrim süresini oluşturulmadan ölçüyor, yüzdelik yerine ortalama alıyor; geri alınan işi de WIP sayıyor.
+          public static FlowReport Report(IEnumerable<WorkItem> items, DateTimeOffset from, DateTimeOffset to)
+          {
+              var list = items.ToList();
+              var done = list.Where(i => i.Transitions.Any(t => t.To == "Done" && t.At >= from && t.At < to)).ToList();
+              TimeSpan? average = done.Count == 0
+                  ? null
+                  : TimeSpan.FromTicks((long)done.Average(i => (i.Transitions[^1].At - i.Created).Ticks));
+              var wip = list.Count(i => i.Transitions.Count > 0 && i.Transitions[^1].To != "Done");
+              return new FlowReport(done.Count, average, wip, new List<string>());
+          }
+      }
+    solution: |
+      var r = Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14));
+      Console.WriteLine($"{r.Throughput} {r.CycleTimeP85?.TotalDays} {r.Wip} {string.Join(",", r.Aging)}");
+
+      public static class Flow
+      {
+          private static readonly HashSet<string> Active = ["In Progress", "Code Review", "QA"];
+
+          public static FlowReport Report(IEnumerable<WorkItem> items, DateTimeOffset from, DateTimeOffset to)
+          {
+              var throughput = 0;
+              var cycleTimes = new List<TimeSpan>();
+              var active = new List<(string Key, TimeSpan Age)>();
+
+              foreach (var item in items)
+              {
+                  var history = item.Transitions.Where(t => t.At < to).OrderBy(t => t.At).ToList();
+                  if (history.Count == 0) continue;
+
+                  var started = history.FirstOrDefault(t => Active.Contains(t.To))?.At;
+                  var last = history[^1];
+
+                  if (last.To == "Done")
+                  {
+                      if (last.At < from) continue;
+                      throughput++;
+                      if (started.HasValue) cycleTimes.Add(last.At - started.Value);
+                  }
+                  else if (Active.Contains(last.To) && started.HasValue)
+                  {
+                      active.Add((item.Key, to - started.Value));
+                  }
+              }
+
+              TimeSpan? p85 = null;
+              if (cycleTimes.Count > 0)
+              {
+                  cycleTimes.Sort();
+                  p85 = cycleTimes[(int)Math.Ceiling(0.85 * cycleTimes.Count) - 1];
+              }
+
+              var aging = p85 is null
+                  ? new List<string>()
+                  : active.Where(a => a.Age > p85.Value)
+                      .OrderByDescending(a => a.Age)
+                      .ThenBy(a => a.Key, StringComparer.Ordinal)
+                      .Select(a => a.Key)
+                      .ToList();
+
+              return new FlowReport(throughput, p85, active.Count, aging);
+          }
+      }
+    setup: |
+      public sealed record Transition(DateTimeOffset At, string To);
+      public sealed record WorkItem(string Key, DateTimeOffset Created, IReadOnlyList<Transition> Transitions);
+      public sealed record FlowReport(int Throughput, TimeSpan? CycleTimeP85, int Wip, IReadOnlyList<string> Aging);
+
+      public static class Board
+      {
+          public static readonly DateTimeOffset T0 = new(2026, 11, 2, 9, 0, 0, TimeSpan.Zero);
+
+          public static DateTimeOffset Day(double day) => T0.AddDays(day);
+
+          public static WorkItem Item(string key, double created, params (double Day, string To)[] moves) =>
+              new(key, Day(created), moves.Select(m => new Transition(Day(m.Day), m.To)).ToList());
+
+          public static List<WorkItem> Sample() =>
+          [
+              Item("ORD-1", 0, (1, "In Progress"), (3, "Done")),
+              Item("ORD-2", 0, (2, "In Progress"), (4, "Code Review"), (6, "Done")),
+              Item("ORD-3", 1, (4, "Done"), (3, "In Progress")),                                  // sırasız geçişler
+              Item("ORD-4", 2, (4, "In Progress"), (8, "QA"), (12, "Done")),
+              Item("ORD-5", 3, (5, "In Progress"), (7, "Done"), (8, "In Progress"), (9, "Done")),   // yeniden açıldı
+              Item("ORD-6", 4, (6, "In Progress"), (7, "Code Review")),
+              Item("ORD-7", 5, (12, "In Progress")),
+              Item("ORD-8", 6, (10, "Done")),                                                     // başlangıcı yok
+              Item("ORD-9", -20, (-18, "In Progress"), (-10, "Done")),                            // aralıktan önce
+              Item("ORD-10", 0, (1, "In Progress"), (15, "Done")),                                // to'dan sonra bitti
+              Item("ORD-11", 2, (3, "In Progress"), (4, "To Do")),                                // backlog'a geri alındı
+              Item("ORD-12", 13),
+          ];
+      }
+    checks:
+      - name: Aralıkta bitenler bir kez sayılıyor
+        test: Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14)).Throughput == 6
+      - name: Çevrim süresi başlangıçtan son bitişe, P85 en yakın sıra
+        test: |
+          Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14)).CycleTimeP85 == TimeSpan.FromDays(8)
+            && Flow.Report(Enumerable.Range(1, 7).Select(d => Board.Item($"X-{d}", -30, (0, "In Progress"), (d, "Done"))), Board.Day(0), Board.Day(14)).CycleTimeP85 == TimeSpan.FromDays(6)
+      - name: WIP to anındaki duruma göre
+        test: Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14)).Wip == 3
+      - name: Yaşlanan işler P85'i aşanlar
+        test: |
+          new Func<bool>(() =>
+          {
+              var sample = Flow.Report(Board.Sample(), Board.Day(0), Board.Day(14)).Aging.SequenceEqual(["ORD-10"]);
+              var items = new List<WorkItem>
+              {
+                  Board.Item("A-1", 0, (1, "In Progress"), (3, "Done")),
+                  Board.Item("B-9", 0, (5, "QA")),
+                  Board.Item("B-10", 0, (5, "In Progress")),
+                  Board.Item("C-1", 0, (2, "Code Review")),
+                  Board.Item("D-1", 0, (8, "In Progress")),
+              };
+              var r = Flow.Report(items, Board.Day(0), Board.Day(10));
+              return sample && r.Aging.SequenceEqual(["C-1", "B-10", "B-9"]);
+          })()
+      - name: Bitiş yoksa P85 ve yaşlanan iş yok
+        test: |
+          new Func<bool>(() =>
+          {
+              var r = Flow.Report([Board.Item("A-1", 0, (1, "In Progress")), Board.Item("A-2", 0, (2, "Done"))], Board.Day(5), Board.Day(10));
+              return r.Throughput == 0 && r.CycleTimeP85 is null && r.Wip == 1 && r.Aging.Count == 0;
+          })()
+      - name: Çıktı 6 8 3 ORD-10
+        output: '6 8 3 ORD-10'
+    hints:
+      - 'Her iş için önce `At < to` olan geçişleri zamana göre sırala. Son geçiş durumu, ilk aktif geçiş başlangıcı verir. Son geçiş `Done` ise iş bitmiştir; değilse ve aktifse WIP''tir.'
+      - 'P85 için çevrim sürelerini sırala ve `(int)Math.Ceiling(0.85 * n) - 1` indeksini al. Yaşlanan işler `to − başlangıç > P85` olanlardır; `OrderByDescending(yaş).ThenBy(anahtar, StringComparer.Ordinal)`.'
+
+  - section: Tahminleme
+    title: Monte Carlo ile "ne zaman biter?"
+    language: csharp
+    instructions: |
+      Tek bir sayı ("4 haftada biter") belirsizliği gizler. Ekibin geçmiş haftalık throughput'unu (biten iş sayısı) yeniden örnekleyerek olasılıklı tahmin üret: `Forecast` sınıfı.
+
+      - `WeeksToFinish(remaining, weeklyThroughput, trials, rng)`: `trials` deneme yapılır. Her denemede, toplam `remaining`'e ulaşana kadar her hafta için geçmişten rastgele bir değer seçilir (`weeklyThroughput[rng.Next(weeklyThroughput.Count)]`) ve hafta sayılır. Sonuç, deneme sonuçlarının 50., 85. ve 95. yüzdelikleri: `ForecastResult(P50, P85, P95)`. "%85 olasılıkla en geç P85 haftada biter" diye okunur. `remaining <= 0` ise `(0, 0, 0)`.
+      - `ItemsByWeeks(weeks, weeklyThroughput, trials, rng)`: "`weeks` haftada **%85 güvenle en az** kaç iş biter?" Her denemede `weeks` hafta için rastgele değerler toplanır. Cevap, toplamların **15.** yüzdeliğidir: denemelerin %85'i bu değere ulaşır ya da onu geçer. Ortanca ya da ortalama vermek, sözün yarı yarıya tutmaması demektir.
+      - Yüzdelikler en yakın sıra yöntemiyle: sıralı dizinin `⌈p × n⌉`'inci elemanı (en az 1.).
+      - `trials < 1` ise `ArgumentOutOfRangeException`. Geçmiş boşsa, negatif değer içeriyorsa ya da hepsi 0 ise `ArgumentException` (aksi halde deneme hiç bitmez). `weeks < 0` ise `ArgumentOutOfRangeException`.
+
+      Rastgele sayı üreteci parametre olarak gelir: testler sabit tohumla tekrarlanabilir sonuç alır.
+    starter: |
+      var f = Forecast.WeeksToFinish(20, [5], 1000, new Random(1));
+      Console.WriteLine($"{f.P50} {f.P85} {f.P95} {Forecast.ItemsByWeeks(3, [5], 1000, new Random(1))}");
+
+      public static class Forecast
+      {
+          // Ortalamayla tek bir sayı veriyor: belirsizliği gizliyor, "%85 güvenle" diye bir şey söyleyemiyor.
+          public static ForecastResult WeeksToFinish(int remaining, IReadOnlyList<int> weeklyThroughput, int trials, Random rng)
+          {
+              var weeks = (int)Math.Ceiling(remaining / weeklyThroughput.DefaultIfEmpty(1).Average());
+              return new ForecastResult(weeks, weeks, weeks);
+          }
+
+          public static int ItemsByWeeks(int weeks, IReadOnlyList<int> weeklyThroughput, int trials, Random rng) =>
+              (int)(weeks * weeklyThroughput.DefaultIfEmpty(0).Average());
+      }
+    solution: |
+      var f = Forecast.WeeksToFinish(20, [5], 1000, new Random(1));
+      Console.WriteLine($"{f.P50} {f.P85} {f.P95} {Forecast.ItemsByWeeks(3, [5], 1000, new Random(1))}");
+
+      public static class Forecast
+      {
+          public static ForecastResult WeeksToFinish(int remaining, IReadOnlyList<int> weeklyThroughput, int trials, Random rng)
+          {
+              Validate(weeklyThroughput, trials);
+              if (remaining <= 0) return new ForecastResult(0, 0, 0);
+
+              var results = new int[trials];
+              for (var t = 0; t < trials; t++)
+              {
+                  int done = 0, weeks = 0;
+                  while (done < remaining)
+                  {
+                      done += weeklyThroughput[rng.Next(weeklyThroughput.Count)];
+                      weeks++;
+                  }
+                  results[t] = weeks;
+              }
+
+              Array.Sort(results);
+              return new ForecastResult(Percentile(results, 0.50), Percentile(results, 0.85), Percentile(results, 0.95));
+          }
+
+          public static int ItemsByWeeks(int weeks, IReadOnlyList<int> weeklyThroughput, int trials, Random rng)
+          {
+              Validate(weeklyThroughput, trials);
+              ArgumentOutOfRangeException.ThrowIfNegative(weeks);
+
+              var totals = new int[trials];
+              for (var t = 0; t < trials; t++)
+              {
+                  for (var w = 0; w < weeks; w++) totals[t] += weeklyThroughput[rng.Next(weeklyThroughput.Count)];
+              }
+
+              Array.Sort(totals);
+              // "%85 güvenle en az": denemelerin %85'i bu değere ulaşıyor, yani dağılımın alt %15'i.
+              return Percentile(totals, 0.15);
+          }
+
+          private static int Percentile(int[] sorted, double p) =>
+              sorted[Math.Max(1, (int)Math.Ceiling(p * sorted.Length)) - 1];
+
+          private static void Validate(IReadOnlyList<int> history, int trials)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(trials, 1);
+              if (history.Count == 0 || history.Any(x => x < 0) || history.All(x => x == 0))
+              {
+                  throw new ArgumentException("Geçmiş throughput boş, negatif ya da hep sıfır olamaz.", nameof(history));
+              }
+          }
+      }
+    setup: |
+      public sealed record ForecastResult(int P50, int P85, int P95);
+
+      public static class Check
+      {
+          public static bool Throws<T>(Action action) where T : Exception
+          {
+              try { action(); return false; }
+              catch (T) { return true; }
+          }
+      }
+    checks:
+      - name: Sabit geçmişte kesin sonuç
+        test: |
+          Forecast.WeeksToFinish(20, [5], 500, new Random(3)) == new ForecastResult(4, 4, 4)
+            && Forecast.WeeksToFinish(10, [3], 500, new Random(3)) == new ForecastResult(4, 4, 4)
+            && Forecast.WeeksToFinish(0, [3], 500, new Random(3)) == new ForecastResult(0, 0, 0)
+      - name: Dalgalı geçmişte yüzdelikler ortalamadan farklı
+        test: |
+          new Func<bool>(() =>
+          {
+              // Haftaların dörtte birinde 10 iş, kalanında hiç: ortalama 2,5 ama yarı yarıya 3 haftayı geçer.
+              var f = Forecast.WeeksToFinish(10, [0, 0, 0, 10], 10_000, new Random(7));
+              return f.P50 == 3 && f.P85 == 7 && f.P95 >= f.P85;
+          })()
+      - name: '%85 güvenle en az kaç iş'
+        test: |
+          Forecast.ItemsByWeeks(4, [0, 10], 10_000, new Random(7)) == 10
+            && Forecast.ItemsByWeeks(3, [5], 100, new Random(7)) == 15
+            && Forecast.ItemsByWeeks(0, [5], 100, new Random(7)) == 0
+      - name: Geçersiz girdiler
+        test: |
+          Check.Throws<ArgumentException>(() => Forecast.WeeksToFinish(5, [], 100, new Random(1)))
+            && Check.Throws<ArgumentException>(() => Forecast.WeeksToFinish(5, [0, 0], 100, new Random(1)))
+            && Check.Throws<ArgumentException>(() => Forecast.ItemsByWeeks(2, [3, -1], 100, new Random(1)))
+            && Check.Throws<ArgumentOutOfRangeException>(() => Forecast.WeeksToFinish(5, [3], 0, new Random(1)))
+            && Check.Throws<ArgumentOutOfRangeException>(() => Forecast.ItemsByWeeks(-1, [3], 100, new Random(1)))
+      - name: Çıktı 4 4 4 15
+        output: '4 4 4 15'
+    hints:
+      - 'Her deneme için bir döngü: `while (done < remaining) { done += history[rng.Next(history.Count)]; weeks++; }`. Sonuçları bir diziye koy, `Array.Sort` ile sırala ve yüzdelikleri oku.'
+      - '"En az kaç iş" sorusunda yüksek güven düşük değer demektir: toplamları sıralayıp `⌈0,15 × n⌉`''inci elemanı al. Sonsuz döngüyü önlemek için doğrulamayı denemelerden önce yap.'
+
+  - section: Scrum
+    type: choice
+    title: Sprint ortasında gelen acil iş
+    question: |
+      İki haftalık sprint'in altıncı günü bir direktör doğrudan bir geliştiriciye yazıyor: "Büyük müşteri için CSV dışa aktarma lazım, bu sprint'e sığdırın." İş yaklaşık üç gün sürer ve sprint hedefiyle ("iade akışını uçtan uca canlıya almak") ilgisi yok. Scrum'a göre doğru yol hangisi?
+    options:
+      - Geliştirici işi hemen alır; direktörün isteği önceliklidir.
+      - Ekip fazla mesai yapıp hem iade akışını hem dışa aktarmayı bitirir.
+      - 'İstek Product Owner''a yönlendirilir. PO işi değer ve aciliyetine göre backlog''da sıralar; normalde bir sonraki sprint''e girer. Gerçekten bekleyemezse PO geliştiricilerle sprint hedefini koruyacak bir kapsam değişikliği konuşur; hedef anlamsız hale geliyorsa sprint''i iptal etme kararı PO''nundur. Her durumda karar ve etkisi şeffaf biçimde paylaşılır.'
+      - Scrum Master isteği reddeder; sprint başladıktan sonra hiçbir değişiklik yapılamaz.
+    answer: 3
+    why: |
+      Product backlog'un sahibi ve önceliklendireni PO'dur; işleri geliştiricilere doğrudan atamak sprint hedefini sessizce bozar ve kimin neye "evet" dediğini belirsizleştirir. Fazla mesai sürdürülemez ve sorunun kaynağını çözmez. Scrum değişikliği yasaklamaz: sprint backlog'u, hedef korunarak PO ile geliştiriciler arasında yeniden konuşulabilir. Scrum Master'ın rolü kapı bekçiliği değil, bu sürecin işlemesini sağlamaktır.
+
+  - section: Kullanıcı hikâyesi ve kabul kriterleri
+    type: choice
+    title: Ödeme epic'ini bölmek
+    question: |
+      "Müşteri kartla ödeme yapabilsin" epic'i 40 puan tahmin edildi. Ekibin önerisi şu hikâyelere bölmek: "1. Ödeme tablolarını oluştur. 2. Ödeme API'sini yaz. 3. Ödeme ekranını yap. 4. Testleri yaz." Bu bölme neden sorunlu ve daha iyisi hangisi?
+    options:
+      - Sorun yok; katmanlara bölmek uzmanlıklara göre iş dağıtmayı kolaylaştırır.
+      - 'Yatay (katman) dilimler tek başına kullanıcıya değer vermez, ayrı ayrı test edilemez ve gerçek riskler en sondaki entegrasyonda ortaya çıkar; "testleri yaz" ayrı bir hikâye değil, her hikâyenin Definition of Done''ıdır. Dikey dilimler daha iyidir: "kayıtlı tek bir kartla, tek para biriminde ödeme" uçtan uca çalışır ve canlıda doğrulanabilir; ardından "3D Secure", "kart kaydetme", "kısmi iade" gibi her biri uçtan uca değer veren dilimler gelir.'
+      - Epic'i bölmeden tek bir 40 puanlık hikâye olarak almak.
+      - Önce bütün testleri yazmak, sonra katmanları geliştirmek.
+    answer: 2
+    why: |
+      INVEST kriterlerindeki "değerli" ve "test edilebilir" maddeleri katman dilimlerinde sağlanmaz: veritabanı tablosu tek başına kimseye bir şey vermez ve sprint sonunda gösterilebilir bir artış oluşmaz. Dikey dilimleme, en riskli kısmı (ödeme sağlayıcı entegrasyonu) ilk dilimde uçtan uca çalıştırır ve geri bildirimi erkene çeker. Testler her dilimin içindedir; ayrı bir "test hikâyesi" işi bitmemiş saymanın başka bir adıdır.

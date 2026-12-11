@@ -1,0 +1,63 @@
+exercises:
+  - title: Measure time to first review in business hours
+    instructions: |
+      The team set a goal: "every PR gets its first review within one business day". A PR opened on Friday at 17:00 and reviewed on Monday at 10:00 hasn't waited 65 hours but **2 business hours**. Write the `ReviewSla(calendar)` class. Times are `DateTime`s in the team's local time.
+
+      - `BusinessTime(from, to)`: the part of `[from, to)` that falls into business hours. Business days are Monday–Friday, except the days in `calendar.Holidays`; on each business day the hours `[DayStart, DayEnd)` are counted. Zero if `from == to`, `ArgumentException` if `to < from`.
+      - `Waiting(pr, now)`: the business time from when the PR was opened until its first review. The first review is the earliest event by someone **other than the author** (usernames are compared case-insensitively; the author's own comment isn't a review). If there is no review yet, it is measured until `now`.
+      - `Breaches(prs, now, sla)`: the numbers of the PRs whose waiting time **exceeds** `sla`; sorted by waiting time descending, ties by number ascending.
+    checks:
+      - Same day, overnight and outside working hours
+      - Weekends aren't counted
+      - Holidays aren't counted; a reversed range is an error
+      - The first review is the earliest event by someone other than the author
+      - SLA breaches in order
+      - Output is 2
+    hints:
+      - 'Walk the days one by one from `from.Date` to `to.Date`. Skip weekends and holidays; otherwise add the intersection of that day''s `[day + DayStart, day + DayEnd)` with `[from, to)`: the later start, the earlier end.'
+      - 'For the first review filter out the author''s events with `string.Equals(..., StringComparison.OrdinalIgnoreCase)` and take the smallest of the rest: `Select(e => (DateTime?)e.At).Min()` returns `null` for an empty sequence.'
+
+  - title: Validate the ADR log, find the current decision
+    instructions: |
+      ADRs aren't changed: when a decision changes, a new ADR is written, and the old one is marked `Superseded` and points to the new one. Write a check that will run in CI: `AdrLog`.
+
+      **`Validate(adrs)`**: one `AdrIssue(Number, Kind)` per problem; sorted by number, then by `IssueKind` order.
+      - `DuplicateNumber`: the same number appears more than once (one issue per number).
+      - `MissingReplacement`: the status is `Superseded` but there is no `SupersededBy`.
+      - `UnexpectedReplacement`: the status isn't `Superseded` but `SupersededBy` is set.
+      - If a `Superseded` record points to a newer one, the first matching rule applies, in order: if there is no ADR with that number, `UnknownReplacement`; if the number isn't larger than its own, `ReplacementNotNewer` (this rule also prevents cycles); if the replacement is `Proposed` or `Deprecated`, `ReplacementNotAccepted`. The replacement may itself have been replaced later by another ADR (`Superseded`); that isn't a problem.
+
+      **`Current(adrs, number)`**: the ADR currently in effect for that decision. The `Superseded` chain is followed until a record that isn't `Superseded`. `null` if the number doesn't exist. `InvalidOperationException` if the chain leads to a record that doesn't exist or into a cycle. If the same number exists more than once, the first one is used.
+
+      The sample ADR titles are in Turkish.
+    checks:
+      - A valid log has no issues
+      - Every rule on the right record, in order
+      - The chain is followed to its end
+      - A cycle and a missing link throw
+      - Output is 31 0
+    hints:
+      - 'First find duplicates with `GroupBy(a => a.Number)` and build a dictionary of the first records. Then check each record by its status; for `Superseded` records apply the rules in order with an `else if` chain, so that only the first matching issue is added per record.'
+      - 'For `Current` keep the visited numbers in a `HashSet`: if `Add` returns false there is a cycle. Sort the issues with `OrderBy(Number).ThenBy(Kind)`; enum values compare in declaration order.'
+
+  - title: Same problem, four comments
+    question: |
+      In a PR, the order list endpoint fetches the lines of each order with a separate query. Which of the following review comments is the best?
+    options:
+      - '"This is wrong, fix it."'
+      - '"I would never write it like this, N+1 queries are a well-known mistake."'
+      - '"blocker: This loop runs a separate query for every order (N+1); for a customer with 500 orders that''s 500 queries, and this endpoint takes 3 s on staging. We can solve it with `Include(o => o.Lines)` or a single-query projection. If pagination is coming too, maybe the projection is better, what do you think?"'
+      - '"nit: There might be a performance problem here."'
+    why: |
+      A good comment talks about the code, not the person; it states the reason and the impact concretely, suggests a solution while leaving room for the author's context, and states its severity clearly. "This is wrong" has no rationale; the second comment targets the person. The fourth is vague, and by marking a real problem as `nit:` it can let a bug that must be fixed before merging slip through.
+
+  - title: A 2400-line PR
+    question: |
+      A developer opened a single 2400-line PR titled "restructure the invoice module and change the VAT calculation": file moves, renames, a new abstraction and a behaviour change in the VAT rule are all mixed together. Nobody has reviewed it for two days. What is the best approach?
+    options:
+      - A senior developer takes a quick look and approves it; if the tests pass that's enough.
+      - 'Split the PR into a sequence of small PRs: first the mechanical moves and renames that don''t change behaviour (approved quickly), then the new abstraction, and last the VAT behaviour change with its tests. If needed, the behaviour change is rolled out behind a feature flag. That way the reviewer knows what to look for in each PR, and the truly risky change doesn''t get lost.'
+      - Remove comment lines to reduce the line count.
+      - Skip the review and test directly on staging.
+    why: |
+      Review quality drops markedly on large PRs: a few lines of VAT change get lost among 2400 lines of mechanical changes and pass with "LGTM". Separating refactoring from behaviour changes makes both easier to review; if something goes wrong, the change to roll back is small and clear too. Passing tests don't catch a wrong business rule; testing on staging doesn't replace review.

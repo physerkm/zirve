@@ -1,0 +1,345 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Review'ı hızlı tutmak
+    title: İlk review süresini iş saatiyle ölç
+    language: csharp
+    instructions: |
+      Ekip "her PR bir iş günü içinde ilk review'ını alsın" hedefi koydu. Cuma 17:00'de açılıp pazartesi 10:00'da incelenen bir PR 65 saat değil, **2 iş saati** beklemiştir. `ReviewSla(calendar)` sınıfını yaz. Zamanlar ekibin yerel saatiyle `DateTime`'dır.
+
+      - `BusinessTime(from, to)`: `[from, to)` aralığının iş saatine düşen kısmı. İş günleri pazartesi–cuma, `calendar.Holidays`'teki günler hariç; her iş gününde `[DayStart, DayEnd)` saatleri sayılır. `from == to` ise sıfır, `to < from` ise `ArgumentException`.
+      - `Waiting(pr, now)`: PR açıldığından ilk review'a kadar geçen iş saati. İlk review, **yazar dışındaki** birinin en erken olayıdır (kullanıcı adları büyük/küçük harf duyarsız karşılaştırılır; yazarın kendi yorumu review değildir). Henüz review yoksa `now`'a kadar ölçülür.
+      - `Breaches(prs, now, sla)`: bekleme süresi `sla`'yı **aşan** PR'ların numaraları; beklemeye göre azalan, eşitlikte numaraya göre artan sırada.
+    starter: |
+      var sla = new ReviewSla(Cal.Office);
+      Console.WriteLine(sla.BusinessTime(Cal.At(11, 17), Cal.At(14, 10)).TotalHours);
+
+      public sealed class ReviewSla(WorkCalendar calendar)
+      {
+          // Duvar saatiyle ölçüyor: hafta sonu ve gece de "bekleme" sayılıyor; yazarın kendi yorumu review sayılıyor.
+          public TimeSpan BusinessTime(DateTime from, DateTime to) => to - from;
+
+          public TimeSpan Waiting(PullRequest pr, DateTime now) =>
+              BusinessTime(pr.Opened, pr.Events.Count > 0 ? pr.Events[0].At : now);
+
+          public IReadOnlyList<int> Breaches(IEnumerable<PullRequest> prs, DateTime now, TimeSpan sla) =>
+              prs.Where(pr => Waiting(pr, now) > sla).Select(pr => pr.Id).ToList();
+      }
+    solution: |
+      var sla = new ReviewSla(Cal.Office);
+      Console.WriteLine(sla.BusinessTime(Cal.At(11, 17), Cal.At(14, 10)).TotalHours);
+
+      public sealed class ReviewSla(WorkCalendar calendar)
+      {
+          public TimeSpan BusinessTime(DateTime from, DateTime to)
+          {
+              if (to < from) throw new ArgumentException("Bitiş başlangıçtan önce olamaz.", nameof(to));
+
+              var total = TimeSpan.Zero;
+              for (var day = from.Date; day <= to.Date; day = day.AddDays(1))
+              {
+                  if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+                  if (calendar.Holidays.Contains(DateOnly.FromDateTime(day))) continue;
+
+                  // O günün mesai aralığı ile [from, to) aralığının kesişimi.
+                  var start = day + calendar.DayStart > from ? day + calendar.DayStart : from;
+                  var end = day + calendar.DayEnd < to ? day + calendar.DayEnd : to;
+                  if (end > start) total += end - start;
+              }
+              return total;
+          }
+
+          public TimeSpan Waiting(PullRequest pr, DateTime now)
+          {
+              var firstReview = pr.Events
+                  .Where(e => !string.Equals(e.Reviewer, pr.Author, StringComparison.OrdinalIgnoreCase))
+                  .Select(e => (DateTime?)e.At)
+                  .Min();
+              return BusinessTime(pr.Opened, firstReview ?? now);
+          }
+
+          public IReadOnlyList<int> Breaches(IEnumerable<PullRequest> prs, DateTime now, TimeSpan sla) =>
+              prs.Select(pr => (pr.Id, Waiting: Waiting(pr, now)))
+                  .Where(x => x.Waiting > sla)
+                  .OrderByDescending(x => x.Waiting)
+                  .ThenBy(x => x.Id)
+                  .Select(x => x.Id)
+                  .ToList();
+      }
+    setup: |
+      public sealed record WorkCalendar(TimeSpan DayStart, TimeSpan DayEnd, IReadOnlySet<DateOnly> Holidays);
+      public sealed record ReviewEvent(string Reviewer, DateTime At);
+      public sealed record PullRequest(int Id, string Author, DateTime Opened, IReadOnlyList<ReviewEvent> Events);
+
+      public static class Cal
+      {
+          /// <summary>09:00–18:00, tatilsiz.</summary>
+          public static readonly WorkCalendar Office = new(TimeSpan.FromHours(9), TimeSpan.FromHours(18), new HashSet<DateOnly>());
+
+          public static WorkCalendar WithHolidays(params DateOnly[] days) => Office with { Holidays = days.ToHashSet() };
+
+          /// <summary>Aralık 2026: 11 cuma, 12–13 hafta sonu, 14 pazartesi, 15 salı, 16 çarşamba.</summary>
+          public static DateTime At(int day, int hour, int minute = 0) => new(2026, 12, day, hour, minute, 0);
+
+          public static bool Throws<T>(Action action) where T : Exception
+          {
+              try { action(); return false; }
+              catch (T) { return true; }
+          }
+      }
+    checks:
+      - name: Aynı gün, gece ve mesai dışı
+        test: |
+          new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 10), Cal.At(14, 11, 30)) == TimeSpan.FromMinutes(90)
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(15, 22), Cal.At(16, 9, 30)) == TimeSpan.FromMinutes(30)
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 7), Cal.At(14, 8)) == TimeSpan.Zero
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 17), Cal.At(14, 20)) == TimeSpan.FromHours(1)
+      - name: Hafta sonu sayılmıyor
+        test: |
+          new ReviewSla(Cal.Office).BusinessTime(Cal.At(11, 17), Cal.At(14, 10)) == TimeSpan.FromHours(2)
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(12, 10), Cal.At(13, 20)) == TimeSpan.Zero
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(11, 9), Cal.At(14, 18)) == TimeSpan.FromHours(18)
+      - name: Tatil günü sayılmıyor; ters aralık hata
+        test: |
+          new ReviewSla(Cal.WithHolidays(new DateOnly(2026, 12, 15))).BusinessTime(Cal.At(14, 17), Cal.At(16, 10)) == TimeSpan.FromHours(2)
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 17), Cal.At(16, 10)) == TimeSpan.FromHours(11)
+            && new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 12), Cal.At(14, 12)) == TimeSpan.Zero
+            && Cal.Throws<ArgumentException>(() => new ReviewSla(Cal.Office).BusinessTime(Cal.At(14, 12), Cal.At(14, 11)))
+      - name: İlk review yazar dışındaki en erken olay
+        test: |
+          new Func<bool>(() =>
+          {
+              var sla = new ReviewSla(Cal.Office);
+              var pr = new PullRequest(7, "ayse", Cal.At(14, 10),
+                  [new("Ayse", Cal.At(14, 10, 30)), new("mehmet", Cal.At(14, 15)), new("can", Cal.At(14, 12))]);
+              var waiting = new PullRequest(8, "ayse", Cal.At(14, 16), [new("ayse", Cal.At(14, 16, 5))]);
+              return sla.Waiting(pr, Cal.At(16, 9)) == TimeSpan.FromHours(2)
+                  && sla.Waiting(waiting, Cal.At(15, 11)) == TimeSpan.FromHours(4);
+          })()
+      - name: SLA aşımları sıralı
+        test: |
+          new Func<bool>(() =>
+          {
+              var prs = new List<PullRequest>
+              {
+                  new(1, "a", Cal.At(14, 9), [new("b", Cal.At(14, 10))]),        // 1 saat
+                  new(2, "a", Cal.At(11, 9), []),                                 // 9 + 9 + 9 + 2 = 29 saat
+                  new(3, "a", Cal.At(14, 9), [new("b", Cal.At(15, 9))]),          // 9 saat
+                  new(4, "a", Cal.At(15, 9), [new("A", Cal.At(15, 9, 5))]),       // yalnızca yazarın kendisi: 9 + 2 = 11 saat
+                  new(5, "a", Cal.At(15, 2), []),                                 // gece açıldı: 9 + 2 = 11 saat
+                  new(6, "a", Cal.At(14, 9), [new("c", Cal.At(15, 9))]),          // 9 saat
+              };
+              var sla = new ReviewSla(Cal.Office);
+              return sla.Breaches(prs, Cal.At(16, 11), TimeSpan.FromHours(2)).SequenceEqual([2, 4, 5, 3, 6])
+                  && sla.Breaches(prs, Cal.At(16, 11), TimeSpan.FromHours(10)).SequenceEqual([2, 4, 5])
+                  && sla.Breaches(prs, Cal.At(16, 11), TimeSpan.FromHours(29)).Count == 0;
+          })()
+      - name: Çıktı 2
+        output: '2'
+    hints:
+      - 'Günleri `from.Date`''ten `to.Date`''e kadar tek tek gez. Hafta sonu ve tatilse atla; değilse o günün `[gün + DayStart, gün + DayEnd)` aralığı ile `[from, to)` aralığının kesişimini topla: büyük başlangıç, küçük bitiş.'
+      - 'İlk review için yazarın olaylarını `string.Equals(..., StringComparison.OrdinalIgnoreCase)` ile ayıkla ve kalanların en küçüğünü al: `Select(e => (DateTime?)e.At).Min()` boş dizide `null` döndürür.'
+
+  - section: Mimari karar kayıtları (ADR)
+    title: ADR kaydını doğrula, geçerli kararı bul
+    language: csharp
+    instructions: |
+      ADR'ler değiştirilmez: karar değişince yeni bir ADR yazılır, eskisi `Superseded` olarak işaretlenip yenisini gösterir. CI'da çalışacak bir denetim yaz: `AdrLog`.
+
+      **`Validate(adrs)`**: her sorun için bir `AdrIssue(Number, Kind)`; numaraya, sonra `IssueKind` sırasına göre sıralı.
+      - `DuplicateNumber`: aynı numara birden fazla kez geçiyor (numara başına bir sorun).
+      - `MissingReplacement`: durum `Superseded` ama `SupersededBy` yok.
+      - `UnexpectedReplacement`: durum `Superseded` değil ama `SupersededBy` dolu.
+      - `Superseded` bir kayıt bir yenisini gösteriyorsa, sırayla ilk uyan kural uygulanır: o numarada bir ADR yoksa `UnknownReplacement`; numarası kendisinden büyük değilse `ReplacementNotNewer` (bu kural döngüleri de engeller); yerine geçen `Proposed` ya da `Deprecated` ise `ReplacementNotAccepted`. Yerine geçen de daha sonra başka bir ADR ile değiştirilmiş (`Superseded`) olabilir; bu sorun değildir.
+
+      **`Current(adrs, number)`**: o karar için şu an geçerli olan ADR. `Superseded` zinciri, `Superseded` olmayan bir kayda varana kadar izlenir. Numara yoksa `null`. Zincir var olmayan bir kayda ya da döngüye çıkarsa `InvalidOperationException`. Aynı numara birden fazla kez varsa ilki kullanılır.
+    starter: |
+      Console.WriteLine($"{AdrLog.Current(Adrs.Sample(), 3)?.Number} {AdrLog.Validate(Adrs.Sample()).Count}");
+
+      public static class AdrLog
+      {
+          // Hiçbir şeyi denetlemiyor; zincirin yalnızca ilk adımını izliyor.
+          public static IReadOnlyList<AdrIssue> Validate(IEnumerable<Adr> adrs) => new List<AdrIssue>();
+
+          public static Adr? Current(IEnumerable<Adr> adrs, int number)
+          {
+              var adr = adrs.FirstOrDefault(a => a.Number == number);
+              if (adr?.SupersededBy is int next) return adrs.FirstOrDefault(a => a.Number == next);
+              return adr;
+          }
+      }
+    solution: |
+      Console.WriteLine($"{AdrLog.Current(Adrs.Sample(), 3)?.Number} {AdrLog.Validate(Adrs.Sample()).Count}");
+
+      public static class AdrLog
+      {
+          public static IReadOnlyList<AdrIssue> Validate(IEnumerable<Adr> adrs)
+          {
+              var list = adrs.ToList();
+              var byNumber = ByNumber(list);
+              var issues = new HashSet<AdrIssue>();
+
+              foreach (var group in list.GroupBy(a => a.Number).Where(g => g.Count() > 1))
+              {
+                  issues.Add(new AdrIssue(group.Key, IssueKind.DuplicateNumber));
+              }
+
+              foreach (var adr in list)
+              {
+                  if (adr.Status != AdrStatus.Superseded)
+                  {
+                      if (adr.SupersededBy is not null) issues.Add(new AdrIssue(adr.Number, IssueKind.UnexpectedReplacement));
+                      continue;
+                  }
+
+                  if (adr.SupersededBy is not int next)
+                  {
+                      issues.Add(new AdrIssue(adr.Number, IssueKind.MissingReplacement));
+                  }
+                  else if (!byNumber.TryGetValue(next, out var replacement))
+                  {
+                      issues.Add(new AdrIssue(adr.Number, IssueKind.UnknownReplacement));
+                  }
+                  else if (next <= adr.Number)
+                  {
+                      issues.Add(new AdrIssue(adr.Number, IssueKind.ReplacementNotNewer));
+                  }
+                  else if (replacement.Status is AdrStatus.Proposed or AdrStatus.Deprecated)
+                  {
+                      issues.Add(new AdrIssue(adr.Number, IssueKind.ReplacementNotAccepted));
+                  }
+              }
+
+              return issues.OrderBy(i => i.Number).ThenBy(i => i.Kind).ToList();
+          }
+
+          public static Adr? Current(IEnumerable<Adr> adrs, int number)
+          {
+              var byNumber = ByNumber(adrs);
+              if (!byNumber.TryGetValue(number, out var current)) return null;
+
+              var visited = new HashSet<int> { current.Number };
+              while (current.Status == AdrStatus.Superseded && current.SupersededBy is int next)
+              {
+                  if (!byNumber.TryGetValue(next, out var replacement))
+                      throw new InvalidOperationException($"ADR-{current.Number} var olmayan ADR-{next} kaydını gösteriyor.");
+                  if (!visited.Add(next))
+                      throw new InvalidOperationException($"ADR-{next} bir döngünün içinde.");
+                  current = replacement;
+              }
+              return current;
+          }
+
+          private static Dictionary<int, Adr> ByNumber(IEnumerable<Adr> adrs) =>
+              adrs.GroupBy(a => a.Number).ToDictionary(g => g.Key, g => g.First());
+      }
+    setup: |
+      public enum AdrStatus { Proposed, Accepted, Deprecated, Superseded }
+
+      public enum IssueKind
+      {
+          DuplicateNumber,
+          MissingReplacement,
+          UnexpectedReplacement,
+          UnknownReplacement,
+          ReplacementNotNewer,
+          ReplacementNotAccepted,
+      }
+
+      public sealed record Adr(int Number, string Title, AdrStatus Status, int? SupersededBy = null);
+      public sealed record AdrIssue(int Number, IssueKind Kind);
+
+      public static class Adrs
+      {
+          public static List<Adr> Sample() =>
+          [
+              new(1, "Mimari karar kayıtları tutmak", AdrStatus.Accepted),
+              new(3, "Sipariş olayları için RabbitMQ", AdrStatus.Superseded, 14),
+              new(7, "Oturumlar için Redis", AdrStatus.Deprecated),
+              new(14, "Sipariş olayları için Azure Service Bus", AdrStatus.Superseded, 31),
+              new(22, "Okuma modeli için Elasticsearch", AdrStatus.Proposed),
+              new(31, "Sipariş olayları için Kafka", AdrStatus.Accepted),
+          ];
+
+          public static List<Adr> Broken() =>
+          [
+              new(2, "Eksik", AdrStatus.Superseded),
+              new(4, "Kabul edilmiş ama yerine geçen var", AdrStatus.Accepted, 9),
+              new(5, "Var olmayanı gösteriyor", AdrStatus.Superseded, 40),
+              new(6, "Kabul edildi", AdrStatus.Accepted),
+              new(9, "Eskisini gösteriyor", AdrStatus.Superseded, 6),
+              new(10, "Öneriyi gösteriyor", AdrStatus.Superseded, 12),
+              new(11, "Tekrar 1", AdrStatus.Accepted),
+              new(11, "Tekrar 2", AdrStatus.Accepted),
+              new(12, "Öneri", AdrStatus.Proposed),
+              new(13, "Zincirin başı", AdrStatus.Superseded, 15),
+              new(15, "Zincirin ortası", AdrStatus.Superseded, 16),
+              new(16, "Zincirin sonu", AdrStatus.Accepted),
+              new(17, "Kaldırılanı gösteriyor", AdrStatus.Superseded, 18),
+              new(18, "Kaldırıldı", AdrStatus.Deprecated),
+          ];
+
+          public static bool Throws<T>(Action action) where T : Exception
+          {
+              try { action(); return false; }
+              catch (T) { return true; }
+          }
+      }
+    checks:
+      - name: Geçerli kayıtta sorun yok
+        test: AdrLog.Validate(Adrs.Sample()).Count == 0
+      - name: Her kural doğru kayıtta, sıralı
+        test: |
+          AdrLog.Validate(Adrs.Broken()).SequenceEqual(new AdrIssue[]
+          {
+              new(2, IssueKind.MissingReplacement),
+              new(4, IssueKind.UnexpectedReplacement),
+              new(5, IssueKind.UnknownReplacement),
+              new(9, IssueKind.ReplacementNotNewer),
+              new(10, IssueKind.ReplacementNotAccepted),
+              new(11, IssueKind.DuplicateNumber),
+              new(17, IssueKind.ReplacementNotAccepted),
+          })
+      - name: Zincir sonuna kadar izleniyor
+        test: |
+          AdrLog.Current(Adrs.Sample(), 3)?.Number == 31 && AdrLog.Current(Adrs.Sample(), 31)?.Number == 31
+            && AdrLog.Current(Adrs.Sample(), 7)?.Status == AdrStatus.Deprecated && AdrLog.Current(Adrs.Sample(), 99) is null
+            && AdrLog.Current(Adrs.Broken(), 13)?.Number == 16 && AdrLog.Current(Adrs.Broken(), 11)?.Title == "Tekrar 1"
+      - name: Döngü ve kayıp halka hata veriyor
+        test: |
+          Adrs.Throws<InvalidOperationException>(() => AdrLog.Current([new Adr(1, "a", AdrStatus.Superseded, 2), new Adr(2, "b", AdrStatus.Superseded, 1)], 1))
+            && Adrs.Throws<InvalidOperationException>(() => AdrLog.Current(Adrs.Broken(), 5))
+            && AdrLog.Validate([new Adr(1, "a", AdrStatus.Superseded, 2), new Adr(2, "b", AdrStatus.Superseded, 1)])
+                .SequenceEqual([new AdrIssue(2, IssueKind.ReplacementNotNewer)])
+      - name: Çıktı 31 0
+        output: '31 0'
+    hints:
+      - 'Önce `GroupBy(a => a.Number)` ile tekrarları bul ve ilk kayıtlarla bir sözlük kur. Sonra her kaydı durumuna göre denetle; `Superseded` kayıtlar için kuralları `else if` zinciriyle sırayla uygula ki kayıt başına yalnızca ilk uyan sorun eklensin.'
+      - '`Current` için ziyaret edilen numaraları bir `HashSet`''te tut: `Add` false dönerse döngü vardır. Sorunları `OrderBy(Number).ThenBy(Kind)` ile sırala; enum değerleri tanım sırasıyla karşılaştırılır.'
+
+  - section: Yorum yazmak
+    type: choice
+    title: Aynı sorun, dört yorum
+    question: |
+      Bir PR'da sipariş listesi uç noktası her sipariş için satırları ayrı bir sorguyla çekiyor. Aşağıdaki review yorumlarından hangisi en iyisidir?
+    options:
+      - '"Bu yanlış, düzelt."'
+      - '"Bunu hiç böyle yazmazdım, N+1 sorgu bilinen bir hata."'
+      - '"blocker: Bu döngü her sipariş için ayrı bir sorgu atıyor (N+1); 500 siparişli bir müşteride 500 sorgu, staging''de bu uç nokta 3 sn sürüyor. `Include(o => o.Lines)` ya da tek sorguluk bir projeksiyonla çözebiliriz. Sayfalama da eklenecekse belki projeksiyon daha iyi olur, ne dersin?"'
+      - '"nit: Burada performans sorunu olabilir."'
+    answer: 3
+    why: |
+      İyi yorum kodu anlatır, kişiyi değil; nedenini ve etkisini somut olarak söyler, bir çözüm önerir ama yazarın bağlamına yer bırakır ve önem derecesini açıkça belirtir. "Bu yanlış" gerekçesizdir; ikinci yorum kişiyi hedef alır. Dördüncüsü belirsizdir ve gerçek bir sorunu `nit:` olarak işaretleyerek birleştirmeden önce çözülmesi gereken bir hatanın atlanmasına yol açabilir.
+
+  - section: Review'ı hızlı tutmak
+    type: choice
+    title: 2400 satırlık PR
+    question: |
+      Bir geliştirici "fatura modülünü yeniden düzenle ve KDV hesaplamasını değiştir" başlıklı, 2400 satırlık tek bir PR açtı: dosya taşımaları, yeniden adlandırmalar, yeni bir soyutlama ve KDV kuralındaki davranış değişikliği iç içe. İki gündür kimse incelemedi. En iyi yaklaşım hangisi?
+    options:
+      - Kıdemli bir geliştirici hızlıca bakıp onaylasın; testler geçiyorsa yeterli.
+      - 'PR''ı sıralı küçük PR''lara bölmek: önce davranışı değiştirmeyen mekanik taşıma ve yeniden adlandırmalar (hızlıca onaylanır), sonra yeni soyutlama, en son da KDV davranış değişikliği ve onun testleri. Davranış değişikliği gerekirse feature flag arkasında yayılır. Böylece her PR''da review eden ne arayacağını bilir ve asıl riskli değişiklik gözden kaçmaz.'
+      - Yorum satırlarını kaldırıp satır sayısını azaltmak.
+      - Review'ı atlayıp doğrudan staging'de test etmek.
+    answer: 2
+    why: |
+      Büyük PR'larda review kalitesi belirgin biçimde düşer: 2400 satırın içinde birkaç satırlık KDV değişikliği mekanik değişikliklerin arasında kaybolur ve "LGTM" ile geçer. Refactor ile davranış değişikliğini ayırmak her ikisini de daha kolay incelenir yapar; sorun çıkarsa geri alınacak değişiklik de küçük ve nettir. Testlerin geçmesi yanlış iş kuralını yakalamaz; staging testi review'ın yerini tutmaz.
