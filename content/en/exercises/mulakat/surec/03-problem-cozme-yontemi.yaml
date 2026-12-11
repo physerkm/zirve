@@ -1,0 +1,71 @@
+exercises:
+  - title: The input size gives away the expected complexity
+    instructions: |
+      If the constraints say "`n` ≤ 100,000", an O(n²) solution won't be accepted. Turn this inference into a function: `maxComplexity(n, budget = 1e8)`. Assume roughly `budget` simple operations can be done per second and return the **most expensive** complexity class whose operation count **doesn't exceed** `budget`. Classes from expensive to cheap:
+
+      | Class | Operation count |
+      | --- | --- |
+      | `O(n!)` | `n!` |
+      | `O(2^n)` | `2ⁿ` |
+      | `O(n^3)` | `n³` |
+      | `O(n^2)` | `n²` |
+      | `O(n log n)` | `n × log₂ n` |
+      | `O(n)` | `n` |
+      | `O(log n)` | `log₂ n` |
+
+      - Throw a `RangeError` if `n` isn't an integer of 1 or more. Also a `RangeError` if `budget` isn't positive.
+      - `n` can be a billion: don't try to compute `n!` all the way; stop as soon as the product exceeds `budget`.
+    checks:
+      - The right class at the boundaries
+      - Linear and logarithmic for large inputs
+      - The budget parameter is used
+      - An input of a billion is answered without waiting
+      - Invalid input throws RangeError
+    hints:
+      - 'Keep the classes from expensive to cheap in an array, each with a function that computes its operation count; return the first one that is `<= budget`. Keeping the operations as functions also avoids needless computation.'
+      - 'For `n!` accumulate the product in a loop and stop as soon as it exceeds `budget`: the budget is already exceeded at the thirteenth step. `Number.isInteger(n) && n >= 1` rules out `NaN`, `Infinity` and fractional numbers alike.'
+
+  - title: Common free slots
+    instructions: |
+      "Find the slots of at least `minMinutes` minutes when all of these people are free." Clarifying questions were asked and these answers came back; apply them and test the code yourself with edge cases:
+
+      - `calendars` is each person's list of meetings; each meeting is `['HH:MM', 'HH:MM']` (start inclusive, end exclusive). The lists are **not sorted**; meetings may **overlap** within a person and across people, may be nested and may extend beyond working hours.
+      - `workday` is the working-hours range: `['09:00', '18:00']`. The result stays inside this range.
+      - Back-to-back meetings (`10:00–11:00` and `11:00–12:00`) leave no gap. A slot exactly `minMinutes` long qualifies.
+      - Times are `00:00`–`23:59`, and `24:00` is also allowed as an end. A malformed time, a meeting or working-hours range with `end <= start`, or `minMinutes < 1` throws a `RangeError`.
+      - The result is the list of `['HH:MM', 'HH:MM']` pairs sorted by start.
+
+      Brute force (try every minute) is an acceptable start; but converting meetings to minutes, sorting and merging them is O(m log m).
+    checks:
+      - Unordered meetings that overlap across people
+      - Nested and back-to-back meetings leave no gap
+      - Meetings beyond working hours are clipped
+      - The duration filter includes the exact boundary
+      - Empty calendars, a full day and midnight
+      - Invalid inputs throw RangeError
+      - The input isn't modified
+    hints:
+      - 'Convert times to minutes (`09:30` → 570) and validate all meetings first. Then clip each meeting to working hours, drop the empty ones and sort by start.'
+      - 'Merge with a cursor: the gap is `start − cursor`, then `cursor = max(cursor, end)`. The `max` stops nested meetings from moving the cursor back. Check the end of the day separately after the loop.'
+
+  - title: When do you start coding?
+    question: |
+      As soon as the interviewer reads the question, the candidate says "I know this one" and starts coding with a hash table. At minute 12 the interviewer says the input actually comes sorted and no extra memory should be used; the candidate has to start over. What would have prevented this?
+    options:
+      - Typing faster, so there would be time to start over.
+      - 'Clarifying the input and constraints before writing code (is it sorted, is there a memory limit, can the input be modified), stating the brute force and the bottleneck, explaining the chosen approach with its complexity and asking "shall I go ahead with this?" for agreement.'
+      - Objecting to the interviewer for not stating the constraints up front.
+      - Skipping clarification for known questions; it saves time.
+    why: |
+      Questions are deliberately left incomplete; clarification is one of the skills the interviewer measures. Coding the wrong approach for 20 minutes and starting over can make the interview unrecoverable; a few minutes of explanation and agreement remove that risk. A question skipped with "I know this" is often a variation of the known one.
+
+  - title: Minute 15 and still no optimal solution
+    question: |
+      You are at minute 15 of a 45-minute interview. You explained the O(n²) brute-force solution but haven't found an O(n log n) or O(n) one; the interviewer hasn't given a hint yet. What is the best move?
+    options:
+      - Keep thinking until you find the optimal solution; brute force earns no points.
+      - 'Say so openly and propose coding the brute-force solution cleanly: "Let me first write the working O(n²) solution and test it; then let''s improve the bottleneck together." Note the bottleneck while coding and stay open to the interviewer''s hints.'
+      - Ask the interviewer for the solution directly.
+      - Keep searching silently for the optimal approach and write it quickly in the last 10 minutes.
+    why: |
+      A working, slow solution scores more than an unfinished optimal one: it leaves evidence on the coding and verification axes and lays the groundwork for the improvement discussion. Staying silent loses points on communication. Taking a hint isn't failure, but asking for the solution hands the problem-solving evidence to the interviewer.

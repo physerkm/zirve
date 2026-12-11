@@ -1,0 +1,242 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 1. Soruyu netleştirin (2–3 dk)
+    title: Girdi boyutu beklenen karmaşıklığı ele verir
+    language: typescript
+    instructions: |
+      Kısıtlarda "`n` ≤ 100 000" yazıyorsa O(n²) çözüm kabul edilmeyecektir. Bu çıkarımı bir fonksiyona dök: `maxComplexity(n, budget = 1e8)`. Saniyede kabaca `budget` basit işlem yapılabildiğini varsay ve işlem sayısı `budget`'ı **aşmayan en pahalı** karmaşıklık sınıfını döndür. Sınıflar pahalıdan ucuza:
+
+      | Sınıf | İşlem sayısı |
+      | --- | --- |
+      | `O(n!)` | `n!` |
+      | `O(2^n)` | `2ⁿ` |
+      | `O(n^3)` | `n³` |
+      | `O(n^2)` | `n²` |
+      | `O(n log n)` | `n × log₂ n` |
+      | `O(n)` | `n` |
+      | `O(log n)` | `log₂ n` |
+
+      - `n` 1 ya da daha büyük bir tam sayı değilse `RangeError` fırlat. `budget` pozitif değilse de `RangeError`.
+      - `n` bir milyar olabilir: `n!`'i sonuna kadar hesaplamaya çalışma; çarpım `budget`'ı geçtiği anda dur.
+    starter: |
+      // Ezberlenmiş eşikler: bütçeyi yok sayıyor, sınırlarda yanılıyor ve geçersiz girdiyi kabul ediyor.
+      function maxComplexity(n: number, budget = 1e8): string {
+        if (n <= 10) return 'O(n!)';
+        if (n <= 20) return 'O(2^n)';
+        if (n <= 500) return 'O(n^3)';
+        if (n <= 10_000) return 'O(n^2)';
+        if (n <= 1_000_000) return 'O(n log n)';
+        return 'O(n)';
+      }
+
+      console.log(maxComplexity(500), maxComplexity(100_000));   // O(n^2) O(n log n)
+    solution: |
+      /** n! değerini, bütçeyi geçtiği anda Infinity döndürerek hesaplar. */
+      function boundedFactorial(n: number, budget: number): number {
+        let product = 1;
+        for (let i = 2; i <= n; i++) {
+          product *= i;
+          if (product > budget) return Infinity;
+        }
+        return product;
+      }
+
+      function maxComplexity(n: number, budget = 1e8): string {
+        if (!Number.isInteger(n) || n < 1) throw new RangeError('n 1 ya da daha büyük bir tam sayı olmalı.');
+        if (!(budget > 0)) throw new RangeError('budget pozitif olmalı.');
+
+        const classes: [string, () => number][] = [
+          ['O(n!)', () => boundedFactorial(n, budget)],
+          ['O(2^n)', () => 2 ** n],
+          ['O(n^3)', () => n ** 3],
+          ['O(n^2)', () => n * n],
+          ['O(n log n)', () => n * Math.log2(n)],
+          ['O(n)', () => n],
+          ['O(log n)', () => Math.log2(n)],
+        ];
+
+        for (const [name, operations] of classes) {
+          if (operations() <= budget) return name;
+        }
+        return 'O(1)';
+      }
+
+      console.log(maxComplexity(500), maxComplexity(100_000));   // O(n^2) O(n log n)
+    checks:
+      - name: Sınırlarda doğru sınıf
+        test: |
+          maxComplexity(11) === 'O(n!)' && maxComplexity(12) === 'O(2^n)'
+            && maxComplexity(26) === 'O(2^n)' && maxComplexity(27) === 'O(n^3)'
+            && maxComplexity(464) === 'O(n^3)' && maxComplexity(465) === 'O(n^2)'
+            && maxComplexity(10_000) === 'O(n^2)' && maxComplexity(10_001) === 'O(n log n)'
+      - name: Büyük girdilerde doğrusal ve logaritmik
+        test: |
+          maxComplexity(4_000_000) === 'O(n log n)' && maxComplexity(5_000_000) === 'O(n)'
+            && maxComplexity(100_000_000) === 'O(n)' && maxComplexity(100_000_001) === 'O(log n)'
+      - name: Bütçe parametresi kullanılıyor
+        test: |
+          maxComplexity(1000, 1e9) === 'O(n^3)' && maxComplexity(1000, 1e6) === 'O(n^2)'
+            && maxComplexity(1000, 1e4) === 'O(n log n)' && maxComplexity(5, 100) === 'O(2^n)' && maxComplexity(5, 10) === 'O(n)' && maxComplexity(1) === 'O(n!)'
+      - name: Bir milyarlık girdi beklemeden cevaplanıyor
+        test: |
+          (() => {
+            const start = Date.now();
+            const result = maxComplexity(1_000_000_000);
+            return result === 'O(log n)' && Date.now() - start < 200;
+          })()
+      - name: Geçersiz girdi RangeError
+        test: |
+          [0, -5, 2.5, NaN, Infinity].every((n) => { try { maxComplexity(n); return false; } catch (e) { return e instanceof RangeError; } })
+            && (() => { try { maxComplexity(10, 0); return false; } catch (e) { return e instanceof RangeError; } })()
+    hints:
+      - 'Sınıfları pahalıdan ucuza bir dizide tut ve her biri için işlem sayısını hesaplayan bir fonksiyon ver; ilk `<= budget` olanı döndür. İşlemleri fonksiyon olarak tutmak, gereksiz hesaplamayı da önler.'
+      - '`n!` için döngüde çarpımı biriktir ve `budget`''ı geçtiği anda dur: on üçüncü adımda bütçe zaten aşılır. `Number.isInteger(n) && n >= 1` hem `NaN`''ı hem `Infinity`''yi hem de kesirli sayıları eler.'
+
+  - section: 5. Test edin (5 dk)
+    title: Ortak boş aralıklar
+    language: typescript
+    instructions: |
+      "Bu kişilerin hepsinin uygun olduğu, en az `minMinutes` dakikalık aralıkları bul." Görüşmeciye netleştirme soruları soruldu ve şu cevaplar alındı; bunları uygula ve kodu uç durumlarla kendin sına:
+
+      - `calendars` her kişinin toplantı listesidir; her toplantı `['HH:MM', 'HH:MM']` (başlangıç dahil, bitiş hariç). Listeler **sıralı değildir**, toplantılar kişi içinde ve kişiler arasında **çakışabilir**, iç içe olabilir ve mesai saatlerinin dışına taşabilir.
+      - `workday` mesai aralığıdır: `['09:00', '18:00']`. Sonuç bu aralığın içinde kalır.
+      - Uç uca toplantılar (`10:00–11:00` ve `11:00–12:00`) arasında boşluk yoktur. Tam `minMinutes` uzunluğundaki aralık uygundur.
+      - Saatler `00:00`–`23:59`, ayrıca bitiş olarak `24:00` olabilir. Biçimi bozuk bir saat, `bitiş <= başlangıç` olan bir toplantı ya da mesai aralığı, `minMinutes < 1` için `RangeError`.
+      - Sonuç `['HH:MM', 'HH:MM']` çiftlerinin başlangıca göre sıralı listesidir.
+
+      Kaba kuvvet (her dakikayı dene) kabul edilebilir bir başlangıçtır; ama toplantıları dakikaya çevirip sıralamak ve birleştirmek O(m log m)'dir.
+    starter: |
+      type Slot = [string, string];
+
+      // Toplantıları sıralı ve çakışmasız varsayıyor; iç içe toplantı, mesai dışı ve süre filtresi yok.
+      function freeSlots(calendars: Slot[][], workday: Slot, minMinutes: number): Slot[] {
+        const meetings = calendars.flat();
+        const result: Slot[] = [];
+        let cursor = workday[0];
+        for (const [start, end] of meetings) {
+          if (start > cursor) result.push([cursor, start]);
+          cursor = end;
+        }
+        if (cursor < workday[1]) result.push([cursor, workday[1]]);
+        return result;
+      }
+
+      console.log(freeSlots([[['10:00', '11:00']], [['10:30', '12:00'], ['15:00', '16:00']]], ['09:00', '18:00'], 30));
+      // [ [ '09:00', '10:00' ], [ '12:00', '15:00' ], [ '16:00', '18:00' ] ]
+    solution: |
+      type Slot = [string, string];
+
+      const TIME = /^(?:([01]\d|2[0-3]):([0-5]\d)|24:00)$/;
+
+      function toMinutes(time: string): number {
+        const m = TIME.exec(time);
+        if (!m) throw new RangeError(`Geçersiz saat: ${time}`);
+        return m[1] === undefined ? 24 * 60 : Number(m[1]) * 60 + Number(m[2]);
+      }
+
+      function toTime(minutes: number): string {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      function range([start, end]: Slot): [number, number] {
+        const s = toMinutes(start);
+        const e = toMinutes(end);
+        if (e <= s) throw new RangeError(`Bitiş başlangıçtan sonra olmalı: ${start}–${end}`);
+        return [s, e];
+      }
+
+      function freeSlots(calendars: Slot[][], workday: Slot, minMinutes: number): Slot[] {
+        if (!(minMinutes >= 1)) throw new RangeError('minMinutes en az 1 olmalı.');
+        const [dayStart, dayEnd] = range(workday);
+
+        // Önce bütün girdiyi doğrula, sonra mesai içine kırp, sırala ve birleştir.
+        const busy = calendars
+          .flat()
+          .map(range)
+          .map(([s, e]): [number, number] => [Math.max(s, dayStart), Math.min(e, dayEnd)])
+          .filter(([s, e]) => s < e)
+          .sort((a, b) => a[0] - b[0]);
+
+        const result: Slot[] = [];
+        let cursor = dayStart;
+        for (const [s, e] of busy) {
+          if (s - cursor >= minMinutes) result.push([toTime(cursor), toTime(s)]);
+          cursor = Math.max(cursor, e);
+        }
+        if (dayEnd - cursor >= minMinutes) result.push([toTime(cursor), toTime(dayEnd)]);
+        return result;
+      }
+
+      console.log(freeSlots([[['10:00', '11:00']], [['10:30', '12:00'], ['15:00', '16:00']]], ['09:00', '18:00'], 30));
+      // [ [ '09:00', '10:00' ], [ '12:00', '15:00' ], [ '16:00', '18:00' ] ]
+    setup: |
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const day = ['09:00', '18:00'];
+      const throwsRange = (fn) => { try { fn(); return false; } catch (e) { return e instanceof RangeError; } };
+    checks:
+      - name: Sırasız ve kişiler arası çakışan toplantılar
+        test: |
+          same(freeSlots([[['15:00', '16:00'], ['10:00', '11:00']], [['10:30', '12:00']]], day, 30),
+            [['09:00', '10:00'], ['12:00', '15:00'], ['16:00', '18:00']])
+      - name: İç içe ve uç uca toplantılar boşluk bırakmıyor
+        test: |
+          same(freeSlots([[['09:30', '13:00'], ['10:00', '11:00'], ['13:00', '14:00']]], day, 15), [['09:00', '09:30'], ['14:00', '18:00']])
+      - name: Mesai dışına taşan toplantılar kırpılıyor
+        test: |
+          same(freeSlots([[['07:00', '09:45'], ['17:30', '20:00'], ['19:00', '21:00']]], day, 15), [['09:45', '17:30']])
+            && same(freeSlots([[['06:00', '08:00']]], day, 15), [['09:00', '18:00']])
+      - name: Süre filtresi tam sınırda dahil
+        test: |
+          same(freeSlots([[['09:00', '10:00'], ['10:29', '11:00'], ['11:30', '18:00']]], day, 30), [['11:00', '11:30']])
+            && same(freeSlots([[['09:00', '10:00'], ['10:29', '11:00'], ['11:30', '18:00']]], day, 29), [['10:00', '10:29'], ['11:00', '11:30']])
+      - name: Boş takvim, dolu gün ve gece yarısı
+        test: |
+          same(freeSlots([], day, 60), [['09:00', '18:00']]) && same(freeSlots([[], []], day, 60), [['09:00', '18:00']])
+            && same(freeSlots([[['08:00', '19:00']]], day, 1), [])
+            && same(freeSlots([[['00:00', '23:00']]], ['00:00', '24:00'], 30), [['23:00', '24:00']])
+      - name: Geçersiz girdiler RangeError
+        test: |
+          throwsRange(() => freeSlots([[['10:00', '10:00']]], day, 30)) && throwsRange(() => freeSlots([[['11:00', '10:00']]], day, 30))
+            && throwsRange(() => freeSlots([[['9:00', '10:00']]], day, 30)) && throwsRange(() => freeSlots([[['10:00', '24:30']]], day, 30))
+            && throwsRange(() => freeSlots([], ['18:00', '09:00'], 30)) && throwsRange(() => freeSlots([], day, 0))
+      - name: Girdi değiştirilmiyor
+        test: |
+          (() => {
+            const calendars = [[['15:00', '16:00'], ['10:00', '11:00']]];
+            const copy = JSON.stringify(calendars);
+            freeSlots(calendars, day, 30);
+            return JSON.stringify(calendars) === copy;
+          })()
+    hints:
+      - 'Saatleri dakikaya çevir (`09:30` → 570) ve önce bütün toplantıları doğrula. Sonra her toplantıyı mesai aralığına kırp, boş kalanları at ve başlangıca göre sırala.'
+      - 'Birleştirmeyi bir imleçle yap: boşluk `başlangıç − imleç` kadardır, sonra `imleç = max(imleç, bitiş)`. `max` iç içe toplantıların imleci geri çekmesini engeller. Gün sonunu döngüden sonra ayrıca kontrol et.'
+
+  - section: 3. Yaklaşımı anlatın ve onay alın (5–8 dk)
+    type: choice
+    title: Kodlamaya ne zaman başlanır?
+    question: |
+      Görüşmeci soruyu okur okumaz aday "Bunu biliyorum" deyip hash tablosuyla kodlamaya başlıyor. 12. dakikada görüşmeci, girdinin aslında sıralı geldiğini ve ek bellek kullanılmaması gerektiğini söylüyor; aday baştan başlamak zorunda kalıyor. Bu durumu ne önlerdi?
+    options:
+      - Daha hızlı yazmak; böylece baştan başlamaya zaman kalırdı.
+      - 'Kod yazmadan önce girdiyi ve kısıtları netleştirmek (sıralı mı, bellek sınırı var mı, girdi değiştirilebilir mi), kaba kuvvet ve darboğazı söyleyip seçilen yaklaşımı karmaşıklığıyla birlikte anlatmak ve "bununla ilerleyeyim mi?" diye onay almak.'
+      - Görüşmeciye kısıtları baştan söylemediği için itiraz etmek.
+      - Bildiği sorularda netleştirme adımını atlamak; zaman kazandırır.
+    answer: 2
+    why: |
+      Sorular kasıtlı olarak eksik bırakılır; netleştirme adımı görüşmecinin ölçtüğü becerilerden biridir. Yanlış yaklaşımı 20 dakika kodlayıp baştan başlamak görüşmeyi kurtarılamaz hale getirebilir; birkaç dakikalık anlatım ve onay bu riski ortadan kaldırır. "Biliyorum" diye atlanan soru çoğu zaman bilinen sorunun bir varyasyonudur.
+
+  - section: Zaman çizelgesi
+    type: choice
+    title: 15. dakika ve hâlâ optimal çözüm yok
+    question: |
+      45 dakikalık görüşmenin 15. dakikasındasınız. O(n²) kaba kuvvet çözümünü anlattınız ama O(n log n) ya da O(n) bir çözüm bulamadınız; görüşmeci henüz ipucu vermedi. En iyi hamle hangisi?
+    options:
+      - Optimal çözümü bulana kadar düşünmeye devam etmek; kaba kuvvet puan getirmez.
+      - 'Bunu açıkça söyleyip kaba kuvvet çözümünü temiz biçimde kodlamayı önermek: "Önce çalışan O(n²) çözümü yazayım, test edeyim; sonra darboğazı birlikte iyileştirelim." Kodlarken darboğazı not etmek ve görüşmecinin ipuçlarını değerlendirmeye açık olmak.'
+      - Görüşmeciden doğrudan çözümü istemek.
+      - Sessizce optimal yaklaşımı aramayı sürdürmek ve son 10 dakikada hızla yazmak.
+    answer: 2
+    why: |
+      Çalışan ve yavaş bir çözüm, yarım kalmış en iyi çözümden daha çok puan alır: kodlama ve doğrulama eksenlerinde kanıt bırakır, iyileştirme tartışmasına da zemin hazırlar. Sessiz kalmak iletişim ekseninde puan kaybettirir. İpucu almak başarısızlık değildir, ama çözümü istemek problem çözme kanıtını görüşmeciye bırakmaktır.

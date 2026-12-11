@@ -1,0 +1,43 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Görüşmeciler neyi not eder
+    type: choice
+    title: Sessiz ve doğru çözüm
+    question: |
+      İki aday aynı orta zorlukta soruyu aldı. A, iki dakika düşündükten sonra hiç konuşmadan 15 dakikada doğru ve optimal bir çözüm yazdı, "bitti" dedi; karmaşıklığı sorulunca "O(n)" diye cevap verdi. B, soruyu netleştirdi, önce kaba kuvveti ve darboğazı anlattı, optimal yaklaşım için onay aldı, kodladı, bir örnekle izlerken bir sınır hatası bulup düzeltti ve karmaşıklığı gerekçesiyle söyledi. Değerlendirme formu açısından en olası sonuç hangisidir?
+    options:
+      - A daha güçlü değerlendirilir; sonuç ve hız her şeydir.
+      - 'B daha güçlü değerlendirilebilir: görüşmeci yalnızca gördüğünü ve duyduğunu not edebilir. A''nın problem çözme, doğrulama ve iletişim eksenleri için kanıt yok denecek kadar azdır; B dört eksenin hepsinde kanıt bıraktı ve kendi hatasını bulması doğrulama becerisini gösterdi.'
+      - İkisi eşit değerlendirilir; ikisi de doğru çözüme ulaştı.
+      - B daha zayıf değerlendirilir; hata yapmıştır.
+    answer: 2
+    why: |
+      Geri bildirim formları problem çözme, kodlama, doğrulama ve iletişim eksenlerinde kanıt ister. Sessizce doğru çözüme ulaşmak kodlama ekseninde güçlüdür ama diğer eksenlerde görüşmeciye yazacak bir şey bırakmaz. Kendi hatasını bulup düzeltmek eksi değil, artıdır; hatayı görüşmecinin bulması ise eksidir.
+
+  - section: Seviye sistemi
+    type: choice
+    title: Kıdemli başvuru, orta seviye teklif
+    question: |
+      Senior pozisyonuna başvurdunuz. Kodlama görüşmeleriniz güçlü geçti, sistem tasarımında ölçekleme ve ödünleşimleri derinlemesine tartışamadınız, davranışsal görüşmede örnekleriniz çoğunlukla kendi yazdığınız kod üzerineydi. Recruiter bir teklif olduğunu ama seviyenin bir alt seviye olduğunu söyledi. Bu sonucun en olası nedeni ve sağlıklı bir tepki hangisidir?
+    options:
+      - Teklif bir hatadır; recruiter'a kodlama puanlarınızı hatırlatıp seviyenin düzeltilmesini istemek yeterlidir.
+      - 'Seviye yükseldikçe sorular değil beklenti değişir: kıdemli seviyede sistem tasarımı ve "belirsiz bir problemi alıp ekibi yönlendirerek sonuca götürdüm" diyebileceğiniz kapsam belirleyicidir. Teklifi; seviye beklentilerini, yükselme sürecini ve ücret paketini birlikte değerlendirerek kabul etmek ya da yeni kanıtla (ör. liderlik ettiğiniz projeler) yeniden değerlendirme istemek makul seçeneklerdir.'
+      - Davranışsal görüşmenin bir önemi yoktur; tek neden tasarım görüşmesidir.
+      - Komite tek bir zayıf görüşme yüzünden her zaman reddeder; teklif gelmesi şanstır.
+    answer: 2
+    why: |
+      "Down-level" tekliflerin en sık nedeni tam olarak budur: kodlama yeni mezun ve orta seviyede ağırlıklıdır, kıdemlide ise tasarım ve etki alanı kanıtı aranır. Kodlama puanını hatırlatmak eksik ekseni doldurmaz. Davranışsal görüşmede yalnızca kendi kodunuzdan bahsetmek de kıdemli kapsam kanıtını zayıflatır. Karar toplu verilir; tek bir görüşme ne kurtarır ne de batırır.
+
+  - section: Karar nasıl verilir
+    type: choice
+    title: Kötü geçen ikinci görüşme
+    question: |
+      Beş görüşmelik döngünün ikinci görüşmesinde soruyu ancak son dakikada ve görüşmecinin ipuçlarıyla bitirebildiniz. Üçüncü görüşmeye beş dakika var. En doğru davranış hangisi?
+    options:
+      - Kalan görüşmelerde enerjiyi korumak için daha az konuşmak; döngü zaten kaybedildi.
+      - Üçüncü görüşmenin başında ikinci görüşmenin neden kötü geçtiğini açıklamak.
+      - 'Kötü görüşmeyi zihinsel olarak kapatıp sonrakine temiz başlamak: karar bütün geri bildirimler birlikte okunarak verilir ve görüşmeciler birbirinden bağımsız değerlendirir. Güçlü görüşmeler zayıf bir görüşmeyi telafi edebilir; asıl risk, bir kötü görüşmenin sonrakileri de bozmasıdır.'
+      - Recruiter'a hemen yazıp ikinci görüşmenin tekrarlanmasını istemek.
+    answer: 3
+    why: |
+      Görüşmeciler birbirinin notunu görmeden yazar; üçüncü görüşmeci ikinci görüşmede ne olduğunu bilmez ve bilmesi de gerekmez. Bir önceki görüşmeyi anlatmak dikkati kendi zayıflığınıza çeker; geri çekilmek ise kalan görüşmelerin de zayıf geçmesine yol açar. Görüşmeden sonra soruları ve takıldığınız yerleri not etmek bir sonraki deneme için değerlidir, ama o not döngü bittikten sonra yazılır.

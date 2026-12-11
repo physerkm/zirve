@@ -1,0 +1,33 @@
+exercises:
+  - title: A silent, correct solution
+    question: |
+      Two candidates got the same medium question. A thought for two minutes, then wrote a correct and optimal solution in 15 minutes without saying a word and said "done"; when asked about complexity, answered "O(n)". B clarified the question, first explained the brute force and the bottleneck, got agreement on the optimal approach, coded it, found and fixed an off-by-one error while tracing an example, and stated the complexity with its reasoning. In terms of the feedback form, what is the most likely outcome?
+    options:
+      - A is rated stronger; the result and speed are everything.
+      - 'B can be rated stronger: the interviewer can only record what they see and hear. There is almost no evidence for A''s problem-solving, verification and communication axes; B left evidence on all four axes, and finding their own bug showed verification skill.'
+      - Both are rated equally; both reached a correct solution.
+      - B is rated weaker; they made a mistake.
+    why: |
+      Feedback forms ask for evidence on the problem-solving, coding, verification and communication axes. Reaching a correct solution silently is strong on coding but leaves the interviewer nothing to write on the other axes. Finding and fixing your own bug isn't a minus but a plus; the interviewer finding it is the minus.
+
+  - title: Senior application, mid-level offer
+    question: |
+      You applied for a senior position. Your coding interviews went well; in system design you couldn't discuss scaling and trade-offs in depth, and in the behavioural interview your examples were mostly about code you wrote yourself. The recruiter says there is an offer, but one level lower. What is the most likely cause of this outcome, and what is a healthy reaction?
+    options:
+      - The offer is a mistake; reminding the recruiter of your coding scores and asking for the level to be corrected is enough.
+      - 'As the level rises, the expectations change rather than the questions: at senior level, system design and scope you can describe as "I took an ambiguous problem and led a team to an outcome" are decisive. Accepting the offer after weighing the level expectations, the promotion process and the compensation together, or asking for re-evaluation with new evidence (e.g. projects you led), are reasonable options.'
+      - The behavioural interview doesn't matter; the only cause is the design interview.
+      - The committee always rejects because of a single weak interview; getting an offer is luck.
+    why: |
+      This is exactly the most common cause of a "down-level" offer: coding carries the weight at new-graduate and mid level, while at senior level evidence of design and scope of impact is sought. Reminding them of the coding score doesn't fill the missing axis. Talking only about your own code in the behavioural interview also weakens the evidence of senior scope. The decision is made collectively; a single interview neither saves nor sinks you.
+
+  - title: The second interview went badly
+    question: |
+      In the second interview of a five-interview loop you only finished the question at the last minute, with the interviewer's hints. The third interview starts in five minutes. What is the right behaviour?
+    options:
+      - Talk less in the remaining interviews to save energy; the loop is lost anyway.
+      - At the start of the third interview, explain why the second one went badly.
+      - 'Mentally close the bad interview and start the next one fresh: the decision is made by reading all the feedback together, and interviewers evaluate independently of each other. Strong interviews can make up for a weak one; the real risk is one bad interview spoiling the following ones too.'
+      - Write to the recruiter right away and ask for the second interview to be repeated.
+    why: |
+      Interviewers write without seeing each other's notes; the third interviewer doesn't know what happened in the second one and doesn't need to. Describing the previous interview draws attention to your weakness; holding back makes the remaining interviews weak too. Noting the questions and where you got stuck is valuable for the next attempt, but that note is written after the loop is over.
