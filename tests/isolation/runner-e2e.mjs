@@ -2,8 +2,8 @@
 // CI'da Runner ile aynı iç ağdaki bir Node kapsayıcısında çalışır:
 //   RUNNER_URL=http://runner:8080 RUNNER_KEY=... node tests/isolation/runner-e2e.mjs
 //
-// Sınananlar: yalıtım altında C# ve TypeScript çözümleri normal çalışır; V8 yığınının dışındaki bellek
-// (ArrayBuffer) ve büyük .NET dizileri yalnızca o çalıştırmayı durdurur, kapsayıcıyı düşürmez; eşzamanlı
+// Sınananlar: yalıtım altında C# ve TypeScript çözümleri ile Dart alıştırmaları normal çalışır; V8 yığınının
+// dışındaki bellek (ArrayBuffer), büyük .NET dizileri ve Dart listeleri yalnızca o çalıştırmayı durdurur, kapsayıcıyı düşürmez; eşzamanlı
 // çalıştırmalar yuvaları doğru paylaşır; JavaScript sandbox'ı ana bağlamın nesnelerini sızdırmaz.
 
 const url = process.env.RUNNER_URL ?? 'http://localhost:5081';
@@ -90,6 +90,19 @@ check('C# çözümü yalıtım altında testleri geçer', passes(csharp), descri
 const typescript = await execute({ language: 'typescript', mode: 'tests', code: typescriptSolution, spec: twoSum, tests: twoSumTests });
 check('TypeScript çözümü yalıtım altında testleri geçer', passes(typescript), describe(typescript));
 
+// Dart: derleme (dart compile kernel) ve çalıştırma, ikisi de yalıtım altında.
+const dart = await execute({
+  language: 'dart',
+  mode: 'exercise',
+  code: "int square(int x) => x * x;\nvoid main() { print(square(4)); }",
+  checks: ['square(3) == 9', 'await Future.value(square(2)) == 4'],
+});
+check(
+  'Dart alıştırması yalıtım altında derlenir ve denetimleri geçer',
+  dart.status === 'completed' && dart.stdout === '16\n' && dart.tests?.length === 2 && dart.tests.every((t) => t.status === 'passed'),
+  describe(dart),
+);
+
 // 2) V8 yığınının dışındaki bellek: ~1,6 GB'lık ArrayBuffer kapsayıcının 1,5 GB sınırını aşardı.
 const arrayBuffer = await execute({
   language: 'javascript',
@@ -108,6 +121,14 @@ const dotnetMemory = await execute({
   code: 'var a = new long[400_000_000]; a[^1] = 1; Console.WriteLine("allocated " + a.Length);',
 });
 check('Büyük .NET dizisi çalıştırmanın bellek sınırına takılır', !(dotnetMemory.stdout ?? '').includes('allocated'), describe(dotnetMemory));
+
+const dartMemory = await execute({
+  language: 'dart',
+  mode: 'exercise',
+  code: "void main() { final a = List<int>.filled(200000000, 1); print('allocated ${a.length}'); }",
+  checks: ['true'],
+});
+check('Büyük Dart listesi çalıştırmanın bellek sınırına takılır', dartMemory.status !== 'completed' && !(dartMemory.stdout ?? '').includes('allocated'), describe(dartMemory));
 
 // 3) Bellek denemelerinden sonra Runner hâlâ ayakta ve çalışıyor (kapsayıcı OOM ile ölmedi).
 const after = await execute({ language: 'javascript', mode: 'script', code: "console.log('still alive')" });

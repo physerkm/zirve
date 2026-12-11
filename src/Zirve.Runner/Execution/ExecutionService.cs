@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Zirve.Runner.CSharp;
+using Zirve.Runner.Dart;
 using Zirve.Runner.Node;
 using Zirve.Shared.Execution;
 using Zirve.Shared.Problems;
@@ -19,16 +20,18 @@ public sealed class ExecutionService
 {
     private readonly CSharpExecutor _csharp;
     private readonly NodeExecutor _node;
+    private readonly DartExecutor _dart;
     private readonly RunnerOptions _options;
     private readonly ILogger<ExecutionService> _logger;
     private readonly SemaphoreSlim _slots;
     private readonly Sandbox _sandbox;
 
     public ExecutionService(
-        CSharpExecutor csharp, NodeExecutor node, Sandbox sandbox, IOptions<RunnerOptions> options, ILogger<ExecutionService> logger)
+        CSharpExecutor csharp, NodeExecutor node, DartExecutor dart, Sandbox sandbox, IOptions<RunnerOptions> options, ILogger<ExecutionService> logger)
     {
         _csharp = csharp;
         _node = node;
+        _dart = dart;
         _sandbox = sandbox;
         _options = options.Value;
         _logger = logger;
@@ -51,9 +54,12 @@ public sealed class ExecutionService
         {
             lease = _sandbox.Acquire();
 
-            var raw = request.Language == Languages.CSharp
-                ? await _csharp.ExecuteAsync(request, lease, cancellationToken)
-                : await _node.ExecuteAsync(request, lease, cancellationToken);
+            var raw = request.Language switch
+            {
+                Languages.CSharp => await _csharp.ExecuteAsync(request, lease, cancellationToken),
+                Languages.Dart => await _dart.ExecuteAsync(request, lease, cancellationToken),
+                _ => await _node.ExecuteAsync(request, lease, cancellationToken),
+            };
 
             return BuildResult(request, raw);
         }
@@ -79,7 +85,7 @@ public sealed class ExecutionService
 
     private void Validate(ExecutionRequest request)
     {
-        if (!Languages.IsSupported(request.Language))
+        if (!Languages.IsRunnable(request.Language))
         {
             throw new InvalidExecutionRequestException(RunnerText.T(
                 $"Desteklenmeyen dil: '{request.Language}'.", $"Unsupported language: '{request.Language}'."));
@@ -98,10 +104,10 @@ public sealed class ExecutionService
 
         if (request.Mode == ExecutionMode.Exercise)
         {
-            if (request.Language != Languages.CSharp)
+            if (!Languages.ServerExercises.Contains(request.Language))
             {
                 throw new InvalidExecutionRequestException(RunnerText.T(
-                    "Alıştırma kipi yalnızca C# için kullanılabilir.", "Exercise mode is only available for C#."));
+                    "Alıştırma kipi yalnızca C# ve Dart için kullanılabilir.", "Exercise mode is only available for C# and Dart."));
             }
 
             if (request.Checks.Count > _options.MaxTests || request.Checks.Any(string.IsNullOrWhiteSpace))
@@ -112,6 +118,12 @@ public sealed class ExecutionService
             }
 
             return;
+        }
+
+        if (request.Language == Languages.Dart)
+        {
+            throw new InvalidExecutionRequestException(RunnerText.T(
+                "Dart yalnızca alıştırma kipinde çalıştırılabilir.", "Dart can only run in exercise mode."));
         }
 
         if (request.Mode != ExecutionMode.Tests)

@@ -19,7 +19,10 @@ import { readStorage, writeStorage } from '@/lib/storage';
 import type { ExerciseLanguage, LessonExercise } from '@/lib/types';
 import { HtmlPreview } from './HtmlPreview';
 
-const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescript: 'ts', html: 'html', sql: 'sql', csharp: 'cs' };
+const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescript: 'ts', html: 'html', sql: 'sql', csharp: 'cs', dart: 'dart' };
+
+/** Sunucuda (Runner'da) derlenip çalışan alıştırma dilleri ve gösterilen adları. */
+const SERVER_LANGUAGES: Partial<Record<ExerciseLanguage, string>> = { csharp: 'C#', dart: 'Dart' };
 
 /** SQL sonuç tablolarında gösterilen en fazla satır. */
 const MAX_TABLE_ROWS = 100;
@@ -75,10 +78,12 @@ const messages = defineMessages({
     noRows: '(satır yok)',
     sqlTimedOut: 'Sorgu zamanında bitmedi. Sonu gelmeyen bir özyinelemeli sorgu (WITH RECURSIVE) olabilir.',
     csharpTimedOut: 'Kod zamanında bitmedi. Sonsuz bir döngü ya da hiç tamamlanmayan bir Task olabilir.',
-    serverBefore: 'C# alıştırmaları sunucuda derlenip çalışır; çalıştırmak için ',
+    dartTimedOut: 'Kod zamanında bitmedi. Sonsuz bir döngü ya da hiç tamamlanmayan bir Future olabilir.',
+    serverBefore: (name: string) => `${name} alıştırmaları sunucuda derlenip çalışır; çalıştırmak için `,
     serverLink: 'giriş yap',
     serverAfter: '. Yazdığın kod bu tarayıcıda saklanır.',
-    serverStatic: 'C# alıştırmaları sunucuda çalıştığı için okuma sürümünde çalıştırılamaz; görevi, ipuçlarını ve örnek çözümü yine de inceleyebilirsin.',
+    serverStatic: (name: string) =>
+      `${name} alıştırmaları sunucuda çalıştığı için okuma sürümünde çalıştırılamaz; görevi, ipuçlarını ve örnek çözümü yine de inceleyebilirsin.`,
   },
   en: {
     exercise: (n: number, total: number) => `Exercise ${n} of ${total}`,
@@ -128,10 +133,12 @@ const messages = defineMessages({
     noRows: '(no rows)',
     sqlTimedOut: 'The query did not finish in time. There may be a recursive query (WITH RECURSIVE) that never ends.',
     csharpTimedOut: 'The code did not finish in time. There may be an infinite loop or a Task that never completes.',
-    serverBefore: 'C# exercises are compiled and run on the server; ',
+    dartTimedOut: 'The code did not finish in time. There may be an infinite loop or a Future that never completes.',
+    serverBefore: (name: string) => `${name} exercises are compiled and run on the server; `,
     serverLink: 'sign in',
     serverAfter: ' to run them. The code you write is saved in this browser.',
-    serverStatic: 'C# exercises run on the server, so they cannot be run in the reading version; you can still read the task, the hints and the sample solution.',
+    serverStatic: (name: string) =>
+      `${name} exercises run on the server, so they cannot be run in the reading version; you can still read the task, the hints and the sample solution.`,
   },
 });
 
@@ -185,8 +192,9 @@ export default function ExercisePanel({
   const html = language === 'html';
   const { user } = useUser();
   const location = useLocation();
-  // C# sunucuda çalışır: okuma sürümünde hiç, tam sürümde yalnızca giriş yapınca çalıştırılabilir.
-  const server = language === 'csharp';
+  // C# ve Dart sunucuda çalışır: okuma sürümünde hiç, tam sürümde yalnızca giriş yapınca çalıştırılabilir.
+  const serverName = SERVER_LANGUAGES[language];
+  const server = serverName !== undefined;
   const canRun = !server || (!isStaticSite && Boolean(user));
 
   // Veritabanı motoru ilk açılışta yaklaşık bir saniyede yüklenir; kullanıcı kodunu yazarken hazırlanır.
@@ -343,10 +351,10 @@ export default function ExercisePanel({
       {!canRun && (
         <p className="border-t border-border bg-primary-soft px-4 py-2 text-sm">
           {isStaticSite ? (
-            t.serverStatic
+            t.serverStatic(serverName ?? '')
           ) : (
             <>
-              {t.serverBefore}
+              {t.serverBefore(serverName ?? '')}
               <Link to="/login" state={{ from: location.pathname + location.search }} className="font-medium text-primary-text underline underline-offset-2">
                 {t.serverLink}
               </Link>
@@ -444,7 +452,7 @@ function Kbd({ children }: { children: string }) {
 
 function Result({ result, language, onNext }: { result: ExerciseRunResult & { mode: Mode }; language: ExerciseLanguage; onNext?: () => void }) {
   const t = useMessages(messages);
-  const script = language === 'javascript' || language === 'typescript' || language === 'csharp';
+  const script = language !== 'html' && language !== 'sql';
   const checks = result.checks ?? [];
   const passed = checks.filter((check) => check.passed).length;
   const allPassed = result.mode === 'check' && !result.error && !result.timedOut && checks.length > 0 && passed === checks.length;
@@ -479,7 +487,7 @@ function Result({ result, language, onNext }: { result: ExerciseRunResult & { mo
       {result.timedOut && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {language === 'sql' ? t.sqlTimedOut : language === 'csharp' ? t.csharpTimedOut : t.timedOut}
+          {language === 'sql' ? t.sqlTimedOut : language === 'csharp' ? t.csharpTimedOut : language === 'dart' ? t.dartTimedOut : t.timedOut}
         </p>
       )}
 

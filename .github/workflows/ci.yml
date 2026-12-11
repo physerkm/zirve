@@ -51,6 +51,11 @@ jobs:
           cache: npm
           cache-dependency-path: src/Zirve.Runner/Node/package-lock.json
 
+      # Dart alıştırmaları Runner'da gerçek Dart SDK'sıyla derlenip çalışır (Runner görüntüsüyle aynı sürüm).
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.14.3
+
       - name: Runner Node bağımlılıkları
         run: npm ci
         working-directory: src/Zirve.Runner/Node

@@ -12,13 +12,14 @@ flowchart LR
     A -->|HTTP, iç ağ| R[Zirve.Runner<br/>yalıtılmış kod çalıştırma]
     R --> P1[dotnet alt süreci<br/>Roslyn ile derlenmiş C#]
     R --> P2[node alt süreci<br/>JS / TS]
+    R --> P3[dart alt süreci<br/>Dart alıştırmaları]
 ```
 
 | Parça | Teknoloji | Sorumluluk |
 | --- | --- | --- |
 | `web/` | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, Monaco | Arayüz |
 | `src/Zirve.Api` | ASP.NET Core 10 Minimal API, EF Core, ASP.NET Core Identity | Kimlik, katalog, testler, problemler, ilerleme, arama |
-| `src/Zirve.Runner` | ASP.NET Core 10, Roslyn, Node.js | Kullanıcı kodunu derler, ayrı süreçte sınırlarla çalıştırır, sonucu değerlendirir |
+| `src/Zirve.Runner` | ASP.NET Core 10, Roslyn, Node.js, Dart SDK | Kullanıcı kodunu derler, ayrı süreçte sınırlarla çalıştırır, sonucu değerlendirir |
 | `src/Zirve.Shared` | .NET sınıf kitaplığı | API ile Runner arasındaki sözleşmeler, problem imzası, başlangıç kodu üreteci |
 | `content/` | Markdown + YAML | Dersler, testler, problemler (kod olarak içerik) |
 | PostgreSQL | 18 | Kalıcı veri, Türkçe kök bulmalı tam metin arama |
@@ -34,7 +35,7 @@ flowchart LR
 
 ## Hızlı başlangıç (yerel geliştirme)
 
-Gerekenler: [.NET 10 SDK](https://dotnet.microsoft.com/download) ve [Node.js 22.12+](https://nodejs.org). Docker ya da ayrı bir PostgreSQL kurulumu **gerekmez**: geliştirme veritabanı npm üzerinden gelen PostgreSQL ikilileriyle çalışır.
+Gerekenler: [.NET 10 SDK](https://dotnet.microsoft.com/download) ve [Node.js 22.12+](https://nodejs.org). Dart alıştırmalarını yerelde çalıştırmak için [Dart SDK](https://dart.dev/get-dart) da gerekir (`winget install Google.DartSDK`, `brew install dart`); yoksa yalnızca o alıştırmalar çalışmaz ve ilgili testler atlanır. Docker ya da ayrı bir PostgreSQL kurulumu **gerekmez**: geliştirme veritabanı npm üzerinden gelen PostgreSQL ikilileriyle çalışır.
 
 ```bash
 npm run setup   # bağımlılıkları kurar (kök, web, Runner'ın Node paketi, dotnet-ef)
@@ -96,7 +97,7 @@ questions:
     why: Neden doğru olduğunun açıklaması.
 ```
 
-**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Diller: `javascript` ve `typescript` (ağ erişimi kapalı bir Web Worker'da), `html` (betiksiz bir önizleme çerçevesinde) ve `sql` (WebAssembly'ye derlenmiş PostgreSQL, [PGlite](https://pglite.dev), ayrı bir Worker'da) tarayıcıda çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. `csharp` alıştırmaları sunucuda, Runner'da çalışır: giriş gerektirir, okuma sürümünde yalnızca okunur.
+**Alıştırma** (`exercises/javascript/temeller/01-kapsam-closure-ve-this.yaml`): dersin bir `## ` bölümüne bağlanır. Alıştırması olan ders, alıştırma başına bir adıma bölünür (`?adim=2`): her adımda dersin o alıştırmaya kadar gelen bölümleri solda, alıştırma sağda durur; dar ekranda alıştırma metnin altına gelir. Son alıştırmadan sonraki bölümler son adımda gösterilir. Diller: `javascript` ve `typescript` (ağ erişimi kapalı bir Web Worker'da), `html` (betiksiz bir önizleme çerçevesinde) ve `sql` (WebAssembly'ye derlenmiş PostgreSQL, [PGlite](https://pglite.dev), ayrı bir Worker'da) tarayıcıda çalışır; giriş ve sunucu gerektirmez, okuma sürümünde de çalışır. `csharp` ve `dart` alıştırmaları sunucuda, Runner'da çalışır: giriş gerektirir, okuma sürümünde yalnızca okunur.
 
 ```yaml
 exercises:
@@ -138,8 +139,11 @@ Dile göre kullanılabilen denetimler:
 | `html` | `test`: önizlemedeki sayfa üzerinde çalışan JS ifadesi; `pattern` |
 | `sql` | `test`: ilk değeri `true` olması gereken sorgu; `result`: son sorgunun sonucu örnek çözümünkiyle aynı mı (`ordered` ya da `unordered`); `fails`: hata vermesi gereken komut (ör. kısıtı çiğneyen `INSERT`); `pattern` (büyük/küçük harfe duyarsız) |
 | `csharp` | `test`: `bool` döndüren C# ifadesi (`await` kullanılabilir); `output`: konsol çıktısı; `pattern` |
+| `dart` | `test`: `bool` döndüren Dart ifadesi (`await` kullanılabilir); `output`: konsol çıktısı; `pattern` |
 
-**C# alıştırmaları** (`exercises/csharp/`): kullanıcının kodu üst düzey deyimler (top-level statements) olarak derlenir; denetimler son deyimden hemen sonra kodun içine eklenir, bu yüzden yerel değişkenleri, yerel fonksiyonları ve tipleri görür. Her denetim ayrı ayrı, 2 saniye sınırla çalışır; derlenemeyen bir denetim yalnızca kendisini düşürür. Satır numaraları kullanıcının koduna göre korunur. Denetimler istemciden değil içerikten gelir (`POST /api/tracks/{yol}/lessons/{ders}/exercises/{sıra}/run`). `setup`, kullanıcının koduyla birlikte ayrı bir dosya olarak derlenen görünmeyen tipler içindir (ör. sahte bir servis). Yasaklı API kısıtları kullanıcının koduna uygulanır, denetimlere uygulanmaz. Çözümler ve başlangıç kodları .NET testlerinde gerçek Runner'la doğrulanır (`tests/Zirve.Tests/Content/CSharpExerciseContentTests.cs`).
+**C# alıştırmaları** (`exercises/csharp/`): kullanıcının kodu üst düzey deyimler (top-level statements) olarak derlenir; denetimler son deyimden hemen sonra kodun içine eklenir, bu yüzden yerel değişkenleri, yerel fonksiyonları ve tipleri görür. Her denetim ayrı ayrı, 2 saniye sınırla çalışır; derlenemeyen bir denetim yalnızca kendisini düşürür. Satır numaraları kullanıcının koduna göre korunur. Denetimler istemciden değil içerikten gelir (`POST /api/tracks/{yol}/lessons/{ders}/exercises/{sıra}/run`). `setup`, kullanıcının koduyla birlikte ayrı bir dosya olarak derlenen görünmeyen tipler içindir (ör. sahte bir servis). Yasaklı API kısıtları kullanıcının koduna uygulanır, denetimlere uygulanmaz. Çözümler ve başlangıç kodları .NET testlerinde gerçek Runner'la doğrulanır (`tests/Zirve.Tests/Content/ServerExerciseContentTests.cs`).
+
+**Dart alıştırmaları** (`exercises/flutter/`): kullanıcının kodu bir Dart kitaplığıdır; `main` varsa önce o çalışır (`print` çıktısı `output` denetimine gider), ardından denetimler. Denetimler ve `setup` aynı kitaplığa eklendiği için kodun bütün üst düzey adlarını, `_` ile başlayan özel adlar dahil, görür. Kod önce `dart compile kernel` ile derlenir, sonra ayrı bir `dart` sürecinde süre, bellek ve çıktı sınırlarıyla çalışır; denetim başına 2 saniye sınır, derlenemeyen denetimin yalnızca kendisini düşürmesi ve satır numaraları C# ile aynıdır. Yalnızca `dart:core`, `dart:async`, `dart:collection`, `dart:convert`, `dart:math` ve `dart:typed_data` içe aktarılabilir; `dart:io`, `dart:isolate`, `dart:ffi`, `package:` içe aktarmaları, `export`, `part` ve `external` reddedilir (`src/Zirve.Runner/Dart/DartSourceGuard.cs`). Flutter paketleri sunucuda yoktur: Flutter derslerinin alıştırmaları widget ağacı yerine düz Dart mantığıyla (model, durum, düzen hesabı) yazılır.
 
 **Sorular** (kodsuz dersler için; ör. `exercises/sistem-tasarimi/temeller/02-olcekleme-temelleri.yaml`): `type: choice` olan bir adım, kod yerine tek doğru cevaplı bir soru gösterir. Doğru şık işaretlenince adım çözülmüş sayılır; "Cevabı göster" adımı çözmeden cevabı ve açıklamayı açar. Tamamen tarayıcıda çalışır.
 
@@ -190,7 +194,7 @@ content/en/
 
 ## Testler
 
-- **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri; C# alıştırma kipinde denetimlerin kullanıcı koduna eklenmesi, satır numaraları ve denetim başına hata/zaman aşımı.
+- **Runner testleri:** gerçek derleyici ve gerçek alt süreçlerle üç dilde çalıştırma, derleme/çalışma zamanı hataları, zaman aşımı, yasaklı API'ler, sandbox kaçış denemeleri; C# ve Dart alıştırma kipinde denetimlerin kullanıcı koduna eklenmesi, satır numaraları, denetim başına hata/zaman aşımı ve Dart'ın içe aktarma kısıtları.
 - **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. C# alıştırmalarının çözümleri bütün denetimlerden geçer, başlangıç kodları derlenir ama en az bir denetimde kalır. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
 - **API entegrasyon testleri:** uygulama bellekte, gerçek PostgreSQL'e karşı ayağa kalkar (her test sınıfı için tek kullanımlık veritabanı). Sunucu adresi `ZIRVE_TEST_DB` ortam değişkeniyle verilir; yoksa yerel geliştirme veritabanı kullanılır, ona da ulaşılamazsa bu testler atlanır.
 - **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcıları ve tarayıcıda çalışan bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`, HTML için gerçek tarayıcıyla `web/tests/exercises.html.test.ts`).
@@ -235,7 +239,7 @@ Kullanıcıdan gelen kodu çalıştırmak bu sistemin en riskli işidir. Savunma
 1. **Ayrı servis, ayrı ağ.** Runner, API'den ayrı bir kapsayıcıdır ve `internal` bir Docker ağındadır: internete ve veritabanına ulaşamaz. API ile arasında paylaşılan bir anahtar vardır.
 2. **Kapsayıcı kısıtları.** Salt-okunur dosya sistemi, `no-new-privileges`, süreç/bellek/işlemci sınırları. Runner süreci yalnızca beş Linux yetkisine (SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE) sahiptir; bunlar 3. maddedeki yalıtım içindir.
 3. **Çalıştırma başına alt süreç ve kullanıcı.** Her istek kendi sürecinde, temizlenmiş ortam değişkenleriyle, süre ve çıktı sınırıyla çalışır; sınır aşılırsa süreç ağacı öldürülür. Kapsayıcıda (`Runner:Isolation`) her eşzamanlı yuvanın kendi Linux kullanıcısı vardır: çocuk süreç `setpriv` ile hiçbir yetkisi olmayan bu kullanıcıya geçer, veri belleği `RLIMIT_DATA` ile sınırlanır (V8 yığınının dışındaki ArrayBuffer'lar dahil) ve çalışma klasörü yalnızca ona açıktır. Böylece dil düzeyindeki kısıtları aşan bir kod bile Runner'ın ortamını (API anahtarı), başka kullanıcıların kodunu ve süreçlerini göremez. Çalıştırma bitince o kullanıcının arkada kalan bütün süreçleri öldürülür.
-4. **Dil düzeyinde kısıtlar (derinlemesine savunma).** C# kodu yalnızca izin verilen derlemelere başvurabilir; dosya, ağ, yansıma ve süreç API'leri derleme aşamasında reddedilir. JavaScript ayrı bir V8 bağlamında, `eval` kapalı ve Node izin modeliyle (`--permission`) çalışır.
+4. **Dil düzeyinde kısıtlar (derinlemesine savunma).** C# kodu yalnızca izin verilen derlemelere başvurabilir; dosya, ağ, yansıma ve süreç API'leri derleme aşamasında reddedilir. JavaScript ayrı bir V8 bağlamında, `eval` kapalı ve Node izin modeliyle (`--permission`) çalışır. Dart kodu yalnızca dosya, ağ, süreç ve yerel kod erişimi olmayan `dart:` kitaplıklarını içe aktarabilir.
 5. **API tarafı.** Kod çalıştırma oturum açmış kullanıcılara özeldir ve kullanıcı başına hız sınırı uygulanır.
 
 4. madde tek başına bir güvenlik sınırı **değildir**; asıl sınır 1–3. maddelerdir. Yerel geliştirmede (`npm run dev`) Runner kapsayıcısız, sizin kullanıcınızla ve çalıştırma başına yalıtım olmadan çalışır: yalnızca güvendiğiniz kodu çalıştırın. Yalıtımın kendisi CI'da gerçek Runner kapsayıcısında sınanır (kullanıcı değişimi, bellek sınırı, çalıştırmalar arası erişim). Çalıştırmalar aynı iç ağı paylaşır; internete açık bir kurulumda daha güçlü yalıtım için gVisor ya da Firecracker gibi bir çalışma zamanı değerlendirin.
@@ -265,7 +269,7 @@ content/            dersler, testler, problemler
 deploy/             nginx yapılandırması
 scripts/            geliştirme betikleri (dev.mjs, dev-db.mjs)
 src/Zirve.Api/      API: Features/ (dikey dilimler), Data/, Content/, Infrastructure/
-src/Zirve.Runner/   kod çalıştırma servisi: CSharp/, Node/, Execution/
+src/Zirve.Runner/   kod çalıştırma servisi: CSharp/, Node/, Dart/, Execution/
 src/Zirve.Shared/   ortak sözleşmeler
 tests/Zirve.Tests/  Runner, içerik ve API testleri
 web/                React uygulaması: src/pages, src/components, src/lib

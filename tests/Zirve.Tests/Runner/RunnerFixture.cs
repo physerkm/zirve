@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Zirve.Runner;
 using Zirve.Runner.CSharp;
+using Zirve.Runner.Dart;
 using Zirve.Runner.Execution;
 using Zirve.Runner.Node;
 using Zirve.Shared.Execution;
@@ -30,6 +31,7 @@ public sealed class RunnerFixture
         Service = new ExecutionService(
             new CSharpExecutor(compiler, options, workDirectory, sandbox),
             new NodeExecutor(options, workDirectory, sandbox),
+            new DartExecutor(options, workDirectory, sandbox),
             sandbox,
             options,
             NullLogger<ExecutionService>.Instance);
@@ -80,9 +82,9 @@ public sealed class RunnerFixture
             new ExecutionRequest { Language = language, Mode = ExecutionMode.Script, Code = code, Locale = locale },
             TestContext.Current.CancellationToken);
 
-    public Task<ExecutionResult> RunExerciseAsync(string code, IReadOnlyList<string> checks, string? setup = null, string locale = "tr") =>
+    public Task<ExecutionResult> RunExerciseAsync(string code, IReadOnlyList<string> checks, string? setup = null, string locale = "tr", string language = Languages.CSharp) =>
         Service.ExecuteAsync(
-            new ExecutionRequest { Language = Languages.CSharp, Mode = ExecutionMode.Exercise, Code = code, Checks = checks, Setup = setup, Locale = locale },
+            new ExecutionRequest { Language = language, Mode = ExecutionMode.Exercise, Code = code, Checks = checks, Setup = setup, Locale = locale },
             TestContext.Current.CancellationToken);
 
     public static JsonElement Json(string json)

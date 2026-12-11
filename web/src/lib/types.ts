@@ -105,7 +105,7 @@ export interface LessonDetail {
   exercises?: LessonExercise[];
 }
 
-export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql' | 'csharp';
+export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql' | 'csharp' | 'dart';
 
 /**
  * Denetim türleri; anlamı alıştırmanın diline göre değişir:

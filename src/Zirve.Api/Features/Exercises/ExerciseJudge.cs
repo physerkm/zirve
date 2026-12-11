@@ -31,7 +31,7 @@ public sealed record ExerciseRunResponse(
     bool TimedOut);
 
 /// <summary>
-/// C# ders alıştırmalarını Runner'da çalıştırır ve denetler: "test" denetimleri Runner'da kullanıcının koduyla aynı
+/// Sunucuda çalışan (C# ve Dart) ders alıştırmalarını Runner'da çalıştırır ve denetler: "test" denetimleri Runner'da kullanıcının koduyla aynı
 /// programda, "output" (beklenen çıktı) ve "pattern" (kodda aranan düzenli ifade) denetimleri burada değerlendirilir.
 /// </summary>
 public static class ExerciseJudge
@@ -46,7 +46,7 @@ public static class ExerciseJudge
         var result = await runner.ExecuteAsync(
             new ExecutionRequest
             {
-                Language = Languages.CSharp,
+                Language = exercise.Language,
                 Mode = ExecutionMode.Exercise,
                 Code = code,
                 Checks = [.. tests.Select(test => test.Value)],

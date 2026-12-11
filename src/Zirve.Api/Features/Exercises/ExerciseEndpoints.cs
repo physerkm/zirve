@@ -20,7 +20,7 @@ public sealed class ExerciseRunRequest
 }
 
 /// <summary>
-/// Sunucuda çalışan ders alıştırmaları (şimdilik C#). Diğer diller tarayıcıda çalıştığı için bu uç noktayı kullanmaz.
+/// Sunucuda çalışan ders alıştırmaları (C# ve Dart). Diğer diller tarayıcıda çalıştığı için bu uç noktayı kullanmaz.
 /// Denetimler istemciden alınmaz; dersin içeriğinden okunur.
 /// </summary>
 public static class ExerciseEndpoints
@@ -31,7 +31,7 @@ public static class ExerciseEndpoints
             .RequireAuthorization()
             .RequireRateLimiting(RateLimitPolicies.Execute)
             .WithTags("Öğrenme yolları")
-            .WithSummary("Dersin sunucuda çalışan (C#) alıştırmasını çalıştırır; istenirse denetler.");
+            .WithSummary("Dersin sunucuda çalışan (C# ya da Dart) alıştırmasını çalıştırır; istenirse denetler.");
 
         return api;
     }
@@ -56,7 +56,7 @@ public static class ExerciseEndpoints
         var exercises = json is null ? [] : JsonSerializer.Deserialize<List<LessonExercise>>(json, JsonSerializerOptions.Web) ?? [];
         var exercise = index >= 0 && index < exercises.Count ? exercises[index] : null;
 
-        if (exercise is null || exercise.Type != "code" || exercise.Language != Languages.CSharp)
+        if (exercise is null || exercise.Type != "code" || !Languages.ServerExercises.Contains(exercise.Language))
         {
             return TypedResults.NotFound();
         }

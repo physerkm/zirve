@@ -63,8 +63,9 @@ async function run(exercise: ExerciseCase, code: string): Promise<ExerciseRunRes
   );
 }
 
-// HTML tarayıcıda (exercises.html.test.ts), C# sunucuda (Zirve.Tests: CSharpExerciseContentTests) sınanır.
-const cases = exerciseCases().filter((exercise) => exercise.language !== 'html' && exercise.language !== 'csharp');
+// HTML tarayıcıda (exercises.html.test.ts); C# ve Dart sunucuda çalıştığı için Zirve.Tests altında, gerçek
+// Runner'la (ServerExerciseContentTests) sınanır.
+const cases = exerciseCases().filter((exercise) => exercise.language !== 'html' && exercise.language !== 'csharp' && exercise.language !== 'dart');
 
 describe('lesson exercises', { timeout: 30_000 }, () => {
   it('exist', () => {
