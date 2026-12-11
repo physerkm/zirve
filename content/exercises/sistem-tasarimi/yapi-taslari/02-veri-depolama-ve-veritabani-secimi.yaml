@@ -1,0 +1,341 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: İndeksler
+    type: choice
+    title: Bileşik indeksin sütun sırası
+    question: |
+      `posts` tablosunda `(user_id, created_at)` üzerinde bir bileşik B-ağacı indeksi var. Aşağıdaki sorgulardan hangisi bu indeksten **verimli** yararlanamaz?
+    options:
+      - '`WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20`'
+      - '`WHERE user_id = 42 AND created_at > now() - interval ''1 day''`'
+      - '`WHERE created_at > now() - interval ''1 hour''` (bütün kullanıcıların son bir saatteki gönderileri)'
+      - '`WHERE user_id IN (7, 42)`'
+    answer: 3
+    why: |
+      Bileşik indeks önce `user_id`'ye, aynı kullanıcı içinde `created_at`'e göre sıralıdır; telefon rehberinin önce soyada, sonra ada göre sıralanması gibi. Sorgu en soldaki sütunu sabitlediğinde (bir ya da birkaç kullanıcı) indeks doğrudan ilgili aralığa iner ve sıralı okur. Yalnızca `created_at` ile filtrelemek, her kullanıcının bölümüne ayrı ayrı bakmayı gerektirir; pratikte tablo ya da indeks taranır. Bu sorgu sık çalışıyorsa `created_at` ile başlayan ayrı bir indeks gerekir. Her indeks yazmayı yavaşlattığı için indeksler sorgulardan, yani erişim desenlerinden türetilir.
+
+  - section: İndeksler
+    type: choice
+    title: Parçalı tabloda e-postayla arama
+    question: |
+      `users` tablosu `user_id` hash'ine göre 64 parçaya bölünmüş. Giriş akışında kullanıcı **e-postasıyla** bulunuyor ve her parçada e-posta üzerinde yerel bir indeks var. Giriş sayısı arttıkça veritabanı yükü parça sayısıyla birlikte büyüyor. Sebep ve tipik çözüm hangisi?
+    options:
+      - Yerel indeksler bozulmuş; yeniden oluşturulmalı.
+      - 'E-postanın hangi parçada olduğu bilinmediği için her sorgu 64 parçanın hepsine gidiyor (scatter-gather). E-postaya göre parçalanmış küresel bir arama tablosu (`email → user_id`) tutulur; okuma tek parçaya gider, bedeli yazmada ikinci bir yeri (çoğu zaman eşzamansız) güncellemektir.'
+      - Parça sayısını 128'e çıkarmak yükü yarıya indirir.
+      - E-posta sütununu birincil anahtar yapmak yeterlidir; parçalama anahtarı değişmez.
+    answer: 2
+    why: |
+      Yerel ikincil indeks yazmayı kolaylaştırır (her satır kendi parçasında indekslenir), ama parçalama anahtarı dışındaki bir alanla yapılan her okuma bütün parçalara sorulur. Parça eklemek bu yükü artırır. Küresel indeks, ikincil alanı kendi anahtarı gibi parçalar: `email` hash'iyle bulunan tek bir yer `user_id`'yi verir, ardından asıl kayıt tek parçadan okunur. Bedeli, bir kullanıcı yazmasının iki parçaya dokunması ve indeksin kısa süre geride kalabilmesidir. Benzersizlik (aynı e-posta iki kez kayıt olamaz) bu tabloda koşullu yazmayla sağlanır.
+
+  - section: Parçalama (partitioning / sharding)
+    title: Sanal düğümlü tutarlı hash halkası
+    language: csharp
+    instructions: |
+      `hash(key) % N` ile parçalamada düğüm sayısı değişince anahtarların neredeyse hepsi yer değiştirir. **Tutarlı hash** bunu, eklenen ya da çıkarılan düğümün komşuluğuyla sınırlar. `HashRing`'i yaz:
+
+      - Her düğüm halkaya `virtualNodes` kez yerleştirilir: `"{düğüm}#{i}"` (`i` = 0, 1, …) adlarının hash'leri. Sanal düğümler yükü dengeler.
+      - `GetNode(key)`: anahtarın hash'inden **büyük ya da eşit** ilk noktanın düğümü; böyle bir nokta yoksa halka başa döner (en küçük nokta). Halka boşsa `InvalidOperationException`.
+      - `AddNode` ve `RemoveNode` yalnızca o düğümün noktalarını ekler ya da çıkarır.
+      - Hash için sağlanan `StableHash.Of(string)` kullanılmalı (`string.GetHashCode` süreçten sürece değişir). Arama **ikili arama** ile yapılmalı; halka binlerce nokta içerebilir.
+    starter: |
+      var ring = new HashRing(virtualNodes: 100);
+      foreach (var node in new[] { "db-1", "db-2", "db-3" }) ring.AddNode(node);
+      Console.WriteLine(ring.GetNode("user:42") == ring.GetNode("user:42"));
+
+      public sealed class HashRing(int virtualNodes)
+      {
+          private readonly List<string> nodes = [];
+
+          public void AddNode(string node) => nodes.Add(node);
+
+          public void RemoveNode(string node) => nodes.Remove(node);
+
+          public string GetNode(string key) => nodes[(int)(StableHash.Of(key) % (uint)nodes.Count)];
+      }
+    solution: |
+      var ring = new HashRing(virtualNodes: 100);
+      foreach (var node in new[] { "db-1", "db-2", "db-3" }) ring.AddNode(node);
+      Console.WriteLine(ring.GetNode("user:42") == ring.GetNode("user:42"));
+
+      public sealed class HashRing(int virtualNodes)
+      {
+          // Halka üzerindeki noktalar, hash'e göre sıralı.
+          private readonly List<(uint Hash, string Node)> points = [];
+
+          public void AddNode(string node)
+          {
+              for (var i = 0; i < virtualNodes; i++)
+              {
+                  points.Add((StableHash.Of($"{node}#{i}"), node));
+              }
+
+              points.Sort((a, b) => a.Hash != b.Hash ? a.Hash.CompareTo(b.Hash) : string.CompareOrdinal(a.Node, b.Node));
+          }
+
+          public void RemoveNode(string node) => points.RemoveAll(p => p.Node == node);
+
+          public string GetNode(string key)
+          {
+              if (points.Count == 0)
+              {
+                  throw new InvalidOperationException("Halkada düğüm yok.");
+              }
+
+              var hash = StableHash.Of(key);
+              int low = 0, high = points.Count;   // hash'ten küçük olmayan ilk nokta
+              while (low < high)
+              {
+                  var mid = (low + high) / 2;
+                  if (points[mid].Hash < hash) low = mid + 1;
+                  else high = mid;
+              }
+
+              return points[low == points.Count ? 0 : low].Node;   // sona geldiysek başa dön
+          }
+      }
+    setup: |
+      public static class StableHash
+      {
+          /// <summary>UTF-8 üzerinde FNV-1a, ardından MurmurHash3 karıştırıcısı: süreçten bağımsız ve iyi dağılımlı.</summary>
+          public static uint Of(string value)
+          {
+              var hash = 2166136261u;
+              foreach (var b in Encoding.UTF8.GetBytes(value))
+              {
+                  hash = (hash ^ b) * 16777619u;
+              }
+
+              hash ^= hash >> 16;
+              hash *= 0x85ebca6b;
+              hash ^= hash >> 13;
+              hash *= 0xc2b2ae35;
+              hash ^= hash >> 16;
+              return hash;
+          }
+      }
+
+      public static class Keys
+      {
+          public static List<string> Sample(int count) => Enumerable.Range(0, count).Select(i => $"key:{i}").ToList();
+      }
+    checks:
+      - name: Halka başa dönüyor ve boş halka hata veriyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var empty = new HashRing(10);
+              try { empty.GetNode("x"); return false; } catch (InvalidOperationException) { }
+              var ring = new HashRing(1);
+              ring.AddNode("solo");
+              return Keys.Sample(100).All(k => ring.GetNode(k) == "solo");
+          })()
+      - name: Düğüm eklenince yalnızca yeni düğüme anahtar taşınıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ring = new HashRing(100);
+              foreach (var node in new[] { "A", "B", "C" }) ring.AddNode(node);
+              var keys = Keys.Sample(10_000);
+              var before = keys.ToDictionary(k => k, ring.GetNode);
+              ring.AddNode("D");
+              var moved = keys.Where(k => ring.GetNode(k) != before[k]).ToList();
+              var share = moved.Count / (double)keys.Count;
+              return moved.All(k => ring.GetNode(k) == "D") && share > 0.15 && share < 0.35;
+          })()
+      - name: Düğüm çıkarılınca yalnızca onun anahtarları taşınıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var ring = new HashRing(100);
+              foreach (var node in new[] { "A", "B", "C", "D" }) ring.AddNode(node);
+              var keys = Keys.Sample(10_000);
+              var before = keys.ToDictionary(k => k, ring.GetNode);
+              ring.RemoveNode("B");
+              return keys.All(k => before[k] == "B" ? ring.GetNode(k) != "B" : ring.GetNode(k) == before[k]);
+          })()
+      - name: Sanal düğümlerle yük dengeli
+        test: |
+          new Func<bool>(() =>
+          {
+              var ring = new HashRing(200);
+              foreach (var node in new[] { "A", "B", "C", "D" }) ring.AddNode(node);
+              var counts = Keys.Sample(20_000).GroupBy(ring.GetNode).ToDictionary(g => g.Key, g => g.Count());
+              return counts.Count == 4 && counts.Values.All(c => c > 20_000 * 0.15 && c < 20_000 * 0.35);
+          })()
+      - name: Çıktı True
+        output: 'True'
+    hints:
+      - 'Halkayı `(uint Hash, string Node)` çiftlerinden oluşan, hash''e göre sıralı bir liste olarak tut. `AddNode` her sanal düğüm için bir nokta ekleyip listeyi sıralar; `RemoveNode` o düğümün bütün noktalarını siler.'
+      - '`GetNode` için hash''i küçük olmayan ilk noktayı ikili aramayla bul (alt sınır araması). Sonuç listenin sonunu gösteriyorsa ilk noktaya dön: halka döngüseldir.'
+
+  - section: Dağıtık kimlik üretimi
+    title: Snowflake kimlik üreteci
+    language: csharp
+    instructions: |
+      64 bitlik, zamana göre sıralı Snowflake kimlikleri üret: `| 41 bit milisaniye (başlangıç: 2024-01-01 UTC) | 10 bit makine | 12 bit sıra |`. Saat `TimeProvider` ile okunur.
+
+      - Makine kimliği 0–1023 olmalı; değilse `ArgumentOutOfRangeException`.
+      - Aynı milisaniyede üretilen kimliklerde sıra numarası artar; yeni milisaniyede 0'dan başlar.
+      - Bir milisaniyede 4096 kimlik tükenirse **mantıksal** zaman damgası bir ilerletilir ve sıra 0'dan devam eder (saat bekletilmez; kimlikler yine benzersiz ve artan).
+      - **Saat geri giderse** (NTP düzeltmesi) son kullanılan zaman damgasıyla devam edilir: kimlikler asla azalmaz. Ancak saat 10 saniyeden fazla geri gittiyse bu bir arızadır: `InvalidOperationException` fırlat.
+      - Başlangıçtan önceki bir saat `InvalidOperationException`'dır.
+      - `Decode(id)` kimliği zaman damgası, makine ve sıra olarak geri çözer.
+    starter: |
+      var time = new ManualTime();   // sabit saat: iki kimlik aynı milisaniyede
+      var generator = new SnowflakeGenerator(machineId: 7, time);
+      generator.NextId();
+      var parts = SnowflakeGenerator.Decode(generator.NextId());
+      Console.WriteLine($"{parts.MachineId} {parts.Sequence}");
+
+      public sealed class SnowflakeGenerator(int machineId, TimeProvider time)
+      {
+          public long NextId() => (time.GetUtcNow().ToUnixTimeMilliseconds() << 22) | ((long)machineId << 12);
+
+          public static (DateTimeOffset Timestamp, int MachineId, int Sequence) Decode(long id) =>
+              (DateTimeOffset.FromUnixTimeMilliseconds(id >> 22), (int)(id >> 12), (int)id);
+      }
+    solution: |
+      var time = new ManualTime();   // sabit saat: iki kimlik aynı milisaniyede
+      var generator = new SnowflakeGenerator(machineId: 7, time);
+      generator.NextId();
+      var parts = SnowflakeGenerator.Decode(generator.NextId());
+      Console.WriteLine($"{parts.MachineId} {parts.Sequence}");
+
+      public sealed class SnowflakeGenerator
+      {
+          private static readonly DateTimeOffset Epoch = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+          private const int MachineBits = 10;
+          private const int SequenceBits = 12;
+          private const long MaxSequence = (1L << SequenceBits) - 1;
+          private static readonly TimeSpan MaxRollback = TimeSpan.FromSeconds(10);
+
+          private readonly int machineId;
+          private readonly TimeProvider time;
+          private readonly System.Threading.Lock gate = new();
+          private long lastTimestamp = -1;
+          private long sequence;
+
+          public SnowflakeGenerator(int machineId, TimeProvider time)
+          {
+              ArgumentOutOfRangeException.ThrowIfNegative(machineId);
+              ArgumentOutOfRangeException.ThrowIfGreaterThan(machineId, (1 << MachineBits) - 1);
+              this.machineId = machineId;
+              this.time = time;
+          }
+
+          public long NextId()
+          {
+              lock (gate)
+              {
+                  var now = (long)(time.GetUtcNow() - Epoch).TotalMilliseconds;
+                  if (now < 0)
+                  {
+                      throw new InvalidOperationException("Saat başlangıç anından önce.");
+                  }
+
+                  if (lastTimestamp - now > (long)MaxRollback.TotalMilliseconds)
+                  {
+                      throw new InvalidOperationException("Saat çok geri gitti; kimlik üretimi durduruldu.");
+                  }
+
+                  if (now > lastTimestamp)
+                  {
+                      lastTimestamp = now;
+                      sequence = 0;
+                  }
+                  else if (++sequence > MaxSequence)   // aynı ya da geri giden saat: son damgayla devam
+                  {
+                      lastTimestamp++;
+                      sequence = 0;
+                  }
+
+                  return (lastTimestamp << (MachineBits + SequenceBits)) | ((long)machineId << SequenceBits) | sequence;
+              }
+          }
+
+          public static (DateTimeOffset Timestamp, int MachineId, int Sequence) Decode(long id) =>
+              (Epoch.AddMilliseconds(id >> (MachineBits + SequenceBits)),
+               (int)((id >> SequenceBits) & ((1 << MachineBits) - 1)),
+               (int)(id & MaxSequence));
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+
+      public static class Ids
+      {
+          public static bool StrictlyIncreasing(IReadOnlyList<long> ids) => ids.Zip(ids.Skip(1)).All(p => p.First < p.Second);
+      }
+    checks:
+      - name: Bit düzeni ve geri çözme
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var generator = new SnowflakeGenerator(1023, time);
+              var first = generator.NextId();
+              var second = generator.NextId();
+              var d = SnowflakeGenerator.Decode(second);
+              var expectedMs = (long)(time.GetUtcNow() - new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalMilliseconds;
+              return first == (expectedMs << 22 | 1023L << 12) && second == first + 1
+                  && d.Timestamp == time.GetUtcNow() && d.MachineId == 1023 && d.Sequence == 1;
+          })()
+      - name: Aynı milisaniyede 10 000 kimlik benzersiz ve artan
+        test: |
+          new Func<bool>(() =>
+          {
+              var generator = new SnowflakeGenerator(3, new ManualTime());
+              var ids = Enumerable.Range(0, 10_000).Select(_ => generator.NextId()).ToList();
+              return ids.Distinct().Count() == ids.Count && Ids.StrictlyIncreasing(ids);
+          })()
+      - name: Yeni milisaniyede sıra sıfırlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var generator = new SnowflakeGenerator(3, time);
+              generator.NextId();
+              generator.NextId();
+              time.Advance(TimeSpan.FromMilliseconds(5));
+              return SnowflakeGenerator.Decode(generator.NextId()).Sequence == 0;
+          })()
+      - name: Saat biraz geri gidince kimlikler azalmıyor, çok geri gidince hata
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var generator = new SnowflakeGenerator(3, time);
+              var before = generator.NextId();
+              time.Advance(TimeSpan.FromSeconds(-2));
+              var after = generator.NextId();
+              time.Advance(TimeSpan.FromSeconds(-20));
+              try { generator.NextId(); return false; }
+              catch (InvalidOperationException) { return after > before; }
+          })()
+      - name: Geçersiz makine kimliği reddediliyor, makineler çakışmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              foreach (var bad in new[] { -1, 1024 })
+              {
+                  try { new SnowflakeGenerator(bad, time); return false; } catch (ArgumentOutOfRangeException) { }
+              }
+
+              var a = new SnowflakeGenerator(1, time);
+              var b = new SnowflakeGenerator(2, time);
+              var ids = Enumerable.Range(0, 100).SelectMany(_ => new[] { a.NextId(), b.NextId() }).ToList();
+              return ids.Distinct().Count() == 200;
+          })()
+      - name: Çıktı 7 1
+        output: '7 1'
+    hints:
+      - 'Son kullanılan zaman damgasını ve sırayı sakla. Şimdiki milisaniye daha büyükse damgayı güncelle ve sırayı 0 yap; değilse (aynı ya da geri) sırayı artır, 4095''i aşarsa damgayı bir ilerletip sırayı 0 yap. Kimlik: `ts << 22 | machine << 12 | seq`.'
+      - 'Geri çözmede kaydır ve maskele: `id >> 22`, `(id >> 12) & 1023`, `id & 4095`. Üreteci birden çok iş parçacığı çağırabileceği için gövdeyi `lock` içine al.'

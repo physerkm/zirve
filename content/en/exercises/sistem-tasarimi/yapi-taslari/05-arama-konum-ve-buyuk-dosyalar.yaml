@@ -1,0 +1,54 @@
+exercises:
+  - title: A Turkish-aware inverted index
+    instructions: |
+      Write a small search engine for product titles. `SearchIndex.Analyze(text)` turns text into terms; the index and the query go through the **same** analyzer.
+
+      - **Lowercasing:** with Turkish rules (`tr-TR`): `İSTANBUL` → `istanbul`, `IŞIK` → `ışık`. `ToLowerInvariant` gives the wrong result for Turkish.
+      - **Splitting:** every character that isn't a letter or digit is a separator.
+      - **Stop words:** `ve`, `ile`, `bir`, `bu`, `için` ("and", "with", "a", "this", "for") are dropped.
+      - **Simple stemming:** a term ending in the plural suffix `lar` or `ler` that keeps at least 3 letters after the suffix is removed loses the suffix (`kulaklıklar` → `kulaklık`, "headphones" → "headphone").
+
+      `Add(docId, text)` indexes a document (adding the same ID a second time throws `ArgumentException`). `Search(query)`:
+      - Returns the documents that contain **all** of the query's terms (AND search). A query with no terms gives an empty result.
+      - Ordered by relevance score descending, ties by document ID ascending. The score is the sum of `tf × idf` over the query terms (without repeats): `tf` is how many times the term occurs in the document, `idf = ln(N / df) + 1` (`N` the number of documents, `df` the number of documents containing the term). A rare term carries more weight.
+      - Use the inverted index (term → documents and occurrence counts) instead of scanning documents one by one.
+    checks:
+      - The analyzer applies Turkish lowercasing, stop words and stemming
+      - Documents containing all terms are returned
+      - Occurrence count and rare terms decide the ranking
+      - The same document can't be added twice
+      - Output is 1,2
+    hints:
+      - 'Lowercase with `text.ToLower(new CultureInfo("tr-TR"))`, then walk the characters and cut the term at anything that isn''t `char.IsLetterOrDigit`. Apply stemming before the stop-word check; both `Add` and `Search` must use the analyzer.'
+      - 'Keep the index as `Dictionary<string, Dictionary<int, int>>`: term → document → occurrence count. In a search, start from the shortest list and take the documents that are also in the other lists; for the score, `df = postings[term].Count`.'
+
+  - title: Geohash and neighbouring cells
+    instructions: |
+      Geohash encodes a location as a base32 string by recursively splitting the world in two. Write `Geohash`:
+
+      - **`Encode(lat, lon, precision)`:** the bits come, alternately and **starting with longitude**, from halving the longitude and latitude ranges (1 if the point is in the upper half, otherwise 0); every 5 bits are one character from the alphabet `0123456789bcdefghjkmnpqrstuvwxyz`. Latitude must be −90…90, longitude −180…180 and `precision` 1–12; otherwise `ArgumentOutOfRangeException`.
+      - **`Bounds(hash)`:** the cell's `(MinLat, MaxLat, MinLon, MaxLon)` bounds.
+      - **`Neighbors(hash)`:** the 8 neighbouring cells of the same length, in this order: N, NE, E, SE, S, SW, W, NW. Longitude wraps to the other side at ±180; neighbours beyond a pole are left out of the list.
+
+      A proximity query looks at the user's cell **and** its 8 neighbours: if the point is on the edge of its cell, the nearest place is in a neighbouring cell.
+    checks:
+      - Known points are encoded correctly
+      - The bounds contain the point and the cell has the right size
+      - The eight neighbours are in the right directions and adjacent
+      - The nearest point across the edge is found in a neighbouring cell
+      - It wraps at the date line and misses neighbours at the pole
+      - Output is u4pruydqqvj
+    hints:
+      - 'Keep four bounds (`minLat`, `maxLat`, `minLon`, `maxLon`). At each step find the middle of the current dimension; if the point is greater than or equal to the middle, the bit is 1 and the lower bound moves to the middle, otherwise the bit is 0 and the upper bound moves to the middle. Longitude and latitude alternate; add a character from the alphabet every 5 bits.'
+      - 'For the neighbours, find the cell''s centre and size with `Bounds`, shift the centre by one cell height or width and encode again with the same length. If the longitude exceeds 180, subtract 360; if the latitude goes beyond ±90, skip that neighbour.'
+
+  - title: The logo changed, users see the old one
+    question: |
+      Static files are served from a CDN with a one-year `Cache-Control: max-age`. The design team updated `/static/logo.png`; some users see the old logo for days. Purging the whole CDN on every release is slow and expensive. What is the lasting fix?
+    options:
+      - Lowering `max-age` to 5 minutes.
+      - 'Putting a hash of the content in the file name (`logo.3f9a1c.png`) and having the HTML point to the new name: when the content changes, the name changes too, and the old cache entry is never used; that''s why hashed files can get a very long TTL. The HTML itself is served with a short TTL.'
+      - Adding a random number to a `?v=` parameter on every request.
+      - Turning the CDN off and serving the files directly from the origin.
+    why: |
+      Content that changes under the same name causes an invalidation problem in every cache layer (browser, CDN, intermediate proxies), and you can't control all of them. A content-hashed name turns the change into a new object: the old name stands for the old content, the new name for the new content, and both are immutable. This lets you safely use aggressive settings such as `max-age=31536000, immutable`. A short TTL worsens the hit rate and the load on the origin; a random parameter makes the cache useless altogether. Build tools (Vite, webpack) do this naming automatically.

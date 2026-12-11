@@ -1,0 +1,57 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 3. Gerçek zamanlı güncellemeler
+    type: choice
+    title: Mesaj doğru sunucuya nasıl gider?
+    question: |
+      Sohbet servisinde 20 WebSocket sunucusu var; Ayşe 3 numaralı sunucuya, Bora 11 numaralı sunucuya bağlı. Ayşe'nin Bora'ya yazdığı mesaj 3 numaralı sunucuya geliyor. Mesajı Bora'ya ulaştırmanın doğru yolu hangisi?
+    options:
+      - 3 numaralı sunucu mesajı 20 sunucunun hepsine HTTP ile gönderir; Bora'yı tanıyan sunucu iletir.
+      - Yük dengeleyicide yapışkan oturum (sticky session) açılırsa iki kullanıcı aynı sunucuya düşer.
+      - 'Mesaj önce kalıcı depoya yazılır. Ardından ya bir bağlantı kayıt defterinden (`Bora → sunucu 11`) hedef sunucu bulunup ona iletilir, ya da her sunucu bağlı kullanıcılarının kanallarına bir pub/sub sisteminde abone olur ve mesaj Bora''nın kanalına yayınlanır. Bora çevrimdışıysa yeniden bağlandığında "son gördüğüm mesajdan sonrasını ver" ile kalıcı depodan alır.'
+      - Bora'nın istemcisi her saniye veritabanını yoklar; WebSocket'e gerek yoktur.
+    answer: 3
+    why: |
+      Gerçek zamanlı kalıbın iki ayrı sorusu vardır: istemciye nasıl iletileceği (WebSocket) ve olayın, alıcının bağlı olduğu sunucuya nasıl ulaştırılacağı. İkincisi için bağlantı kayıt defteri ya da pub/sub kullanılır. Bütün sunuculara yaymak sunucu sayısıyla büyür; yapışkan oturum iki farklı kullanıcıyı aynı sunucuya getirmez. Pub/sub mesajı saklamadığı için kalıcı depo ayrıca gerekir: çevrimdışı alıcı ve kopan bağlantılar ondan beslenir. Saniyelik yoklama, milyonlarca kullanıcıda veritabanını gereksiz sorgularla boğar.
+
+  - section: 4. Çekişme
+    type: choice
+    title: Aynı koltuğu iki kişi aldı
+    question: |
+      Koltuk ayırma kodu şöyle çalışıyor: `SELECT status FROM seats WHERE id = 42` → durum `boş` ise `UPDATE seats SET status = 'tutuldu', holder = @user WHERE id = 42`. Yoğun bir satışta aynı koltuk iki kullanıcıya satıldı. Tek bir veritabanı var. İlk tercih edilmesi gereken düzeltme hangisi?
+    options:
+      - 'Okuma ve yazmayı tek bir koşullu atomik güncellemede birleştirmek: `UPDATE seats SET status = ''tutuldu'', holder = @user, hold_until = @t WHERE id = 42 AND status = ''boş''` ve etkilenen satır sayısı 1 değilse "koltuk alınmış" demek.'
+      - Redis üzerinde dağıtık bir kilit almak, ardından aynı SELECT ve UPDATE'i çalıştırmak.
+      - SELECT ile UPDATE arasındaki süreyi kısaltmak için uygulama sunucusunu veritabanına yaklaştırmak.
+      - Uygulamada `lock` kullanmak.
+    answer: 1
+    why: |
+      Sorun klasik "oku, karar ver, yaz" yarışıdır: iki istek de `boş` okur, ikisi de yazar. Koşulu `WHERE` içine taşımak, kontrolü ve yazmayı veritabanının tek satır kilidi altında atomik yapar; ikinci istek 0 satır etkiler ve kaybettiğini anlar. Tek veritabanında bu en basit ve en hızlı çözümdür. Dağıtık kilit gereksiz bir bağımlılık ve kendi hata durumlarını (süre dolması, fencing) getirir. Uygulama içi `lock` yalnızca tek sürecin içinde geçerlidir; birden çok sunucuda işe yaramaz. Süreyi kısaltmak yarışı yalnızca seyrekleştirir. Kullanıcının ödemesi dakikalar sürecekse `hold_until` ile süreli rezervasyon eklenir.
+
+  - section: 5. Uzun süren işler
+    type: choice
+    title: Üç dakikalık rapor isteği
+    question: |
+      "Yıllık satış raporunu PDF olarak indir" isteği ortalama 3 dakika sürüyor. Yük dengeleyici 60 saniyede bağlantıyı kesiyor; kullanıcılar hata görüp düğmeye tekrar basıyor ve aynı rapor birkaç kez üretiliyor. Doğru tasarım hangisi?
+    options:
+      - Yük dengeleyicinin zaman aşımını 5 dakikaya çıkarmak.
+      - 'İsteği kabul edip işi kuyruğa koymak ve hemen `202 Accepted` + iş kimliği döndürmek. İşçi raporu üretip nesne deposuna koyar ve durumu günceller; istemci durumu yoklar ya da bildirim alır. Aynı istek için idempotency anahtarı kullanılarak mükerrer iş açılmaz.'
+      - Raporu daha hızlı üretmek için uygulama sunucusunun işlemcisini büyütmek.
+      - İstemcide düğmeyi 3 dakika devre dışı bırakmak.
+    answer: 2
+    why: |
+      Saniyelerden uzun süren bir işi HTTP isteğinin içinde tutmak, bağlantıyı, iş parçacığını ve çoğu zaman bir veritabanı bağlantısını dakikalarca meşgul eder; araya giren her katmanın zaman aşımı da sorun çıkarır. Eşzamansız iş kalıbında istek anında yanıtlanır, iş kalıcı bir kuyruğa girer, işçi çökerse görünmezlik süresi sayesinde iş başka işçiye geçer. İdempotency anahtarı (ör. kullanıcı + rapor parametreleri) tekrar basmaların yeni iş açmasını önler. Zaman aşımını büyütmek ve düğmeyi kilitlemek belirtiyi gizler; yük altında aynı sorunlar geri gelir.
+
+  - section: 'Kalıpları tanımak: örnek eşleştirmeler'
+    type: choice
+    title: Koşu takip uygulaması
+    question: |
+      Bir koşu uygulaması tasarlanıyor: 2 milyon eşzamanlı koşucu her 5 saniyede konum gönderiyor; arkadaşlar koşuyu haritada **canlı** izliyor; koşu bitince saat GPX dosyasını (birkaç MB) yüklüyor ve uygulama ondan özet çıkarıyor. Baskın kalıplar hangileri?
+    options:
+      - Okumayı ölçeklemek ve çekişme.
+      - Çok adımlı süreçler ve çekişme.
+      - 'Yazmayı ölçeklemek (saniyede ~400 bin konum güncellemesi: bellekte biriktirme, bölümleme), gerçek zamanlı güncellemeler (izleyenlere iletim) ve büyük dosyalar + uzun süren işler (GPX doğrudan nesne deposuna, özet çıkarma kuyruktaki işçide).'
+      - Yalnızca okumayı ölçeklemek; konumlar önbellekten okunur.
+    answer: 3
+    why: |
+      2 milyon koşucu / 5 saniye ≈ 400 bin yazma/sn; bu, sık değişen değeri bellekte tutup seyrek kalıcılaştırmayı ve iyi bir bölüm anahtarını gerektiren yazma kalıbıdır. Arkadaşların yenilemeden görmesi gerçek zamanlı kalıptır: konum olayları, izleyicilerin bağlı olduğu sunuculara pub/sub ile ulaşır. GPX dosyası büyük dosya kalıbıdır: ön imzalı URL ile doğrudan nesne deposuna yüklenir, yükleme olayı özet çıkaran işçiyi tetikler. Aynı kaynağa yarışan yazma ya da birden çok servise yayılan telafili bir süreç yoktur; bu yüzden çekişme ve saga burada baskın değildir.

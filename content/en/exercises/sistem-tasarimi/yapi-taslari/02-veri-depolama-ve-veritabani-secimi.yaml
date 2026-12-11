@@ -1,0 +1,61 @@
+exercises:
+  - title: Column order in a composite index
+    question: |
+      The `posts` table has a composite B-tree index on `(user_id, created_at)`. Which of the following queries can **not** use this index efficiently?
+    options:
+      - '`WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20`'
+      - '`WHERE user_id = 42 AND created_at > now() - interval ''1 day''`'
+      - '`WHERE created_at > now() - interval ''1 hour''` (all users'' posts from the last hour)'
+      - '`WHERE user_id IN (7, 42)`'
+    why: |
+      A composite index is sorted by `user_id` first and, within the same user, by `created_at`; like a phone book sorted by surname, then by first name. When the query fixes the leftmost column (one or a few users), the index goes straight to the relevant range and reads it in order. Filtering only by `created_at` means looking into each user's section separately; in practice the table or the index is scanned. If this query runs often, a separate index starting with `created_at` is needed. Because every index slows down writes, indexes are derived from the queries, that is, from the access patterns.
+
+  - title: Looking up by email in a sharded table
+    question: |
+      The `users` table is split into 64 shards by the hash of `user_id`. The login flow finds the user by **email**, and each shard has a local index on email. As logins grow, database load grows along with the number of shards. What is the cause and the typical fix?
+    options:
+      - The local indexes are corrupted; they must be rebuilt.
+      - 'Since it''s unknown which shard holds the email, every query goes to all 64 shards (scatter-gather). You keep a global lookup table partitioned by email (`email → user_id`); a read goes to a single shard, and the cost is updating a second place on writes (often asynchronously).'
+      - Raising the number of shards to 128 halves the load.
+      - Making the email column the primary key is enough; the shard key doesn't change.
+    why: |
+      A local secondary index makes writes easy (each row is indexed in its own shard), but every read by a field other than the shard key asks all shards. Adding shards increases that load. A global index partitions the secondary field as if it were its own key: a single place found by the `email` hash gives the `user_id`, and then the actual record is read from a single shard. The cost is that one user write touches two shards and the index can lag briefly. Uniqueness (the same email can't register twice) is enforced in this table with a conditional write.
+
+  - title: A consistent hash ring with virtual nodes
+    instructions: |
+      With `hash(key) % N` partitioning, almost every key moves when the number of nodes changes. **Consistent hashing** limits this to the neighbourhood of the node that is added or removed. Write `HashRing`:
+
+      - Each node is placed on the ring `virtualNodes` times: the hashes of the names `"{node}#{i}"` (`i` = 0, 1, …). Virtual nodes balance the load.
+      - `GetNode(key)`: the node of the first point **greater than or equal to** the key's hash; if there is no such point, the ring wraps around to the start (the smallest point). If the ring is empty, `InvalidOperationException`.
+      - `AddNode` and `RemoveNode` add or remove only that node's points.
+      - Use the provided `StableHash.Of(string)` for hashing (`string.GetHashCode` changes from process to process). The lookup must use **binary search**; the ring may hold thousands of points.
+    checks:
+      - The ring wraps around and an empty ring throws
+      - Adding a node moves keys only to the new node
+      - Removing a node moves only its keys
+      - The load is balanced with virtual nodes
+      - Output is True
+    hints:
+      - 'Keep the ring as a list of `(uint Hash, string Node)` pairs sorted by hash. `AddNode` adds one point per virtual node and sorts the list; `RemoveNode` deletes all of that node''s points.'
+      - 'For `GetNode`, find the first point whose hash is not smaller using binary search (a lower-bound search). If the result points past the end of the list, go back to the first point: the ring is circular.'
+
+  - title: A Snowflake ID generator
+    instructions: |
+      Generate 64-bit, time-ordered Snowflake IDs: `| 41 bits of milliseconds (epoch: 2024-01-01 UTC) | 10 bits machine | 12 bits sequence |`. The clock is read through `TimeProvider`.
+
+      - The machine ID must be 0–1023; otherwise `ArgumentOutOfRangeException`.
+      - For IDs generated in the same millisecond the sequence number goes up; in a new millisecond it starts from 0.
+      - If the 4,096 IDs of a millisecond run out, the **logical** timestamp is advanced by one and the sequence continues from 0 (the clock is not waited on; IDs stay unique and increasing).
+      - **If the clock goes backwards** (an NTP correction), carry on with the last used timestamp: IDs never decrease. But if the clock went back more than 10 seconds, that's a failure: throw `InvalidOperationException`.
+      - A clock earlier than the epoch is an `InvalidOperationException`.
+      - `Decode(id)` splits an ID back into timestamp, machine and sequence.
+    checks:
+      - Bit layout and decoding
+      - 10,000 IDs in the same millisecond are unique and increasing
+      - The sequence resets in a new millisecond
+      - IDs don't decrease when the clock goes back a little, and it throws when it goes back a lot
+      - An invalid machine ID is rejected and machines don't collide
+      - Output is 7 1
+    hints:
+      - 'Store the last used timestamp and the sequence. If the current millisecond is larger, update the timestamp and set the sequence to 0; otherwise (the same or earlier) increase the sequence, and if it exceeds 4095, advance the timestamp by one and set the sequence to 0. The ID: `ts << 22 | machine << 12 | seq`.'
+      - 'To decode, shift and mask: `id >> 22`, `(id >> 12) & 1023`, `id & 4095`. Since several threads may call the generator, put the body inside a `lock`.'

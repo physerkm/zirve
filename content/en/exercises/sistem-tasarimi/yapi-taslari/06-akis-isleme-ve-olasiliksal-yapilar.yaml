@@ -1,0 +1,80 @@
+exercises:
+  - title: Clicks counted twice after a restart
+    question: |
+      A stream processor reads clicks from Kafka and, for each event, runs `UPDATE ad_counts SET clicks = clicks + 1 WHERE ad_id = ? AND minute = ?` in the database. It saves its Kafka position (offset) every 10 seconds. After the processor crashes and restarts, the counts of some minutes come out too high. What is the right fix?
+    options:
+      - Save the offset after every event; that closes the duplicate window completely.
+      - 'Make the output idempotent: the processor sums the window result in memory and writes it to the `(ad_id, minute)` key **as a value** (an upsert, not an increment), or saves the result and the Kafka offset in the same transaction. Reprocessed events write the same result again instead of adding it twice.'
+      - Switch Kafka to at-most-once delivery.
+      - Add a unique constraint on the `clicks` column in the database.
+    why: |
+      As long as the offset and the output are written to different places at different moments, a crash between the two produces either duplicates or loss; saving the offset more often narrows the window but doesn't close it, and it is expensive too. An increment (`+ 1`) is not idempotent: when the same event is processed twice, it is counted twice. An "exactly-once" effect is achieved in two ways: making the output idempotent (writing the same value to the same key, deduplicating by event ID) or saving the output and the offset atomically (Kafka transactions, Flink sinks with two-phase commit). At-most-once delivery produces loss instead of duplicates.
+
+  - title: A Bloom filter with computed size
+    instructions: |
+      A crawler can't keep the billions of URLs it has visited in memory; a **Bloom filter** answers "definitely not seen" or "probably seen" with very little memory. Write `BloomFilter`:
+
+      - The constructor computes the sizes from the expected number of items `n` and the target false-positive rate `p`:
+        - number of bits `Bits = ⌈−n · ln p / (ln 2)²⌉`,
+        - number of hashes `HashCount = max(1, round(Bits / n · ln 2))`.
+        - If `n ≤ 0` or `p` is not in (0, 1), `ArgumentOutOfRangeException`.
+      - Keep the bits in a `ulong[]` (not one `bool` per bit).
+      - The `i`-th hash position is found with **double hashing**: the provided `Hashes.Pair(item)` gives two values (`H1`, `H2`), and the position is `(H1 + i · H2) mod Bits` (compute with `ulong` to avoid overflow).
+      - `Add(item)` sets all positions to 1; `MightContain(item)` returns `true` if they are all 1.
+
+      For an added item `MightContain` must never return `false` (no false negatives); for items that weren't added, the false-positive rate should be around `p`.
+    checks:
+      - The sizes are computed from the formula
+      - Invalid parameters are rejected
+      - No false negatives
+      - The false-positive rate is close to the target
+      - Output is 7 True
+    hints:
+      - 'In the constructor, `Bits = (long)Math.Ceiling(-n * Math.Log(p) / (Math.Log(2) * Math.Log(2)))` and `HashCount = Math.Max(1, (int)Math.Round((double)Bits / n * Math.Log(2)))`. The length of the word array is `(Bits + 63) / 64`.'
+      - 'The `i`-th position is `(h1 + (ulong)i * h2) % (ulong)Bits`. The position''s word is `position >> 6`, and its bit within the word is `1UL << (int)(position & 63)`. `MightContain` can return `false` at the first 0 bit.'
+
+  - title: Top K with a Count-Min Sketch
+    instructions: |
+      For "the 10 most searched terms of the last hour", keeping a counter for every term exhausts memory with millions of distinct terms. A **Count-Min Sketch** estimates frequencies in fixed memory; together with a small candidate set, it finds the K most popular items. Write two classes.
+
+      **`CountMinSketch(width, depth)`** (both at least 1; otherwise `ArgumentOutOfRangeException`)
+      - A `long` table of `depth` rows × `width` columns. For row `i`, the column is `(H1 + i · H2) mod width`, using the provided `Hashes.Pair(item)`.
+      - `Add(item, count = 1)`: increases the matching cell in every row by `count`. `Total`: the total amount added.
+      - `Estimate(item)`: the **smallest** of the matching cells across the rows. Collisions only add; that's why the estimate is never smaller than the true count.
+
+      **`TopK(k, sketch)`**
+      - `Add(item)`: adds the item to the sketch and gets its estimate. If the item is among the candidates, its estimate is updated. Otherwise, if there are fewer than `k` candidates, it is added; if the candidate set is full and its estimate is **greater than the smallest candidate's**, that candidate is removed and this one is added.
+      - `Top()`: the candidates as a list of `(Item, Estimate)`, ordered by estimate descending, ties by item in ordinal ascending order.
+
+      (In the expected output, `elma` and `armut` are "apple" and "pear".)
+    checks:
+      - The estimate is never too low and the error is bounded
+      - Weighted adds and invalid sizes
+      - The five most popular are found in a Zipf stream
+      - An item that rises late enters the list
+      - Output is elma:3 armut:2
+    hints:
+      - 'Keep a `long[depth, width]` table. An add increases one cell in each row; the estimate is the minimum of the same cells. For row `row`, the column is `(int)((h1 + (ulong)row * h2) % (ulong)width)`.'
+      - 'Keep the candidates as a `Dictionary<string, long>`. When the candidate set is full, a new item enters only if it beats the weakest candidate (`MinBy`). Not entering on a tie keeps the list from churning with every new item.'
+
+  - title: Merging local top-Ks
+    question: |
+      Search queries are spread **randomly** across three servers; each server sends its 2 most popular terms to the centre, and the centre sums them to get the global top-2. The counts: S1 → `{a: 10, b: 9, c: 8}`, S2 → `{d: 10, e: 9, c: 8}`, S3 → `{f: 10, g: 9, c: 8}`. What does the centre get, and what is the right approach?
+    options:
+      - 'The centre picks two of `a`, `d`, `f`, and that''s correct; merging local lists is always exact.'
+      - 'The centre never sees `c`; yet with a total of 24, `c` is clearly first. Merging local top-Ks is not exact. Partitioning terms by key (the same term always goes to the same server) makes the merge exact; with random distribution, asking each server for more than K reduces the error.'
+      - The result is correct as long as the servers send their lists at the same time.
+      - Reducing the number of servers to one is the only correct fix.
+    why: |
+      Because `c` is third on every server, it doesn't make any local top-2, but with 24 in total it is the most popular term; `a`, `d` and `f` only have 10 each in total. With random distribution a term's count is split across servers, and the local ranking doesn't represent the global ranking. With partitioning by key, a term's whole count is on a single server; then merging the local top-Ks gives the exact global top-K. This in turn brings the hot-key problem: very popular terms can overload a single server.
+
+  - title: A single ad chokes a partition
+    question: |
+      The click stream is split into 64 Kafka partitions by `ad_id`; one processor aggregates each partition. The Super Bowl ad gets 100,000 clicks per second, and the single processor handling its partition falls behind; the other 63 processors are almost idle. Which fix is right?
+    options:
+      - Raising the number of partitions from 64 to 256.
+      - 'Salting the hot key: partitioning by `ad_id + "#" + (random 0–15)` instead of `ad_id`, so the ad''s clicks are spread across 16 processors. Each processor produces its own partial sum, and in a second stage the ad''s 16 partial sums (a much smaller stream) are combined.'
+      - Sampling the hot ad's clicks and counting 10% of them.
+      - Making the processor's machine bigger is the only lasting fix.
+    why: |
+      With partitioning by key, all events of the same key go to one partition; adding partitions doesn't help that single key. Salting splits one hot key into several sub-keys and spreads the load. The cost is a second aggregation stage: since there are few partial sums, this stage is cheap. Applying salting only to keys known or measured to be hot avoids an unneeded second stage for the other keys. Sampling data used for billing is unacceptable, and vertical scaling has a limit too.

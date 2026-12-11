@@ -1,0 +1,33 @@
+exercises:
+  - title: '"Design a URL shortener"'
+    question: |
+      The interviewer only says "Design a URL shortener". What is the best move in the first five minutes?
+    options:
+      - Start drawing an architecture right away; time is short, so asking questions is a waste.
+      - Pick the database and the programming language and justify them.
+      - 'Ask about scope and priorities: which features are needed (custom aliases, expiry, analytics?), the scale (new URLs per day, read/write ratio), and latency and availability targets. Write the answers and your own assumptions on the board, and say clearly what is out of scope.'
+      - Ask the interviewer for a full requirements document.
+    why: |
+      The question is deliberately vague: the interviewer wants to see how the candidate narrows the problem down. Functional requirements decide what you build; non-functional ones (scale, latency, consistency, availability) decide how you build it. An architecture drawn without asking is either more complex than needed or not enough. Questions should be short and focused; where no answer comes, making a reasonable assumption and writing it down gives a shared basis for later decisions. Technology choices come after the requirements.
+
+  - title: Justifying the database
+    question: |
+      While describing the data model, the candidate says "I'll use NoSQL because it scales better". Which approach makes this justification stronger?
+    options:
+      - Naming the NoSQL product and its version.
+      - 'Tie the choice to the access patterns: which queries run how often, which key they read by, what relationships and transactions are needed, how large the data is. For example, if it is "reads by a single key, high writes/sec, no joins, brief inconsistency is acceptable", a key-value or wide-column store; if relational constraints and transactions are needed, a relational database.'
+      - Adding that SQL doesn't scale, so large systems don't use it.
+      - Leaving the decision for later; the data model doesn't matter in an interview.
+    why: |
+      "It scales better" is not a justification on its own; relational databases also reach very large scale with read replicas and sharding. The interviewer wants to see the choice derived from the system's **access patterns**: which key is read, the read/write ratio, the need for joins and transactions, and the consistency requirement. Framing the justification this way also makes it easy to state the cost of the choice (for example, secondary queries become harder). Naming a product or making sweeping claims earns no points.
+
+  - title: Sharding for a thousand requests a day
+    question: |
+      The requirements describe an internal tool that will get about 1,000 requests a day. The candidate adds a 16-shard database cluster, Kafka and a multi-region deployment to the design. What is wrong with this approach?
+    options:
+      - Nothing; big companies design like this and the interviewer wants to see it.
+      - 'The design comes from memory, not from the requirements. 1,000 requests a day is far below one request per second; a single database (with a backup) and a simple service are enough. Unneeded complexity is an operating cost and a source of failures. The right move is to start with a simple design and say what growth would require at which point (for example, "if it grows 100×, I''d add a read replica").'
+      - RabbitMQ should have been chosen instead of Kafka.
+      - There should have been 64 shards instead of 16.
+    why: |
+      1,000 requests a day ≈ 0.01 requests/sec; capacity estimation is done precisely to prevent this kind of over-engineering. Every extra component (sharding, a message queue, multiple regions) brings a point of failure, operating load and consistency problems. The interviewer is not looking for the candidate who draws the biggest architecture, but for the one who picks the simplest design that fits the requirements and can explain the growth path. The same holds in real work: premature optimisation adds complexity today to solve a problem nobody has.

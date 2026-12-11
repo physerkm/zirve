@@ -1,0 +1,397 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Tutarlılık modelleri
+    type: choice
+    title: Hangisi doğrusallaştırılabilirlik ister?
+    question: |
+      Bir sosyal ağın veri katmanı tasarlanıyor. Aşağıdaki gereksinimlerden hangisi **doğrusallaştırılabilir** (linearizable) bir işlem gerektirir; nihai tutarlılıkla karşılanamaz?
+    options:
+      - Bir gönderinin beğeni sayısını göstermek.
+      - Takip edilenlerin gönderilerinden oluşan akışı göstermek.
+      - 'Kullanıcı adı kaydı: iki kişi aynı anda `ada` adını alırsa yalnızca biri başarılı olmalı.'
+      - Profil fotoğrafının bütün bölgelerde güncellenmesi.
+    answer: 3
+    why: |
+      Benzersizlik bir **seçim** problemidir: iki eşzamanlı istekten tam olarak birinin kazanması gerekir ve kazananı bütün düğümlerin aynı biçimde görmesi şarttır. Nihai tutarlı bir depoda iki bölge aynı adı aynı anda kabul edebilir ve çakışma sonradan fark edilir; o zaman birinin hesabını geri almak gerekir. Bu yüzden benzersizlik, tek liderli bir veritabanının benzersizlik kısıtı, koşullu yazma ya da uzlaşma tabanlı bir depo ile sağlanır. Beğeni sayısı, akış ve profil fotoğrafı kısa süre bayat kalabilir; onlar için koordinasyon bedeli ödemeye gerek yoktur.
+
+  - section: Saatler ve sıralama
+    title: Vektör saatiyle çakışma tespiti
+    language: csharp
+    instructions: |
+      Dynamo tarzı bir depoda aynı anahtar farklı kopyalarda eşzamanlı güncellenebilir. Duvar saatiyle "son yazan kazanır" demek veri kaybettirir; **vektör saati** iki sürümün sebep–sonuç ilişkisinde mi yoksa çakışan mı olduğunu söyler. Değişmez (immutable) bir `VectorClock` ve kardeş sürümleri ayıklayan `Siblings.Reconcile`'ı yaz:
+
+      - `Increment(node)`: o düğümün sayacı 1 artmış **yeni** bir saat döner.
+      - `Merge(other)`: her düğüm için iki sayacın büyüğünü alan yeni bir saat.
+      - `Compare(other)`: bütün sayaçlar eşitse `Equal`; her sayaç küçük ya da eşit ve en az biri küçükse `Before`; tersi `After`; ikisi de değilse `Concurrent`. Saatte olmayan düğümün sayacı 0'dır.
+      - `ToString()`: `[A:2, B:1]` biçiminde, düğüm adına göre ordinal sıralı.
+      - `Siblings.Reconcile(versions)`: başka bir sürümden **önce gelen** (onun tarafından kapsanan) sürümleri atar, eşit saatli tekrarlardan ilkini tutar; çakışan sürümlerin hepsi kalır. Kalanlar giriş sırasını korur.
+    starter: |
+      var a = VectorClock.Empty.Increment("A").Increment("A").Increment("B");
+      var b = VectorClock.Empty.Increment("A").Increment("A").Increment("C");
+      Console.WriteLine(a.Compare(b));
+
+      public enum Order { Equal, Before, After, Concurrent }
+
+      public sealed class VectorClock
+      {
+          private readonly Dictionary<string, int> counters;
+
+          private VectorClock(Dictionary<string, int> counters) => this.counters = counters;
+
+          public static VectorClock Empty { get; } = new([]);
+
+          public int this[string node] => counters.GetValueOrDefault(node);
+
+          public VectorClock Increment(string node)
+          {
+              counters[node] = this[node] + 1;
+              return this;
+          }
+
+          public VectorClock Merge(VectorClock other) => this;
+
+          public Order Compare(VectorClock other) => counters.Values.Sum().CompareTo(other.counters.Values.Sum()) switch
+          {
+              < 0 => Order.Before,
+              > 0 => Order.After,
+              _ => Order.Equal,
+          };
+
+          public override string ToString() => $"[{string.Join(", ", counters.Select(c => $"{c.Key}:{c.Value}"))}]";
+      }
+
+      public sealed record Version(string Value, VectorClock Clock);
+
+      public static class Siblings
+      {
+          public static IReadOnlyList<Version> Reconcile(IEnumerable<Version> versions) => [versions.Last()];
+      }
+    solution: |
+      var a = VectorClock.Empty.Increment("A").Increment("A").Increment("B");
+      var b = VectorClock.Empty.Increment("A").Increment("A").Increment("C");
+      Console.WriteLine(a.Compare(b));
+
+      public enum Order { Equal, Before, After, Concurrent }
+
+      public sealed class VectorClock
+      {
+          private readonly IReadOnlyDictionary<string, int> counters;
+
+          private VectorClock(IReadOnlyDictionary<string, int> counters) => this.counters = counters;
+
+          public static VectorClock Empty { get; } = new(new Dictionary<string, int>());
+
+          public int this[string node] => counters.GetValueOrDefault(node);
+
+          public VectorClock Increment(string node) =>
+              new(new Dictionary<string, int>(counters) { [node] = this[node] + 1 });
+
+          public VectorClock Merge(VectorClock other) =>
+              new(counters.Keys.Union(other.counters.Keys).ToDictionary(node => node, node => Math.Max(this[node], other[node])));
+
+          public Order Compare(VectorClock other)
+          {
+              bool smaller = false, larger = false;
+              foreach (var node in counters.Keys.Union(other.counters.Keys))
+              {
+                  smaller |= this[node] < other[node];
+                  larger |= this[node] > other[node];
+              }
+
+              return (smaller, larger) switch
+              {
+                  (false, false) => Order.Equal,
+                  (true, false) => Order.Before,
+                  (false, true) => Order.After,
+                  _ => Order.Concurrent,   // biri bir düğümde, öteki başka düğümde önde
+              };
+          }
+
+          public override string ToString() =>
+              $"[{string.Join(", ", counters.Where(c => c.Value > 0).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}:{c.Value}"))}]";
+      }
+
+      public sealed record Version(string Value, VectorClock Clock);
+
+      public static class Siblings
+      {
+          public static IReadOnlyList<Version> Reconcile(IEnumerable<Version> versions)
+          {
+              var all = versions.ToList();
+              var kept = new List<Version>();
+              for (var i = 0; i < all.Count; i++)
+              {
+                  var candidate = all[i];
+                  var dominated = all.Any(other => candidate.Clock.Compare(other.Clock) == Order.Before);
+                  var duplicate = all.Take(i).Any(earlier => candidate.Clock.Compare(earlier.Clock) == Order.Equal);
+                  if (!dominated && !duplicate)
+                  {
+                      kept.Add(candidate);
+                  }
+              }
+
+              return kept;
+          }
+      }
+    checks:
+      - name: Increment ve Merge değişmez, ToString sıralı
+        test: |
+          new Func<bool>(() =>
+          {
+              var x = VectorClock.Empty.Increment("B").Increment("A");
+              var y = x.Increment("A");
+              var merged = VectorClock.Empty.Increment("C").Merge(y);
+              return x.ToString() == "[A:1, B:1]" && y.ToString() == "[A:2, B:1]" && merged.ToString() == "[A:2, B:1, C:1]"
+                  && VectorClock.Empty.ToString() == "[]";
+          })()
+      - name: Önce, sonra ve eşit
+        test: |
+          new Func<bool>(() =>
+          {
+              var x = VectorClock.Empty.Increment("A");
+              var y = x.Increment("B");
+              return x.Compare(y) == Order.Before && y.Compare(x) == Order.After
+                  && y.Compare(VectorClock.Empty.Increment("B").Increment("A")) == Order.Equal
+                  && VectorClock.Empty.Compare(x) == Order.Before;
+          })()
+      - name: Eşzamanlı güncellemeler çakışma olarak görülüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var common = VectorClock.Empty.Increment("A").Increment("A");
+              var left = common.Increment("B");
+              var right = common.Increment("C").Increment("C").Increment("C");
+              return left.Compare(right) == Order.Concurrent && right.Compare(left) == Order.Concurrent;
+          })()
+      - name: Kapsanan sürümler atılıyor, kardeşler kalıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var v1 = new Version("sepet: kalem", VectorClock.Empty.Increment("A"));
+              var v2 = new Version("sepet: kalem, defter", v1.Clock.Increment("A"));
+              var v3 = new Version("sepet: kalem, silgi", v1.Clock.Increment("B"));
+              var copy = new Version("sepet: kalem, defter", v2.Clock);
+              var kept = Siblings.Reconcile([v1, v2, v3, copy]);
+              return kept.Count == 2 && kept[0] == v2 && kept[1] == v3;
+          })()
+      - name: İstemcinin birleştirdiği yazma iki kardeşi de kapsıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var v1 = VectorClock.Empty.Increment("A");
+              var left = v1.Increment("A");
+              var right = v1.Increment("B");
+              var resolved = left.Merge(right).Increment("A");
+              var kept = Siblings.Reconcile([new Version("l", left), new Version("r", right), new Version("birleşik", resolved)]);
+              return kept.Count == 1 && kept[0].Value == "birleşik" && resolved.ToString() == "[A:3, B:1]";
+          })()
+      - name: Çıktı Concurrent
+        output: 'Concurrent'
+    hints:
+      - 'İki saatin düğümlerinin birleşimini dolaş ve iki bayrak tut: bende küçük olan bir sayaç var mı, bende büyük olan bir sayaç var mı? İkisi de yoksa `Equal`, yalnız küçük `Before`, yalnız büyük `After`, ikisi birden `Concurrent`.'
+      - 'Değişmezlik için her işlemde yeni bir sözlük oluştur: `new Dictionary<string, int>(counters) { [node] = this[node] + 1 }`. `Reconcile`''da bir sürüm, listedeki herhangi bir sürümle karşılaştırıldığında `Before` çıkıyorsa atılır.'
+
+  - section: Dağıtık kilitler ve fencing token
+    title: Süreli kilit ve fencing token
+    language: csharp
+    instructions: |
+      Kilidi alan bir işlem uzun bir duraklamaya girerse kilidin süresi dolar, kilit başkasına verilir ve iki işlem birden yazar. Kilit servisi bunu tek başına önleyemez; çözüm **fencing token**'dır. İki parçayı yaz. Saat `TimeProvider` ile okunur.
+
+      **`LeaseLockService(leaseDuration, time)`**
+      - `TryAcquire(resource, owner)`: kaynak boştaysa ya da mevcut kiralamanın süresi dolduysa yeni bir `Lease` döner; değilse `null`. Her verişte kaynağın token'ı 1 artar (ilk token 1). Kiralama `şimdi + leaseDuration` anında biter.
+      - `Release(lease)`: yalnızca kiralama hâlâ geçerliyse ve token kaynağın **güncel** token'ıysa kilidi bırakır ve `true` döner. Süresi dolup başkasına verilmiş bir kilidi eski kiralamayla bırakmak `false` döner ve yeni sahibi etkilemez.
+
+      **`FencedStorage`**
+      - `Write(resource, value, token)`: token, o kaynak için şimdiye kadar görülen en büyük token'dan **küçükse** yazmayı reddet (`false`). Eşit ya da büyükse yaz ve en büyük token'ı güncelle.
+      - `Read(resource)`: son yazılan değer ya da `null`.
+    starter: |
+      var time = new ManualTime();
+      var locks = new LeaseLockService(TimeSpan.FromSeconds(30), time);
+      var storage = new FencedStorage();
+
+      var a = locks.TryAcquire("rapor", "A")!;
+      time.Advance(TimeSpan.FromSeconds(45));        // A uzun bir GC duraklamasında
+      var b = locks.TryAcquire("rapor", "B")!;
+      var bWrote = storage.Write("rapor", "B'nin raporu", b.Token);
+      var aWrote = storage.Write("rapor", "A'nın raporu", a.Token);
+      Console.WriteLine($"{bWrote} {aWrote}");
+
+      public sealed record Lease(string Resource, string Owner, long Token, DateTimeOffset ExpiresAt);
+
+      public sealed class LeaseLockService(TimeSpan leaseDuration, TimeProvider time)
+      {
+          private readonly Dictionary<string, Lease> leases = [];
+
+          public Lease? TryAcquire(string resource, string owner)
+          {
+              var lease = new Lease(resource, owner, 0, time.GetUtcNow() + leaseDuration);
+              leases[resource] = lease;
+              return lease;
+          }
+
+          public bool Release(Lease lease) => leases.Remove(lease.Resource);
+      }
+
+      public sealed class FencedStorage
+      {
+          private readonly Dictionary<string, string> values = [];
+
+          public bool Write(string resource, string value, long token)
+          {
+              values[resource] = value;
+              return true;
+          }
+
+          public string? Read(string resource) => values.GetValueOrDefault(resource);
+      }
+    solution: |
+      var time = new ManualTime();
+      var locks = new LeaseLockService(TimeSpan.FromSeconds(30), time);
+      var storage = new FencedStorage();
+
+      var a = locks.TryAcquire("rapor", "A")!;
+      time.Advance(TimeSpan.FromSeconds(45));        // A uzun bir GC duraklamasında
+      var b = locks.TryAcquire("rapor", "B")!;
+      var bWrote = storage.Write("rapor", "B'nin raporu", b.Token);
+      var aWrote = storage.Write("rapor", "A'nın raporu", a.Token);
+      Console.WriteLine($"{bWrote} {aWrote}");
+
+      public sealed record Lease(string Resource, string Owner, long Token, DateTimeOffset ExpiresAt);
+
+      public sealed class LeaseLockService(TimeSpan leaseDuration, TimeProvider time)
+      {
+          private readonly Dictionary<string, Lease> current = [];
+          private readonly Dictionary<string, long> tokens = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public Lease? TryAcquire(string resource, string owner)
+          {
+              lock (gate)
+              {
+                  var now = time.GetUtcNow();
+                  if (current.TryGetValue(resource, out var held) && held.ExpiresAt > now)
+                  {
+                      return null;   // başkasında ve süresi dolmadı
+                  }
+
+                  var token = tokens.GetValueOrDefault(resource) + 1;   // her verişte artar
+                  tokens[resource] = token;
+                  var lease = new Lease(resource, owner, token, now + leaseDuration);
+                  current[resource] = lease;
+                  return lease;
+              }
+          }
+
+          public bool Release(Lease lease)
+          {
+              lock (gate)
+              {
+                  if (!current.TryGetValue(lease.Resource, out var held)
+                      || held.Token != lease.Token
+                      || held.ExpiresAt <= time.GetUtcNow())
+                  {
+                      return false;
+                  }
+
+                  current.Remove(lease.Resource);
+                  return true;
+              }
+          }
+      }
+
+      public sealed class FencedStorage
+      {
+          private readonly Dictionary<string, (string Value, long Token)> values = [];
+          private readonly System.Threading.Lock gate = new();
+
+          public bool Write(string resource, string value, long token)
+          {
+              lock (gate)
+              {
+                  if (values.TryGetValue(resource, out var existing) && token < existing.Token)
+                  {
+                      return false;   // eski sahibin gecikmiş yazması
+                  }
+
+                  values[resource] = (value, token);
+                  return true;
+              }
+          }
+
+          public string? Read(string resource)
+          {
+              lock (gate)
+              {
+                  return values.TryGetValue(resource, out var entry) ? entry.Value : null;
+              }
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Kilit süre dolana kadar tek sahipte
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var locks = new LeaseLockService(TimeSpan.FromSeconds(30), time);
+              var a = locks.TryAcquire("r", "A");
+              time.Advance(TimeSpan.FromSeconds(29));
+              var blocked = locks.TryAcquire("r", "B");
+              var other = locks.TryAcquire("başka", "B");
+              time.Advance(TimeSpan.FromSeconds(1));
+              var b = locks.TryAcquire("r", "B");
+              return a!.Token == 1 && blocked is null && other!.Token == 1 && b!.Token == 2 && b.Owner == "B";
+          })()
+      - name: Eski kiralama yeni sahibin kilidini bırakamıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var locks = new LeaseLockService(TimeSpan.FromSeconds(30), time);
+              var a = locks.TryAcquire("r", "A")!;
+              time.Advance(TimeSpan.FromSeconds(31));
+              var b = locks.TryAcquire("r", "B")!;
+              var staleRelease = locks.Release(a);
+              var stillHeld = locks.TryAcquire("r", "C") is null;
+              var released = locks.Release(b);
+              var c = locks.TryAcquire("r", "C");
+              return !staleRelease && stillHeld && released && c!.Token == 3;
+          })()
+      - name: Gecikmiş eski token'lı yazma reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var storage = new FencedStorage();
+              var newer = storage.Write("r", "34'ün verisi", 34);
+              var stale = storage.Write("r", "33'ün verisi", 33);
+              var again = storage.Write("r", "34 tekrar", 34);
+              var otherResource = storage.Write("başka", "x", 1);
+              return newer && !stale && again && otherResource && storage.Read("r") == "34 tekrar" && storage.Read("yok") is null;
+          })()
+      - name: Çıktı True False
+        output: 'True False'
+    hints:
+      - 'Kaynak başına iki şey tut: güncel kiralama ve şimdiye kadar verilen son token. Token kilit bırakılınca ya da süre dolunca **sıfırlanmaz**; her verişte bir artar. `Release`, kiralamanın token''ı güncel token''a eşit ve süresi dolmamışsa geçerlidir.'
+      - 'Asıl koruma depodadır: kaynak başına görülen en büyük token''ı sakla ve ondan küçük token''lı yazmayı reddet. Kilit servisi, sahibinin duraklamada olduğunu bilemez; depo ise eski token''ı her zaman tanır.'
+
+  - section: Birden çok servise yayılan işlemler
+    type: choice
+    title: Koordinatör "hazır"dan sonra çökerse
+    question: |
+      Sipariş ve stok servisleri iki aşamalı commit (2PC) ile tek işlem yapıyor. İki katılımcı da `prepare` isteğine "hazırım" dedi; tam o anda koordinatör çöktü ve 20 dakika ayağa kalkmadı. Bu sürede ne olur?
+    options:
+      - Katılımcılar zaman aşımıyla kendi başlarına commit eder; işlem tamamlanır.
+      - Katılımcılar kendi başlarına geri alır; işlem iptal olur.
+      - 'Katılımcılar "hazırım" dedikleri için tek başlarına ne commit ne geri alma yapabilir; kararı bilmeden ilgili satırlardaki kilitleri tutarak beklerler ve bu satırlara dokunan başka işlemler de takılır. 2PC''nin engelleyici (blocking) doğası budur.'
+      - Hiçbir etkisi olmaz; 2PC yalnızca performansı etkiler.
+    answer: 3
+    why: |
+      "Hazırım" demek, katılımcının koordinatöre "ne karar verirsen uygularım" sözüdür. Kendi başına commit ederse koordinatör geri alma kararı vermiş olabilir; geri alırsa koordinatör commit demiş olabilir. İki durumda da atomiklik bozulur. Bu yüzden katılımcı kararı öğrenene kadar kilitleri tutar ve bekler. Pratikte bu, koordinatörün kendisinin uzlaşmayla yedeklenmesini (Spanner gibi) gerektirir. Mikroservisler arasında bunun yerine saga ve telafi işlemleri tercih edilir; onlar da izolasyondan vazgeçme bedeliyle gelir.

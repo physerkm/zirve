@@ -1,0 +1,241 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Zaman aşımı
+    type: choice
+    title: Bütçesi bitmiş isteğe devam etmek
+    question: |
+      Ağ geçidi kullanıcı isteğine 2 saniyelik zaman aşımı uyguluyor. İstek sipariş servisine, oradan sırasıyla stok (zaman aşımı 2 sn) ve fiyat (zaman aşımı 2 sn) servislerine gidiyor. Yoğun saatte stok servisi 1,8 saniyede yanıt veriyor; ardından fiyat servisi çağrılıyor. Sorun ve doğru tasarım hangisi?
+    options:
+      - Sorun yok; her çağrı kendi zaman aşımının içinde kalıyor.
+      - 'Kullanıcı 2. saniyede zaman aşımı alıp gitmiş olsa bile sipariş servisi fiyat servisini çağırmaya devam ediyor; boşa iş ve yük üretiliyor. Kalan süre (son tarih) isteğe eklenip her katmana taşınmalı: 0,2 saniye kalmışsa alt çağrıya en fazla o kadar süre verilir, süre bitmişse çağrı hiç yapılmaz (deadline propagation).'
+      - Bütün zaman aşımlarını 10 saniyeye çıkarmak gerekir.
+      - Stok ve fiyat çağrılarına yeniden deneme eklemek gerekir.
+    answer: 2
+    why: |
+      Her katmanın kendi sabit zaman aşımı olması, katmanların birbirinin bütçesinden habersiz olması demektir. Kullanıcının bütçesi bittiğinde alt katmanlar hâlâ çalışır, sonuçları kimse almaz ve yoğun anlarda bu boşa iş, yükü daha da artırır. Son tarih yayılımında istek "şu ana kadar bitmeli" bilgisini taşır; her katman kalan süreyi hesaplar, yetmiyorsa hemen vazgeçer. gRPC bunu deadline olarak yerleşik taşır; HTTP'de bir başlıkla ve `CancellationToken` ile aynı etki elde edilir. Zaman aşımlarını büyütmek ya da yeniden deneme eklemek sorunu ağırlaştırır.
+
+  - section: 'Yeniden deneme: üstel geri çekilme ve jitter'
+    title: Yeniden deneme bütçesi
+    language: csharp
+    instructions: |
+      Katmanların her biri başarısız isteği birkaç kez yeniden denerse, zorlanan bir servisin yükü katlanır (retry storm). Çözümlerden biri istemci başına bir **yeniden deneme bütçesi**dir: son `window` süresinde yapılan yeniden denemeler, aynı sürede yapılan ilk denemelerin `ratio` katını aşamaz. Trafik çok azken de birkaç yeniden denemeye izin vermek için bir taban (`minRetriesPerWindow`) vardır. `RetryBudget`'ı yaz. Saat `TimeProvider` ile okunur.
+
+      - `RecordRequest()`: her ilk denemede çağrılır.
+      - `TryRetry()`: son `window` içindeki yeniden deneme sayısı `max(minRetriesPerWindow, ratio × istek sayısı)`'ndan küçükse yeniden denemeyi kaydeder ve `true` döner; değilse `false` döner ve **kaydetmez**.
+      - Pencere kayar: bir kaydın yaşı `window`'a ulaşınca (`şimdi − kayıt ≥ window`) artık sayılmaz.
+    starter: |
+      var budget = new RetryBudget(ratio: 0.1, minRetriesPerWindow: 3, window: TimeSpan.FromSeconds(10), TimeProvider.System);
+      for (var i = 0; i < 100; i++) budget.RecordRequest();
+      var allowed = Enumerable.Range(0, 15).Count(_ => budget.TryRetry());
+      Console.WriteLine(allowed);
+
+      public sealed class RetryBudget(double ratio, int minRetriesPerWindow, TimeSpan window, TimeProvider time)
+      {
+          public void RecordRequest()
+          {
+          }
+
+          public bool TryRetry() => true;
+      }
+    solution: |
+      var budget = new RetryBudget(ratio: 0.1, minRetriesPerWindow: 3, window: TimeSpan.FromSeconds(10), TimeProvider.System);
+      for (var i = 0; i < 100; i++) budget.RecordRequest();
+      var allowed = Enumerable.Range(0, 15).Count(_ => budget.TryRetry());
+      Console.WriteLine(allowed);
+
+      public sealed class RetryBudget(double ratio, int minRetriesPerWindow, TimeSpan window, TimeProvider time)
+      {
+          private readonly Queue<DateTimeOffset> requests = new();
+          private readonly Queue<DateTimeOffset> retries = new();
+          private readonly System.Threading.Lock gate = new();
+
+          public void RecordRequest()
+          {
+              lock (gate)
+              {
+                  requests.Enqueue(time.GetUtcNow());
+              }
+          }
+
+          public bool TryRetry()
+          {
+              lock (gate)
+              {
+                  var now = time.GetUtcNow();
+                  Prune(requests, now);
+                  Prune(retries, now);
+
+                  var limit = Math.Max(minRetriesPerWindow, ratio * requests.Count);
+                  if (retries.Count >= limit)
+                  {
+                      return false;   // bütçe bitti: hatayı yeniden denemeden yükselt
+                  }
+
+                  retries.Enqueue(now);
+                  return true;
+              }
+          }
+
+          private void Prune(Queue<DateTimeOffset> entries, DateTimeOffset now)
+          {
+              while (entries.Count > 0 && now - entries.Peek() >= window)
+              {
+                  entries.Dequeue();
+              }
+          }
+      }
+    setup: |
+      public sealed class ManualTime : TimeProvider
+      {
+          private DateTimeOffset now = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => now;
+
+          public void Advance(TimeSpan by) => now += by;
+      }
+    checks:
+      - name: Yeniden denemeler isteklerin oranıyla sınırlı
+        test: |
+          new Func<bool>(() =>
+          {
+              var budget = new RetryBudget(0.2, 1, TimeSpan.FromSeconds(10), new ManualTime());
+              for (var i = 0; i < 50; i++) budget.RecordRequest();
+              return Enumerable.Range(0, 30).Count(_ => budget.TryRetry()) == 10;
+          })()
+      - name: Az trafikte taban kadar izin var
+        test: |
+          new Func<bool>(() =>
+          {
+              var budget = new RetryBudget(0.1, 3, TimeSpan.FromSeconds(10), new ManualTime());
+              budget.RecordRequest();
+              return Enumerable.Range(0, 10).Count(_ => budget.TryRetry()) == 3;
+          })()
+      - name: Pencere kayınca eski kayıtlar sayılmıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var budget = new RetryBudget(0.1, 0, TimeSpan.FromSeconds(10), time);
+              for (var i = 0; i < 100; i++) budget.RecordRequest();
+              var first = Enumerable.Range(0, 20).Count(_ => budget.TryRetry());
+              time.Advance(TimeSpan.FromSeconds(10));
+              var noRequests = budget.TryRetry();
+              for (var i = 0; i < 30; i++) budget.RecordRequest();
+              var second = Enumerable.Range(0, 20).Count(_ => budget.TryRetry());
+              return first == 10 && !noRequests && second == 3;
+          })()
+      - name: Reddedilen deneme bütçeden düşmüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var time = new ManualTime();
+              var budget = new RetryBudget(0.5, 0, TimeSpan.FromSeconds(10), time);
+              for (var i = 0; i < 4; i++) budget.RecordRequest();
+              var used = Enumerable.Range(0, 5).Count(_ => budget.TryRetry());
+              for (var i = 0; i < 2; i++) budget.RecordRequest();
+              return used == 2 && budget.TryRetry() && !budget.TryRetry();
+          })()
+      - name: Çıktı 10
+        output: '10'
+    hints:
+      - 'İlk denemelerin ve yeniden denemelerin zamanlarını iki ayrı kuyrukta tut. Her `TryRetry` başında iki kuyruğun başından yaşı `window`''a ulaşmış kayıtları at; kuyruklar zaman sıralı olduğu için baştan atmak yeterli.'
+      - 'Sınır `Math.Max(minRetriesPerWindow, ratio * requests.Count)`. Yeniden deneme sayısı sınıra ulaştıysa `false` dön ve kuyruğa ekleme: reddedilen deneme hiç yapılmamıştır.'
+
+  - section: Gözlemlenebilirlik
+    type: choice
+    title: Elli çağrılı sayfa
+    question: |
+      Ürün sayfası paralel olarak 50 arka uç çağrısı yapıyor ve hepsinin yanıtını bekliyor. Her arka ucun p50'si 10 ms, p99'u 400 ms. Panoda arka uçların p99'u "yalnızca %1'i yavaş" diye kabul edilebilir görülüyor. Sayfa gecikmesi için doğru yorum hangisi?
+    options:
+      - Sayfaların yalnızca %1'i 400 ms'ye takılır.
+      - 'Sayfaların yaklaşık %40''ı en az bir çağrıda p99''a takılır (1 − 0,99⁵⁰ ≈ 0,4); paralel çağrı sayısı arttıkça arka ucun kuyruk gecikmesi sayfanın tipik gecikmesine dönüşür. Kuyruk gecikmesini düşürmek (hedged request, sıcak yolu önbellek) ve çağrı sayısını azaltmak gerekir.'
+      - Paralel çağrı yapıldığı için sayfa gecikmesi ortalama gecikmeye, yani yaklaşık 10 ms'ye eşittir.
+      - Çağrılar paralel olduğu için gecikmeler toplanır; sayfa 50 × 400 ms sürer.
+    answer: 2
+    why: |
+      Sayfa, en yavaş çağrısı kadar sürer. Tek bir çağrının hızlı olma olasılığı 0,99 ise 50 bağımsız çağrının hepsinin hızlı olma olasılığı 0,99⁵⁰ ≈ 0,6'dır; sayfaların ~%40'ı en az bir yavaş çağrı görür. Bu yüzden büyük yelpazeli (fan-out) sistemlerde arka ucun p99, hatta p99,9'u önemlidir. Yaygın teknikler: belirli bir süre içinde yanıt gelmezse isteği ikinci bir kopyaya da göndermek (hedged request), çağrı sayısını birleştirerek azaltmak ve kritik olmayan parçaları kademeli bozulmayla beklememek. Ortalama, kullanıcı deneyimini gizler.
+
+  - section: SLI, SLO ve hata bütçesi
+    title: Çok pencereli tükenme hızı alarmı
+    language: csharp
+    instructions: |
+      "Hata oranı %1'i geçince alarm" kuralı ya gürültülüdür ya geç kalır. SRE pratiği, hata bütçesinin **tükenme hızına** (burn rate) bakar: `hata oranı / (1 − SLO)`. %99,9 SLO'da %2 hata oranı 20 kat hızla tüketir; bütçe 30 gün yerine 1,5 günde biter. `BurnRateAlert`'i yaz. Girdi, en yenisi sonda olan dakikalık istatistiklerdir.
+
+      - `BurnRate(minutes, windowMinutes, slo)`: son `windowMinutes` dakikanın (daha azı varsa hepsinin) toplam hata / toplam istek oranının `1 − slo`'ya bölümü. İstek yoksa 0.
+      - `Evaluate(minutes, slo)`:
+        - **`Page`** (nöbetçiyi uyandır): 60 dakikalık **ve** 5 dakikalık tükenme hızının ikisi de ≥ 14,4.
+        - **`Ticket`** (mesai içinde bakılacak): `Page` değilse, 360 dakikalık **ve** 30 dakikalık tükenme hızının ikisi de ≥ 6.
+        - Diğer durumlarda `None`.
+
+      Kısa pencere, sorun bittiğinde alarmın hemen susmasını; uzun pencere, kısa bir sıçramanın alarm üretmemesini sağlar.
+    starter: |
+      var minutes = Traffic.Minutes(300, total: 1000, errors: 0).Concat(Traffic.Minutes(60, total: 1000, errors: 20)).ToList();
+      Console.WriteLine(BurnRateAlert.Evaluate(minutes, slo: 0.999));
+
+      public enum Alert { None, Ticket, Page }
+
+      public static class BurnRateAlert
+      {
+          public static double BurnRate(IReadOnlyList<MinuteStats> minutes, int windowMinutes, double slo) => 0;
+
+          public static Alert Evaluate(IReadOnlyList<MinuteStats> minutes, double slo) =>
+              minutes.Count > 0 && minutes[^1].Errors > minutes[^1].Total * 0.001 ? Alert.Page : Alert.None;
+      }
+    solution: |
+      var minutes = Traffic.Minutes(300, total: 1000, errors: 0).Concat(Traffic.Minutes(60, total: 1000, errors: 20)).ToList();
+      Console.WriteLine(BurnRateAlert.Evaluate(minutes, slo: 0.999));
+
+      public enum Alert { None, Ticket, Page }
+
+      public static class BurnRateAlert
+      {
+          public static double BurnRate(IReadOnlyList<MinuteStats> minutes, int windowMinutes, double slo)
+          {
+              var window = minutes.Skip(Math.Max(0, minutes.Count - windowMinutes)).ToList();
+              long total = window.Sum(m => m.Total), errors = window.Sum(m => m.Errors);
+              return total == 0 ? 0 : (double)errors / total / (1 - slo);
+          }
+
+          public static Alert Evaluate(IReadOnlyList<MinuteStats> minutes, double slo)
+          {
+              bool Burning(int longWindow, int shortWindow, double threshold) =>
+                  BurnRate(minutes, longWindow, slo) >= threshold && BurnRate(minutes, shortWindow, slo) >= threshold;
+
+              if (Burning(60, 5, 14.4)) return Alert.Page;      // bütçenin %2'si bir saatte gidiyor
+              if (Burning(360, 30, 6)) return Alert.Ticket;      // bütçenin %5'i altı saatte gidiyor
+              return Alert.None;
+          }
+      }
+    setup: |
+      public sealed record MinuteStats(long Total, long Errors);
+
+      public static class Traffic
+      {
+          public static IEnumerable<MinuteStats> Minutes(int count, long total, long errors) =>
+              Enumerable.Repeat(new MinuteStats(total, errors), count);
+      }
+    checks:
+      - name: Tükenme hızı pencere üzerinden hesaplanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var minutes = Traffic.Minutes(55, 1000, 0).Concat(Traffic.Minutes(5, 1000, 10)).ToList();
+              var shortRate = BurnRateAlert.BurnRate(minutes, 5, 0.999);
+              var longRate = BurnRateAlert.BurnRate(minutes, 60, 0.999);
+              var all = BurnRateAlert.BurnRate(minutes, 1000, 0.999);
+              var empty = BurnRateAlert.BurnRate(Traffic.Minutes(10, 0, 0).ToList(), 5, 0.999);
+              return Math.Abs(shortRate - 10) < 1e-6 && Math.Abs(longRate - 10.0 * 5 / 60) < 1e-6 && Math.Abs(all - longRate) < 1e-6 && empty == 0;
+          })()
+      - name: Sağlıklı trafik alarm üretmiyor
+        test: BurnRateAlert.Evaluate(Traffic.Minutes(360, 1000, 0).ToList(), 0.999) == Alert.None && BurnRateAlert.Evaluate([], 0.999) == Alert.None
+      - name: Bir saatlik yüksek hata nöbetçiyi uyandırıyor
+        test: BurnRateAlert.Evaluate(Traffic.Minutes(300, 1000, 0).Concat(Traffic.Minutes(60, 1000, 20)).ToList(), 0.999) == Alert.Page
+      - name: Yavaş ve sürekli tükenme kayıt açıyor, uyandırmıyor
+        test: BurnRateAlert.Evaluate(Traffic.Minutes(360, 1000, 10).ToList(), 0.999) == Alert.Ticket
+      - name: Sorun bitince alarm susuyor
+        test: BurnRateAlert.Evaluate(Traffic.Minutes(290, 1000, 0).Concat(Traffic.Minutes(60, 1000, 30)).Concat(Traffic.Minutes(10, 1000, 0)).ToList(), 0.999) == Alert.None
+      - name: Çıktı Page
+        output: 'Page'
+    hints:
+      - 'Pencere, listenin son `windowMinutes` elemanıdır: `minutes.Skip(Math.Max(0, minutes.Count - windowMinutes))`. Hata ve istekleri `long` olarak topla; oranı `(double)errors / total / (1 - slo)` ile hesapla.'
+      - '`Page` ve `Ticket` için aynı kalıbı kullan: uzun **ve** kısa pencerenin ikisi de eşiği aşmalı. Önce `Page`''i denetle; yalnızca o değilse `Ticket`''a bak.'

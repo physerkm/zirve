@@ -1,0 +1,64 @@
+exercises:
+  - title: Which one needs linearizability?
+    question: |
+      The data layer of a social network is being designed. Which of the following requirements needs a **linearizable** operation and can't be met with eventual consistency?
+    options:
+      - Showing the like count of a post.
+      - Showing a feed made of the posts of followed accounts.
+      - 'Username registration: if two people take the name `ada` at the same moment, only one may succeed.'
+      - Updating a profile photo in all regions.
+    why: |
+      Uniqueness is an **election** problem: exactly one of two concurrent requests must win, and all nodes must see the winner the same way. In an eventually consistent store, two regions can accept the same name at the same time and the conflict is noticed later; then one account has to be taken back. That's why uniqueness is enforced with a unique constraint in a single-leader database, a conditional write, or a consensus-based store. The like count, the feed and the profile photo may be briefly stale; there's no need to pay a coordination cost for them.
+
+  - title: Detecting conflicts with vector clocks
+    instructions: |
+      In a Dynamo-style store, the same key can be updated concurrently on different replicas. Saying "last writer wins" with wall clocks loses data; a **vector clock** tells whether two versions are causally related or in conflict. Write an immutable `VectorClock` and `Siblings.Reconcile`, which prunes sibling versions:
+
+      - `Increment(node)`: returns a **new** clock with that node's counter increased by 1.
+      - `Merge(other)`: a new clock that takes the larger of the two counters for each node.
+      - `Compare(other)`: `Equal` if all counters are equal; `Before` if every counter is smaller or equal and at least one is smaller; the reverse is `After`; if neither, `Concurrent`. A node that isn't in the clock has counter 0.
+      - `ToString()`: in the form `[A:2, B:1]`, sorted ordinally by node name.
+      - `Siblings.Reconcile(versions)`: drops versions that **come before** (are covered by) another version and keeps the first of duplicates with equal clocks; all conflicting versions remain. The remaining versions keep their input order.
+    checks:
+      - Increment and Merge are immutable and ToString is sorted
+      - Before, after and equal
+      - Concurrent updates are seen as a conflict
+      - Covered versions are dropped and siblings remain
+      - A write merged by the client covers both siblings
+      - Output is Concurrent
+    hints:
+      - 'Walk the union of the two clocks'' nodes and keep two flags: do I have a smaller counter, do I have a larger counter? If neither, `Equal`; only smaller, `Before`; only larger, `After`; both, `Concurrent`.'
+      - 'For immutability, create a new dictionary in each operation: `new Dictionary<string, int>(counters) { [node] = this[node] + 1 }`. In `Reconcile`, a version is dropped if comparing it with any version in the list gives `Before`.'
+
+  - title: A lease lock and fencing tokens
+    instructions: |
+      If a process holding a lock enters a long pause, the lock's lease expires, the lock is given to someone else and two processes write at once. The lock service can't prevent this on its own; the fix is a **fencing token**. Write both parts. The clock is read through `TimeProvider`.
+
+      **`LeaseLockService(leaseDuration, time)`**
+      - `TryAcquire(resource, owner)`: if the resource is free or the current lease has expired, returns a new `Lease`; otherwise `null`. Each grant increases the resource's token by 1 (the first token is 1). The lease ends at `now + leaseDuration`.
+      - `Release(lease)`: releases the lock and returns `true` only if the lease is still valid and its token is the resource's **current** token. Releasing, with an old lease, a lock that expired and was given to someone else returns `false` and doesn't affect the new owner.
+
+      **`FencedStorage`**
+      - `Write(resource, value, token)`: if the token is **smaller** than the largest token seen so far for that resource, reject the write (`false`). If it is equal or larger, write and update the largest token.
+      - `Read(resource)`: the last written value or `null`.
+
+      (In the expected output, `True False` means B's write was accepted and A's late write was rejected.)
+    checks:
+      - The lock stays with one owner until it expires
+      - An old lease can't release the new owner's lock
+      - A delayed write with an old token is rejected
+      - Output is True False
+    hints:
+      - 'Keep two things per resource: the current lease and the last token handed out. The token is **not reset** when the lock is released or expires; it goes up by one on every grant. `Release` is valid if the lease''s token equals the current token and the lease hasn''t expired.'
+      - 'The real protection is in the store: keep the largest token seen per resource and reject writes with a smaller token. The lock service can''t know its owner is paused; the store, however, always recognises an old token.'
+
+  - title: If the coordinator crashes after "prepared"
+    question: |
+      The order and stock services perform one transaction with two-phase commit (2PC). Both participants answered "prepared" to the `prepare` request; at that exact moment the coordinator crashed and didn't come back for 20 minutes. What happens during that time?
+    options:
+      - The participants commit on their own after a timeout; the transaction completes.
+      - The participants roll back on their own; the transaction is cancelled.
+      - 'Because they said "prepared", the participants can neither commit nor roll back on their own; without knowing the decision they wait, holding locks on the affected rows, and other transactions touching those rows get stuck too. This is the blocking nature of 2PC.'
+      - Nothing happens; 2PC only affects performance.
+    why: |
+      Saying "prepared" is the participant's promise to the coordinator: "I'll apply whatever you decide". If it commits on its own, the coordinator may have decided to roll back; if it rolls back, the coordinator may have said commit. Either way atomicity breaks. So the participant holds its locks and waits until it learns the decision. In practice this requires the coordinator itself to be replicated with consensus (as in Spanner). Between microservices, sagas and compensating actions are preferred instead; they come at the cost of giving up isolation.
