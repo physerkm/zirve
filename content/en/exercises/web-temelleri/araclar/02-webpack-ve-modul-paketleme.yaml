@@ -1,0 +1,67 @@
+exercises:
+  - title: Which module goes into which chunk?
+    instructions: |
+      Write a simplified version of a bundler's code-splitting decision: `buildChunks(graph, entry)`. `graph` gives each module's static `imports` and the modules it loads with dynamic `import()` in `dynamicImports`.
+
+      1. **main:** every module reachable from the entry through static imports (there may be cycles).
+      2. **Async chunks:** **one** chunk for every target that a module in main or in another async chunk imports dynamically; its key is the target module's name, its contents are the modules reachable from the target through static imports **minus those in main** (they are already loaded). No chunk is created if the target is in main. Even if the same target is imported from several places, there is one chunk; dynamic imports inside async chunks create new chunks too.
+      3. **shared:** modules found in two or more async chunks are removed from those chunks and moved to `shared` (similar to what `splitChunks` does). That way shared code is downloaded once.
+
+      All arrays are sorted (`sort()`). The result is `{ main, async, shared }`.
+    checks:
+      - main contains only what the first load needs
+      - One async chunk per dynamic target, without the modules in main
+      - Shared modules are moved into the shared chunk
+      - Cycles and importing the same target again
+    hints:
+      - 'First write a `staticClosure(graph, start)` that follows only `imports` and keeps a visited set; main and every async chunk are found with it.'
+      - 'Use a queue for the modules to scan: start with main''s modules and add each new chunk''s modules as you create it. At the end, count how many chunks each module appears in; 2 or more goes to `shared`.'
+
+  - title: What makes it into the bundle?
+    instructions: |
+      Write the decision made by tree shaking and the `sideEffects` declaration with a simplified model: `shake(modules, entry)`. For each module:
+
+      - `imports`: the modules it imports statically (including side-effect-only ones like `import './x.css'`).
+      - `exports`: export name → the other exports that export uses (`'file#name'`).
+      - `topLevel`: the exports used by the module's top-level code, which runs when the module loads (empty if none).
+      - `sideEffects`: whether the module has side effects, according to the declaration in `package.json`.
+      - `format`: `'esm'` or `'cjs'`.
+
+      **Rules**
+      1. The entry module is in the bundle.
+      2. A used export (`'file#name'`) pulls its module into the bundle and marks the exports it uses as used too.
+      3. The `topLevel` exports of a module in the bundle are used. Of the modules it imports, those with `sideEffects: true` are in the bundle too, even if none of their exports are used; those with `sideEffects: false` get in only if their exports are used.
+      4. CommonJS (`'cjs'`) can't be analysed statically: when imported it goes into the bundle regardless of `sideEffects`, and **all** exports of a CommonJS module in the bundle count as used.
+
+      The result is `{ included, used }`. `included` is the sorted list of modules in the bundle; `used[module]` is the sorted list of used exports of each module in the bundle (`[]` if none).
+    checks:
+      - With sideEffects false only the used exports remain
+      - Without a side-effect declaration unused modules get in too
+      - If CSS isn't in the sideEffects list, the styles are lost
+      - A CommonJS library goes in whole
+      - Circular use doesn't loop forever
+    hints:
+      - 'Write two operations: `include(module)` (add it to the bundle, use its `topLevel`, also include imports with side effects and CommonJS imports) and `use(''file#name'')` (include the module, mark the name, use what it uses). If both start with "return if already done", cycles are no problem.'
+      - 'Using a work list (`work`) instead of recursion avoids stack overflows on deep dependency chains. A module with side effects whose exports aren''t used still goes into the bundle; its `used` list stays empty.'
+
+  - title: A secret key in the frontend bundle
+    question: |
+      A developer put a payment provider's **secret** API key in `.env` and passed it to client code in Webpack with `new DefinePlugin({ 'process.env.PAYMENT_SECRET': JSON.stringify(process.env.PAYMENT_SECRET) })`; the value is only used in a `fetch` header and the repository is private. Which assessment is right?
+    options:
+      - The code is minified and variable names change, so the key can't be read; there is no problem.
+      - As long as `.env` is in `.gitignore`, the key stays secret.
+      - 'DefinePlugin embeds the value in the bundle **as text**; anyone who downloads the bundle sees the key in the JS file or in the request header in the Network panel. The key must be treated as leaked: revoke and rotate it at the provider right away, and move the calls that need the secret key to the server (the client calls your server with its own session, the server calls the provider with the key). The client only uses keys designed to be public (e.g. a publishable key).'
+      - Encoding the key with Base64 before putting it in the code is enough protection.
+    why: |
+      Every value that goes into the code at build time is sent to the browser; minification and encoding don't hide it, and Base64 isn't encryption. Keeping `.env` out of the repository only protects the file, not the bundle built from it. Vite exposing only `VITE_`-prefixed variables to the client reduces this accident, but a secret put in a prefixed variable is just as public. If the bundle was deployed, the key has already leaked; it has to be revoked and rotated, and the call moved to the server.
+
+  - title: ChunkLoadError after a deploy
+    question: |
+      A code-split SPA deletes the `dist/` folder on the server entirely on every deploy and uploads the new one. A few minutes after a deploy, `ChunkLoadError: Loading chunk reports failed` climbs in the error tracker; all of it comes from users who opened the page **before** the deploy and then clicked Reports. Why, and what is the best fix?
+    options:
+      - The CDN cache is corrupted; purging the whole CDN cache on every deploy fixes it.
+      - 'The old `main.[hash].js` in the open tab asks for the old `reports.[hash].js`; that file was deleted in the deploy, so it returns 404. Keep old hashed files on the server for a while (e.g. a few deploys or a few days), serve `index.html` with `no-cache` and hashed files as `immutable`; if a load still fails, catch the error and offer the user a reload, or reload the page once.'
+      - Use `[fullhash]` instead of `[contenthash]`, so all files change together on every deploy.
+      - Turn code splitting off and produce a single bundle.
+    why: |
+      Hashed file names let files from different versions sit side by side; the problem is deleting an old version's files while open tabs are still running that version. Purging the CDN doesn't bring the file back; `[fullhash]` changes everything on every deploy, throws away the caching benefit and doesn't solve the old tab's problem either. A single bundle removes this error but also the gains of code splitting. The right setup: keep old files for a while, revalidate `index.html` every time, and handle the load error with a proper reload path for the user.

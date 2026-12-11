@@ -1,0 +1,297 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Network
+    title: Tarayıcı gibi CORS kararı ver
+    language: typescript
+    instructions: |
+      Network panelinde "CORS error" gördüğünüzde tarayıcının hangi kuralı uyguladığını bilmek, sorunu dakikalar içinde bulmanızı sağlar. Bu kuralları yaz:
+
+      **`needsPreflight(req)`:** yöntem `GET`, `HEAD` ya da `POST` dışındaysa ya da istekte "güvenli listede" olmayan bir başlık varsa `true`. Güvenli başlıklar: `accept`, `accept-language`, `content-language` ve değeri (`;`'den önceki kısmı, büyük/küçük harf duyarsız) `application/x-www-form-urlencoded`, `multipart/form-data` ya da `text/plain` olan `content-type`. Başlık adları büyük/küçük harf duyarsızdır; yani `Authorization` ve `Content-Type: application/json` preflight gerektirir.
+
+      **`corsError(req, preflight, response)`:** istek geçerse `null`, yoksa ilk bulunan nedeni döndür. Yanıtlar `{ status, headers }`; başlık adları küçük harflidir.
+      1. Preflight gerekiyorsa: `preflight` `null` ise ya da durumu 2xx değilse `'preflight'`. Sonra preflight yanıtına **erişim denetimi** (aşağıda). Sonra yöntem: `GET`/`HEAD`/`POST` dışındaki yöntem `access-control-allow-methods` listesinde (virgülle ayrılmış) olmalı, yoksa `'method'`. Sonra her güvenli olmayan başlık adı (küçük harfle, alfabetik sırayla) `access-control-allow-headers` listesinde olmalı (büyük/küçük harf duyarsız), yoksa `'header:<ad>'`.
+      2. Asıl yanıta erişim denetimi.
+
+      **Erişim denetimi:** `access-control-allow-origin` yoksa ya da isteğin kökenine **birebir** eşit değilse `'origin'`; kimlik bilgisiz isteklerde `*` de kabul edilir. Kimlik bilgili isteklerde (`credentials: true`) `*` geçmez ve `access-control-allow-credentials` tam olarak `true` olmalıdır; ikisi için de `'credentials'`.
+
+      **Joker:** `allow-methods` ve `allow-headers` içindeki `*` yalnızca kimlik bilgisiz isteklerde her şeyi kapsar; `*` hiçbir zaman `authorization` başlığını kapsamaz.
+
+      Asıl yanıtın durum kodu CORS kararını etkilemez: başlıklar doğruysa 500 yanıtı JavaScript'e ulaşır.
+    starter: |
+      type CorsRequest = { origin: string; method: string; headers: Record<string, string>; credentials: boolean };
+      type HttpResponse = { status: number; headers: Record<string, string> };
+
+      function needsPreflight(req: CorsRequest): boolean {
+        return req.method !== 'GET';
+      }
+
+      function corsError(req: CorsRequest, preflight: HttpResponse | null, response: HttpResponse): string | null {
+        return response.headers['access-control-allow-origin'] ? null : 'origin';
+      }
+
+      const req: CorsRequest = {
+        origin: 'http://localhost:5173',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: false,
+      };
+      console.log(needsPreflight(req)); // true
+      console.log(corsError(req, null, { status: 200, headers: { 'access-control-allow-origin': '*' } })); // preflight
+    solution: |
+      type CorsRequest = { origin: string; method: string; headers: Record<string, string>; credentials: boolean };
+      type HttpResponse = { status: number; headers: Record<string, string> };
+
+      const SIMPLE_METHODS = ['GET', 'HEAD', 'POST'];
+      const SIMPLE_CONTENT_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
+
+      /** Güvenli listede olmayan başlık adları: küçük harfli, alfabetik. */
+      function unsafeHeaders(req: CorsRequest): string[] {
+        return Object.entries(req.headers)
+          .filter(([name, value]) => {
+            const lower = name.toLowerCase();
+            if (lower === 'accept' || lower === 'accept-language' || lower === 'content-language') return false;
+            if (lower === 'content-type') return !SIMPLE_CONTENT_TYPES.includes(value.split(';')[0].trim().toLowerCase());
+            return true;
+          })
+          .map(([name]) => name.toLowerCase())
+          .sort();
+      }
+
+      function needsPreflight(req: CorsRequest): boolean {
+        return !SIMPLE_METHODS.includes(req.method) || unsafeHeaders(req).length > 0;
+      }
+
+      function accessCheck(req: CorsRequest, res: HttpResponse): string | null {
+        const allowOrigin = res.headers['access-control-allow-origin'];
+        if (!req.credentials) return allowOrigin === '*' || allowOrigin === req.origin ? null : 'origin';
+        if (allowOrigin === '*') return 'credentials';
+        if (allowOrigin !== req.origin) return 'origin';
+        return res.headers['access-control-allow-credentials'] === 'true' ? null : 'credentials';
+      }
+
+      const list = (value: string | undefined) => (value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+
+      function corsError(req: CorsRequest, preflight: HttpResponse | null, response: HttpResponse): string | null {
+        if (needsPreflight(req)) {
+          if (preflight === null || preflight.status < 200 || preflight.status > 299) return 'preflight';
+          const access = accessCheck(req, preflight);
+          if (access !== null) return access;
+
+          const wildcard = !req.credentials;
+          const methods = list(preflight.headers['access-control-allow-methods']);
+          if (!SIMPLE_METHODS.includes(req.method) && !methods.includes(req.method) && !(wildcard && methods.includes('*'))) {
+            return 'method';
+          }
+
+          const allowed = list(preflight.headers['access-control-allow-headers']).map((name) => name.toLowerCase());
+          for (const name of unsafeHeaders(req)) {
+            if (allowed.includes(name)) continue;
+            if (wildcard && allowed.includes('*') && name !== 'authorization') continue;
+            return `header:${name}`;
+          }
+        }
+        return accessCheck(req, response);
+      }
+
+      const req: CorsRequest = {
+        origin: 'http://localhost:5173',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: false,
+      };
+      console.log(needsPreflight(req)); // true
+      console.log(corsError(req, null, { status: 200, headers: { 'access-control-allow-origin': '*' } })); // preflight
+    setup: |
+      const ORIGIN = 'http://localhost:5173';
+      const request = (method, headers = {}, credentials = false) => ({ origin: ORIGIN, method, headers, credentials });
+      const res = (headers, status = 200) => ({ status, headers });
+      const ok = res({ 'access-control-allow-origin': ORIGIN });
+    checks:
+      - name: Basit istek ve preflight gerektiren istek ayrılıyor
+        test: |
+          !needsPreflight(request('GET')) && !needsPreflight(request('POST', { 'Content-Type': 'text/plain; charset=UTF-8', Accept: 'application/json' }))
+            && !needsPreflight(request('HEAD', { 'Accept-Language': 'tr' }))
+            && needsPreflight(request('POST', { 'Content-Type': 'application/json' })) && needsPreflight(request('GET', { Authorization: 'Bearer x' }))
+            && needsPreflight(request('PUT')) && needsPreflight(request('DELETE')) && needsPreflight(request('GET', { 'X-Request-Id': '1' }))
+      - name: Basit isteklerde yalnızca asıl yanıt denetleniyor
+        test: |
+          corsError(request('GET'), null, ok) === null && corsError(request('GET'), null, res({})) === 'origin'
+            && corsError(request('GET'), null, res({ 'access-control-allow-origin': '*' })) === null
+            && corsError(request('GET'), null, res({ 'access-control-allow-origin': ORIGIN }, 500)) === null
+      - name: Köken birebir eşleşmeli
+        test: |
+          corsError(request('GET'), null, res({ 'access-control-allow-origin': ORIGIN + '/' })) === 'origin'
+            && corsError(request('GET'), null, res({ 'access-control-allow-origin': 'https://localhost:5173' })) === 'origin'
+            && corsError(request('GET'), null, res({ 'access-control-allow-origin': ORIGIN + ', https://app.example.com' })) === 'origin'
+      - name: Preflight eksik ya da başarısız
+        test: |
+          (() => {
+            const put = request('PUT', { 'Content-Type': 'application/json' });
+            const good = res({ 'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'GET, PUT', 'access-control-allow-headers': 'Content-Type' }, 204);
+            return corsError(put, null, ok) === 'preflight'
+              && corsError(put, res({ 'access-control-allow-origin': ORIGIN }, 401), ok) === 'preflight'
+              && corsError(put, good, ok) === null
+              && corsError(put, good, res({})) === 'origin'
+              && corsError(put, res({ 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' }), ok) === 'origin';
+          })()
+      - name: Yöntem ve başlık listeleri
+        test: |
+          (() => {
+            const pre = (methods, headers) => res({ 'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': methods, 'access-control-allow-headers': headers });
+            const del = request('DELETE', { 'X-Request-Id': '7', Authorization: 'Bearer x' });
+            return corsError(del, pre('GET, POST', 'Authorization, X-Request-Id'), ok) === 'method'
+              && corsError(del, pre('GET,DELETE', 'x-request-id'), ok) === 'header:authorization'
+              && corsError(del, pre('DELETE', 'authorization'), ok) === 'header:x-request-id'
+              && corsError(del, pre('DELETE', 'AUTHORIZATION, x-request-id'), ok) === null
+              && corsError(request('POST', { 'Content-Type': 'application/json' }), pre('', 'content-type'), ok) === null;
+          })()
+      - name: Kimlik bilgili isteklerde joker karakter ve Allow-Credentials
+        test: |
+          (() => {
+            const get = request('GET', {}, true);
+            const put = request('PUT', { 'X-Trace': '1' }, true);
+            const anon = request('PUT', { 'X-Trace': '1', Authorization: 'Bearer x' });
+            const withCreds = { 'access-control-allow-origin': ORIGIN, 'access-control-allow-credentials': 'true' };
+            return corsError(get, null, res({ 'access-control-allow-origin': '*', 'access-control-allow-credentials': 'true' })) === 'credentials'
+              && corsError(get, null, ok) === 'credentials'
+              && corsError(get, null, res(withCreds)) === null
+              && corsError(put, res({ ...withCreds, 'access-control-allow-methods': '*', 'access-control-allow-headers': 'x-trace' }), res(withCreds)) === 'method'
+              && corsError(put, res({ ...withCreds, 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': '*' }), res(withCreds)) === 'header:x-trace'
+              && corsError(anon, res({ 'access-control-allow-origin': '*', 'access-control-allow-methods': '*', 'access-control-allow-headers': '*' }), res({ 'access-control-allow-origin': '*' })) === 'header:authorization'
+              && corsError(request('PUT', { 'X-Trace': '1' }), res({ 'access-control-allow-origin': '*', 'access-control-allow-methods': '*', 'access-control-allow-headers': '*' }), res({ 'access-control-allow-origin': '*' })) === null;
+          })()
+    hints:
+      - 'Önce iki yardımcı yaz: `unsafeHeaders(req)` (güvenli listede olmayan başlık adları, küçük harfli ve sıralı) ve `accessCheck(req, yanıt)`. `needsPreflight` ilkine, `corsError` ikisine dayanır; erişim denetimi preflight''a da asıl yanıta da aynen uygulanır.'
+      - '401 dönen bir preflight gerçek hayatta sık görülür: kimlik doğrulama ara katmanı `OPTIONS` isteğini CORS ara katmanından önce reddeder. Kimlik bilgili isteklerde sunucu `*` yerine isteğin kökenini (izin listesinden) geri yazmalı ve `Vary: Origin` eklemelidir.'
+
+  - section: Performance
+    title: Uzun görevi böl
+    instructions: |
+      `processInChunks(items, work, options)` her öğeye `work`'ü uygulayıp sonuçları sırayla döndürüyor; ama hepsini tek seferde yaptığı için 800 ms'lik bir **uzun görev** oluşuyor ve bu sürede tıklamalar yanıtsız kalıyor (kötü INP).
+
+      İşi dilimlere böl:
+      - Her öğeden önce, dilim başladığından beri geçen süre (`now()` ile ölç) `budget` milisaniyeye (varsayılan 50) **ulaştıysa** `await yieldToMain()` ile ana thread'i bırak ve yeni dilimi başlat. İlk öğeden önce ve son öğeden sonra bırakma; kısa işler hiç bölünmesin.
+      - `options.signal` verildiyse: iş başlamadan ve her bırakmadan sonra iptal edilmiş mi bak; edildiyse `signal.reason` ile reddet (`signal.throwIfAborted()` bunu yapar). Kullanıcı yeni bir arama yazdığında eskisinin boşuna sürmesi böyle önlenir.
+
+      Burada `now()` ve `yieldToMain()` sahtedir: saat yalnızca `work` çalışınca ilerler. Tarayıcıda `yieldToMain` `scheduler.yield()` (yoksa `setTimeout(0)` ile bir Promise) olurdu.
+    setup: |
+      let clock = 0;
+      const now = () => clock;
+      let stats = { yields: 0, longest: 0, sliceStart: 0 };
+      let onYield = () => {};
+      const reset = (hook = () => {}) => { clock = 0; stats = { yields: 0, longest: 0, sliceStart: 0 }; onYield = hook; };
+      /** En uzun dilim; son dilim de hesaba katılır. */
+      const longestSlice = () => Math.max(stats.longest, clock - stats.sliceStart);
+      async function yieldToMain() {
+        stats.longest = Math.max(stats.longest, clock - stats.sliceStart);
+        stats.yields++;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        stats.sliceStart = clock;
+        onYield(stats.yields);
+      }
+      /** Her çağrıda saati ms kadar ilerleten bir iş. */
+      const costs = (ms) => (x) => { clock += ms; return x * 2; };
+      const range = (n) => Array.from({ length: n }, (_, i) => i);
+    starter: |
+      async function processInChunks(items, work, { budget = 50, signal } = {}) {
+        const results = [];
+        for (const item of items) {
+          results.push(work(item));
+        }
+        return results;
+      }
+
+      const results = await processInChunks(range(100), costs(8), { budget: 40 });
+      console.log(results.length, 'öğe, en uzun dilim', longestSlice(), 'ms,', stats.yields, 'kez bırakıldı');
+    solution: |
+      async function processInChunks(items, work, { budget = 50, signal } = {}) {
+        signal?.throwIfAborted();
+        const results = [];
+        let sliceStart = now();
+        for (const item of items) {
+          if (now() - sliceStart >= budget) {
+            await yieldToMain();          // tarayıcı burada bekleyen tıklamaları ve boyamayı işler
+            signal?.throwIfAborted();
+            sliceStart = now();
+          }
+          results.push(work(item));
+        }
+        return results;
+      }
+
+      const results = await processInChunks(range(100), costs(8), { budget: 40 });
+      console.log(results.length, 'öğe, en uzun dilim', longestSlice(), 'ms,', stats.yields, 'kez bırakıldı');
+    checks:
+      - name: Sonuçlar doğru ve sırayla; kısa iş bölünmüyor
+        test: |
+          (async () => {
+            reset();
+            const out = await processInChunks([1, 2, 3], costs(1));
+            return JSON.stringify(out) === '[2,4,6]' && stats.yields === 0;
+          })()
+      - name: Hiçbir dilim bütçeyi bir öğeden fazla aşmıyor
+        test: |
+          (async () => {
+            reset();
+            const out = await processInChunks(range(100), costs(8), { budget: 40 });
+            return out.length === 100 && out[99] === 198 && longestSlice() <= 48;
+          })()
+      - name: Her öğeden sonra değil, yalnızca gerektiğinde bırakılıyor
+        test: |
+          (async () => {
+            reset();
+            await processInChunks(range(100), costs(8), { budget: 40 });
+            const a = stats.yields;
+            reset();
+            await processInChunks(range(20), costs(10));
+            return a >= 19 && a <= 20 && stats.yields >= 3 && stats.yields <= 4 && longestSlice() <= 60;
+          })()
+      - name: İptal edilen iş bir sonraki bırakmada duruyor
+        test: |
+          (async () => {
+            const controller = new AbortController();
+            reset((n) => { if (n === 2) controller.abort(); });
+            let processed = 0;
+            const outcome = await processInChunks(range(50), (x) => { clock += 10; processed++; return x; }, { budget: 30, signal: controller.signal })
+              .then(() => 'bitti', (error) => error.name);
+            return outcome === 'AbortError' && processed === 6;
+          })()
+      - name: Önceden iptal edilmiş iş hiç başlamıyor
+        test: |
+          (async () => {
+            reset();
+            let processed = 0;
+            const outcome = await processInChunks([1, 2], () => { processed++; }, { signal: AbortSignal.abort() }).then(() => 'bitti', (error) => error.name);
+            return outcome === 'AbortError' && processed === 0;
+          })()
+    hints:
+      - '`let sliceStart = now()` ile başla; her öğeden önce `now() - sliceStart >= budget` ise `await yieldToMain()` çağırıp `sliceStart`''ı yenile.'
+      - 'İptali bırakmadan **sonra** denetle: ana thread''i bıraktığın sırada kullanıcı başka bir şey yapmış olabilir. `signal?.throwIfAborted()`, `signal` yoksa hiçbir şey yapmaz.'
+
+  - section: Memory
+    type: choice
+    title: Modal her açılışta bellek bırakıyor
+    question: |
+      Modal'ı beş kez açıp kapattıktan sonra iki heap snapshot'ı **Comparison** görünümünde karşılaştırıyorsunuz: `Detached HTMLDivElement` +5 ve her birinin **Retainers** zincirinde `Window` → `resize` olay dinleyicisi → modal bileşeninin içindeki `onResize` fonksiyonu görünüyor. Doğru düzeltme hangisi?
+    options:
+      - DevTools'taki çöp toplama düğmesine basıp tekrar ölçmek; sızıntı ölçüm hatasıdır.
+      - Modal kapanırken DOM öğesini `element = null` yapmak.
+      - '`window`''a eklenen dinleyiciyi modal kapanırken/bileşen ayrılırken kaldırmak: aynı fonksiyon referansıyla `removeEventListener` ya da dinleyiciyi bir `AbortController` sinyaliyle ekleyip kapanışta `abort()` etmek (React''te `useEffect` temizleme fonksiyonunda). Sonra aynı senaryoyu tekrarlayıp Comparison''da artışın kalmadığını doğrulamak.'
+      - "Kapanmış modalları `display: none` ile DOM'da tutup yeniden kullanmak."
+    answer: 3
+    why: |
+      Retainers zinciri nesneyi kimin tuttuğunu söyler: `window` yaşadıkça onun dinleyici listesi, dinleyici fonksiyon, fonksiyonun kapanımı da modal düğümlerini tutar. Snapshot almak zaten çöp toplamayı tetikler; artış gerçek. Yerel bir değişkeni `null` yapmak `window`'un tuttuğu referansı kaldırmaz. Modalları gizleyip tutmak sızıntıyı gizler, bellek yine büyür. Kök neden dinleyicinin kaldırılmamasıdır; düzeltmeden sonra aynı ölçümü tekrarlamak işin parçasıdır.
+
+  - section: Lighthouse ve Core Web Vitals
+    type: choice
+    title: Lighthouse 98, saha verisinde INP kötü
+    question: |
+      Ürün sayfasının Lighthouse performans puanı 98, TBT 40 ms. Ama Search Console'daki (CrUX) saha verisi mobilde INP'yi **380 ms** ("iyileştirilmesi gerekiyor") gösteriyor. En doğru yorum ve sonraki adım hangisi?
+    options:
+      - CrUX verisi gecikmeli ve güvenilmezdir; Lighthouse sonucu esas alınmalı.
+      - 'Lighthouse''un sayfa yükleme denetimi etkileşim içermez, INP''yi ölçemez; üstelik tek ve hızlı bir makinede, simüle ağla çalışır. Saha verisi gerçek kullanıcıların gerçek cihazlarda yaptığı etkileşimlerin 75. yüzdeliğidir. Gerçek kullanıcı ölçümüne (`web-vitals` kütüphanesinin attribution sürümü) hangi etkileşimin ve hangi betiğin yavaş olduğunu ekleyip bulmak, sonra o etkileşimi Performance panelinde 4 kat CPU yavaşlatmayla kaydedip uzun görevleri bölmek.'
+      - TBT düşük olduğu için INP de iyidir; sorun yoktur.
+      - Lighthouse'u masaüstü profiliyle tekrar çalıştırıp puanı raporlamak yeterli.
+    answer: 2
+    why: |
+      Laboratuvar ve saha verisi farklı soruları yanıtlar. TBT yüklemedeki engellemeyi ölçer; INP ise kullanıcı sayfayı kullanırken (filtre açmak, sepete eklemek) oluşan gecikmeleri, ki bunlar yükleme sırasında hiç çalışmayan kod yollarından gelebilir. Güçlü bir geliştirici makinesi ortalama bir telefonu temsil etmez. Önce sahada hangi etkileşimin yavaş olduğunu bulmak, sonra onu laboratuvarda yeniden üretmek gerekir; Google sıralamasında da saha verisi esas alınır.

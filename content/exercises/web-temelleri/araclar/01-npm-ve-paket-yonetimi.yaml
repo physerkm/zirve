@@ -1,0 +1,342 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Semantik sürümleme
+    title: Bu sürüm aralığa uyuyor mu?
+    language: typescript
+    instructions: |
+      `npm install`, `package.json`'daki aralığa uyan **en yüksek** sürümü kurar. Bu kararı veren iki fonksiyonu yaz: `satisfies(version, range)` ve `maxSatisfying(versions, range)` (uyan yoksa `null`).
+
+      **Sürüm:** `MAJOR.MINOR.PATCH`, isteğe bağlı ön sürümle: `2.0.0-beta.1`. Geçersizse `TypeError`. Karşılaştırma önce major, minor, patch; sonra ön sürüm: ön sürümlü sürüm aynı numaralı sürümden **küçüktür** (`1.0.0-rc.1 < 1.0.0`); ön sürüm parçaları noktayla ayrılıp sırayla karşılaştırılır: ikisi de sayıysa sayısal (`beta.2 < beta.10`), sayı metinden küçük, metinler sözlük sırasıyla; ortak parçalar eşitse az parçalı olan küçük.
+
+      **Aralık:** `||` ile ayrılmış kümeler; bir küme, boşlukla ayrılmış koşulların **hepsi** sağlanınca uyar.
+      - `1.4.2` ya da `=1.4.2`: tam olarak bu sürüm.
+      - `>=`, `>`, `<=`, `<` ve tam sürüm. `>=` ve `<` eksik sürüm de alabilir, eksik parçalar 0'dır: `>=1.4.2 <2`.
+      - `^1.4.2` → `>=1.4.2 <2.0.0`; `^0.4.2` → `>=0.4.2 <0.5.0`; `^0.0.3` → `>=0.0.3 <0.0.4` (soldaki ilk sıfır olmayan parça sabit).
+      - `~1.4.2` → `>=1.4.2 <1.5.0`. `^` ve `~` tam sürüm ister.
+      - `*`, `x`, boş: her sürüm; `1`, `1.x` → `>=1.0.0 <2.0.0`; `1.4`, `1.4.x` → `>=1.4.0 <1.5.0`.
+      - Başka her yazım `TypeError`.
+
+      **Ön sürüm kuralı:** ön sürümlü bir sürüm, bir kümeye ancak o kümedeki koşullardan biri **aynı `MAJOR.MINOR.PATCH`'e sahip bir ön sürüm** içeriyorsa uyabilir. Böylece `^1.0.0` hiçbir zaman `1.5.0-rc.1` kurmaz; `>=2.0.0-beta.1 <2.0.0` ise `2.0.0-beta.3`'ü kabul eder.
+    starter: |
+      function satisfies(version: string, range: string): boolean {
+        if (range.startsWith('^')) return version.split('.')[0] === range.slice(1).split('.')[0];
+        if (range.startsWith('~')) return version.split('.').slice(0, 2).join('.') === range.slice(1).split('.').slice(0, 2).join('.');
+        return version === range;
+      }
+
+      function maxSatisfying(versions: string[], range: string): string | null {
+        const matching = versions.filter((v) => satisfies(v, range)).sort();
+        return matching.at(-1) ?? null;
+      }
+
+      console.log(satisfies('1.9.0', '^1.4.2'), satisfies('0.5.0', '^0.4.2'));   // true false
+      console.log(maxSatisfying(['1.4.2', '1.10.0', '1.9.3', '2.0.0'], '^1.4.2')); // 1.10.0
+    solution: |
+      type Version = { major: number; minor: number; patch: number; pre: (string | number)[] };
+      type Comparator = { op: '>=' | '>' | '<=' | '<' | '='; version: Version };
+
+      const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+      const PARTIAL = /^(0|[1-9]\d*)(?:\.(0|[1-9]\d*|x|X|\*))?(?:\.(0|[1-9]\d*|x|X|\*))?$/;
+
+      function parseVersion(text: string): Version {
+        const m = VERSION.exec(text.trim());
+        if (!m) throw new TypeError(`Geçersiz sürüm: ${text}`);
+        const pre = m[4] ? m[4].split('.').map((id) => (/^\d+$/.test(id) ? Number(id) : id)) : [];
+        return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre };
+      }
+
+      const v = (major: number, minor: number, patch: number): Version => ({ major, minor, patch, pre: [] });
+
+      function compare(a: Version, b: Version): number {
+        for (const key of ['major', 'minor', 'patch'] as const) {
+          if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
+        }
+        // Ön sürümsüz olan büyüktür.
+        if (a.pre.length === 0 || b.pre.length === 0) return Math.sign(b.pre.length - a.pre.length);
+        for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
+          const x = a.pre[i];
+          const y = b.pre[i];
+          if (x === undefined) return -1;
+          if (y === undefined) return 1;
+          if (x === y) continue;
+          if (typeof x === 'number' && typeof y === 'number') return x < y ? -1 : 1;
+          if (typeof x === 'number') return -1;
+          if (typeof y === 'number') return 1;
+          return x < y ? -1 : 1;
+        }
+        return 0;
+      }
+
+      function matches(c: Comparator, version: Version): boolean {
+        const order = compare(version, c.version);
+        switch (c.op) {
+          case '>=': return order >= 0;
+          case '>': return order > 0;
+          case '<=': return order <= 0;
+          case '<': return order < 0;
+          case '=': return order === 0;
+        }
+      }
+
+      function parseToken(token: string): Comparator[] {
+        const isWild = (part: string | undefined) => part === undefined || part === 'x' || part === 'X' || part === '*';
+        if (token === '*' || token === 'x' || token === 'X') return [];
+
+        if (token.startsWith('^')) {
+          const low = parseVersion(token.slice(1));
+          const high = low.major > 0 ? v(low.major + 1, 0, 0) : low.minor > 0 ? v(0, low.minor + 1, 0) : v(0, 0, low.patch + 1);
+          return [{ op: '>=', version: low }, { op: '<', version: high }];
+        }
+        if (token.startsWith('~')) {
+          const low = parseVersion(token.slice(1));
+          return [{ op: '>=', version: low }, { op: '<', version: v(low.major, low.minor + 1, 0) }];
+        }
+
+        const op = /^(>=|<=|>|<|=)?(.*)$/.exec(token)!;
+        const operator = op[1] as Comparator['op'] | undefined;
+        const rest = op[2];
+        if (VERSION.test(rest)) return [{ op: operator ?? '=', version: parseVersion(rest) }];
+
+        const partial = PARTIAL.exec(rest);
+        if (!partial) throw new TypeError(`Geçersiz aralık: ${token}`);
+        const major = Number(partial[1]);
+        const minorWild = isWild(partial[2]);
+        if (minorWild && !isWild(partial[3])) throw new TypeError(`Geçersiz aralık: ${token}`);
+        const minor = minorWild ? 0 : Number(partial[2]);
+        if (operator === '>=') return [{ op: '>=', version: v(major, minor, 0) }];
+        if (operator === '<') return [{ op: '<', version: v(major, minor, 0) }];
+        if (operator !== undefined) throw new TypeError(`Eksik sürümle ${operator} desteklenmiyor: ${token}`);
+        const high = minorWild ? v(major + 1, 0, 0) : v(major, minor + 1, 0);
+        return [{ op: '>=', version: v(major, minor, 0) }, { op: '<', version: high }];
+      }
+
+      function parseRange(range: string): Comparator[][] {
+        return range.split('||').map((set) => set.trim().split(/\s+/).filter(Boolean).flatMap(parseToken));
+      }
+
+      function satisfies(version: string, range: string): boolean {
+        const target = parseVersion(version);
+        return parseRange(range).some((set) => {
+          if (!set.every((c) => matches(c, target))) return false;
+          if (target.pre.length === 0) return true;
+          // Ön sürüm yalnızca aynı numaralı bir ön sürümü açıkça anan kümeye uyar.
+          return set.some((c) => c.version.pre.length > 0
+            && c.version.major === target.major && c.version.minor === target.minor && c.version.patch === target.patch);
+        });
+      }
+
+      function maxSatisfying(versions: string[], range: string): string | null {
+        let best: string | null = null;
+        for (const candidate of versions) {
+          if (satisfies(candidate, range) && (best === null || compare(parseVersion(candidate), parseVersion(best)) > 0)) {
+            best = candidate;
+          }
+        }
+        return best;
+      }
+
+      console.log(satisfies('1.9.0', '^1.4.2'), satisfies('0.5.0', '^0.4.2'));   // true false
+      console.log(maxSatisfying(['1.4.2', '1.10.0', '1.9.3', '2.0.0'], '^1.4.2')); // 1.10.0
+    checks:
+      - name: Derste tablodaki ^ ve ~ örnekleri
+        test: |
+          satisfies('1.4.3', '^1.4.2') && satisfies('1.9.0', '^1.4.2') && !satisfies('2.0.0', '^1.4.2') && !satisfies('1.4.1', '^1.4.2')
+            && satisfies('1.4.9', '~1.4.2') && !satisfies('1.5.0', '~1.4.2')
+            && satisfies('0.4.7', '^0.4.2') && !satisfies('0.5.0', '^0.4.2')
+            && satisfies('0.0.3', '^0.0.3') && !satisfies('0.0.4', '^0.0.3')
+            && satisfies('1.4.2', '1.4.2') && !satisfies('1.4.3', '=1.4.2')
+      - name: Karşılaştırma koşulları, joker karakterler ve ||
+        test: |
+          satisfies('1.9.9', '>=1.4.2 <2') && !satisfies('2.0.0', '>=1.4.2 <2') && !satisfies('1.4.1', '>=1.4.2 <2')
+            && satisfies('1.0.0', '>0.9.9 <=1.0.0') && !satisfies('1.0.1', '>0.9.9 <=1.0.0')
+            && satisfies('1.99.0', '1.x') && !satisfies('2.0.0', '1') && satisfies('1.4.7', '1.4') && !satisfies('1.5.0', '1.4.x')
+            && satisfies('9.9.9', '*') && satisfies('3.1.0', '^1.2.0 || ^3.0.0') && !satisfies('2.5.0', '^1.2.0 || ^3.0.0')
+      - name: Sürümler sayısal karşılaştırılıyor, en yüksek uyan seçiliyor
+        test: |
+          maxSatisfying(['1.4.2', '1.10.0', '1.9.3', '2.0.0'], '^1.4.2') === '1.10.0'
+            && maxSatisfying(['0.4.2', '0.4.10', '0.5.0'], '^0.4.2') === '0.4.10'
+            && maxSatisfying(['1.0.0', '1.1.0'], '^2.0.0') === null
+      - name: Ön sürümler yalnızca açıkça istenince kabul ediliyor
+        test: |
+          !satisfies('1.5.0-rc.1', '^1.0.0') && !satisfies('2.0.0-beta.1', '^1.0.0')
+            && satisfies('2.0.0-beta.3', '>=2.0.0-beta.1 <2.0.0') && !satisfies('2.0.0', '>=2.0.0-beta.1 <2.0.0')
+            && satisfies('2.0.0-beta.10', '>2.0.0-beta.2') && !satisfies('2.0.0-alpha.9', '>=2.0.0-beta.1')
+            && satisfies('1.0.0', '>1.0.0-rc.1') && satisfies('2.0.0-beta.2', '^2.0.0-beta.1')
+            && maxSatisfying(['2.0.0-beta.2', '2.0.0-beta.10', '2.0.0-beta.9', '2.0.0-rc.1'], '>=2.0.0-beta.1 <2.0.0-rc.1') === '2.0.0-beta.10'
+      - name: Geçersiz sürüm ve aralık TypeError fırlatıyor
+        test: |
+          ['1.2', '01.2.3', 'v1.2.3', '1.2.3-'].every((bad) => { try { satisfies(bad, '*'); return false; } catch (e) { return e instanceof TypeError; } })
+            && ['~>1.2.3', '^1.2', '>1.2', '1.x.3', 'latest'].every((bad) => { try { satisfies('1.2.3', bad); return false; } catch (e) { return e instanceof TypeError; } })
+    hints:
+      - 'Önce sürümü `{ major, minor, patch, pre }` biçimine ayrıştır ve bir `compare(a, b)` yaz; gerisi bunun üstüne kurulur. Sonra her aralığı `||`''ye ve boşluklara bölüp `{ op, version }` koşullarına çevir: `^`, `~` ve jokerler hep bir alt ve bir üst sınıra dönüşür.'
+      - '`^` için üst sınır, soldaki ilk sıfır olmayan parçanın bir artırılmasıdır. Ön sürüm kuralı küme düzeyinde uygulanır: hedef sürümün ön sürümü varsa, kümede aynı `major.minor.patch`''e sahip ön sürümlü bir koşul arayın. Dizgi sıralaması `1.10.0`''ı `1.9.3`''ten küçük sayar; en yüksek sürümü `compare` ile seç.'
+
+  - section: node_modules nasıl çözümlenir
+    title: import 'paket' hangi dosyaya gider?
+    language: typescript
+    instructions: |
+      Node'un (ve paketleyicilerin) bir **çıplak belirteci** (`import x from 'debug'`) dosyaya çeviren algoritmasını yaz: `resolvePackage(fromFile, specifier, files)`. Dosya sistemi `files` nesnesidir: anahtar mutlak yol (`/` ile ayrılmış), değer dosya içeriği; `package.json` dosyalarının değeri ayrıştırılmış nesnedir (`main`, `exports`).
+
+      1. **Belirteci ayır:** paket adı ve alt yol. `lodash` → `lodash` + `.`; `lodash/fp.js` → `lodash` + `./fp.js`; kapsamlı paketlerde ad iki parçadır: `@acme/ui/button` → `@acme/ui` + `./button`.
+      2. **Yukarı doğru ara:** içe aktaran dosyanın klasöründen başlayıp köke kadar her klasör için `<klasör>/node_modules/<ad>/package.json` var mı bak. Adı zaten `node_modules` olan klasörlerin içine bir `node_modules` daha eklenmez. İlk bulunan paket kullanılır; içinde dosya bulunamasa bile aramaya yukarıda devam **edilmez**.
+      3. **Paketin içinde:**
+         - `exports` varsa paketin **tek kapısıdır**: dizgiyse `.` için hedeftir, nesneyse alt yollara (`"."`, `"./button"`) hedef verir. Alt yol listede yoksa `ERR_PACKAGE_PATH_NOT_EXPORTED` ile başlayan bir `Error`; paketin iç dosyalarına derin import böylece engellenir.
+         - `exports` yoksa: `.` için `main`, o da yoksa `index.js`; alt yol için paket klasöründeki o dosya.
+         - Hedefler `./` ile başlar ve paket klasörüne göre çözülür. Çözülen dosya `files`'ta yoksa ya da paket hiç bulunamazsa `MODULE_NOT_FOUND` ile başlayan bir `Error`.
+    starter: |
+      type PackageJson = { main?: string; exports?: string | Record<string, string> };
+      type Files = Record<string, string | PackageJson>;
+
+      function resolvePackage(fromFile: string, specifier: string, files: Files): string {
+        const pkg = files[`/app/node_modules/${specifier}/package.json`] as PackageJson | undefined;
+        if (!pkg) throw new Error(`MODULE_NOT_FOUND: ${specifier}`);
+        return `/app/node_modules/${specifier}/${(pkg.main ?? 'index.js').replace(/^\.\//, '')}`;
+      }
+
+      const files: Files = {
+        '/app/node_modules/dayjs/package.json': { main: './dayjs.min.js' },
+        '/app/node_modules/dayjs/dayjs.min.js': '...',
+      };
+      console.log(resolvePackage('/app/src/utils/date.js', 'dayjs', files)); // /app/node_modules/dayjs/dayjs.min.js
+    solution: |
+      type PackageJson = { main?: string; exports?: string | Record<string, string> };
+      type Files = Record<string, string | PackageJson>;
+
+      const dirname = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
+      const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+      const join = (base: string, relative: string) => `${base === '/' ? '' : base}/${relative.replace(/^\.\//, '')}`;
+
+      function splitSpecifier(specifier: string): { name: string; subpath: string } {
+        const parts = specifier.split('/');
+        const nameLength = specifier.startsWith('@') ? 2 : 1;
+        const name = parts.slice(0, nameLength).join('/');
+        const rest = parts.slice(nameLength).join('/');
+        return { name, subpath: rest ? `./${rest}` : '.' };
+      }
+
+      function resolvePackage(fromFile: string, specifier: string, files: Files): string {
+        const { name, subpath } = splitSpecifier(specifier);
+
+        for (let dir = dirname(fromFile); ; dir = dirname(dir)) {
+          if (basename(dir) !== 'node_modules') {
+            const packageDir = join(dir, `node_modules/${name}`);
+            const pkg = files[`${packageDir}/package.json`];
+            if (pkg !== undefined && typeof pkg === 'object') {
+              return resolveInside(packageDir, pkg, subpath, specifier, files);   // ilk bulunan kazanır
+            }
+          }
+          if (dir === '/') break;
+        }
+
+        throw new Error(`MODULE_NOT_FOUND: ${specifier}`);
+      }
+
+      function resolveInside(packageDir: string, pkg: PackageJson, subpath: string, specifier: string, files: Files): string {
+        let target: string | undefined;
+        if (pkg.exports !== undefined) {
+          const map = typeof pkg.exports === 'string' ? { '.': pkg.exports } : pkg.exports;
+          target = map[subpath];
+          if (target === undefined) throw new Error(`ERR_PACKAGE_PATH_NOT_EXPORTED: ${specifier}`);
+        } else {
+          target = subpath === '.' ? (pkg.main ?? 'index.js') : subpath;
+        }
+
+        const file = join(packageDir, target);
+        if (!(file in files)) throw new Error(`MODULE_NOT_FOUND: ${specifier}`);
+        return file;
+      }
+
+      const files: Files = {
+        '/app/node_modules/dayjs/package.json': { main: './dayjs.min.js' },
+        '/app/node_modules/dayjs/dayjs.min.js': '...',
+      };
+      console.log(resolvePackage('/app/src/utils/date.js', 'dayjs', files)); // /app/node_modules/dayjs/dayjs.min.js
+    setup: |
+      /** Dersteki düzleştirilmiş ağaç: debug@4 en üstte, legacy-lib kendi debug@2'sini taşıyor. */
+      const tree = {
+        '/app/node_modules/express/package.json': { main: './index.js' },
+        '/app/node_modules/express/index.js': 'express',
+        '/app/node_modules/debug/package.json': { main: './src/index.js' },
+        '/app/node_modules/debug/src/index.js': 'debug@4',
+        '/app/node_modules/ms/package.json': {},
+        '/app/node_modules/ms/index.js': 'ms',
+        '/app/node_modules/legacy-lib/package.json': { main: 'lib.js' },
+        '/app/node_modules/legacy-lib/lib.js': 'legacy',
+        '/app/node_modules/legacy-lib/node_modules/debug/package.json': { main: './debug.js' },
+        '/app/node_modules/legacy-lib/node_modules/debug/debug.js': 'debug@2',
+        '/app/node_modules/legacy-lib/node_modules/debug/node_modules/ms/package.json': { main: './v1.js' },
+        '/app/node_modules/legacy-lib/node_modules/debug/node_modules/ms/v1.js': 'ms@1',
+        '/app/node_modules/@acme/ui/package.json': { exports: { '.': './dist/index.js', './button': './dist/button.js' } },
+        '/app/node_modules/@acme/ui/dist/index.js': 'ui',
+        '/app/node_modules/@acme/ui/dist/button.js': 'button',
+        '/app/node_modules/@acme/ui/dist/internal.js': 'internal',
+        '/app/node_modules/lodash/package.json': { main: 'lodash.js' },
+        '/app/node_modules/lodash/lodash.js': 'lodash',
+        '/app/node_modules/lodash/fp.js': 'fp',
+        '/app/node_modules/zod/package.json': { exports: './lib/index.mjs' },
+        '/app/node_modules/zod/lib/index.mjs': 'zod',
+        '/app/node_modules/broken/package.json': { main: './missing.js' },
+        '/node_modules/global-only/package.json': { main: './g.js' },
+        '/node_modules/global-only/g.js': 'g',
+      };
+
+      const fails = (fn, prefix) => { try { fn(); return false; } catch (e) { return String(e.message).startsWith(prefix); } };
+    checks:
+      - name: main, index.js ve klasörlerde yukarı doğru arama
+        test: |
+          resolvePackage('/app/src/utils/date.js', 'express', tree) === '/app/node_modules/express/index.js'
+            && resolvePackage('/app/src/a.js', 'debug', tree) === '/app/node_modules/debug/src/index.js'
+            && resolvePackage('/app/src/a.js', 'ms', tree) === '/app/node_modules/ms/index.js'
+            && resolvePackage('/app/server.js', 'legacy-lib', tree) === '/app/node_modules/legacy-lib/lib.js'
+            && resolvePackage('/app/src/deep/x.js', 'global-only', tree) === '/node_modules/global-only/g.js'
+      - name: İç içe kurulan sürüm en yakın node_modules'tan geliyor
+        test: |
+          resolvePackage('/app/node_modules/legacy-lib/lib.js', 'debug', tree) === '/app/node_modules/legacy-lib/node_modules/debug/debug.js'
+            && resolvePackage('/app/node_modules/legacy-lib/node_modules/debug/debug.js', 'ms', tree) === '/app/node_modules/legacy-lib/node_modules/debug/node_modules/ms/v1.js'
+            && resolvePackage('/app/node_modules/express/index.js', 'debug', tree) === '/app/node_modules/debug/src/index.js'
+      - name: Alt yollar ve kapsamlı paketler
+        test: |
+          resolvePackage('/app/src/a.js', 'lodash/fp.js', tree) === '/app/node_modules/lodash/fp.js'
+            && resolvePackage('/app/src/a.js', '@acme/ui', tree) === '/app/node_modules/@acme/ui/dist/index.js'
+            && resolvePackage('/app/src/a.js', '@acme/ui/button', tree) === '/app/node_modules/@acme/ui/dist/button.js'
+            && resolvePackage('/app/src/a.js', 'zod', tree) === '/app/node_modules/zod/lib/index.mjs'
+      - name: exports dışındaki dosyalar içe aktarılamıyor
+        test: |
+          fails(() => resolvePackage('/app/src/a.js', '@acme/ui/dist/internal.js', tree), 'ERR_PACKAGE_PATH_NOT_EXPORTED')
+            && fails(() => resolvePackage('/app/src/a.js', 'zod/lib/index.mjs', tree), 'ERR_PACKAGE_PATH_NOT_EXPORTED')
+      - name: Bulunamayan paket ya da dosya MODULE_NOT_FOUND
+        test: |
+          fails(() => resolvePackage('/app/src/a.js', 'react', tree), 'MODULE_NOT_FOUND')
+            && fails(() => resolvePackage('/app/src/a.js', 'broken', tree), 'MODULE_NOT_FOUND')
+            && fails(() => resolvePackage('/app/src/a.js', 'lodash/yok.js', tree), 'MODULE_NOT_FOUND')
+    hints:
+      - 'Klasör döngüsü: `dir = dirname(fromFile)` ile başla, her adımda `dirname(dir)` ile bir üst klasöre çık, `/`''ü de dene ve dur. Adı `node_modules` olan klasörü atla; böylece iç içe bir paketin içinden yapılan arama önce kendi `node_modules`''ına, sonra üst paketlere bakar.'
+      - '`exports` varsa `main`''e hiç bakma: dizgiyse `{ ".": exports }` gibi davran, alt yol listede yoksa hata ver. Paket bulunduğunda sonucu (ya da hatayı) hemen döndür; yukarıdaki başka bir kopyaya geçmek Node''un davranışı değildir.'
+
+  - section: Güvenlik ve tedarik zinciri
+    type: choice
+    title: package.json'da olmayan paket
+    question: |
+      Kodda `import debug from 'debug'` var ve yıllardır çalışıyor, ama `debug` projenin `package.json`'ında yok. `express`'i güncelledikten sonra derleme "Cannot find module 'debug'" hatasıyla kırıldı. Ne oldu ve doğru düzeltme hangisi?
+    options:
+      - npm önbelleği bozuldu; `npm cache clean --force` sorunu çözer.
+      - '`debug` bir **hayalet bağımlılıktı**: npm ağacı düzleştirdiği için `express`''in getirdiği `debug` en üstteki `node_modules`''ta duruyordu ve içe aktarılabiliyordu. Yeni `express` onu bırakınca ya da başka bir sürüme geçince kod kırıldı. Kullanılan her paket açıkça `dependencies`''e eklenmeli (`npm install debug`); pnpm gibi katı yerleşimli yöneticiler ve `import/no-extraneous-dependencies` gibi lint kuralları bunu baştan yakalar.'
+      - '`express`''i eski sürümüne sabitlemek kalıcı çözümdür.'
+      - '`debug`''ı `devDependencies`''e eklemek yeterlidir.'
+    answer: 2
+    why: |
+      Düzleştirme (hoisting), dolaylı bağımlılıkları kökteki `node_modules`'a koyar; Node'un çözümleme algoritması da `package.json`'a bakmadan klasörlerde arar. Böylece beyan edilmemiş bir paket bir süre "çalışır"; onu getiren paket değişince kaybolur. Doğru düzeltme bağımlılığı beyan etmektir. `devDependencies` üretim kurulumunda (`npm ci --omit=dev`) kurulmaz, uygulama kodunun kullandığı paket orada olmamalı. Önbellek temizliği ya da eski sürüme sabitleme asıl sorunu bırakır.
+
+  - section: Güvenlik ve tedarik zinciri
+    type: choice
+    title: CI'daki npm token'ı nasıl çalındı?
+    question: |
+      Ekibin npm yayın token'ı CI ortam değişkeninde duruyordu. Yeni eklenen küçük bir bağımlılığın yeni sürümü, kurulum sırasında bu token'ı uzak bir sunucuya gönderdi ve token'la ekibin paketlerine kötü niyetli sürümler yayınlandı. Hangi önlem seti en doğrudur?
+    options:
+      - '`npm audit`''i her kurulumda çalıştırmak yeterlidir.'
+      - Bağımlılıkları hiç güncellememek.
+      - 'Bağımlılıkların kurulum betikleri (`postinstall`) sizin yetkinizle çalışır. CI''da lock dosyasıyla `npm ci --ignore-scripts` kullanmak (derleme gerektiren paketler için istisna), yayın token''ını yalnızca yayın adımına ve kısa ömürlü vermek (npm''in güvenilir yayınlama ve provenance desteği), npm hesaplarında 2FA, yeni bağımlılıkları eklemeden önce adını, bakımcısını ve indirme geçmişini incelemek.'
+      - Paketleri global kurmak (`npm install -g`).
+    answer: 3
+    why: |
+      `npm audit` bilinen açıkları raporlar; yeni yayınlanmış kötü niyetli bir sürümü tanımaz. Saldırının çalışmasını sağlayan iki şey vardır: kurulumda otomatik çalışan betikler ve aynı ortamda duran uzun ömürlü bir sır. Betikleri kapatmak ve sırrı yalnızca gereken adıma, kısa ömürlü vermek ikisini de ortadan kaldırır; lock dosyası ve `npm ci` ise beklenmeyen bir sürümün sessizce kurulmasını önler. Hiç güncellememek bilinen açıkları biriktirir; global kurulum yetkiyi artırır.

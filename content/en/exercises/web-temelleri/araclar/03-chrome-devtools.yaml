@@ -1,0 +1,67 @@
+exercises:
+  - title: Decide on CORS like a browser
+    instructions: |
+      When you see "CORS error" in the Network panel, knowing which rule the browser applied lets you find the problem in minutes. Write those rules:
+
+      **`needsPreflight(req)`:** `true` if the method is anything other than `GET`, `HEAD` or `POST`, or if the request has a header that isn't on the "safelist". Safelisted headers: `accept`, `accept-language`, `content-language`, and `content-type` whose value (the part before `;`, case-insensitive) is `application/x-www-form-urlencoded`, `multipart/form-data` or `text/plain`. Header names are case-insensitive; so `Authorization` and `Content-Type: application/json` need a preflight.
+
+      **`corsError(req, preflight, response)`:** `null` if the request goes through, otherwise the first reason found. Responses are `{ status, headers }`; header names are lowercase.
+      1. If a preflight is needed: `'preflight'` if `preflight` is `null` or its status isn't 2xx. Then the **access check** (below) on the preflight response. Then the method: a method other than `GET`/`HEAD`/`POST` must be in the `access-control-allow-methods` list (comma-separated), otherwise `'method'`. Then every non-safelisted header name (lowercase, in alphabetical order) must be in the `access-control-allow-headers` list (case-insensitive), otherwise `'header:<name>'`.
+      2. The access check on the actual response.
+
+      **Access check:** `'origin'` if `access-control-allow-origin` is missing or not **exactly** equal to the request's origin; for requests without credentials `*` is accepted too. For requests with credentials (`credentials: true`) `*` doesn't work, and `access-control-allow-credentials` must be exactly `true`; both cases give `'credentials'`.
+
+      **Wildcard:** `*` in `allow-methods` and `allow-headers` covers everything only for requests without credentials; `*` never covers the `authorization` header.
+
+      The actual response's status code doesn't affect the CORS decision: if the headers are right, a 500 response reaches JavaScript.
+    checks:
+      - Simple requests and requests that need a preflight are told apart
+      - For simple requests only the actual response is checked
+      - The origin must match exactly
+      - Missing or failed preflight
+      - Method and header lists
+      - Wildcards and Allow-Credentials for requests with credentials
+    hints:
+      - 'First write two helpers: `unsafeHeaders(req)` (non-safelisted header names, lowercase and sorted) and `accessCheck(req, response)`. `needsPreflight` builds on the first, `corsError` on both; the access check applies to the preflight and the actual response the same way.'
+      - 'A preflight returning 401 is common in real life: the authentication middleware rejects the `OPTIONS` request before the CORS middleware runs. For requests with credentials the server should echo the request''s origin (from an allowlist) instead of `*` and add `Vary: Origin`.'
+
+  - title: Break up a long task
+    instructions: |
+      `processInChunks(items, work, options)` applies `work` to every item and returns the results in order; but because it does all of it at once, it creates an 800 ms **long task**, and clicks go unanswered during that time (poor INP).
+
+      Split the work into slices:
+      - Before each item, if the time since the slice started (measure with `now()`) **has reached** `budget` milliseconds (default 50), release the main thread with `await yieldToMain()` and start a new slice. Don't yield before the first item or after the last; short jobs shouldn't be split at all.
+      - If `options.signal` is given: check whether it was aborted before the work starts and after every yield; if so, reject with `signal.reason` (`signal.throwIfAborted()` does this). This keeps the old search from running for nothing when the user types a new one.
+
+      Here `now()` and `yieldToMain()` are fakes: the clock only moves while `work` runs. In the browser `yieldToMain` would be `scheduler.yield()` (or a Promise around `setTimeout(0)` where that's missing). The demo line prints Turkish text: "öğe" (items), "en uzun dilim" (longest slice), "kez bırakıldı" (times yielded).
+    checks:
+      - Results are correct and in order; a short job isn't split
+      - No slice exceeds the budget by more than one item
+      - It yields only when needed, not after every item
+      - Aborted work stops at the next yield
+      - Work aborted beforehand never starts
+    hints:
+      - 'Start with `let sliceStart = now()`; before each item, if `now() - sliceStart >= budget`, call `await yieldToMain()` and reset `sliceStart`.'
+      - 'Check for abort **after** yielding: the user may have done something else while you released the main thread. `signal?.throwIfAborted()` does nothing when there is no `signal`.'
+
+  - title: The modal leaks memory on every open
+    question: |
+      After opening and closing the modal five times, you compare two heap snapshots in the **Comparison** view: `Detached HTMLDivElement` is +5, and each one's **Retainers** chain shows `Window` → `resize` event listener → the `onResize` function inside the modal component. What is the right fix?
+    options:
+      - Press the garbage collection button in DevTools and measure again; the leak is a measurement error.
+      - Set the DOM element to `element = null` when the modal closes.
+      - 'Remove the listener added to `window` when the modal closes or the component unmounts: `removeEventListener` with the same function reference, or add the listener with an `AbortController` signal and call `abort()` on close (in the `useEffect` cleanup function in React). Then repeat the same scenario and confirm in Comparison that the growth is gone.'
+      - 'Keep closed modals in the DOM with `display: none` and reuse them.'
+    why: |
+      The Retainers chain tells you who holds the object: as long as `window` lives, its listener list holds the listener function, and the function's closure holds the modal's nodes. Taking a snapshot already triggers garbage collection; the growth is real. Setting a local variable to `null` doesn't remove the reference `window` holds. Hiding and keeping modals hides the leak while memory still grows. The root cause is the listener that is never removed; repeating the same measurement after the fix is part of the job.
+
+  - title: Lighthouse 98, but INP is poor in the field
+    question: |
+      The product page has a Lighthouse performance score of 98 and a TBT of 40 ms. But the field data in Search Console (CrUX) shows an INP of **380 ms** on mobile ("needs improvement"). What is the most accurate interpretation, and the next step?
+    options:
+      - CrUX data is delayed and unreliable; the Lighthouse result should be trusted.
+      - 'Lighthouse''s page-load audit has no interactions, so it can''t measure INP; it also runs on one fast machine with a simulated network. Field data is the 75th percentile of real users'' interactions on real devices. Add which interaction and which script was slow to your real-user measurement (the attribution build of the `web-vitals` library) to find it, then record that interaction in the Performance panel with 4x CPU throttling and break up the long tasks.'
+      - TBT is low, so INP is good too; there is no problem.
+      - Re-running Lighthouse with the desktop profile and reporting the score is enough.
+    why: |
+      Lab and field data answer different questions. TBT measures blocking during load; INP measures delays while the user is using the page (opening a filter, adding to the cart), which can come from code paths that never run during load. A powerful developer machine doesn't represent an average phone. First find which interaction is slow in the field, then reproduce it in the lab; Google's ranking also uses field data.
