@@ -1,0 +1,366 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Tarayıcıdaki SQL motoru PostgreSQL'dir (PGlite). SQL alıştırmaları bu yüzden SQL Server ile ortak kavramları
+# (SARGable koşul, kapsayan indeks) PostgreSQL'de çalıştırır; talimatlarda T-SQL karşılıkları verilir.
+# plan_of(sorgu), sorgunun EXPLAIN çıktısını metin olarak döndürür.
+exercises:
+  - section: Execution plan okumak
+    title: YEAR(CreatedAt) yerine aralık
+    language: sql
+    instructions: |
+      Yıllık rapor 2026 siparişlerini `orders_2026` görünümünden (view) okuyor. Görünüm, SQL Server'daki
+      `WHERE YEAR(CreatedAt) = 2026` koşulunun PostgreSQL karşılığıyla yazılmış ve `created_at` üzerinde indeks
+      olmasına rağmen plan `Seq Scan`: sütun bir fonksiyona sokulduğu için indeks aranamıyor (SARGable değil).
+
+      Görünümü, **aynı satırları** döndüren ve `created_at` indeksini kullanabilen bir koşulla yeniden yaz
+      (`CREATE OR REPLACE VIEW`). Yıl sınırındaki siparişler de doğru tarafta kalmalı: `created_at` saniyenin
+      kesirlerini de tutar.
+    setup: &setup |
+      CREATE FUNCTION plan_of(query text) RETURNS text LANGUAGE plpgsql AS $f$
+      DECLARE
+          line text;
+          plan text := '';
+      BEGIN
+          FOR line IN EXECUTE 'EXPLAIN ' || query LOOP
+              plan := plan || line || E'\n';
+          END LOOP;
+          RETURN plan;
+      END
+      $f$;
+
+      CREATE TABLE orders (
+          id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          customer_id bigint NOT NULL,
+          total       numeric(12, 2) NOT NULL,
+          status      text NOT NULL,
+          created_at  timestamp NOT NULL,
+          note        text NOT NULL
+      );
+      INSERT INTO orders (customer_id, total, status, created_at, note)
+      SELECT 1 + (g * 7919) % 500,
+             10 + g % 900,
+             (ARRAY['paid', 'shipped', 'cancelled'])[1 + g % 3],
+             timestamp '2010-01-01' + g * interval '4 hours 23 minutes',
+             repeat('not ', 15)
+      FROM generate_series(1, 40000) AS g;
+      -- Yıl sınırındaki siparişler.
+      INSERT INTO orders (customer_id, total, status, created_at, note) VALUES
+          (9999, 1, 'paid', '2025-12-31 23:59:59.999999', 'sınır'),
+          (9999, 2, 'paid', '2026-01-01 00:00:00', 'sınır'),
+          (9999, 3, 'paid', '2026-12-31 23:59:59.5', 'sınır'),
+          (9999, 4, 'paid', '2027-01-01 00:00:00', 'sınır');
+      CREATE INDEX orders_created_idx ON orders (created_at);
+      CREATE INDEX orders_customer_idx ON orders (customer_id);
+      ANALYZE;
+    starter: |
+      CREATE OR REPLACE VIEW orders_2026 AS
+      SELECT id, customer_id, total, created_at
+      FROM orders
+      WHERE extract(year FROM created_at) = 2026;
+    solution: |
+      CREATE OR REPLACE VIEW orders_2026 AS
+      SELECT id, customer_id, total, created_at
+      FROM orders
+      WHERE created_at >= timestamp '2026-01-01'
+        AND created_at <  timestamp '2027-01-01';
+    checks:
+      - name: Görünüm 2026'nın bütün siparişlerini, sınırdakiler dahil, döndürüyor
+        test: |
+          SELECT (SELECT count(*) FROM orders_2026) = (SELECT count(*) FROM orders WHERE extract(year FROM created_at) = 2026)
+             AND NOT EXISTS (
+                 SELECT id FROM orders WHERE extract(year FROM created_at) = 2026
+                 EXCEPT
+                 SELECT id FROM orders_2026
+             )
+      - name: Plan created_at indeksini kullanıyor
+        test: |
+          SELECT plan LIKE '%orders_created_idx%' AND plan NOT LIKE '%Seq Scan%'
+          FROM plan_of('SELECT * FROM orders_2026') AS plan
+    hints:
+      - '"2026 yılı" bir zaman aralığıdır: başı dahil, sonu hariç. Koşulda sütun yalın kalmalı, hesaplama sabit tarafta yapılmalı: `created_at >= ... AND created_at < ...`.'
+      - '`BETWEEN ''2026-01-01'' AND ''2026-12-31''` 31 Aralık''ın 00:00''ından sonraki siparişleri kaçırır; `created_at::date` gibi bir dönüşüm de sütunu yine fonksiyona sokar. T-SQL''de aynı koşul `CreatedAt >= ''2026-01-01'' AND CreatedAt < ''2027-01-01''` olur.'
+
+  - section: Clustered ve nonclustered indeksler
+    title: Key lookup'sız kapsayan indeks
+    language: sql
+    instructions: |
+      Müşteri sayfası şu sorguyla son 20 siparişi gösteriyor:
+
+      ```sql
+      SELECT created_at, total, status FROM orders
+      WHERE customer_id = 42
+      ORDER BY created_at DESC
+      LIMIT 20;
+      ```
+
+      Başlangıçtaki indeks sıralamayı çözüyor ama `total` ve `status` için her satırda tabloya dönülüyor:
+      PostgreSQL'de plan `Index Scan`, SQL Server'da bunun karşılığı **Key Lookup**. `orders` tablosu geniş
+      (`note` sütunu) ve sorgu çok sık çalışıyor.
+
+      Sorgunun tablodaki satırlara hiç dönmeden **yalnızca indeksten** yanıtlanmasını sağla (plan:
+      `Index Only Scan`). Sıralamaya katılmayan sütunlar indeks anahtarını büyütmemeli.
+    setup: *setup
+    starter: |
+      CREATE INDEX orders_customer_created_idx ON orders (customer_id, created_at DESC);
+    solution: |
+      CREATE INDEX orders_customer_created_idx ON orders (customer_id, created_at DESC)
+          INCLUDE (total, status);
+    checks:
+      - name: Sorgu yalnızca indeksten, sıralamasız yanıtlanıyor
+        test: |
+          SELECT plan LIKE '%Index Only Scan%' AND plan NOT LIKE '%Sort%'
+          FROM plan_of($$
+              SELECT created_at, total, status FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 20
+          $$) AS plan
+      - name: total ve status anahtarda değil, INCLUDE ile yaprakta
+        test: |
+          SELECT EXISTS (
+              SELECT 1
+              FROM pg_index i
+              JOIN pg_attribute k0 ON k0.attrelid = i.indrelid AND k0.attnum = i.indkey[0]
+              JOIN pg_attribute k1 ON k1.attrelid = i.indrelid AND k1.attnum = i.indkey[1]
+              WHERE i.indrelid = 'orders'::regclass
+                AND i.indnkeyatts = 2
+                AND i.indnatts = 4
+                AND k0.attname = 'customer_id'
+                AND k1.attname = 'created_at'
+          )
+    hints:
+      - 'Bir sorgunun indeksle "kapsanması" için seçtiği, süzdüğü ve sıraladığı bütün sütunlar indekste bulunmalı. Arama ve sıralama için gereken sütunlar anahtara, yalnızca okunacak olanlar `INCLUDE`''a.'
+      - '`CREATE INDEX ... ON orders (customer_id, created_at DESC) INCLUDE (total, status);` Aynı yazım SQL Server''da `CREATE NONCLUSTERED INDEX ... INCLUDE (Total, Status)` olur. Önce eski indeksi silebilir (`DROP INDEX`) ya da yenisine farklı bir ad verebilirsin.'
+
+  - section: 'Eşzamanlılık: kilitler ve satır sürümleme'
+    title: Deadlock kurbanını yeniden dene
+    language: csharp
+    instructions: |
+      SQL Server bir deadlock'ta kurbanlardan birinin transaction'ını geri alır ve 1205 numaralı hatayı döndürür. Uygulama bu hatayı **yeniden denenebilir** saymalı ve **bütün iş birimini** (transaction'ın tamamını) baştan çalıştırmalıdır; yarıda kalan bir adımı tekrarlamak yetmez, çünkü transaction'ın tamamı geri alınmıştır. `SqlRetry`'ı yaz. Hata sağlanan `SqlError` istisnasıyla gelir (`Number`; gerçekte `SqlException.Number`).
+
+      - `IsTransient(number)`: yalnızca geçici hatalar için `true`: `1205` (deadlock), `-2` (zaman aşımı), `40501` ve `40613` (Azure SQL meşgul ya da geçici olarak erişilemez). `2627` (benzersizlik ihlali) ya da `547` (yabancı anahtar) gibi hatalar yeniden denemeyle düzelmez.
+      - `DelayFor(attempt, policy, jitter)`: `attempt`. başarısız denemeden sonraki bekleme. Üstel büyür ve sınırlanır: `min(BaseDelay × 2^(attempt − 1), MaxDelay)`, sonra rastgelelik eklenir: bu değerin `0.5 + jitter / 2` katı (`jitter` 0 ile 1 arasında). Rastgelelik, aynı anda başarısız olan istemcilerin aynı anda yeniden denemesini önler.
+      - `Execute(unitOfWork, policy, sleep, jitter)`:
+        - `unitOfWork`'ü çalıştırır ve sonucunu döndürür.
+        - Geçici bir `SqlError`'da `sleep(DelayFor(...))` çağırır (her beklemede `jitter()` bir kez okunur) ve yeniden dener; toplam deneme sayısı `MaxAttempts`'i aşmaz.
+        - Geçici olmayan hata, başka türden bir istisna ya da son denemedeki hata **olduğu gibi** (aynı istisna nesnesi) yukarı fırlatılır.
+        - `MaxAttempts` 1'den küçükse `ArgumentOutOfRangeException`.
+    starter: |
+      var transaction = new FakeTransaction(1205, 1205);
+      var delays = new List<TimeSpan>();
+      var result = SqlRetry.Execute(transaction.Run, new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, () => 1.0);
+      Console.WriteLine($"{result} {transaction.Calls} {string.Join(",", delays.Select(d => d.TotalMilliseconds))}");
+
+      public sealed record RetryPolicy(int MaxAttempts, TimeSpan BaseDelay, TimeSpan MaxDelay);
+
+      public static class SqlRetry
+      {
+          public static bool IsTransient(int number) => true;
+
+          public static TimeSpan DelayFor(int attempt, RetryPolicy policy, double jitter) => policy.BaseDelay;
+
+          public static T Execute<T>(Func<T> unitOfWork, RetryPolicy policy, Action<TimeSpan> sleep, Func<double> jitter)
+          {
+              for (var attempt = 1; ; attempt++)
+              {
+                  try
+                  {
+                      return unitOfWork();
+                  }
+                  catch (Exception) when (attempt < policy.MaxAttempts)
+                  {
+                  }
+              }
+          }
+      }
+    solution: |
+      var transaction = new FakeTransaction(1205, 1205);
+      var delays = new List<TimeSpan>();
+      var result = SqlRetry.Execute(transaction.Run, new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, () => 1.0);
+      Console.WriteLine($"{result} {transaction.Calls} {string.Join(",", delays.Select(d => d.TotalMilliseconds))}");
+
+      public sealed record RetryPolicy(int MaxAttempts, TimeSpan BaseDelay, TimeSpan MaxDelay);
+
+      public static class SqlRetry
+      {
+          private static readonly HashSet<int> TransientErrors = [1205, -2, 40501, 40613];
+
+          public static bool IsTransient(int number) => TransientErrors.Contains(number);
+
+          public static TimeSpan DelayFor(int attempt, RetryPolicy policy, double jitter)
+          {
+              var exponential = policy.BaseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1);
+              var capped = Math.Min(exponential, policy.MaxDelay.TotalMilliseconds);
+              return TimeSpan.FromMilliseconds(capped * (0.5 + jitter / 2));
+          }
+
+          public static T Execute<T>(Func<T> unitOfWork, RetryPolicy policy, Action<TimeSpan> sleep, Func<double> jitter)
+          {
+              ArgumentOutOfRangeException.ThrowIfLessThan(policy.MaxAttempts, 1);
+
+              for (var attempt = 1; ; attempt++)
+              {
+                  try
+                  {
+                      return unitOfWork();   // her denemede bütün iş birimi baştan
+                  }
+                  catch (SqlError error) when (IsTransient(error.Number) && attempt < policy.MaxAttempts)
+                  {
+                      // Filtre tutmazsa istisna hiç yakalanmaz: yığın izi ve nesne olduğu gibi yukarı çıkar.
+                      sleep(DelayFor(attempt, policy, jitter()));
+                  }
+              }
+          }
+      }
+    setup: |
+      public sealed class SqlError(int number, string message) : Exception(message)
+      {
+          public int Number { get; } = number;
+      }
+
+      /// <summary>İlk denemelerde verilen hata numaralarıyla başarısız olan, sonra "ok" döndüren iş birimi.</summary>
+      public sealed class FakeTransaction(params int[] failures)
+      {
+          public int Calls { get; private set; }
+
+          public string Run()
+          {
+              Calls++;
+              if (Calls <= failures.Length) throw new SqlError(failures[Calls - 1], $"SQL hatası {failures[Calls - 1]}");
+              return "ok";
+          }
+      }
+
+      public static class Ms
+      {
+          public static string Of(IEnumerable<TimeSpan> delays) => string.Join(",", delays.Select(d => Math.Round(d.TotalMilliseconds)));
+      }
+    checks:
+      - name: Deadlock'ta bütün iş birimi beklenip yeniden çalıştırılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var transaction = new FakeTransaction(1205, -2, 40613);
+              var delays = new List<TimeSpan>();
+              var result = SqlRetry.Execute(transaction.Run, new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, () => 1.0);
+              return result == "ok" && transaction.Calls == 4 && Ms.Of(delays) == "100,200,400";
+          })()
+      - name: Geçici olmayan hata hemen ve olduğu gibi fırlatılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              foreach (var number in new[] { 2627, 547 })
+              {
+                  var transaction = new FakeTransaction(number);
+                  var delays = new List<TimeSpan>();
+                  try
+                  {
+                      SqlRetry.Execute(transaction.Run, new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, () => 0.0);
+                      return false;
+                  }
+                  catch (SqlError error)
+                  {
+                      if (error.Number != number || transaction.Calls != 1 || delays.Count != 0) return false;
+                  }
+              }
+
+              var calls = 0;
+              try
+              {
+                  SqlRetry.Execute<int>(() => { calls++; throw new InvalidOperationException("başka hata"); },
+                      new RetryPolicy(5, TimeSpan.FromMilliseconds(1), TimeSpan.FromSeconds(1)), _ => { }, () => 0.0);
+                  return false;
+              }
+              catch (InvalidOperationException)
+              {
+                  return calls == 1 && !SqlRetry.IsTransient(2627) && SqlRetry.IsTransient(1205) && SqlRetry.IsTransient(-2);
+              }
+          })()
+      - name: Deneme hakkı bitince son hata fırlatılıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var transaction = new FakeTransaction(1205, 1205, 1205, 1205, 1205);
+              var delays = new List<TimeSpan>();
+              try
+              {
+                  SqlRetry.Execute(transaction.Run, new RetryPolicy(3, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, () => 0.0);
+                  return false;
+              }
+              catch (SqlError error)
+              {
+                  return error.Number == 1205 && error.Message == "SQL hatası 1205" && transaction.Calls == 3 && Ms.Of(delays) == "50,100";
+              }
+          })()
+      - name: Bekleme üstel büyüyor, sınırlanıyor ve rastgeleleşiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var policy = new RetryPolicy(10, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1));
+              var low = Enumerable.Range(1, 6).Select(a => SqlRetry.DelayFor(a, policy, 0.0));
+              var high = Enumerable.Range(1, 6).Select(a => SqlRetry.DelayFor(a, policy, 1.0));
+              var middle = SqlRetry.DelayFor(3, policy, 0.5);
+              return Ms.Of(low) == "50,100,200,400,500,500" && Ms.Of(high) == "100,200,400,800,1000,1000"
+                  && Math.Round(middle.TotalMilliseconds) == 300;
+          })()
+      - name: Her beklemede jitter yeniden okunuyor, geçersiz politika reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var values = new Queue<double>([0.0, 1.0]);
+              var transaction = new FakeTransaction(1205, 1205);
+              var delays = new List<TimeSpan>();
+              SqlRetry.Execute(transaction.Run, new RetryPolicy(5, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2)), delays.Add, values.Dequeue);
+              try
+              {
+                  SqlRetry.Execute(() => 1, new RetryPolicy(0, TimeSpan.Zero, TimeSpan.Zero), _ => { }, () => 0.0);
+                  return false;
+              }
+              catch (ArgumentOutOfRangeException)
+              {
+                  return Ms.Of(delays) == "50,200";
+              }
+          })()
+      - name: Çıktı ok 3 100,200
+        output: 'ok 3 100,200'
+    hints:
+      - 'Geçici hata numaralarını bir `HashSet<int>` içinde tut. Bekleme için önce `BaseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1)` hesapla, `MaxDelay` ile sınırla, en sonda `0.5 + jitter / 2` ile çarp.'
+      - 'Döngüde `catch (SqlError error) when (IsTransient(error.Number) && attempt < policy.MaxAttempts)` kullan: filtre tutmayan istisna hiç yakalanmadığı için olduğu gibi yukarı çıkar ve `throw` yazmana gerek kalmaz. EF Core''da aynı işi `EnableRetryOnFailure` yapar; transaction''ı kendin açıyorsan `CreateExecutionStrategy().ExecuteAsync(...)` ile bütün bloğu sarmalısın.'
+
+  - section: Sözdizimi farkları
+    type: choice
+    title: VARCHAR sütun, NVARCHAR parametre
+    question: |
+      `dbo.Customers.TaxNumber` sütunu `VARCHAR(20)` ve üzerinde bir nonclustered indeks var. Dapper ile `WHERE TaxNumber = @taxNumber` sorgusu C# `string` parametresiyle gönderiliyor ve 8 milyon satırlık tabloda her çağrı yüzlerce milisaniye sürüyor. Execution plan'da `Index Scan` ve bir `CONVERT_IMPLICIT` uyarısı var. Sebep ve doğru düzeltme hangisi?
+    options:
+      - İndeks bozulmuş; yeniden oluşturulmalı (`ALTER INDEX ... REBUILD`).
+      - 'Dapper `string`''i varsayılan olarak `NVARCHAR` gönderir. Veri tipi önceliği gereği SQL Server `VARCHAR` sütunu her satırda `NVARCHAR`''a çevirir; sütun bir dönüşüme sokulduğu için indeks aranamaz. Parametre tipi sütunla eşleşmeli: Dapper''da `new DbString { Value = taxNumber, IsAnsi = true, Length = 20 }`, EF Core''da sütunun `varchar(20)` (`IsUnicode(false)`) olarak eşlenmesi; ya da Türkçe karakter içerebilen sütunlar baştan `NVARCHAR` tanımlanır.'
+      - Sorguya `WITH (NOLOCK)` eklemek.
+      - '`OPTION (RECOMPILE)` eklemek.'
+    answer: 2
+    why: |
+      Karşılaştırmanın iki tarafının tipi farklıysa SQL Server düşük öncelikli tipi yüksek olana çevirir; `NVARCHAR`, `VARCHAR`'dan önceliklidir. Çevrilen taraf indeksli sütun olunca her satır dönüştürülerek taranır; bu, `YEAR(CreatedAt)` ile aynı SARGable sorunudur, yalnızca koddaki görünmez bir dönüşümden gelir. ORM ve mikro-ORM'larda parametre tipini sütunla eşlemek bu yüzden önemlidir. `NOLOCK` tutarsız veri okur; `RECOMPILE` planı yeniden derler ama dönüşüm yerinde kaldıkça arama yapılamaz.
+
+  - section: 'Eşzamanlılık: kilitler ve satır sürümleme'
+    type: choice
+    title: Gece temizliği bütün tabloyu kilitliyor
+    question: |
+      Her gece `DELETE FROM dbo.AuditLog WHERE CreatedAt < @cutoff` yaklaşık 3 milyon satır siliyor. Bu iş çalışırken uygulamanın `AuditLog`'a yaptığı bütün `INSERT`'ler dakikalarca bekliyor ve zaman aşımına düşüyor. Sebep ve doğru düzeltme hangisi?
+    options:
+      - '`DELETE`''e `WITH (NOLOCK)` eklemek.'
+      - 'Tek dev transaction binlerce satır kilidi topluyor ve SQL Server bunları tek bir tablo kilidine yükseltiyor (lock escalation); tablo silme bitene kadar kilitli kalıyor. Silme küçük parçalara bölünmeli: `CreatedAt` indeksli, döngü içinde `DELETE TOP (4000) ... WHERE CreatedAt < @cutoff` ve her parça kendi kısa transaction''ında. Çok büyük tablolarda tarihe göre bölümleme (partitioning) ile eski bölümü topluca atmak daha da ucuzdur.'
+      - Veritabanında `READ_COMMITTED_SNAPSHOT`'ı açmak sorunu çözer.
+      - Silmeyi gündüz saatlerine taşımak.
+    answer: 2
+    why: |
+      Kilit yükseltme, binlerce satır kilidinin bellek maliyetini azaltmak için yapılır ama yazmaları da durdurur. Küçük parçalar eşiğin altında kalır, her parça kısa sürede commit edilir ve araya uygulamanın yazmaları girebilir; günlük (transaction log) de tek seferde şişmez. RCSI okuyucuların yazıcıları beklememesini sağlar; yazıcıların birbirini beklemesini çözmez. `NOLOCK` yalnızca okumalarda anlamlıdır ve silmenin aldığı kilitleri değiştirmez.
+
+  - section: 'Geçici veri: temp tablo, tablo değişkeni, CTE'
+    type: choice
+    title: Tek satır sanılan 300 bin satır
+    question: |
+      Bir rapor prosedürü ara sonucu bir tablo değişkenine (`@Candidates`) dolduruyor; çoğu gün bu yaklaşık 300 000 satır. Ardından `@Candidates` büyük `Orders` tablosuyla birleştiriliyor ve sorgu dakikalar sürüyor. Execution plan'da `@Candidates` için tahmini satır sayısı 1, gerçek 300 000; join `Nested Loops`. En uygun düzeltme hangisi?
+    options:
+      - Tablo değişkenini bir CTE'ye çevirmek; CTE ara sonucu saklar ve istatistik tutar.
+      - '`Orders`''a `WITH (NOLOCK)` eklemek.'
+      - 'Ara sonucu `#Candidates` geçici tablosuna yazmak (gerekirse join sütununa indeks ekleyerek). Geçici tabloların istatistikleri olur; optimizer gerçek satır sayısını görür ve büyük küme için `Hash Match` gibi uygun bir join seçer. Tablo değişkenleri küçük kümeler içindir.'
+      - Sorguya `OPTION (FAST 1)` eklemek.
+    answer: 3
+    why: |
+      Tablo değişkenlerinin istatistiği yoktur; eski sürümlerde optimizer onları hep 1 satırlık sayar (SQL Server 2019'daki ertelenmiş derleme ilk çalıştırmadaki sayıyı görür ama dağılımı bilmez). 1 satır için en iyi plan olan iç içe döngüler 300 000 satırda felakete döner. Geçici tablo istatistik ve indeks taşır. CTE sonucu saklamaz, sorgunun parçasıdır; `FAST 1` optimizer'ı ilk satırı çabuk getiren, yani bu durumda daha da yanlış bir plana iter.
