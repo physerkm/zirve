@@ -1,0 +1,163 @@
+# Verimlilik denetimleri süre ölçmez: setup'taki __trackReads diziye yapılan okumaları sayar.
+exercises:
+  - section: Temel şablon
+    type: choice
+    title: Aralık küçülüyor mu?
+    question: |
+      ```typescript
+      // target'tan küçük ya da eşit son elemanın indeksi
+      function lastAtMost(nums: number[], target: number): number {
+        let left = 0;
+        let right = nums.length - 1;
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (nums[mid] <= target) left = mid;
+          else right = mid - 1;
+        }
+        return left;
+      }
+      ```
+
+      `lastAtMost([1, 3], 5)` çağrıldığında ne olur?
+    options:
+      - '`1` döner.'
+      - '`0` döner.'
+      - Döngü hiç bitmez.
+      - Dizinin dışına çıkıldığı için hata fırlatılır.
+    answer: 3
+    why: |
+      İki elemanlı aralıkta (`left = 0`, `right = 1`) `mid` aşağı yuvarlandığı için `0` olur. `nums[0] = 1 ≤ 5` olduğundan `left = mid = 0` atanır: aralık **küçülmez** ve döngü sonsuza dek döner. `left = mid` yazan bir dalda orta noktayı **yukarı** yuvarlamak gerekir: `left + Math.ceil((right - left) / 2)`. Hata ayıklamanın ilk adımı tam da budur: iki elemanlı bir aralığı elle izleyin.
+
+  - section: 'Sınır arama: koşulu sağlayan ilk konum'
+    title: Aralıktaki eleman sayısı
+    language: typescript
+    instructions: |
+      `countInRange(sorted, low, high)`, artan sıralı bir **tam sayı** dizisinde `low ≤ x ≤ high` olan eleman sayısını döndürmeli.
+
+      Diziyi gezmek O(n). Bunun yerine `lowerBound(nums, target)` (`nums[i] >= target` olan ilk indeks) yaz ve iki kez çağır: aralığın başlangıcı `lowerBound(low)`, sonunun bir sonrası `lowerBound(high + 1)`. O(log n). Denetimler 100.000 elemanlı bir dizide okumaları sayar.
+    starter: |
+      function countInRange(sorted: number[], low: number, high: number): number {
+        return sorted.filter((x) => low <= x && x <= high).length;
+      }
+
+      console.log(countInRange([1, 2, 2, 2, 5, 7, 9], 2, 5)); // 4
+    solution: |
+      // nums[i] >= target olan ilk indeks; yoksa nums.length. Yarı açık aralık: [left, right).
+      function lowerBound(nums: number[], target: number): number {
+        let left = 0;
+        let right = nums.length;
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (nums[mid] >= target) right = mid;
+          else left = mid + 1;
+        }
+        return left;
+      }
+
+      function countInRange(sorted: number[], low: number, high: number): number {
+        return lowerBound(sorted, high + 1) - lowerBound(sorted, low);
+      }
+
+      console.log(countInRange([1, 2, 2, 2, 5, 7, 9], 2, 5)); // 4
+    setup: &track-reads |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: countInRange([1, 2, 2, 2, 5, 7, 9], 2, 5) === 4
+      - name: Aralıkta eleman yoksa 0
+        test: countInRange([1, 2, 2, 2, 5, 7, 9], 3, 4) === 0 && countInRange([1, 2, 3], 8, 9) === 0
+      - name: Bütün dizi ve boş dizi
+        test: countInRange([1, 2, 2, 2, 5, 7, 9], 0, 100) === 7 && countInRange([], 1, 5) === 0
+      - name: Okuma sayısı logaritmik
+        test: |-
+          (() => {
+            const tracked = __trackReads(Array.from({ length: 100000 }, (_, i) => i));
+            const result = countInRange(tracked.array, 500, 600);
+            return result === 101 && tracked.counter.reads <= 60;
+          })()
+    hints:
+      - '`lowerBound`: `left = 0`, `right = nums.length`; `nums[mid] >= target` ise `right = mid`, değilse `left = mid + 1`.'
+      - Tam sayılarda `high`'dan büyük ilk eleman, `high + 1`'den büyük ya da eşit ilk elemandır.
+
+  - section: Yanıt üzerinde ikili arama
+    title: En küçük gemi kapasitesi
+    language: typescript
+    instructions: |
+      Paketler `weights` sırasıyla gönderilecek. Her gün, sıradaki paketlerden kapasiteyi aşmayacak kadarı gemiye yüklenir; paketlerin sırası değişmez ve bölünmez. `minCapacity(weights, days)`, hepsini en fazla `days` günde göndermeyi sağlayan **en küçük kapasiteyi** döndürmeli.
+
+      Mevcut kod doğru: `canShip` yardımcısı belirli bir kapasitenin yetip yetmediğini O(n)'de söylüyor ve kapasite birer birer artırılıyor. Ama koşul **monoton**: bir kapasite yetiyorsa daha büyüğü de yeter. Kapasiteyi `max(weights)` ile `sum(weights)` arasında **ikili aramayla** bul: O(n · log(toplam)).
+    starter: |
+      function canShip(weights: number[], days: number, capacity: number): boolean {
+        let usedDays = 1;
+        let load = 0;
+        for (const weight of weights) {
+          if (load + weight > capacity) {
+            usedDays++;
+            load = 0;
+          }
+          load += weight;
+        }
+        return usedDays <= days;
+      }
+
+      function minCapacity(weights: number[], days: number): number {
+        let capacity = Math.max(...weights);
+        while (!canShip(weights, days, capacity)) capacity++;
+        return capacity;
+      }
+
+      console.log(minCapacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5)); // 15
+    solution: |
+      function canShip(weights: number[], days: number, capacity: number): boolean {
+        let usedDays = 1;
+        let load = 0;
+        for (const weight of weights) {
+          if (load + weight > capacity) {
+            usedDays++;
+            load = 0;
+          }
+          load += weight;
+        }
+        return usedDays <= days;
+      }
+
+      function minCapacity(weights: number[], days: number): number {
+        // En ağır paket sığmalı (alt sınır); hepsi bir günde gider (üst sınır).
+        let left = Math.max(...weights);
+        let right = weights.reduce((sum, weight) => sum + weight, 0);
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (canShip(weights, days, mid)) right = mid; // yetiyor: daha küçüğünü dene
+          else left = mid + 1;                          // yetmiyor: büyütmek zorunlu
+        }
+        return left;
+      }
+
+      console.log(minCapacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5)); // 15
+    setup: *track-reads
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: minCapacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5) === 15
+      - name: Başka girdiler
+        test: minCapacity([3, 2, 2, 4, 1, 4], 3) === 6 && minCapacity([1, 2, 3, 1, 1], 4) === 3
+      - name: Uç durumlar
+        test: minCapacity([4, 5, 6], 1) === 15 && minCapacity([4, 5, 6], 10) === 6
+      - name: Kapasite ikili aramayla bulunuyor
+        test: |-
+          (() => {
+            const tracked = __trackReads(new Array(200).fill(250));
+            const result = minCapacity(tracked.array, 4);
+            return result === 12500 && tracked.counter.reads <= 30 * 200;
+          })()
+    hints:
+      - '`left = Math.max(...weights)`, `right` ağırlıkların toplamı. `while (left < right)`.'
+      - '`canShip(weights, days, mid)` doğruysa yanıt `mid` ya da daha küçüktür: `right = mid`. Değilse `left = mid + 1`.'

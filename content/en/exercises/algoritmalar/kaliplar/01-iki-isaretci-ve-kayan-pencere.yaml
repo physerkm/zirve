@@ -1,0 +1,93 @@
+exercises:
+  - title: Squares of a sorted array
+    instructions: |
+      `sortedSquares(sorted)` takes an array sorted in ascending order (it may contain negative numbers) and returns the **squares of its elements in ascending order**.
+
+      The current code is correct but O(n log n) because of `sort`. Take advantage of the input already being sorted: the largest square is always **at one of the two ends**. Put two pointers at the ends and write the larger square into the result **starting from the end**: O(n).
+    checks:
+      - The example's result is correct
+      - All negative
+      - Empty and single-element arrays
+      - sort is not used
+    hints:
+      - '`left = 0`, `right = n - 1`. At each step, take the larger of the two squares at the ends.'
+      - The larger squares are found first, so fill the result from the end to the start.
+    solution: |
+      function sortedSquares(sorted: number[]): number[] {
+        const result = new Array<number>(sorted.length);
+        let left = 0;
+        let right = sorted.length - 1;
+        // The largest square is at one of the ends; fill the result from the back.
+        for (let write = sorted.length - 1; write >= 0; write--) {
+          const leftSquare = sorted[left] * sorted[left];
+          const rightSquare = sorted[right] * sorted[right];
+          if (leftSquare > rightSquare) {
+            result[write] = leftSquare;
+            left++;
+          } else {
+            result[write] = rightSquare;
+            right--;
+          }
+        }
+        return result;
+      }
+
+      console.log(sortedSquares([-4, -1, 0, 3, 10])); // [ 0, 1, 9, 16, 100 ]
+
+  - title: Remove a value in place
+    instructions: |
+      `removeValue(nums, value)` should remove every `value` from the array **in place** and return the number of remaining elements `k`. The first `k` elements of the array must be the remaining elements **in their original order**; what comes after doesn't matter.
+
+      Don't create a new array: let `fast` point to the read position and `slow` to the write position.
+    checks:
+      - The remaining elements are at the start, in order
+      - The array is unchanged when the value is absent
+      - Everything is removed
+    hints:
+      - '`slow` is where the next kept element will be written; it only moves when an element is written.'
+      - 'If `nums[fast] !== value`, do `nums[slow] = nums[fast]; slow++;`. Return `slow` at the end.'
+
+  - title: The shortest window that reaches the target
+    instructions: |
+      In an array of **positive** numbers, `shortestWindow(nums, target)` should return the length of the shortest **contiguous** subarray whose sum is **at least** `target`, or `0` if there is none.
+
+      This is a "shortest" question: grow the window with `right`; while the window is **valid** (sum ≥ target), update the answer and shrink it with `left`. Each element enters the window once and leaves once: O(n). The checks count array reads.
+    checks:
+      - The example's result is correct
+      - 1 when a single element is enough
+      - 0 when the target can't be reached
+      - n when the whole array is needed
+      - Each element is read at most twice
+    hints:
+      - '`right` moves one step at a time and `nums[right]` is added to the sum.'
+      - 'Inside `while (sum >= target)`, update `best` first, then subtract `nums[left]` and do `left++`.'
+      - If no valid window was found, `best` is still `Infinity`; return `0` in that case.
+    solution: |
+      function shortestWindow(nums: number[], target: number): number {
+        let best = Infinity;
+        let sum = 0;
+        let left = 0;
+        for (let right = 0; right < nums.length; right++) {
+          sum += nums[right];
+          // While the window is valid, update the answer and shrink from the left.
+          while (sum >= target) {
+            best = Math.min(best, right - left + 1);
+            sum -= nums[left];
+            left++;
+          }
+        }
+        return best === Infinity ? 0 : best;
+      }
+
+      console.log(shortestWindow([2, 3, 1, 2, 4, 3], 7)); // 2  ([4, 3])
+
+  - title: Negative numbers and subarray sums
+    question: |
+      You are asked for the number of contiguous subarrays whose **sum is exactly `k`**. The array also contains **negative** numbers. Which approach is correct and efficient?
+    options:
+      - A sliding window; shrink from the left when the sum exceeds `k`
+      - Sort the array and use two pointers moving towards each other
+      - Prefix sums and a hash table
+      - Binary search
+    why: |
+      A sliding window relies on the assumption that growing the window **always increases** the sum; negative numbers break that: after the sum exceeds `k`, a new element may bring it down again. Sorting destroys contiguity as well. The right way: when the prefix sum so far is `p`, keep in a hash table how many times the prefix sum `p - k` has been seen before. One pass, O(n).

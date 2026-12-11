@@ -1,0 +1,175 @@
+# Verimlilik denetimleri süre ölçmez: setup'taki __trackReads diziye yapılan okumaları sayar.
+exercises:
+  - section: 'İki işaretçi: karşıdan yaklaşma'
+    title: Sıralı dizinin kareleri
+    language: typescript
+    instructions: |
+      `sortedSquares(sorted)` artan sıralı bir dizi alır (negatif sayılar olabilir) ve elemanların **karelerini artan sırayla** döndürür.
+
+      Mevcut kod doğru ama `sort` yüzünden O(n log n). Girdinin zaten sıralı olmasından yararlan: en büyük kare her zaman **iki uçtan birindedir**. İki işaretçiyi uçlara koy, büyük olan kareyi sonuç dizisinin **sonundan başlayarak** yaz: O(n).
+    starter: |
+      function sortedSquares(sorted: number[]): number[] {
+        return sorted.map((x) => x * x).sort((a, b) => a - b);
+      }
+
+      console.log(sortedSquares([-4, -1, 0, 3, 10])); // [ 0, 1, 9, 16, 100 ]
+    solution: |
+      function sortedSquares(sorted: number[]): number[] {
+        const result = new Array<number>(sorted.length);
+        let left = 0;
+        let right = sorted.length - 1;
+        // En büyük kare uçlardan birindedir; sonucu sondan başa doldur.
+        for (let write = sorted.length - 1; write >= 0; write--) {
+          const leftSquare = sorted[left] * sorted[left];
+          const rightSquare = sorted[right] * sorted[right];
+          if (leftSquare > rightSquare) {
+            result[write] = leftSquare;
+            left++;
+          } else {
+            result[write] = rightSquare;
+            right--;
+          }
+        }
+        return result;
+      }
+
+      console.log(sortedSquares([-4, -1, 0, 3, 10])); // [ 0, 1, 9, 16, 100 ]
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: JSON.stringify(sortedSquares([-4, -1, 0, 3, 10])) === '[0,1,9,16,100]'
+      - name: Hepsi negatif
+        test: JSON.stringify(sortedSquares([-3, -2, -1])) === '[1,4,9]'
+      - name: Boş ve tek elemanlı dizi
+        test: sortedSquares([]).length === 0 && JSON.stringify(sortedSquares([-7])) === '[49]'
+      - name: sort kullanılmıyor
+        pattern: '^(?![\s\S]*\.sort\s*\()'
+    hints:
+      - '`left = 0`, `right = n - 1`. Her adımda iki uçtaki karelerden büyük olanı al.'
+      - Büyük kareler önce bulunduğu için sonuç dizisini sondan başa doldur.
+
+  - section: 'İki işaretçi: aynı yönde (hızlı ve yavaş)'
+    title: Değeri yerinde sil
+    language: typescript
+    instructions: |
+      `removeValue(nums, value)`, dizideki bütün `value` elemanlarını **yerinde** silmeli ve kalan eleman sayısı `k`'yı döndürmeli. Dizinin ilk `k` elemanı, kalan elemanlar **özgün sıralarıyla** olmalı; sonrası önemli değil.
+
+      Yeni dizi oluşturma: `fast` okuma, `slow` yazma konumunu göstersin.
+    starter: |
+      function removeValue(nums: number[], value: number): number {
+        return nums.filter((x) => x !== value).length;
+      }
+
+      const nums = [3, 2, 2, 3, 4];
+      const k = removeValue(nums, 3);
+      console.log(k, nums.slice(0, k)); // 3 [ 2, 2, 4 ]
+    solution: |
+      function removeValue(nums: number[], value: number): number {
+        let slow = 0;
+        for (let fast = 0; fast < nums.length; fast++) {
+          if (nums[fast] !== value) {
+            nums[slow] = nums[fast];
+            slow++;
+          }
+        }
+        return slow;
+      }
+
+      const nums = [3, 2, 2, 3, 4];
+      const k = removeValue(nums, 3);
+      console.log(k, nums.slice(0, k)); // 3 [ 2, 2, 4 ]
+    checks:
+      - name: Kalanlar dizinin başında, sırası korunmuş
+        test: |-
+          (() => {
+            const nums = [3, 2, 2, 3, 4];
+            const k = removeValue(nums, 3);
+            return k === 3 && JSON.stringify(nums.slice(0, k)) === '[2,2,4]';
+          })()
+      - name: Değer yoksa dizi değişmiyor
+        test: |-
+          (() => {
+            const nums = [1, 2, 3];
+            return removeValue(nums, 9) === 3 && JSON.stringify(nums) === '[1,2,3]';
+          })()
+      - name: Hepsi siliniyor
+        test: removeValue([5, 5, 5], 5) === 0 && removeValue([], 1) === 0
+    hints:
+      - '`slow` bir sonraki saklanacak elemanın yazılacağı yerdir; yalnızca bir eleman yazıldığında ilerler.'
+      - '`nums[fast] !== value` ise `nums[slow] = nums[fast]; slow++;`. Sonunda `slow` döndür.'
+
+  - section: Kayan pencere
+    title: Hedefe ulaşan en kısa pencere
+    language: typescript
+    instructions: |
+      `shortestWindow(nums, target)` **pozitif** sayılardan oluşan bir dizide, toplamı **en az** `target` olan en kısa **ardışık** alt dizinin uzunluğunu döndürmeli; yoksa `0`.
+
+      Bu bir "en kısa" sorusu: pencereyi `right` ile büyüt; pencere **geçerliyken** (toplam ≥ target) yanıtı güncelle ve `left` ile daralt. Her eleman pencereye bir kez girer, bir kez çıkar: O(n). Denetimler dizi okumalarını sayar.
+    starter: |
+      function shortestWindow(nums: number[], target: number): number {
+        return 0;
+      }
+
+      console.log(shortestWindow([2, 3, 1, 2, 4, 3], 7)); // 2  ([4, 3])
+    solution: |
+      function shortestWindow(nums: number[], target: number): number {
+        let best = Infinity;
+        let sum = 0;
+        let left = 0;
+        for (let right = 0; right < nums.length; right++) {
+          sum += nums[right];
+          // Pencere geçerliyken yanıtı güncelle ve soldan daralt.
+          while (sum >= target) {
+            best = Math.min(best, right - left + 1);
+            sum -= nums[left];
+            left++;
+          }
+        }
+        return best === Infinity ? 0 : best;
+      }
+
+      console.log(shortestWindow([2, 3, 1, 2, 4, 3], 7)); // 2  ([4, 3])
+    setup: |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: shortestWindow([2, 3, 1, 2, 4, 3], 7) === 2
+      - name: Tek eleman yetiyorsa 1
+        test: shortestWindow([1, 4, 4], 4) === 1
+      - name: Ulaşılamıyorsa 0
+        test: shortestWindow([1, 1, 1, 1], 11) === 0 && shortestWindow([], 1) === 0
+      - name: Bütün dizi gerekiyorsa n
+        test: shortestWindow([1, 2, 3], 6) === 3
+      - name: Her eleman en fazla iki kez okunuyor
+        test: |-
+          (() => {
+            const tracked = __trackReads(new Array(3000).fill(1));
+            const result = shortestWindow(tracked.array, 1500);
+            return result === 1500 && tracked.counter.reads <= 2 * 3000 + 10;
+          })()
+    hints:
+      - '`right` her adımda bir ilerler ve `nums[right]` toplama eklenir.'
+      - '`while (sum >= target)` içinde önce `best`''i güncelle, sonra `nums[left]`''i çıkar ve `left++`.'
+      - Hiç geçerli pencere bulunmadıysa `best` hâlâ `Infinity`'dir; o durumda `0` döndür.
+
+  - section: Hangi kalıp ne zaman
+    type: choice
+    title: Negatif sayılar ve alt dizi toplamı
+    question: |
+      Bir dizide **toplamı tam olarak `k`** olan ardışık alt dizilerin sayısı soruluyor. Dizide **negatif** sayılar da var. Hangi yaklaşım doğru ve verimlidir?
+    options:
+      - Kayan pencere; toplam `k`'yı geçince soldan daralt
+      - Diziyi sıralayıp karşıdan yaklaşan iki işaretçi
+      - Ön ek toplamı ve hash tablosu
+      - İkili arama
+    answer: 3
+    why: |
+      Kayan pencere, pencereyi büyütmenin toplamı **hep artırdığı** varsayımına dayanır; negatif sayılar bunu bozar: toplam `k`'yı geçtikten sonra yeni bir eleman onu yeniden düşürebilir. Sıralamak da ardışıklığı yok eder. Doğru yol: o ana kadarki ön ek toplamı `p` iken, daha önce `p - k` ön ek toplamının kaç kez görüldüğünü bir hash tablosunda tutmak. Tek geçiş, O(n).

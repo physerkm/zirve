@@ -1,0 +1,106 @@
+exercises:
+  - title: Minimum depth
+    instructions: |
+      `minDepth(root)` should return the number of nodes on the path from the root to the **nearest leaf** (`0` for an empty tree). A leaf is a node with no children.
+
+      The current code turned `maxDepth` around with `Math.min` and falls into a trap: for a root with only a left child, the empty right subtree returns `0` and the root is mistaken for a leaf. Handle a node with a single child separately.
+
+      `TreeNode` is already defined: `new TreeNode(val, left, right)`.
+    checks:
+      - A balanced tree
+      - A root with one child isn't counted as a leaf
+      - A tree that became a single branch
+      - An empty tree and a single node
+    hints:
+      - If there is no left child, the answer is `1 + minDepth(root.right)`; if there is no right child, the mirror case.
+      - Alternatively you can use BFS; the level of the first leaf you meet is the answer and you don't need to walk the rest of the tree.
+    solution: |
+      function minDepth(root: TreeNode | null): number {
+        if (root === null) return 0;
+        // A node with one child isn't a leaf: the answer comes only from the child that exists.
+        if (root.left === null) return 1 + minDepth(root.right);
+        if (root.right === null) return 1 + minDepth(root.left);
+        return 1 + Math.min(minDepth(root.left), minDepth(root.right));
+      }
+
+  - title: Sum of the values in a range
+    instructions: |
+      In a binary search tree, `rangeSum(root, low, high)` should return the sum of the values with `low ≤ val ≤ high`.
+
+      The current code is correct but walks the whole tree. Use the BST property: if `val < low`, every value in the left subtree is smaller too, so don't go down there; if `val > high`, don't go right. The checks count the nodes visited in a tree of 1023 nodes.
+    checks:
+      - The correct sum in a small tree
+      - Out of range and an empty tree
+      - No needless subtrees are visited
+    hints:
+      - 'If `root.val < low`, the answer is entirely in the right subtree: `return rangeSum(root.right, low, high)`.'
+      - If the value is in the range, you have to go down both sides.
+    solution: |
+      function rangeSum(root: TreeNode | null, low: number, high: number): number {
+        if (root === null) return 0;
+        // If the node is left of the range, so is its left subtree; only look right (and vice versa).
+        if (root.val < low) return rangeSum(root.right, low, high);
+        if (root.val > high) return rangeSum(root.left, low, high);
+        return root.val + rangeSum(root.left, low, high) + rangeSum(root.right, low, high);
+      }
+
+  - title: The 100 largest values in a stream
+    question: |
+      **10⁹** numbers arrive from a log stream and the **100 largest** are wanted at the end. There is no room to keep all the numbers in memory. What is the best approach?
+    options:
+      - Collect them all in an array and sort it
+      - Keep a **min-heap** of size 100; if a new number is larger than the top, pop the top and push it
+      - Push every number into a **max-heap** and pop 100 times at the end
+      - Count the numbers in a hash table
+    why: |
+      The top of the min-heap is the **smallest** of the 100 largest numbers so far: if a new number is smaller than that, it can't make the top 100 and is dropped. Time O(n log k), memory O(k) = 100 elements. Sorting and a max-heap both need to keep every number (O(n) memory); a hash table gives no ordering.
+
+  - title: A path with the fewest edges
+    instructions: |
+      In an **undirected**, unweighted graph whose nodes are `0..n-1`, `shortestPath(n, edges, start, end)` should return the **number of edges** on the shortest path from `start` to `end`, or `-1` if it can't be reached.
+
+      Build the adjacency list first, then run BFS. The first time BFS reaches a node, it has reached it along a shortest path. The graph may have cycles: mark nodes as visited when you **add** them to the queue. Use a head index instead of `shift()` on the queue.
+    checks:
+      - The example's result is correct
+      - Doesn't get stuck in a graph with a cycle
+      - -1 when unreachable
+      - 0 when start and end are the same
+    hints:
+      - '`const graph: number[][] = Array.from({ length: n }, () => []);` and add every edge in both directions.'
+      - The `distance` array can serve both as the visited mark (visited if not `-1`) and as the distance.
+    solution: |
+      function shortestPath(n: number, edges: [number, number][], start: number, end: number): number {
+        const graph: number[][] = Array.from({ length: n }, () => []);
+        for (const [a, b] of edges) {
+          graph[a].push(b);
+          graph[b].push(a);
+        }
+
+        const distance = new Array<number>(n).fill(-1);
+        distance[start] = 0;
+        const queue = [start];
+        for (let head = 0; head < queue.length; head++) {
+          const node = queue[head];
+          if (node === end) return distance[node];
+          for (const next of graph[node]) {
+            if (distance[next] === -1) {
+              distance[next] = distance[node] + 1; // mark when adding
+              queue.push(next);
+            }
+          }
+        }
+        return -1;
+      }
+
+      console.log(shortestPath(5, [[0, 1], [1, 2], [0, 3], [3, 4], [4, 2]], 0, 2)); // 2
+
+  - title: Roads of different lengths
+    question: |
+      The roads between cities have different lengths (given in kilometres). The **shortest distance** between two cities is wanted. Which method is correct?
+    options:
+      - BFS; stop when the target is first reached
+      - Try every path with DFS and pick the shortest
+      - Dijkstra's algorithm (with a priority queue)
+      - Topological sort
+    why: |
+      BFS's guarantee that "the first path I reach is the shortest" only holds when edges have equal weights; BFS minimises the **number of edges**, not the distance. Trying every path with DFS is exponential. Topological sort is only defined for directed acyclic graphs. With non-negative weights, the right tool is Dijkstra, which pulls the closest unexplored node from a heap at each step: O((V + E) log V).

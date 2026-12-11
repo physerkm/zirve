@@ -1,0 +1,98 @@
+exercises:
+  - title: Does the range shrink?
+    question: |
+      ```typescript
+      // Index of the last element less than or equal to target
+      function lastAtMost(nums: number[], target: number): number {
+        let left = 0;
+        let right = nums.length - 1;
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (nums[mid] <= target) left = mid;
+          else right = mid - 1;
+        }
+        return left;
+      }
+      ```
+
+      What happens when `lastAtMost([1, 3], 5)` is called?
+    options:
+      - It returns `1`.
+      - It returns `0`.
+      - The loop never ends.
+      - It throws because it goes past the end of the array.
+    why: |
+      With a two-element range (`left = 0`, `right = 1`), `mid` rounds down to `0`. Since `nums[0] = 1 ≤ 5`, `left = mid = 0` is assigned: the range **doesn't shrink** and the loop runs forever. In a branch that assigns `left = mid`, the midpoint must be rounded **up**: `left + Math.ceil((right - left) / 2)`. This is exactly the first debugging step: trace a two-element range by hand.
+
+  - title: Number of elements in a range
+    instructions: |
+      In an ascending sorted array of **integers**, `countInRange(sorted, low, high)` should return the number of elements with `low ≤ x ≤ high`.
+
+      Walking the array is O(n). Instead, write `lowerBound(nums, target)` (the first index with `nums[i] >= target`) and call it twice: the start of the range is `lowerBound(low)`, one past its end is `lowerBound(high + 1)`. O(log n). The checks count reads on an array of 100,000 elements.
+    checks:
+      - The example's result is correct
+      - 0 when no element is in the range
+      - The whole array and an empty array
+      - The number of reads is logarithmic
+    hints:
+      - '`lowerBound`: `left = 0`, `right = nums.length`; if `nums[mid] >= target`, `right = mid`, otherwise `left = mid + 1`.'
+      - With integers, the first element greater than `high` is the first element greater than or equal to `high + 1`.
+    solution: |
+      // First index with nums[i] >= target, or nums.length. Half-open range: [left, right).
+      function lowerBound(nums: number[], target: number): number {
+        let left = 0;
+        let right = nums.length;
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (nums[mid] >= target) right = mid;
+          else left = mid + 1;
+        }
+        return left;
+      }
+
+      function countInRange(sorted: number[], low: number, high: number): number {
+        return lowerBound(sorted, high + 1) - lowerBound(sorted, low);
+      }
+
+      console.log(countInRange([1, 2, 2, 2, 5, 7, 9], 2, 5)); // 4
+
+  - title: The smallest ship capacity
+    instructions: |
+      Packages are shipped in the order of `weights`. Each day, as many of the next packages as fit within the capacity are loaded onto the ship; packages keep their order and can't be split. `minCapacity(weights, days)` should return the **smallest capacity** that ships everything within at most `days` days.
+
+      The current code is correct: the `canShip` helper tells in O(n) whether a given capacity is enough, and the capacity is increased one by one. But the condition is **monotonic**: if a capacity is enough, any larger one is too. Find the capacity with **binary search** between `max(weights)` and `sum(weights)`: O(n · log(sum)).
+    checks:
+      - The example's result is correct
+      - Other inputs
+      - Edge cases
+      - The capacity is found with binary search
+    hints:
+      - '`left = Math.max(...weights)`, `right` is the sum of the weights. `while (left < right)`.'
+      - 'If `canShip(weights, days, mid)` is true, the answer is `mid` or smaller: `right = mid`. Otherwise `left = mid + 1`.'
+    solution: |
+      function canShip(weights: number[], days: number, capacity: number): boolean {
+        let usedDays = 1;
+        let load = 0;
+        for (const weight of weights) {
+          if (load + weight > capacity) {
+            usedDays++;
+            load = 0;
+          }
+          load += weight;
+        }
+        return usedDays <= days;
+      }
+
+      function minCapacity(weights: number[], days: number): number {
+        // The heaviest package must fit (lower bound); everything goes in one day (upper bound).
+        let left = Math.max(...weights);
+        let right = weights.reduce((sum, weight) => sum + weight, 0);
+        while (left < right) {
+          const mid = left + Math.floor((right - left) / 2);
+          if (canShip(weights, days, mid)) right = mid; // enough: try a smaller one
+          else left = mid + 1;                          // not enough: must grow
+        }
+        return left;
+      }
+
+      console.log(minCapacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5)); // 15

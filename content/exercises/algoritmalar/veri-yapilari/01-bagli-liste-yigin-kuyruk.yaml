@@ -1,0 +1,185 @@
+# ListNode setup'ta tanımlıdır (tipi editörün global bildirimlerinden gelir). Liste denetimleri setup'taki
+# yardımcıları kullanır: __list([1, 2]) liste kurar, __values(head) diziye çevirir.
+exercises:
+  - section: Bağlı liste
+    title: Kukla düğümle silme
+    language: typescript
+    instructions: |
+      `removeAll(head, value)` listedeki bütün `value` düğümlerini silip yeni başı döndürmeli. Mevcut kod ortadaki düğümleri siliyor ama **baştaki** düğümleri atlıyor: `[7, 7, 1, 7]` listesinden `7`'leri silmek `[7, 7, 1]` bırakıyor.
+
+      Baş için ayrı bir dal yazmak yerine başa bir **kukla düğüm** koy: böylece her gerçek düğümün bir öncülü olur ve silme her yerde aynı biçimde yapılır. Sonunda `dummy.next` döndür.
+
+      `ListNode` hazır tanımlı: `new ListNode(val, next)`, alanları `val` ve `next`.
+    starter: |
+      function removeAll(head: ListNode | null, value: number): ListNode | null {
+        let current = head;
+        while (current !== null && current.next !== null) {
+          if (current.next.val === value) current.next = current.next.next;
+          else current = current.next;
+        }
+        return head;
+      }
+    solution: |
+      function removeAll(head: ListNode | null, value: number): ListNode | null {
+        // Kukla düğüm sayesinde baş da sıradan bir "sonraki düğüm" olur.
+        const dummy = new ListNode(0, head);
+        let current = dummy;
+        while (current.next !== null) {
+          if (current.next.val === value) current.next = current.next.next;
+          else current = current.next;
+        }
+        return dummy.next;
+      }
+    setup: &list-helpers |
+      class ListNode {
+        constructor(val = 0, next = null) {
+          this.val = val;
+          this.next = next;
+        }
+      }
+      function __list(values) {
+        let head = null;
+        for (let i = values.length - 1; i >= 0; i--) head = new ListNode(values[i], head);
+        return head;
+      }
+      function __values(head) {
+        const values = [];
+        for (let node = head, guard = 0; node !== null && guard < 10000; node = node.next, guard++) values.push(node.val);
+        return JSON.stringify(values);
+      }
+    checks:
+      - name: Ortadaki düğümler siliniyor
+        test: __values(removeAll(__list([1, 2, 6, 3, 6]), 6)) === '[1,2,3]'
+      - name: Baştaki düğümler de siliniyor
+        test: __values(removeAll(__list([7, 7, 1, 7]), 7)) === '[1]'
+      - name: Bütün liste silinince null
+        test: removeAll(__list([4, 4]), 4) === null && removeAll(null, 1) === null
+    hints:
+      - '`const dummy = new ListNode(0, head);` ve `let current = dummy;`'
+      - Döngü `current.next` üzerinden çalışır; sonunda `head` değil `dummy.next` döner.
+
+  - section: Bağlı liste
+    title: Orta düğüm
+    language: typescript
+    instructions: |
+      `middleNode(head)` listenin orta düğümünü döndürmeli. Düğüm sayısı çiftse iki ortadan **ikincisini** döndür: `[1, 2, 3, 4]` için `3`.
+
+      Uzunluğu önce sayıp sonra yarısına yürümek de çalışır, ama listeyi tek geçişte dolaş: `slow` bir, `fast` iki adım atsın. `fast` sona vardığında `slow` ortadadır.
+    starter: |
+      function middleNode(head: ListNode): ListNode {
+        return head;
+      }
+    solution: |
+      function middleNode(head: ListNode): ListNode {
+        let slow = head;
+        let fast: ListNode | null = head;
+        // fast iki adım atabildiği sürece slow bir adım atar.
+        while (fast !== null && fast.next !== null) {
+          slow = slow.next!;
+          fast = fast.next.next;
+        }
+        return slow;
+      }
+    setup: *list-helpers
+    checks:
+      - name: Tek sayıda düğüm
+        test: middleNode(__list([1, 2, 3, 4, 5])).val === 3
+      - name: Çift sayıda düğümde ikinci orta
+        test: middleNode(__list([1, 2, 3, 4, 5, 6])).val === 4 && middleNode(__list([1, 2])).val === 2
+      - name: Tek düğüm
+        test: middleNode(__list([9])).val === 9
+    hints:
+      - '`while (fast !== null && fast.next !== null)` koşulu hem tek hem çift uzunluğu doğru durdurur.'
+      - '`slow.next` burada `null` olamaz; TypeScript''e bunu `slow.next!` ile söyleyebilirsin.'
+
+  - section: Yığın (stack)
+    title: Hisse senedi açıklığı
+    language: typescript
+    instructions: |
+      `stockSpans(prices)` her gün için, o günle biten ve fiyatı **o günün fiyatından küçük ya da eşit** olan ardışık günlerin sayısını döndürmeli (gün kendisi dahil).
+
+      `[100, 80, 60, 70, 60, 75, 85]` → `[1, 1, 1, 2, 1, 4, 6]`
+
+      Her gün için geriye yürümek artan fiyatlarda O(n²) olur. Bunun yerine **monoton yığın** kullan: yığında, fiyatları azalan sırada günlerin indekslerini tut; bugünün fiyatından küçük ya da eşit olanları çıkar. Kalan tepe, bugünden pahalı olan en yakın geçmiş gündür. Denetimler dizi okumalarını sayar.
+    starter: |
+      function stockSpans(prices: number[]): number[] {
+        const spans: number[] = [];
+        for (let i = 0; i < prices.length; i++) {
+          let span = 1;
+          while (i - span >= 0 && prices[i - span] <= prices[i]) span++;
+          spans.push(span);
+        }
+        return spans;
+      }
+
+      console.log(stockSpans([100, 80, 60, 70, 60, 75, 85])); // [ 1, 1, 1, 2, 1, 4, 6 ]
+    solution: |
+      function stockSpans(prices: number[]): number[] {
+        const spans: number[] = [];
+        const stack: number[] = []; // indeksler; fiyatları kesin azalan
+        for (let i = 0; i < prices.length; i++) {
+          const price = prices[i];
+          while (stack.length > 0 && prices[stack[stack.length - 1]] <= price) stack.pop();
+          // Tepede kalan gün bugünden pahalı; yoksa bütün geçmiş sayılır.
+          spans.push(stack.length === 0 ? i + 1 : i - stack[stack.length - 1]);
+          stack.push(i);
+        }
+        return spans;
+      }
+
+      console.log(stockSpans([100, 80, 60, 70, 60, 75, 85])); // [ 1, 1, 1, 2, 1, 4, 6 ]
+    setup: |
+      function __trackReads(values) {
+        const counter = { reads: 0 };
+        const array = new Proxy(values, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+        return { array, counter };
+      }
+    checks:
+      - name: Örnekteki sonuç doğru
+        test: JSON.stringify(stockSpans([100, 80, 60, 70, 60, 75, 85])) === '[1,1,1,2,1,4,6]'
+      - name: Eşit fiyatlar da sayılıyor
+        test: JSON.stringify(stockSpans([5, 5, 5])) === '[1,2,3]'
+      - name: Boş dizi
+        test: stockSpans([]).length === 0
+      - name: Her gün yığına bir kez giriyor
+        test: |-
+          (() => {
+            const tracked = __trackReads(Array.from({ length: 3000 }, (_, i) => i));
+            const spans = stockSpans(tracked.array);
+            return spans[2999] === 3000 && tracked.counter.reads <= 3 * 3000 + 10;
+          })()
+    hints:
+      - Yığında fiyatları değil indeksleri tut; açıklık iki indeksin farkıdır.
+      - '`while (stack.length > 0 && prices[tepe] <= price) stack.pop();` Ardından tepe yoksa açıklık `i + 1`, varsa `i - tepe`.'
+
+  - section: Kuyruk (queue)
+    type: choice
+    title: Yavaş BFS
+    question: |
+      ```typescript
+      const queue = [start];
+      while (queue.length > 0) {
+        const node = queue.shift()!;
+        for (const next of graph[node]) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push(next);
+          }
+        }
+      }
+      ```
+
+      Bu BFS, 10⁵ düğümlü geniş bir grafta beklenenden çok yavaş çalışıyor. En olası neden ve düzeltme hangisi?
+    options:
+      - '`visited` bir `Set` değil dizi olmalı.'
+      - '`shift()` her çağrıda bütün elemanları kaydırır (O(n)); elemanları silmek yerine bir baş indeksi tutmak gerekir.'
+      - BFS özyinelemeyle yazılmalı.
+      - Düğümler kuyruğa eklenirken değil, çıkarılırken işaretlenmeli.
+    answer: 2
+    why: |
+      JavaScript'te `array.shift()` O(n)'dir; kuyrukta binlerce düğüm beklerken her çıkarma bütün diziyi kaydırır ve toplam maliyet O(n²)'ye yaklaşır. Diziyi silmeden kullanıp `for (let head = 0; head < queue.length; head++)` ile okumak her çıkarmayı O(1) yapar. Düğümü kuyruğa **eklerken** işaretlemek doğrudur; çıkarırken işaretlemek aynı düğümü kuyruğa defalarca sokar.
