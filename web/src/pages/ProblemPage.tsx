@@ -309,17 +309,20 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         </Suspense>
       </div>
 
-      <section aria-label={t.results} className="min-h-48 flex-[2] basis-0 border-t border-border">
-        <JudgeResultPanel
-          spec={problem.spec}
-          mode={mode}
-          result={result}
-          error={judge.error}
-          pending={judge.isPending}
-          selectedTestId={selectedTestId}
-          onSelectTest={setSelectedTestId}
-        />
-      </section>
+      {/* Okuma sürümünde kod çalışmaz: "Ctrl + Enter ile çalıştırın" diyen boş bir sonuç alanı yanıltıcı olur. */}
+      {!isStaticSite && (
+        <section aria-label={t.results} className="min-h-48 flex-[2] basis-0 border-t border-border">
+          <JudgeResultPanel
+            spec={problem.spec}
+            mode={mode}
+            result={result}
+            error={judge.error}
+            pending={judge.isPending}
+            selectedTestId={selectedTestId}
+            onSelectTest={setSelectedTestId}
+          />
+        </section>
+      )}
     </div>
   );
 
@@ -425,7 +428,8 @@ function DescriptionTab({ problem, solved }: { problem: ProblemDetail; solved: b
         ))}
       </div>
 
-      <Markdown size="sm" className="mt-5">
+      {/* Metindeki "### Örnek 1" gibi başlıklar sayfa başlığının (h1) altında h2 olur; seviye atlanmaz. */}
+      <Markdown size="sm" className="mt-5" headingShift={1}>
         {problem.statement}
       </Markdown>
 

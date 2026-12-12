@@ -62,9 +62,9 @@ const collapsedTopicCount = 10;
 
 function StatusIcon({ status }: { status: ProblemListItem['status'] }) {
   const t = useMessages(messages);
-  if (status === 'solved') return <CircleCheck className="size-4.5 text-emerald-600 dark:text-emerald-400" aria-label={t.status.solved} />;
-  if (status === 'attempted') return <CircleDot className="size-4.5 text-amber-600 dark:text-amber-400" aria-label={t.status.attempted} />;
-  return <span className="block size-4.5" aria-label={t.status.todo} />;
+  if (status === 'solved') return <CircleCheck role="img" className="size-4.5 text-emerald-600 dark:text-emerald-400" aria-label={t.status.solved} />;
+  if (status === 'attempted') return <CircleDot role="img" className="size-4.5 text-amber-600 dark:text-amber-400" aria-label={t.status.attempted} />;
+  return <span role="img" className="block size-4.5" aria-label={t.status.todo} />;
 }
 
 function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
@@ -254,7 +254,7 @@ export default function ProblemsPage() {
           {visibleTags.map(([value, count]) => (
             <Chip key={value} selected={selectedTags.includes(value)} onClick={() => toggle('tag', selectedTags, value)}>
               {tagLabel(value)}
-              <span className="tabular-nums opacity-70">{count}</span>
+              <span className="font-normal tabular-nums">{count}</span>
             </Chip>
           ))}
           {tags.length > collapsedTopicCount && (
@@ -289,15 +289,18 @@ export default function ProblemsPage() {
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-surface-2 text-left text-xs text-muted">
               <tr>
-                <th scope="col" className="w-12 px-4 py-3">
-                  <span className="sr-only">{t.statusLabel}</span>
-                </th>
+                {/* Durum yalnızca giriş yapmış kullanıcıda anlamlıdır; yoksa her satırda boş kalan sütun gösterilmez. */}
+                {user && (
+                  <th scope="col" className="w-12 px-4 py-3">
+                    <span className="sr-only">{t.statusLabel}</span>
+                  </th>
+                )}
                 <SortableHeader
                   label={t.columns.problem}
                   sortKey="title"
                   sort={sort}
                   onSort={(key) => setParam('sort', nextSort(sort, key))}
-                  className="px-2 py-3"
+                  className={user ? 'px-2 py-3' : 'px-4 py-3'}
                 />
                 <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
                   {t.columns.topics}
@@ -314,10 +317,12 @@ export default function ProblemsPage() {
             <tbody className="divide-y divide-border">
               {filtered.map((problem) => (
                 <tr key={problem.slug} className="transition-colors hover:bg-surface-2">
-                  <td className="px-4 py-3">
-                    <StatusIcon status={problem.status} />
-                  </td>
-                  <td className="px-2 py-3">
+                  {user && (
+                    <td className="px-4 py-3">
+                      <StatusIcon status={problem.status} />
+                    </td>
+                  )}
+                  <td className={user ? 'px-2 py-3' : 'px-4 py-3'}>
                     <Link to={`/problems/${problem.slug}`} className="font-medium hover:text-primary-text">
                       <span className="mr-2 font-mono text-xs text-subtle tabular-nums">{problem.number}.</span>
                       {problem.title}

@@ -7,9 +7,21 @@
       name="description"
       content="Zirve: büyük teknoloji şirketlerinde yazılım mühendisi olmak için konu anlatımları, testler ve tarayıcıda çalışan kodlama pratiği."
     />
+    <!-- Tema betiği açık temada #f7f6f2 yapar (bkz. public/theme-init.js). -->
     <meta name="theme-color" content="#0c0e14" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Zirve — Yazılım Mühendisliği Mülakat Hazırlığı</title>
+    <!-- Bağlantı paylaşıldığında gösterilen önizleme. Görsel etiketleri tam adres ister; site adresi verilen derlemede
+         vite.config.ts ekler (ZIRVE_SITE_URL). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Zirve" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Zirve — Yazılım Mühendisliği Mülakat Hazırlığı" />
+    <meta
+      property="og:description"
+      content="Büyük teknoloji şirketlerinde yazılım mühendisi olmak için konu anlatımları, testler ve problemlerin adım adım çözümleri."
+    />
     <!-- Tema, ilk boyamadan önce uygulanır (açık/koyu geçişinde yanıp sönme olmaması için).
          Ayrı dosyada durur ki katı bir Content-Security-Policy ile satır içi betik gerekmesin. -->
     <script src="/theme-init.js"></script>

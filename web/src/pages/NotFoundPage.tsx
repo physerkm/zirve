@@ -41,6 +41,7 @@ export default function NotFoundPage() {
     <div className="container-page py-16">
       <title>{t.pageTitle}</title>
       <EmptyState
+        headingLevel={1}
         icon={<Mountain className="size-10" aria-hidden />}
         title={t.title}
         description={t.description}
@@ -62,6 +63,7 @@ export function RouteErrorPage() {
     <div className="container-page py-16">
       <title>{t.pageTitle}</title>
       <EmptyState
+        headingLevel={1}
         title={t.title}
         description={t.description}
         action={
