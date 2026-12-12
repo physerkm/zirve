@@ -1,0 +1,524 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Flutter paketleri sunucudaki Dart çalıştırıcısında yoktur. Bu alıştırmalar Flutter'ın kavramlarını (dispose,
+# key eşleştirmesi, ChangeNotifier) düz Dart ile çalıştırır; ChangeNotifier gibi framework sınıflarının sade
+# kopyaları hazırlık kodundadır.
+exercises:
+  - section: State yaşam döngüsü
+    type: choice
+    title: Saat widget'ındaki iki hata
+    question: |
+      Her saniye yenilenen bir saat widget'ının State'i. Bu kodda hangi sorunlar var?
+
+      ```dart
+      class _ClockState extends State<Clock> {
+        late final Timer _timer;
+        late Color _color;
+
+        @override
+        void initState() {
+          super.initState();
+          _color = Theme.of(context).colorScheme.primary;
+          _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+        }
+
+        @override
+        Widget build(BuildContext context) =>
+            Text('${DateTime.now()}', style: TextStyle(color: _color));
+      }
+      ```
+    options:
+      - 'Sorun yok; `late` alanlar başlatma sırasını çözer.'
+      - '`setState` boş bir geri çağrıyla çağrılamaz; `setState(() => _now = DateTime.now())` yazılmalı. Başka sorun yok.'
+      - '`initState`''te `Theme.of(context)` çağrılıyor: InheritedWidget araması burada yapılamaz ve tema sonradan değişirse (koyu tema) `_color` güncellenmez; rengi `build`''de okumak gerekir. Zamanlayıcı da hiç iptal edilmiyor: `dispose`''ta `_timer.cancel()` çağrılmazsa widget ağaçtan kalktıktan sonra her saniye ölmüş bir State''te `setState` çağrılır (hata) ve zamanlayıcı bellekte kalır.'
+      - '`Timer.periodic` Flutter''da kullanılamaz; yerine `Future.delayed` ile bir döngü yazılmalı.'
+    answer: 3
+    why: |
+      `initState` element ağaca eklenirken bir kez çalışır; o anda bağımlılık kaydı yapılamadığı için `Theme.of`, `MediaQuery.of` gibi aramalar `didChangeDependencies` ya da `build` içindir. Rengi `build`'de okumak, tema değişince widget'ın kendiliğinden yeniden build edilmesini de sağlar. `initState`'te kurulan her şey (zamanlayıcı, controller, abonelik) `dispose`'ta kapatılmalıdır; sonra da `super.dispose()` çağrılır. Boş geri çağrıyla `setState(() {})` geçerlidir: burada değişen durum zamanın kendisidir.
+
+  - section: State yaşam döngüsü
+    title: Arama kutusu için Debouncer
+    language: dart
+    instructions: |
+      Arama kutusu her tuş vuruşunda istek atmasın: kullanıcı yazmayı bırakınca, son harften 300 ms sonra tek bir istek gitsin. Bu işi gören `Debouncer` sınıfı bir State'te şöyle kullanılır:
+
+      ```dart
+      class _SearchBoxState extends State<SearchBox> {
+        final _debouncer = Debouncer(const Duration(milliseconds: 300));
+
+        @override
+        void dispose() {
+          _debouncer.dispose();                       // bekleyen aramayı iptal et
+          super.dispose();
+        }
+
+        @override
+        Widget build(BuildContext context) =>
+            TextField(onChanged: (text) => _debouncer(() => widget.onSearch(text)));
+      }
+      ```
+
+      `Debouncer`'ı `dart:async`'teki `Timer` ile yaz:
+
+      - `call(action)`: bekleyen bir iş varsa iptal eder ve `action`'ı `delay` kadar sonra çalışacak biçimde planlar. Sınıfta `call` metodu olduğu için nesne fonksiyon gibi çağrılabilir: `_debouncer(() => ...)`.
+      - `isPending`: planlanmış ama henüz çalışmamış bir iş var mı?
+      - `dispose()`: bekleyen işi iptal eder. Birden çok kez çağrılabilir. `dispose` sonrasında `call` `StateError` fırlatır (Flutter'daki controller'lar gibi: kapatılmış nesneyi kullanmak bir programlama hatasıdır).
+    starter: |
+      import 'dart:async';
+
+      class Debouncer {
+        Debouncer(this.delay);
+
+        final Duration delay;
+
+        bool get isPending => false;
+
+        // Beklemeden hemen çalıştırıyor: her tuş vuruşunda bir istek gider.
+        void call(void Function() action) => action();
+
+        // Bekleyen işi iptal etmiyor: widget ağaçtan kalktıktan sonra da çalışır.
+        void dispose() {}
+      }
+    solution: |
+      import 'dart:async';
+
+      class Debouncer {
+        Debouncer(this.delay);
+
+        final Duration delay;
+        Timer? _timer;
+        bool _disposed = false;
+
+        bool get isPending => _timer?.isActive ?? false;
+
+        void call(void Function() action) {
+          if (_disposed) throw StateError('Debouncer dispose edildikten sonra kullanıldı.');
+          _timer?.cancel();
+          _timer = Timer(delay, action);
+        }
+
+        void dispose() {
+          _timer?.cancel();
+          _timer = null;
+          _disposed = true;
+        }
+      }
+    checks:
+      - name: Yalnızca son çağrı çalışıyor
+        test: |
+          await (() async {
+            final runs = <int>[];
+            final debouncer = Debouncer(const Duration(milliseconds: 30));
+            for (var i = 1; i <= 3; i++) {
+              debouncer(() => runs.add(i));
+            }
+            final pending = debouncer.isPending;
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+            return pending && runs.join() == '3' && !debouncer.isPending;
+          })()
+      - name: Gecikme dolmadan çalışmıyor
+        test: |
+          await (() async {
+            final runs = <String>[];
+            final debouncer = Debouncer(const Duration(milliseconds: 40));
+            debouncer(() => runs.add('x'));
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+            final early = runs.isEmpty;
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+            return early && runs.join() == 'x';
+          })()
+      - name: Aralıklı çağrıların ikisi de çalışıyor
+        test: |
+          await (() async {
+            final runs = <String>[];
+            final debouncer = Debouncer(const Duration(milliseconds: 20));
+            debouncer(() => runs.add('a'));
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            debouncer(() => runs.add('b'));
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            return runs.join() == 'ab';
+          })()
+      - name: dispose bekleyen işi iptal ediyor
+        test: |
+          await (() async {
+            final runs = <String>[];
+            final debouncer = Debouncer(const Duration(milliseconds: 20));
+            debouncer(() => runs.add('x'));
+            debouncer.dispose();
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            return runs.isEmpty && !debouncer.isPending;
+          })()
+      - name: dispose sonrası kullanım StateError
+        test: |
+          (() {
+            final debouncer = Debouncer(const Duration(milliseconds: 20))
+              ..dispose()
+              ..dispose();
+            try {
+              debouncer(() {});
+              return false;
+            } on StateError {
+              return true;
+            }
+          })()
+    hints:
+      - 'Bekleyen işi bir `Timer? _timer` alanında tut. `call` içinde önce `_timer?.cancel()`, sonra `_timer = Timer(delay, action)`. Tek seferlik bir `Timer` çalıştıktan sonra `isActive` false olur.'
+      - 'Kapatıldığını bir `bool _disposed` alanıyla izle; `dispose` hem zamanlayıcıyı iptal eder hem de bu alanı işaretler.'
+
+  - section: Key'ler
+    title: Element eşleştirmesi ve key'ler
+    language: dart
+    instructions: |
+      Flutter yeni bir `build`'den sonra her yeni çocuk widget için eski element'lerden birini **yeniden kullanır** ya da yeni bir element kurar. State element'te yaşadığı için bu eşleştirme, durumun hangi satırda kalacağını belirler. Bu eşleştirmenin sadeleştirilmiş bir kopyasını yaz. Hazırlık kodundaki widget tarifi:
+
+      ```dart
+      class Node {
+        const Node(this.type, {this.key, this.label = ''});
+        final String type;   // widget'ın runtimeType'ı
+        final Object? key;   // ValueKey'in değeri; null: key yok
+        final String label;  // yapılandırma; eşleşmeyi etkilemez
+      }
+      ```
+
+      - `canUpdate(oldNode, newNode)`: Flutter'daki `Widget.canUpdate` gibi, **tür ve key** aynıysa doğru. Key'ler `==` ile karşılaştırılır.
+      - `reconcile(oldChildren, newChildren)`: her yeni çocuk için yeniden kullanılan eski çocuğun sırasını, yoksa `null`'ı döndürür:
+        - **Key'li** yeni çocuk, eski çocuklar arasında aynı key'e sahip olanı arar; bulursa ve `canUpdate` doğruysa onu kullanır.
+        - **Key'siz** çocuklar key'siz eski çocuklarla sırayla eşleşir: k'ıncı key'siz yeni çocuk, k'ıncı key'siz eski çocuğa bakar ve `canUpdate` doğruysa onu kullanır.
+        - Kardeşler arasında key'ler benzersizdir; bir eski çocuk en fazla bir kez kullanılır.
+
+      Gerçek algoritma (`RenderObjectElement.updateChildren`) listenin başından ve sonundan eşleşen parçaları da ayrıca tarar; sonuç bu kurallarla aynıdır. Denetimlerden biri, key olmadan yeniden sıralanan listede durumun neden **yanlış satırda kaldığını** gösteriyor.
+    starter: |
+      bool canUpdate(Node oldNode, Node newNode) => oldNode.type == newNode.type;
+
+      // Key'lere bakmıyor: çocukları yalnızca sıralarına göre eşleştiriyor.
+      List<int?> reconcile(List<Node> oldChildren, List<Node> newChildren) => [
+            for (var i = 0; i < newChildren.length; i++)
+              if (i < oldChildren.length && canUpdate(oldChildren[i], newChildren[i])) i else null,
+          ];
+    solution: |
+      bool canUpdate(Node oldNode, Node newNode) => oldNode.type == newNode.type && oldNode.key == newNode.key;
+
+      List<int?> reconcile(List<Node> oldChildren, List<Node> newChildren) {
+        final keyed = <Object, int>{
+          for (var i = 0; i < oldChildren.length; i++)
+            if (oldChildren[i].key case final key?) key: i,
+        };
+        final unkeyed = [
+          for (var i = 0; i < oldChildren.length; i++)
+            if (oldChildren[i].key == null) i,
+        ];
+
+        int? reuse(int? index, Node child) => index != null && canUpdate(oldChildren[index], child) ? index : null;
+
+        var nextUnkeyed = 0;
+        return [
+          for (final child in newChildren)
+            if (child.key case final key?)
+              reuse(keyed[key], child)
+            else
+              reuse(nextUnkeyed < unkeyed.length ? unkeyed[nextUnkeyed++] : null, child),
+        ];
+      }
+    setup: |
+      class Node {
+        const Node(this.type, {this.key, this.label = ''});
+        final String type;
+        final Object? key;
+        final String label;
+      }
+    checks:
+      - name: canUpdate tür ve key'e bakıyor
+        test: |
+          canUpdate(const Node('Text', label: 'a'), const Node('Text', label: 'b'))
+            && !canUpdate(const Node('Text'), const Node('Icon'))
+            && !canUpdate(const Node('Todo', key: 'a'), const Node('Todo', key: 'b'))
+            && canUpdate(const Node('Todo', key: 1), const Node('Todo', key: 1))
+            && !canUpdate(const Node('Todo'), const Node('Todo', key: 1))
+      - name: Key olmadan durum sırada kalıyor
+        test: |
+          reconcile(
+            [const Node('Todo', label: 'süt'), const Node('Todo', label: 'ekmek')],
+            [const Node('Todo', label: 'ekmek'), const Node('Todo', label: 'süt')],
+          ).toString() == '[0, 1]'
+      - name: Key'lerle durum öğeyle gidiyor
+        test: |
+          reconcile(
+            [const Node('Todo', key: 'a'), const Node('Todo', key: 'b'), const Node('Todo', key: 'c')],
+            [const Node('Todo', key: 'c'), const Node('Todo', key: 'a'), const Node('Todo', key: 'b')],
+          ).toString() == '[2, 0, 1]'
+      - name: Silinen ve eklenen öğeler
+        test: |
+          reconcile(
+            [const Node('Todo', key: 'a'), const Node('Todo', key: 'b'), const Node('Todo', key: 'c')],
+            [const Node('Todo', key: 'b'), const Node('Todo', key: 'd'), const Node('Todo', key: 'c')],
+          ).toString() == '[1, null, 2]'
+      - name: Tür değişince yeniden kuruluyor
+        test: |
+          reconcile([const Node('Text'), const Node('Icon')], [const Node('Icon'), const Node('Text')]).toString() == '[null, null]'
+            && reconcile([const Node('A', key: 1)], [const Node('B', key: 1)]).toString() == '[null]'
+      - name: Key'li ve key'siz çocuklar birlikte
+        test: |
+          reconcile(
+            [const Node('Header'), const Node('Todo', key: 'a'), const Node('Todo', key: 'b'), const Node('Footer')],
+            [const Node('Header'), const Node('Todo', key: 'b'), const Node('Footer')],
+          ).toString() == '[0, 2, 3]'
+    hints:
+      - 'Önce eski çocuklardan iki tablo çıkar: key → sıra haritası ve key''siz çocukların sıraları listesi. `if (node.key case final key?)` deseni key null değilse onu `key` değişkenine bağlar.'
+      - 'Key''siz yeni çocuklar için bir sayaç tut (`nextUnkeyed`); her key''siz yeni çocuk listedeki bir sonraki key''siz eski çocuğa bakar. Bulunan aday her durumda `canUpdate` ile denetlenir.'
+
+  - section: Durum yönetimi
+    title: ChangeNotifier ile sepet modeli
+    language: dart
+    instructions: |
+      Provider'la kullanılacak bir sepet modeli yaz. Hazırlık kodunda Flutter'daki `ChangeNotifier`'ın sade bir kopyası (`addListener`, `removeListener`, `notifyListeners`, `dispose`) ve ürünler var:
+
+      ```dart
+      class Item {
+        const Item(this.id, this.name, this.priceCents);
+        final String id;
+        final String name;
+        final int priceCents;
+      }
+
+      const pen = Item('pen', 'Kalem', 1250);
+      const book = Item('book', 'Defter', 3000);
+      const bag = Item('bag', 'Çanta', 45000);
+      ```
+
+      `CartModel extends ChangeNotifier`:
+
+      - `add(item, {quantity = 1})`: ürünü ekler ya da adedini artırır. `quantity < 1` ise `ArgumentError`.
+      - `remove(id)`: ürünü sepetten çıkarır.
+      - `setQuantity(id, quantity)`: adedi ayarlar; `0` ürünü çıkarır, negatif adet `ArgumentError`. Sepette olmayan ürün için bir şey yapmaz.
+      - `clear()`: sepeti boşaltır.
+      - `items`: sepetteki farklı ürünler, ilk eklenme sırasıyla, **değiştirilemez** liste (dışarıdan `add` çağrılırsa `UnsupportedError`; model ancak kendi metotlarıyla değişmeli ki her değişiklik bildirilsin).
+      - `quantityOf(id)` (sepette yoksa 0), `itemCount` (adetlerin toplamı), `totalCents`.
+
+      Durum **gerçekten değiştiğinde** `notifyListeners()` bir kez çağrılmalı; olmayan ürünü silmek, adedi aynı değere ayarlamak ya da boş sepeti temizlemek gereksiz yeniden build tetiklememeli.
+    starter: |
+      class CartModel extends ChangeNotifier {
+        // Aynı ürünü her adet için ayrı ekliyor; değişiklikleri dinleyicilere bildirmiyor.
+        final List<Item> _items = [];
+
+        List<Item> get items => _items;
+        int quantityOf(String id) => _items.where((item) => item.id == id).length;
+        int get itemCount => _items.length;
+        int get totalCents => _items.fold(0, (sum, item) => sum + item.priceCents);
+
+        void add(Item item, {int quantity = 1}) {
+          for (var i = 0; i < quantity; i++) {
+            _items.add(item);
+          }
+        }
+
+        void remove(String id) => _items.removeWhere((item) => item.id == id);
+
+        void setQuantity(String id, int quantity) {}
+
+        void clear() => _items.clear();
+      }
+    solution: |
+      class CartModel extends ChangeNotifier {
+        final _lines = <String, ({Item item, int quantity})>{};
+
+        List<Item> get items => List.unmodifiable(_lines.values.map((line) => line.item));
+        int quantityOf(String id) => _lines[id]?.quantity ?? 0;
+        int get itemCount => _lines.values.fold(0, (sum, line) => sum + line.quantity);
+        int get totalCents => _lines.values.fold(0, (sum, line) => sum + line.item.priceCents * line.quantity);
+
+        void add(Item item, {int quantity = 1}) {
+          if (quantity < 1) throw ArgumentError.value(quantity, 'quantity', 'en az 1 olmalı');
+          // Var olan anahtara atama, haritadaki sırayı değiştirmez.
+          _lines[item.id] = (item: item, quantity: quantityOf(item.id) + quantity);
+          notifyListeners();
+        }
+
+        void remove(String id) {
+          if (_lines.remove(id) != null) notifyListeners();
+        }
+
+        void setQuantity(String id, int quantity) {
+          if (quantity < 0) throw ArgumentError.value(quantity, 'quantity', 'negatif olamaz');
+          final line = _lines[id];
+          if (line == null || line.quantity == quantity) return;
+
+          if (quantity == 0) {
+            _lines.remove(id);
+          } else {
+            _lines[id] = (item: line.item, quantity: quantity);
+          }
+          notifyListeners();
+        }
+
+        void clear() {
+          if (_lines.isEmpty) return;
+          _lines.clear();
+          notifyListeners();
+        }
+      }
+    setup: |
+      /// Flutter'daki ChangeNotifier'ın sade bir kopyası (foundation kitaplığı sunucuda yok).
+      class ChangeNotifier {
+        final List<void Function()> _listeners = [];
+        bool _disposed = false;
+
+        bool get hasListeners => _listeners.isNotEmpty;
+
+        void addListener(void Function() listener) {
+          _assertNotDisposed();
+          _listeners.add(listener);
+        }
+
+        void removeListener(void Function() listener) => _listeners.remove(listener);
+
+        void notifyListeners() {
+          _assertNotDisposed();
+          for (final listener in List.of(_listeners)) {
+            listener();
+          }
+        }
+
+        void dispose() {
+          _assertNotDisposed();
+          _listeners.clear();
+          _disposed = true;
+        }
+
+        void _assertNotDisposed() {
+          if (_disposed) throw StateError('A $runtimeType was used after being disposed.');
+        }
+      }
+
+      class Item {
+        const Item(this.id, this.name, this.priceCents);
+        final String id;
+        final String name;
+        final int priceCents;
+      }
+
+      const pen = Item('pen', 'Kalem', 1250);
+      const book = Item('book', 'Defter', 3000);
+      const bag = Item('bag', 'Çanta', 45000);
+    checks:
+      - name: Adetler ve toplamlar
+        test: |
+          (() {
+            final cart = CartModel()
+              ..add(pen, quantity: 2)
+              ..add(book)
+              ..add(pen);
+            return cart.quantityOf('pen') == 3 && cart.quantityOf('bag') == 0 && cart.itemCount == 4
+              && cart.totalCents == 3 * 1250 + 3000 && cart.items.map((item) => item.id).join(',') == 'pen,book';
+          })()
+      - name: Yalnızca gerçek değişiklikte bildirim
+        test: |
+          (() {
+            final cart = CartModel();
+            var notified = 0;
+            cart.addListener(() => notified++);
+            cart.add(pen);
+            cart.remove('book');
+            cart.setQuantity('pen', 1);
+            cart.setQuantity('pen', 3);
+            cart.clear();
+            cart.clear();
+            return notified == 3;
+          })()
+      - name: Adet sıfırlanınca ürün çıkıyor, sıra korunuyor
+        test: |
+          (() {
+            final cart = CartModel()
+              ..add(pen)
+              ..add(book)
+              ..add(bag);
+            cart.setQuantity('book', 0);
+            cart.setQuantity('pen', 5);
+            cart.setQuantity('ghost', 2);
+            return cart.items.map((item) => item.id).join(',') == 'pen,bag' && cart.quantityOf('pen') == 5
+              && cart.quantityOf('ghost') == 0 && cart.totalCents == 5 * 1250 + 45000;
+          })()
+      - name: items dışarıdan değiştirilemiyor
+        test: |
+          (() {
+            final cart = CartModel()..add(pen);
+            try {
+              cart.items.add(book);
+              return false;
+            } on UnsupportedError {
+              return cart.itemCount == 1;
+            }
+          })()
+      - name: Geçersiz adetler reddediliyor
+        test: |
+          (() {
+            final cart = CartModel()..add(pen);
+            bool rejects(void Function() action) {
+              try {
+                action();
+                return false;
+              } on ArgumentError {
+                return true;
+              }
+            }
+
+            return rejects(() => cart.add(book, quantity: 0)) && rejects(() => cart.setQuantity('pen', -1))
+              && cart.quantityOf('pen') == 1 && cart.quantityOf('book') == 0;
+          })()
+    hints:
+      - 'Ürün başına tek bir satır tut: `final _lines = <String, ({Item item, int quantity})>{};`. Dart''ın `Map` literali ekleme sırasını korur ve var olan anahtara yeniden atama sırayı değiştirmez.'
+      - 'Değiştirilemez görünüm için `List.unmodifiable(...)`. Her metotta önce "durum gerçekten değişecek mi?" diye bak; değişmeyecekse `notifyListeners()` çağırmadan dön.'
+
+  - section: Durum yönetimi
+    type: choice
+    title: watch ve read yer değiştirmiş
+    question: |
+      Sepetteki ürün sayısını gösteren bir düğme:
+
+      ```dart
+      @override
+      Widget build(BuildContext context) {
+        final count = context.read<CartModel>().items.length;
+        return ElevatedButton(
+          onPressed: () => context.watch<CartModel>().add(item),
+          child: Text('Sepet ($count)'),
+        );
+      }
+      ```
+
+      Bu kod nasıl davranır?
+    options:
+      - 'Doğru çalışır; `read` ve `watch` aynı nesneyi döndürür.'
+      - 'İkisi yer değiştirmeli. `build` içindeki `read` dinlemediği için sepet değişince sayı güncellenmez; `watch` ise olay işleyicide (build dışında) kullanılamaz ve düğmeye basınca hata verir. Build''de `context.watch<CartModel>()` (yalnızca sayıya abone olmak için `context.select((CartModel cart) => cart.items.length)`), `onPressed`''de `context.read<CartModel>()` kullanılmalı.'
+      - 'İkisi de `watch` olmalı; olay işleyicide de dinlemek gerekir.'
+      - 'İkisi de `read` olabilir; `CartModel` `notifyListeners` çağırınca ekran zaten yeniden çizilir.'
+    answer: 2
+    why: |
+      `context.watch` bu widget'ı modelin dinleyicisi yapar: model `notifyListeners` çağırınca widget yeniden build edilir. Bu kayıt yalnızca `build` sırasında anlamlıdır; Provider, `watch`'un build dışında çağrılmasını hata olarak raporlar. `context.read` dinlemeden o anki nesneyi verir; olay işleyiciler için doğrusu budur. `notifyListeners` yalnızca **dinleyenleri** yeniden build eder; `read` ile okuyan widget güncellenmez. `select`, modelin yalnızca bir parçası değişince yeniden build etmeyi sağlar.
+
+  - section: Hot reload ve hot restart
+    type: choice
+    title: Hot reload sonrası sayaç
+    question: |
+      Sayaç ekranı açık ve sayaç 7'de. State'teki iki satırı değiştirip **hot reload** yapıyorsunuz:
+
+      ```dart
+      @override
+      void initState() {
+        super.initState();
+        _count = 10;                                  // önce: _count = widget.initial;
+      }
+
+      @override
+      Widget build(BuildContext context) =>
+          Text('$_count', style: const TextStyle(color: Colors.red));   // önce: mavi
+      ```
+
+      Ekranda ne görürsünüz?
+    options:
+      - 'Kırmızı renkte 10.'
+      - 'Kırmızı renkte 7: hot reload yeni kodu çalışan VM''e enjekte edip ağacı yeniden build eder ama State''i korur ve `initState`''i yeniden çalıştırmaz. Sayacın 10''dan başlaması için hot restart gerekir (State sıfırlanır, `main` ve `initState` yeniden çalışır).'
+      - 'Mavi renkte 7; hot reload yalnızca yeni widget eklenince etkili olur.'
+      - 'Uygulama yerel koduyla birlikte yeniden derlenip baştan açılır; kırmızı renkte 10.'
+    answer: 2
+    why: |
+      Hot reload, geliştirmede JIT ile çalışan Dart VM'e değişen kaynağı yükler ve `build`'leri yeniden çalıştırır; State nesneleri yerinde kalır. Bu yüzden `build`'deki değişiklik (renk) hemen görünür, `initState`, `main` ve global ya da static başlangıç değerlerindeki değişiklikler görünmez. Hot restart Dart uygulamasını baştan başlatır ve durumu sıfırlar; yerel (native) kod ya da eklenti değişikliklerinde ise tam yeniden derleme gerekir.

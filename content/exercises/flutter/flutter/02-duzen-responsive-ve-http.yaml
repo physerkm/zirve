@@ -1,0 +1,595 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Flutter paketleri sunucudaki Dart çalıştırıcısında yoktur. Düzen alıştırmaları Flutter'ın yerleşim kurallarını,
+# HTTP alıştırması ise depo katmanını sahte bir istemciyle düz Dart olarak çalıştırır.
+exercises:
+  - section: Düzen kuralı
+    type: choice
+    title: Kökteki 100×100 Container
+    question: |
+      Uygulamanın tamamı bu:
+
+      ```dart
+      void main() => runApp(
+            Container(width: 100, height: 100, color: Colors.red),
+          );
+      ```
+
+      Ekranda ne görürsünüz?
+    options:
+      - 'Sol üst köşede 100×100 bir kırmızı kare.'
+      - 'Ekranın ortasında 100×100 bir kırmızı kare.'
+      - 'Bütün ekran kırmızı: kök, alt widget''a ekran boyutunda **sıkı** (tight: en az = en çok) kısıt verir ve Container istediği 100×100''ü seçemez. Kareyi görmek için kısıtları gevşeten bir üst gerekir, ör. `Center(child: Container(...))`.'
+      - 'Hata: `Container` doğrudan `runApp`''e verilemez, önce `MaterialApp` gerekir.'
+    answer: 3
+    why: |
+      Kural: kısıtlar aşağı iner, boyutlar yukarı çıkar, konumu üst belirler. Bir widget istediği boyutta değil, yalnızca kısıtların izin verdiği boyutta olabilir; `width: 100` bir istektir. Kökteki görünüm kendi boyutunu sıkı kısıt olarak verir. `Center` ise "en fazla ekran kadar, en az sıfır" diyen gevşek kısıt verir ve çocuğu ortalar; Container ancak o zaman 100×100 olabilir. `MaterialApp` tema ve navigasyon için gerekir, düzen için değil.
+
+  - section: Temel düzen widget'ları
+    title: Row'un genişlik dağıtımı
+    language: dart
+    instructions: |
+      `Row`'un çocuklarına genişliği nasıl dağıttığını (RenderFlex) sadeleştirerek yaz. Çocuklar hazırlık kodunda tanımlı:
+
+      ```dart
+      sealed class FlexChild {}
+      final class Fixed extends FlexChild { Fixed(this.width); final double width; }          // ör. Icon, SizedBox
+      final class Expanded extends FlexChild { Expanded({this.flex = 1}); final int flex; }
+      final class Flexible extends FlexChild {
+        Flexible(this.preferredWidth, {this.flex = 1});
+        final double preferredWidth;                                                        // çocuğun istediği genişlik
+        final int flex;
+      }
+      ```
+
+      `layoutRow(maxWidth, children)` bir record döndürür: `(widths: her çocuğun genişliği, overflow: taşma miktarı)`.
+
+      1. Esnek olmayan (`Fixed`) çocuklar önce yerleşir ve istedikleri genişliği alır: Row onlara ana eksende sınırsız kısıt verir.
+      2. Kalan alan `max(0, maxWidth − sabitlerin toplamı)`, esnek çocuklara `flex` oranında bölünür.
+      3. `Expanded` payının **tamamını** alır (sıkı). `Flexible` en fazla payı kadar, istediği genişlik daha küçükse o kadar yer kaplar (gevşek); artan alan başkasına verilmez.
+      4. `overflow`: genişliklerin toplamı `maxWidth`'i aşıyorsa aradaki fark, yoksa 0. Flutter bunu sarı-siyah şeritle gösterir.
+      5. `maxWidth` sonsuzsa (`double.infinity`, ör. yatay kaydırılan bir alanın içinde) ve esnek çocuk varsa `StateError`: sınırsız alan oranla bölünemez.
+    starter: |
+      ({List<double> widths, double overflow}) layoutRow(double maxWidth, List<FlexChild> children) {
+        // Herkese eşit pay veriyor: sabit genişlikleri, flex'i ve taşmayı yok sayıyor.
+        final share = maxWidth / children.length;
+        return (widths: [for (final _ in children) share], overflow: 0);
+      }
+    solution: |
+      import 'dart:math' as math;
+
+      ({List<double> widths, double overflow}) layoutRow(double maxWidth, List<FlexChild> children) {
+        final fixedWidth = children.whereType<Fixed>().fold(0.0, (sum, child) => sum + child.width);
+        final totalFlex = children.fold(0, (sum, child) => sum + _flexOf(child));
+
+        if (totalFlex > 0 && maxWidth.isInfinite) {
+          throw StateError('RenderFlex children have non-zero flex but incoming width constraints are unbounded.');
+        }
+
+        final free = math.max(0.0, maxWidth - fixedWidth);
+        final perFlex = totalFlex == 0 ? 0.0 : free / totalFlex;
+
+        final widths = [
+          for (final child in children)
+            switch (child) {
+              Fixed(:final width) => width,
+              Expanded(:final flex) => perFlex * flex,
+              Flexible(:final flex, :final preferredWidth) => math.min(preferredWidth, perFlex * flex),
+            },
+        ];
+
+        final used = widths.fold(0.0, (sum, width) => sum + width);
+        return (widths: widths, overflow: math.max(0.0, used - maxWidth));
+      }
+
+      int _flexOf(FlexChild child) => switch (child) {
+            Fixed() => 0,
+            Expanded(:final flex) || Flexible(:final flex) => flex,
+          };
+    setup: |
+      sealed class FlexChild {}
+
+      final class Fixed extends FlexChild {
+        Fixed(this.width);
+        final double width;
+      }
+
+      final class Expanded extends FlexChild {
+        Expanded({this.flex = 1});
+        final int flex;
+      }
+
+      final class Flexible extends FlexChild {
+        Flexible(this.preferredWidth, {this.flex = 1});
+        final double preferredWidth;
+        final int flex;
+      }
+    checks:
+      - name: Expanded kalan alanı dolduruyor
+        test: |
+          (() {
+            final row = layoutRow(360, [Fixed(40), Fixed(12), Expanded(), Fixed(48)]);
+            return row.widths.join(',') == '40.0,12.0,260.0,48.0' && row.overflow == 0;
+          })()
+      - name: flex oranında bölüşüm
+        test: |
+          layoutRow(300, [Fixed(100), Expanded(flex: 1), Expanded(flex: 3)]).widths.join(',') == '100.0,50.0,150.0'
+      - name: Flexible payından küçük kalabiliyor
+        test: |
+          layoutRow(300, [Fixed(100), Flexible(30), Expanded()]).widths.join(',') == '100.0,30.0,100.0'
+            && layoutRow(300, [Fixed(100), Flexible(500), Expanded()]).widths.join(',') == '100.0,100.0,100.0'
+      - name: Sığmayan sabit çocuklar taşıyor
+        test: |
+          (() {
+            final row = layoutRow(100, [Fixed(80), Fixed(50), Expanded()]);
+            return row.widths.join(',') == '80.0,50.0,0.0' && row.overflow == 30;
+          })()
+      - name: Sınırsız genişlikte flex hatası
+        test: |
+          (() {
+            final row = layoutRow(double.infinity, [Fixed(10)]);
+            if (row.widths.join(',') != '10.0' || row.overflow != 0) return false;
+            try {
+              layoutRow(double.infinity, [Fixed(10), Expanded()]);
+              return false;
+            } on StateError {
+              return true;
+            }
+          })()
+    hints:
+      - 'İki toplamla başla: sabit genişliklerin toplamı ve flex''lerin toplamı. Flex başına düşen alan `max(0, maxWidth - sabit) / toplamFlex`.'
+      - 'Genişlikleri bir switch ifadesiyle üret: `Fixed(:final width) => width`, `Expanded(:final flex) => birim * flex`, `Flexible(...) => min(preferredWidth, birim * flex)`. `dart:math`''i `import ''dart:math'' as math;` ile al.'
+
+  - section: Taşma hataları ve çözümleri
+    type: choice
+    title: Column içinde ListView
+    question: |
+      Arama kutusunun altında sonuç listesi:
+
+      ```dart
+      Column(
+        children: [
+          const SearchField(),
+          ListView.builder(
+            itemCount: results.length,
+            itemBuilder: (context, index) => ResultTile(result: results[index]),
+          ),
+        ],
+      )
+      ```
+
+      Ekran açılınca "Vertical viewport was given unbounded height" hatası alınıyor. En iyi düzeltme hangisi?
+    options:
+      - '`ListView`''a `shrinkWrap: true` vermek; her zaman en iyi çözüm budur.'
+      - '`Column`''u `SingleChildScrollView` ile sarmak.'
+      - '`ListView`''ı `Expanded` ile sarmak: Column esnek olmayan çocuklarına dikeyde sınırsız kısıt verir, kaydırılabilir liste ise sınırsız yükseklikte boyutunu seçemez. `Expanded` ona Column''da kalan yüksekliği sıkı kısıt olarak verir; liste sanallaştırmayı korur.'
+      - '`ListView.builder` yerine `ListView(children: ...)` kullanmak.'
+    answer: 3
+    why: |
+      Column, `Expanded`/`Flexible` olmayan çocuklarına ana eksende "ne kadar istersen" der; bir viewport'un ise boyu sınırlı olmak zorundadır. `shrinkWrap: true` da hatayı giderir ama listenin bütün öğelerini ölçtürür, uzun listelerde sanallaştırmanın faydasını yok eder. Column'u `SingleChildScrollView` ile sarmak kısıtı daha da sınırsız yapar; aynı hata sürer. `ListView(children: ...)` da bir viewport'tur.
+
+  - section: Responsive ve adaptive tasarım
+    title: Kırılma noktaları ve ızgara sütunları
+    language: dart
+    instructions: |
+      `LayoutBuilder`'dan gelen genişliğe göre karar veren yardımcıları yaz. Hazırlık kodunda `enum WindowClass { compact, medium, expanded }` var.
+
+      - `windowClassOf(width)`: Material 3 pencere sınıfları: 600'ün altı `compact`, 600 ile 840 arası (840 hariç) `medium`, 840 ve üstü `expanded`.
+      - `navigationFor(width)`: compact'te alt gezinme çubuğu `'bar'`, medium'da `'rail'` (NavigationRail), expanded'da `'extendedRail'`.
+      - `gridColumns(width, {maxExtent = 240, spacing = 0})`: `SliverGridDelegateWithMaxCrossAxisExtent` gibi: hiçbir kutu `maxExtent`'ten geniş olmayacak biçimde en az sütun sayısı: `⌈width / (maxExtent + spacing)⌉`, ama en az 1.
+      - `tileWidth(width, {maxExtent = 240, spacing = 0})`: sütunlar arasındaki boşluklar çıktıktan sonra bir kutunun genişliği: `(width − spacing × (sütun − 1)) / sütun`.
+    starter: |
+      // Sınırlarda yanlış: tam 600 piksel hâlâ telefon sayılıyor.
+      WindowClass windowClassOf(double width) => width > 840
+          ? WindowClass.expanded
+          : width > 600
+              ? WindowClass.medium
+              : WindowClass.compact;
+
+      String navigationFor(double width) => 'bar';
+
+      // Aşağı yuvarlıyor ve boşluğu hesaba katmıyor: dar ekranda 0 sütun çıkıyor.
+      int gridColumns(double width, {double maxExtent = 240, double spacing = 0}) => (width / maxExtent).floor();
+
+      double tileWidth(double width, {double maxExtent = 240, double spacing = 0}) => maxExtent;
+    solution: |
+      import 'dart:math' as math;
+
+      WindowClass windowClassOf(double width) => switch (width) {
+            < 600 => WindowClass.compact,
+            < 840 => WindowClass.medium,
+            _ => WindowClass.expanded,
+          };
+
+      String navigationFor(double width) => switch (windowClassOf(width)) {
+            WindowClass.compact => 'bar',
+            WindowClass.medium => 'rail',
+            WindowClass.expanded => 'extendedRail',
+          };
+
+      int gridColumns(double width, {double maxExtent = 240, double spacing = 0}) =>
+          math.max(1, (width / (maxExtent + spacing)).ceil());
+
+      double tileWidth(double width, {double maxExtent = 240, double spacing = 0}) {
+        final columns = gridColumns(width, maxExtent: maxExtent, spacing: spacing);
+        return (width - spacing * (columns - 1)) / columns;
+      }
+    setup: |
+      enum WindowClass { compact, medium, expanded }
+    checks:
+      - name: Pencere sınıfı sınırları
+        test: |
+          <double>[0, 599.9, 600, 839.9, 840, 1920].map(windowClassOf).map((c) => c.name).join(' ')
+            == 'compact compact medium medium expanded expanded'
+      - name: Gezinme bileşeni
+        test: |
+          <double>[360, 700, 1200].map(navigationFor).join(' ') == 'bar rail extendedRail'
+      - name: Sütun sayısı yukarı yuvarlanıyor
+        test: |
+          gridColumns(600) == 3 && gridColumns(480) == 2 && gridColumns(100) == 1 && gridColumns(0) == 1
+            && gridColumns(1000, spacing: 10) == 4 && gridColumns(760, spacing: 10) == 4
+      - name: Kutu genişliği boşluklarla
+        test: |
+          tileWidth(600) == 200 && tileWidth(480) == 240 && tileWidth(1000, spacing: 10) == 242.5
+            && tileWidth(760, spacing: 10) == 182.5 && tileWidth(100) == 100
+    hints:
+      - 'Aralıklar için switch ifadesinde ilişkisel desenler: `switch (width) { < 600 => ..., < 840 => ..., _ => ... }`. Kollar sırayla denenir.'
+      - 'Sütun sayısında yukarı yuvarla (`ceil`): aşağı yuvarlarsan kutular `maxExtent`''ten genişler. `math.max(1, ...)` sıfır genişlikte bile bir sütun bırakır.'
+
+  - section: REST istekleri ve JSON
+    title: Tipli JSON modeli
+    language: dart
+    instructions: |
+      `jsonDecode` yalnızca `dynamic` verir; model sınıfı bunu doğrulanmış, tipli bir nesneye çevirir. `Product`'ı ve `parseProducts`'ı tamamla:
+
+      - `Product.fromJson(json)`:
+        - `id` tam sayı, `name` kırpıldıktan sonra boş olmayan dize (kırpılmış hali saklanır), `price` sıfır ya da pozitif **sayı**.
+        - JSON'da `10` bir `int`'tir: fiyatı `num` olarak okuyup `toDouble()` ile çevir.
+        - `tags` isteğe bağlı: yoksa ya da `null` ise boş liste; varsa yalnızca dizelerden oluşan bir liste olmalı.
+        - Kurala uymayan her şey `FormatException`. `as` dönüşümleri bunun yerine `TypeError` (bir `Error`) fırlatır; çağıran onu "bozuk yanıt" olarak yakalayamaz.
+      - `toJson()`: `{'id', 'name', 'price', 'tags'}`.
+      - `parseProducts(body)`: gövde bir JSON listesi olmalı, her eleman bir nesne. Değilse `FormatException`. Bozuk JSON'da `jsonDecode` zaten `FormatException` fırlatır.
+
+      Bu üst düzey fonksiyon, büyük yanıtlarda `compute(parseProducts, body)` ile ayrı bir isolate'ta da çalıştırılabilir.
+    starter: |
+      import 'dart:convert';
+
+      class Product {
+        const Product({required this.id, required this.name, required this.price, this.tags = const []});
+
+        final int id;
+        final String name;
+        final double price;
+        final List<String> tags;
+
+        // Tipleri körü körüne çeviriyor: tam sayı fiyatta, eksik alanda ya da etiketsiz üründe TypeError verir.
+        factory Product.fromJson(Map<String, dynamic> json) => Product(
+              id: json['id'] as int,
+              name: json['name'] as String,
+              price: json['price'] as double,
+              tags: (json['tags'] as List<dynamic>).cast<String>(),
+            );
+
+        Map<String, dynamic> toJson() => {'id': id, 'name': name, 'price': price};
+      }
+
+      List<Product> parseProducts(String body) =>
+          (jsonDecode(body) as List<dynamic>).map((item) => Product.fromJson(item as Map<String, dynamic>)).toList();
+    solution: |
+      import 'dart:convert';
+
+      class Product {
+        const Product({required this.id, required this.name, required this.price, this.tags = const []});
+
+        final int id;
+        final String name;
+        final double price;
+        final List<String> tags;
+
+        factory Product.fromJson(Map<String, dynamic> json) => switch (json) {
+              {'id': int id, 'name': String name, 'price': num price} when name.trim().isNotEmpty && price >= 0 =>
+                Product(id: id, name: name.trim(), price: price.toDouble(), tags: _tags(json['tags'])),
+              _ => throw FormatException('Geçersiz ürün: $json'),
+            };
+
+        static List<String> _tags(Object? value) => switch (value) {
+              null => const [],
+              List<dynamic> tags when tags.every((tag) => tag is String) => List.unmodifiable(tags.cast<String>()),
+              _ => throw FormatException('Geçersiz etiketler: $value'),
+            };
+
+        Map<String, dynamic> toJson() => {'id': id, 'name': name, 'price': price, 'tags': tags};
+      }
+
+      List<Product> parseProducts(String body) => switch (jsonDecode(body)) {
+            List<dynamic> items => [
+                for (final item in items)
+                  switch (item) {
+                    Map<String, dynamic> json => Product.fromJson(json),
+                    _ => throw FormatException('Ürün bir nesne olmalı: $item'),
+                  },
+              ],
+            _ => throw const FormatException('Yanıt bir liste olmalı'),
+          };
+    checks:
+      - name: Tam sayı fiyat double oluyor
+        test: |
+          (() {
+            final product = Product.fromJson({'id': 1, 'name': ' Kalem ', 'price': 10});
+            return product.price == 10.0 && product.name == 'Kalem' && product.tags.isEmpty;
+          })()
+      - name: Etiketler
+        test: |
+          Product.fromJson({'id': 2, 'name': 'Defter', 'price': 2.5, 'tags': ['okul', 'kağıt']}).tags.join(',') == 'okul,kağıt'
+            && Product.fromJson({'id': 2, 'name': 'Defter', 'price': 2.5, 'tags': null}).tags.isEmpty
+      - name: Geçersiz ürün FormatException
+        test: |
+          [
+            {'name': 'Kalem', 'price': 1},
+            {'id': '1', 'name': 'Kalem', 'price': 1},
+            {'id': 1, 'name': '  ', 'price': 1},
+            {'id': 1, 'name': 'Kalem', 'price': -1},
+            {'id': 1, 'name': 'Kalem', 'price': '1'},
+            {'id': 1, 'name': 'Kalem', 'price': 1, 'tags': ['a', 2]},
+            {'id': 1, 'name': 'Kalem', 'price': 1, 'tags': 'a'},
+          ].every((json) {
+            try {
+              Product.fromJson(json);
+              return false;
+            } on FormatException {
+              return true;
+            }
+          })
+      - name: Liste ayrıştırılıyor
+        test: |
+          parseProducts('[{"id":1,"name":"Kalem","price":10},{"id":2,"name":"Defter","price":2.5,"tags":["okul"]}]')
+              .map((product) => '${product.id}:${product.price}:${product.tags.length}')
+              .join(' ')
+            == '1:10.0:0 2:2.5:1'
+      - name: Beklenmeyen gövde FormatException
+        test: |
+          ['{"items":[]}', '[1, 2]', 'null', 'bozuk', '[{"id":1}]'].every((body) {
+            try {
+              parseProducts(body);
+              return false;
+            } on FormatException {
+              return true;
+            }
+          })
+      - name: toJson gidiş-dönüş
+        test: |
+          jsonEncode(Product.fromJson({'id': 1, 'name': 'Kalem', 'price': 10}).toJson())
+            == '{"id":1,"name":"Kalem","price":10.0,"tags":[]}'
+    hints:
+      - 'Map deseni hem varlığı hem tipi denetler: `switch (json) { {''id'': int id, ''name'': String name, ''price'': num price} when ... => Product(...), _ => throw FormatException(...) }`.'
+      - '`parseProducts`''te de aynı yaklaşım: `switch (jsonDecode(body)) { List<dynamic> items => [...], _ => throw ... }` ve listedeki her eleman için `Map<String, dynamic> json => Product.fromJson(json)`.'
+
+  - section: REST istekleri ve JSON
+    title: Depo katmanında hata eşleme
+    language: dart
+    instructions: |
+      Arayüz HTTP'yi bilmemeli: depo, isteği atar ve her türlü başarısızlığı tek bir `ApiFailure(code)` istisnasına çevirir; ekran da yalnızca `code`'a göre ileti gösterir. Hazırlık kodunda (değiştirme):
+
+      - `Response(statusCode, body)` ve `abstract interface class HttpClient { Future<Response> get(Uri uri, {Map<String, String> headers}); }`
+      - Testlerde kullanılan sahte istemci `FakeClient`: gelen istekleri `requests` ve `sentHeaders` listelerinde tutar.
+      - `class ApiFailure implements Exception { const ApiFailure(this.code); final String code; }`
+      - `Product(id, name)` ve `Product.fromJson` (geçersiz üründe `FormatException`).
+
+      `ProductRepository(client, {timeout = 10 sn})` sınıfında `fetchAll({page = 1})`'i yaz:
+
+      - `page < 1` ise istek atmadan `ArgumentError`.
+      - `GET https://api.example.com/products?page=<page>`, `Accept: application/json` başlığıyla (`Uri.https` sorgu parametresini kendisi kodlar).
+      - `timeout` içinde yanıt gelmezse `ApiFailure('timeout')`.
+      - `http` paketi 4xx/5xx'te hata **fırlatmaz**, durum kodunu sen denetlemelisin: 200 başarı; 401 ve 403 `'unauthorized'`; 404 `'not_found'`; 500–599 `'server'`; diğerleri `'http_<kod>'` (ör. `'http_429'`).
+      - 200'de gövde bir ürün listesi olmalı; bozuk JSON, liste olmayan gövde, nesne olmayan eleman ya da geçersiz ürün `ApiFailure('format')`.
+    starter: |
+      import 'dart:convert';
+
+      class ProductRepository {
+        ProductRepository(this._client, {this.timeout = const Duration(seconds: 10)});
+
+        final HttpClient _client;
+        final Duration timeout;
+
+        // Sayfayı ve Accept başlığını göndermiyor; durum kodunu, zaman aşımını ve bozuk gövdeyi ele almıyor.
+        Future<List<Product>> fetchAll({int page = 1}) async {
+          final response = await _client.get(Uri.https('api.example.com', '/products'));
+          final items = jsonDecode(response.body) as List<dynamic>;
+          return items.map((item) => Product.fromJson(item as Map<String, dynamic>)).toList();
+        }
+      }
+    solution: |
+      import 'dart:convert';
+
+      class ProductRepository {
+        ProductRepository(this._client, {this.timeout = const Duration(seconds: 10)});
+
+        final HttpClient _client;
+        final Duration timeout;
+
+        Future<List<Product>> fetchAll({int page = 1}) async {
+          if (page < 1) throw ArgumentError.value(page, 'page', 'en az 1 olmalı');
+
+          final uri = Uri.https('api.example.com', '/products', {'page': '$page'});
+          final response = await _client
+              .get(uri, headers: const {'Accept': 'application/json'})
+              .timeout(timeout, onTimeout: () => throw const ApiFailure('timeout'));
+
+          final failure = switch (response.statusCode) {
+            200 => null,
+            401 || 403 => 'unauthorized',
+            404 => 'not_found',
+            >= 500 && < 600 => 'server',
+            final code => 'http_$code',
+          };
+          if (failure != null) throw ApiFailure(failure);
+
+          try {
+            return _parse(response.body);
+          } on FormatException {
+            throw const ApiFailure('format');
+          }
+        }
+
+        static List<Product> _parse(String body) => switch (jsonDecode(body)) {
+              List<dynamic> items => [
+                  for (final item in items)
+                    switch (item) {
+                      Map<String, dynamic> json => Product.fromJson(json),
+                      _ => throw const FormatException('Ürün bir nesne olmalı'),
+                    },
+                ],
+              _ => throw const FormatException('Yanıt bir liste olmalı'),
+            };
+      }
+    setup: |
+      class Response {
+        const Response(this.statusCode, this.body);
+        final int statusCode;
+        final String body;
+      }
+
+      abstract interface class HttpClient {
+        Future<Response> get(Uri uri, {Map<String, String> headers = const {}});
+      }
+
+      class FakeClient implements HttpClient {
+        FakeClient(this._handler);
+
+        final Future<Response> Function(Uri uri) _handler;
+        final requests = <Uri>[];
+        final sentHeaders = <Map<String, String>>[];
+
+        @override
+        Future<Response> get(Uri uri, {Map<String, String> headers = const {}}) {
+          requests.add(uri);
+          sentHeaders.add(headers);
+          return _handler(uri);
+        }
+      }
+
+      class ApiFailure implements Exception {
+        const ApiFailure(this.code);
+        final String code;
+
+        @override
+        String toString() => 'ApiFailure($code)';
+      }
+
+      class Product {
+        const Product(this.id, this.name);
+        final int id;
+        final String name;
+
+        factory Product.fromJson(Map<String, dynamic> json) => switch (json) {
+              {'id': int id, 'name': String name} => Product(id, name),
+              _ => throw FormatException('Geçersiz ürün: $json'),
+            };
+      }
+
+      FakeClient respond(int statusCode, String body) => FakeClient((uri) async => Response(statusCode, body));
+
+      Future<String> failureOf(Future<Object?> Function() action) async {
+        try {
+          await action();
+          return 'none';
+        } on ApiFailure catch (failure) {
+          return failure.code;
+        } catch (error) {
+          return 'other: ${error.runtimeType}';
+        }
+      }
+    checks:
+      - name: Adres, sayfa ve Accept başlığı
+        test: |
+          await (() async {
+            final client = respond(200, '[]');
+            await ProductRepository(client).fetchAll(page: 2);
+            return client.requests.single.toString() == 'https://api.example.com/products?page=2'
+              && client.sentHeaders.single['Accept'] == 'application/json';
+          })()
+      - name: Başarılı yanıt ayrıştırılıyor
+        test: |
+          (await ProductRepository(respond(200, '[{"id":1,"name":"Kalem"},{"id":2,"name":"Defter"}]')).fetchAll())
+              .map((product) => product.name)
+              .join(',')
+            == 'Kalem,Defter'
+      - name: Durum kodları eşleniyor
+        test: |
+          await failureOf(() => ProductRepository(respond(401, '')).fetchAll()) == 'unauthorized'
+            && await failureOf(() => ProductRepository(respond(403, '')).fetchAll()) == 'unauthorized'
+            && await failureOf(() => ProductRepository(respond(404, '')).fetchAll()) == 'not_found'
+            && await failureOf(() => ProductRepository(respond(503, '<html>')).fetchAll()) == 'server'
+            && await failureOf(() => ProductRepository(respond(429, '')).fetchAll()) == 'http_429'
+      - name: Bozuk gövde format hatası
+        test: |
+          await failureOf(() => ProductRepository(respond(200, '{"items":[]}')).fetchAll()) == 'format'
+            && await failureOf(() => ProductRepository(respond(200, 'bozuk')).fetchAll()) == 'format'
+            && await failureOf(() => ProductRepository(respond(200, '[1]')).fetchAll()) == 'format'
+            && await failureOf(() => ProductRepository(respond(200, '[{"id":"1","name":"x"}]')).fetchAll()) == 'format'
+      - name: Zaman aşımı
+        test: |
+          await failureOf(() => ProductRepository(
+                FakeClient((uri) => Completer<Response>().future),
+                timeout: const Duration(milliseconds: 20),
+              ).fetchAll())
+            == 'timeout'
+      - name: Geçersiz sayfa istek atılmadan reddediliyor
+        test: |
+          await (() async {
+            final client = respond(200, '[]');
+            try {
+              await ProductRepository(client).fetchAll(page: 0);
+              return false;
+            } on ArgumentError {
+              return client.requests.isEmpty;
+            }
+          })()
+    hints:
+      - '`Future.timeout(süre, onTimeout: () => throw const ApiFailure(''timeout''))` süre dolunca Future''ı bu hatayla bitirir. İsteği iptal etmez; yalnızca bekleyeni serbest bırakır.'
+      - 'Durum kodunu bir switch ifadesiyle eşle: `401 || 403 => ...`, `>= 500 && < 600 => ...`, `final code => ''http_$code''`. Ayrıştırmayı `try { ... } on FormatException { throw const ApiFailure(''format''); }` içine al.'
+
+  - section: FutureBuilder ve StreamBuilder
+    type: choice
+    title: Sürekli "yükleniyor" gösteren liste
+    question: |
+      Bir arama ekranının üst widget'ı her tuş vuruşunda `setState` çağırıyor. Ürün listesi şöyle:
+
+      ```dart
+      class ProductsView extends StatelessWidget {
+        const ProductsView({super.key, required this.repository});
+        final ProductRepository repository;
+
+        @override
+        Widget build(BuildContext context) => FutureBuilder<List<Product>>(
+              future: repository.fetchAll(),
+              builder: (context, snapshot) => snapshot.hasData
+                  ? ProductList(products: snapshot.data!)
+                  : const CircularProgressIndicator(),
+            );
+      }
+      ```
+
+      Kullanıcı yazdıkça liste sürekli yükleniyor göstergesine dönüyor ve sunucuya çok sayıda istek gidiyor. Neden?
+    options:
+      - '`FutureBuilder` yalnızca `StreamBuilder` ile birlikte kullanılabilir.'
+      - 'Future `build` içinde oluşturuluyor: her rebuild `fetchAll()`''u yeniden çağırır, yeni bir istek atar ve FutureBuilder yeni Future''ı beklediği için yükleniyor durumuna döner. Future bir kez, ör. bir StatefulWidget''ın `initState`''inde (ya da durum yönetimi katmanında) oluşturulup alanda tutulmalı; yeniden deneme `setState` ile yeni Future atamalı. Hata durumu da ayrıca gösterilmeli.'
+      - 'Ürün listesi çok uzun; `ListView.builder` kullanılmalı.'
+      - '`snapshot.data!` yerine `snapshot.requireData` yazılmalı.'
+    answer: 2
+    why: |
+      `build` saniyede birçok kez çağrılabilir ve saf olmalıdır. FutureBuilder kendisine verilen Future **değişince** baştan başlar; build içinde oluşturulan Future her seferinde yenidir. Bu kod ayrıca hata durumunu ele almıyor: istek başarısız olursa `hasData` hiç doğru olmaz ve gösterge sonsuza dek döner. Eksiksiz bir ekran yükleniyor, hata (yeniden deneme düğmesiyle), boş liste ve veri durumlarının hepsini gösterir.
+
+  - section: Flutter web ve mobil farkları
+    type: choice
+    title: Mobilde çalışan istek web'de başarısız
+    question: |
+      Aynı `http.get('https://api.sirket.com/products')` çağrısı Android ve iOS'ta sorunsuz çalışıyor. Flutter web sürümünde ise tarayıcı konsolunda isteğin engellendiği yazıyor ve uygulama `ClientException: XMLHttpRequest error` alıyor. En olası sebep ve çözüm?
+    options:
+      - 'Web''de `http` paketi çalışmaz; `dart:io`''daki `HttpClient` kullanılmalı.'
+      - 'CORS: web''de isteği tarayıcı atar ve başka bir kökene (origin) gidilmesine ancak sunucu `Access-Control-Allow-Origin` (ve gerekiyorsa ön kontrol isteği için diğer `Access-Control-*`) başlıklarıyla izin verirse izin verir. Bu Flutter kodunda çözülemez; sunucuda uygulamanın kökenine izin verilmeli ya da istek aynı kökendeki bir ters vekil (reverse proxy) üzerinden geçirilmeli.'
+      - 'Android manifest''inde `INTERNET` izni eksik.'
+      - 'Web''de isolate olmadığı için istek `compute` ile atılmalı.'
+    answer: 2
+    why: |
+      Mobil uygulama isteği doğrudan işletim sisteminin ağ katmanıyla atar; tarayıcı ise başka kökenlere giden istekleri sunucu açıkça izin vermedikçe sayfadaki koda vermez. `dart:io` web'de hiç yoktur; `http` ve Dio iki tarafta da çalışır. `INTERNET` izni yalnızca Android yayın derlemesini etkiler. Isolate yokluğu ağır hesaplamayı etkiler, ağ isteklerini değil.

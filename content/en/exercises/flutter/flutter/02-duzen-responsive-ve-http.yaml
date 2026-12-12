@@ -1,0 +1,323 @@
+exercises:
+  - title: A 100×100 Container at the root
+    question: |
+      This is the whole app:
+
+      ```dart
+      void main() => runApp(
+            Container(width: 100, height: 100, color: Colors.red),
+          );
+      ```
+
+      What do you see on the screen?
+    options:
+      - 'A 100×100 red square in the top-left corner.'
+      - 'A 100×100 red square in the middle of the screen.'
+      - 'The whole screen is red: the root gives its child a **tight** constraint the size of the screen (min = max), so the Container can''t choose the 100×100 it asks for. To see the square you need a parent that loosens the constraints, e.g. `Center(child: Container(...))`.'
+      - 'An error: a `Container` can''t be passed to `runApp` directly; a `MaterialApp` is needed first.'
+    why: |
+      The rule: constraints go down, sizes go up, the parent sets the position. A widget can't be any size it wants, only a size the constraints allow; `width: 100` is a request. The root view passes its own size down as a tight constraint. `Center`, on the other hand, gives a loose constraint saying "at most the screen, at least zero" and centers its child; only then can the Container be 100×100. `MaterialApp` is needed for theming and navigation, not for layout.
+
+  - title: How a Row distributes width
+    instructions: |
+      Write a simplified version of how a `Row` distributes width among its children (RenderFlex). The children are defined in the setup code:
+
+      ```dart
+      sealed class FlexChild {}
+      final class Fixed extends FlexChild { Fixed(this.width); final double width; }          // e.g. Icon, SizedBox
+      final class Expanded extends FlexChild { Expanded({this.flex = 1}); final int flex; }
+      final class Flexible extends FlexChild {
+        Flexible(this.preferredWidth, {this.flex = 1});
+        final double preferredWidth;                                                        // the width the child wants
+        final int flex;
+      }
+      ```
+
+      `layoutRow(maxWidth, children)` returns a record: `(widths: each child's width, overflow: the amount of overflow)`.
+
+      1. Non-flexible (`Fixed`) children are laid out first and get the width they ask for: the Row gives them an unbounded constraint on the main axis.
+      2. The remaining space, `max(0, maxWidth − sum of the fixed widths)`, is split among the flexible children in proportion to `flex`.
+      3. `Expanded` takes **all** of its share (tight). `Flexible` takes at most its share, or less if the width it wants is smaller (loose); the leftover space isn't given to anyone else.
+      4. `overflow`: if the sum of the widths exceeds `maxWidth`, the difference, otherwise 0. Flutter shows this with the yellow-and-black stripe.
+      5. If `maxWidth` is infinite (`double.infinity`, e.g. inside a horizontally scrolling area) and there is a flexible child, `StateError`: unbounded space can't be split in proportions.
+    starter: |
+      ({List<double> widths, double overflow}) layoutRow(double maxWidth, List<FlexChild> children) {
+        // Gives everyone an equal share: ignores fixed widths, flex and overflow.
+        final share = maxWidth / children.length;
+        return (widths: [for (final _ in children) share], overflow: 0);
+      }
+    checks:
+      - Expanded fills the remaining space
+      - Split in proportion to flex
+      - Flexible can stay smaller than its share
+      - Fixed children that don't fit overflow
+      - Flex in unbounded width is an error
+    hints:
+      - 'Start with two sums: the sum of the fixed widths and the sum of the flex factors. The space per flex is `max(0, maxWidth - fixed) / totalFlex`.'
+      - 'Produce the widths with a switch expression: `Fixed(:final width) => width`, `Expanded(:final flex) => unit * flex`, `Flexible(...) => min(preferredWidth, unit * flex)`. Import `dart:math` with `import ''dart:math'' as math;`.'
+
+  - title: A ListView inside a Column
+    question: |
+      A list of results below a search field:
+
+      ```dart
+      Column(
+        children: [
+          const SearchField(),
+          ListView.builder(
+            itemCount: results.length,
+            itemBuilder: (context, index) => ResultTile(result: results[index]),
+          ),
+        ],
+      )
+      ```
+
+      When the screen opens you get "Vertical viewport was given unbounded height". What's the best fix?
+    options:
+      - 'Give the `ListView` `shrinkWrap: true`; that''s always the best solution.'
+      - 'Wrap the `Column` in a `SingleChildScrollView`.'
+      - 'Wrap the `ListView` in `Expanded`: a Column gives its non-flexible children an unbounded vertical constraint, and a scrollable list can''t pick its size at unbounded height. `Expanded` gives it the height left in the Column as a tight constraint; the list keeps its virtualization.'
+      - 'Use `ListView(children: ...)` instead of `ListView.builder`.'
+    why: |
+      A Column tells children that aren't `Expanded`/`Flexible` "as much as you want" on the main axis, while a viewport must have a bounded height. `shrinkWrap: true` also removes the error, but it makes the list measure every item, wiping out the benefit of virtualization for long lists. Wrapping the Column in a `SingleChildScrollView` makes the constraint even more unbounded; the same error remains. `ListView(children: ...)` is a viewport too.
+
+  - title: Breakpoints and grid columns
+    instructions: |
+      Write the helpers that decide based on the width coming from `LayoutBuilder`. The setup code has `enum WindowClass { compact, medium, expanded }`.
+
+      - `windowClassOf(width)`: Material 3 window size classes: below 600 is `compact`, 600 up to (but not including) 840 is `medium`, 840 and above is `expanded`.
+      - `navigationFor(width)`: a bottom navigation bar `'bar'` for compact, `'rail'` (NavigationRail) for medium, `'extendedRail'` for expanded.
+      - `gridColumns(width, {maxExtent = 240, spacing = 0})`: like `SliverGridDelegateWithMaxCrossAxisExtent`: the smallest number of columns so that no tile is wider than `maxExtent`: `⌈width / (maxExtent + spacing)⌉`, but at least 1.
+      - `tileWidth(width, {maxExtent = 240, spacing = 0})`: the width of one tile after subtracting the gaps between columns: `(width − spacing × (columns − 1)) / columns`.
+    starter: |
+      // Wrong at the boundaries: exactly 600 pixels still counts as a phone.
+      WindowClass windowClassOf(double width) => width > 840
+          ? WindowClass.expanded
+          : width > 600
+              ? WindowClass.medium
+              : WindowClass.compact;
+
+      String navigationFor(double width) => 'bar';
+
+      // Rounds down and ignores spacing: a narrow screen gets 0 columns.
+      int gridColumns(double width, {double maxExtent = 240, double spacing = 0}) => (width / maxExtent).floor();
+
+      double tileWidth(double width, {double maxExtent = 240, double spacing = 0}) => maxExtent;
+    checks:
+      - Window class boundaries
+      - The navigation component
+      - The column count rounds up
+      - Tile width with spacing
+    hints:
+      - 'For ranges use relational patterns in a switch expression: `switch (width) { < 600 => ..., < 840 => ..., _ => ... }`. Arms are tried in order.'
+      - 'Round the column count up (`ceil`): if you round down, tiles get wider than `maxExtent`. `math.max(1, ...)` leaves one column even at zero width.'
+
+  - title: A typed JSON model
+    instructions: |
+      `jsonDecode` only gives you `dynamic`; a model class turns it into a validated, typed object. Complete `Product` and `parseProducts`:
+
+      - `Product.fromJson(json)`:
+        - `id` is an integer, `name` a string that isn't empty after trimming (the trimmed form is stored), `price` a zero or positive **number**.
+        - In JSON `10` is an `int`: read the price as `num` and convert it with `toDouble()`.
+        - `tags` is optional: missing or `null` means an empty list; if present it must be a list of strings only.
+        - Anything that breaks the rules is a `FormatException`. `as` casts throw a `TypeError` (an `Error`) instead, which the caller can't catch as "bad response".
+      - `toJson()`: `{'id', 'name', 'price', 'tags'}`.
+      - `parseProducts(body)`: the body must be a JSON list and each element an object. Otherwise `FormatException`. For malformed JSON `jsonDecode` already throws `FormatException`.
+
+      For large responses this top-level function can also run in a separate isolate with `compute(parseProducts, body)`.
+    starter: |
+      import 'dart:convert';
+
+      class Product {
+        const Product({required this.id, required this.name, required this.price, this.tags = const []});
+
+        final int id;
+        final String name;
+        final double price;
+        final List<String> tags;
+
+        // Casts types blindly: throws TypeError for an integer price, a missing field or a product without tags.
+        factory Product.fromJson(Map<String, dynamic> json) => Product(
+              id: json['id'] as int,
+              name: json['name'] as String,
+              price: json['price'] as double,
+              tags: (json['tags'] as List<dynamic>).cast<String>(),
+            );
+
+        Map<String, dynamic> toJson() => {'id': id, 'name': name, 'price': price};
+      }
+
+      List<Product> parseProducts(String body) =>
+          (jsonDecode(body) as List<dynamic>).map((item) => Product.fromJson(item as Map<String, dynamic>)).toList();
+    solution: |
+      import 'dart:convert';
+
+      class Product {
+        const Product({required this.id, required this.name, required this.price, this.tags = const []});
+
+        final int id;
+        final String name;
+        final double price;
+        final List<String> tags;
+
+        factory Product.fromJson(Map<String, dynamic> json) => switch (json) {
+              {'id': int id, 'name': String name, 'price': num price} when name.trim().isNotEmpty && price >= 0 =>
+                Product(id: id, name: name.trim(), price: price.toDouble(), tags: _tags(json['tags'])),
+              _ => throw FormatException('Invalid product: $json'),
+            };
+
+        static List<String> _tags(Object? value) => switch (value) {
+              null => const [],
+              List<dynamic> tags when tags.every((tag) => tag is String) => List.unmodifiable(tags.cast<String>()),
+              _ => throw FormatException('Invalid tags: $value'),
+            };
+
+        Map<String, dynamic> toJson() => {'id': id, 'name': name, 'price': price, 'tags': tags};
+      }
+
+      List<Product> parseProducts(String body) => switch (jsonDecode(body)) {
+            List<dynamic> items => [
+                for (final item in items)
+                  switch (item) {
+                    Map<String, dynamic> json => Product.fromJson(json),
+                    _ => throw FormatException('A product must be an object: $item'),
+                  },
+              ],
+            _ => throw const FormatException('The response must be a list'),
+          };
+    checks:
+      - An integer price becomes a double
+      - Tags
+      - An invalid product is a FormatException
+      - The list is parsed
+      - An unexpected body is a FormatException
+      - toJson round trip
+    hints:
+      - 'A map pattern checks both presence and type: `switch (json) { {''id'': int id, ''name'': String name, ''price'': num price} when ... => Product(...), _ => throw FormatException(...) }`.'
+      - 'Use the same approach in `parseProducts`: `switch (jsonDecode(body)) { List<dynamic> items => [...], _ => throw ... }` and, for each element of the list, `Map<String, dynamic> json => Product.fromJson(json)`.'
+
+  - title: Mapping failures in the repository layer
+    instructions: |
+      The UI shouldn't know about HTTP: the repository makes the request and turns every kind of failure into a single `ApiFailure(code)` exception; the screen just shows a message based on `code`. In the setup code (don't change it):
+
+      - `Response(statusCode, body)` and `abstract interface class HttpClient { Future<Response> get(Uri uri, {Map<String, String> headers}); }`
+      - The fake client used in the tests, `FakeClient`, keeps the incoming requests in the `requests` and `sentHeaders` lists.
+      - `class ApiFailure implements Exception { const ApiFailure(this.code); final String code; }`
+      - `Product(id, name)` and `Product.fromJson` (`FormatException` for an invalid product).
+
+      Write `fetchAll({page = 1})` in the `ProductRepository(client, {timeout = 10 s})` class:
+
+      - `ArgumentError` without making a request if `page < 1`.
+      - `GET https://api.example.com/products?page=<page>` with an `Accept: application/json` header (`Uri.https` encodes the query parameter itself).
+      - `ApiFailure('timeout')` if no response arrives within `timeout`.
+      - The `http` package does **not** throw on 4xx/5xx; you have to check the status code yourself: 200 is success; 401 and 403 `'unauthorized'`; 404 `'not_found'`; 500–599 `'server'`; anything else `'http_<code>'` (e.g. `'http_429'`).
+      - On 200 the body must be a list of products; malformed JSON, a body that isn't a list, an element that isn't an object or an invalid product is `ApiFailure('format')`.
+    starter: |
+      import 'dart:convert';
+
+      class ProductRepository {
+        ProductRepository(this._client, {this.timeout = const Duration(seconds: 10)});
+
+        final HttpClient _client;
+        final Duration timeout;
+
+        // Doesn't send the page or the Accept header; doesn't handle the status code, timeouts or a bad body.
+        Future<List<Product>> fetchAll({int page = 1}) async {
+          final response = await _client.get(Uri.https('api.example.com', '/products'));
+          final items = jsonDecode(response.body) as List<dynamic>;
+          return items.map((item) => Product.fromJson(item as Map<String, dynamic>)).toList();
+        }
+      }
+    solution: |
+      import 'dart:convert';
+
+      class ProductRepository {
+        ProductRepository(this._client, {this.timeout = const Duration(seconds: 10)});
+
+        final HttpClient _client;
+        final Duration timeout;
+
+        Future<List<Product>> fetchAll({int page = 1}) async {
+          if (page < 1) throw ArgumentError.value(page, 'page', 'must be at least 1');
+
+          final uri = Uri.https('api.example.com', '/products', {'page': '$page'});
+          final response = await _client
+              .get(uri, headers: const {'Accept': 'application/json'})
+              .timeout(timeout, onTimeout: () => throw const ApiFailure('timeout'));
+
+          final failure = switch (response.statusCode) {
+            200 => null,
+            401 || 403 => 'unauthorized',
+            404 => 'not_found',
+            >= 500 && < 600 => 'server',
+            final code => 'http_$code',
+          };
+          if (failure != null) throw ApiFailure(failure);
+
+          try {
+            return _parse(response.body);
+          } on FormatException {
+            throw const ApiFailure('format');
+          }
+        }
+
+        static List<Product> _parse(String body) => switch (jsonDecode(body)) {
+              List<dynamic> items => [
+                  for (final item in items)
+                    switch (item) {
+                      Map<String, dynamic> json => Product.fromJson(json),
+                      _ => throw const FormatException('A product must be an object'),
+                    },
+                ],
+              _ => throw const FormatException('The response must be a list'),
+            };
+      }
+    checks:
+      - URL, page and the Accept header
+      - A successful response is parsed
+      - Status codes are mapped
+      - A bad body is a format failure
+      - Timeout
+      - An invalid page is rejected without a request
+    hints:
+      - '`Future.timeout(duration, onTimeout: () => throw const ApiFailure(''timeout''))` completes the Future with this error when the time is up. It doesn''t cancel the request; it only releases whoever is waiting.'
+      - 'Map the status code with a switch expression: `401 || 403 => ...`, `>= 500 && < 600 => ...`, `final code => ''http_$code''`. Wrap the parsing in `try { ... } on FormatException { throw const ApiFailure(''format''); }`.'
+
+  - title: A list that keeps showing "loading"
+    question: |
+      The parent widget of a search screen calls `setState` on every keystroke. The product list looks like this:
+
+      ```dart
+      class ProductsView extends StatelessWidget {
+        const ProductsView({super.key, required this.repository});
+        final ProductRepository repository;
+
+        @override
+        Widget build(BuildContext context) => FutureBuilder<List<Product>>(
+              future: repository.fetchAll(),
+              builder: (context, snapshot) => snapshot.hasData
+                  ? ProductList(products: snapshot.data!)
+                  : const CircularProgressIndicator(),
+            );
+      }
+      ```
+
+      As the user types, the list keeps falling back to the loading indicator and many requests go to the server. Why?
+    options:
+      - '`FutureBuilder` can only be used together with `StreamBuilder`.'
+      - 'The Future is created inside `build`: every rebuild calls `fetchAll()` again, makes a new request, and FutureBuilder goes back to the loading state because it is waiting for the new Future. The Future should be created once, e.g. in a StatefulWidget''s `initState` (or in the state management layer), and kept in a field; a retry should assign a new Future with `setState`. The error state should be shown too.'
+      - 'The product list is too long; `ListView.builder` should be used.'
+      - '`snapshot.requireData` should be used instead of `snapshot.data!`.'
+    why: |
+      `build` may be called many times a second and must be pure. FutureBuilder starts over when the Future it is given **changes**; a Future created inside build is new every time. This code also ignores the error state: if the request fails, `hasData` never becomes true and the indicator spins forever. A complete screen shows all the states: loading, error (with a retry button), empty list and data.
+
+  - title: A request that works on mobile fails on the web
+    question: |
+      The same `http.get('https://api.sirket.com/products')` call works fine on Android and iOS. In the Flutter web build, the browser console says the request was blocked and the app gets `ClientException: XMLHttpRequest error`. What's the most likely cause and fix?
+    options:
+      - 'The `http` package doesn''t work on the web; `HttpClient` from `dart:io` should be used.'
+      - 'CORS: on the web the browser makes the request, and it only allows a request to another origin if the server permits it with the `Access-Control-Allow-Origin` header (and, if needed, the other `Access-Control-*` headers for the preflight request). This can''t be fixed in Flutter code; the server must allow the app''s origin, or the request must go through a reverse proxy on the same origin.'
+      - 'The `INTERNET` permission is missing from the Android manifest.'
+      - 'Since there are no isolates on the web, the request should be made with `compute`.'
+    why: |
+      A mobile app makes the request directly through the operating system's network stack; a browser doesn't hand responses from other origins to the page's code unless the server explicitly allows it. `dart:io` doesn't exist on the web at all; `http` and Dio work on both sides. The `INTERNET` permission only affects Android release builds. The lack of isolates affects heavy computation, not network requests.
