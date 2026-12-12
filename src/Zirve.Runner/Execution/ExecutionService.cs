@@ -197,7 +197,7 @@ public sealed class ExecutionService
                 {
                     { TimedOut: true } => TestStatus.Timeout,
                     { Error: not null } => TestStatus.Error,
-                    _ => ResultComparer.AreEqual(test.Expected, result.Actual, compare) ? TestStatus.Passed : TestStatus.Failed,
+                    _ => ResultComparer.AreEqual(test.Expected, result.Actual, compare, test.Args) ? TestStatus.Passed : TestStatus.Failed,
                 };
 
                 outcomes.Add(new TestOutcome
