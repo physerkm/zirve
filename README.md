@@ -198,6 +198,7 @@ content/en/
 - **İçerik doğrulama:** bütün içerik yüklenir; her referans çözüm bütün testlerden geçirilir. C# alıştırmalarının çözümleri bütün denetimlerden geçer, başlangıç kodları derlenir ama en az bir denetimde kalır. Her içeriğin İngilizce çevirisi vardır ve çevrilen çözümler kodda Türkçeyle aynıdır.
 - **API entegrasyon testleri:** uygulama bellekte, gerçek PostgreSQL'e karşı ayağa kalkar (her test sınıfı için tek kullanımlık veritabanı). Sunucu adresi `ZIRVE_TEST_DB` ortam değişkeniyle verilir; yoksa yerel geliştirme veritabanı kullanılır, ona da ulaşılamazsa bu testler atlanır.
 - **Frontend:** Vitest ile API istemcisi (CSRF akışı) ve yardımcılar; alıştırma çalıştırıcıları ve tarayıcıda çalışan bütün alıştırmaların çözüm/başlangıç kodu denetimi (`web/tests/exercises.content.test.ts`, HTML için gerçek tarayıcıyla `web/tests/exercises.html.test.ts`).
+- **Tam yığın:** `docker-compose.yml` üretimdeki görüntülerle kurulur ve `http://localhost:8080` adresinden yoklanır (`tests/stack/stack-smoke.mjs`): nginx'in güvenlik başlıkları ve SPA yönlendirmesi, migration'lar ve içerik eşitlemesi, Türkçe arama, CSRF reddi, çerezle kayıt/oturum, girişsiz kod çalıştırmanın 401 alması ve API üzerinden Runner'da çalışan C# ve Dart alıştırmaları (örnek çözüm geçer, başlangıç kodu kalır).
 
 CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştırır.
 
@@ -230,7 +231,7 @@ docker compose up --build
 
 Site <http://localhost:8080> adresinde açılır. Üretimde nginx'in önüne TLS sonlandıran bir yük dengeleyici ya da ters vekil koyun ve `REQUIRE_SECURE_COOKIES=true` bırakın.
 
-> Bu depo Docker kurulu olmayan bir makinede geliştirildi: Dockerfile'lar ve `docker-compose.yml` henüz çalıştırılarak **sınanmadı**. İlk kullanımda sorun çıkarsa yapılandırmayı buna göre düzeltin.
+Bu yığın CI'da her itme ve PR'da bu dosyayla kurulur ve dışarıdan yoklanır (`tests/stack/stack-smoke.mjs`). Yerelde http üzerinden denerken tarayıcınız Secure çerezleri reddediyorsa `.env` içinde `REQUIRE_SECURE_COOKIES=false` yapın; CI da yığını bu ayarla, TLS'siz yoklar.
 
 ## Güvenlik
 
