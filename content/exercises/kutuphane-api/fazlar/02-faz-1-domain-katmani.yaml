@@ -1,0 +1,1018 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Alıştırmalar projenin domain parçalarını tek tek yazdırır. Diğer parçalar (Error, Result, Entity, hata sınıfları)
+# hazırlık kodunda, dersteki tanımlarla aynı biçimde durur.
+exercises:
+  - section: Görevler
+    title: Tutarsız durumu reddeden Result
+    language: csharp
+    instructions: |
+      Projedeki bütün beklenen hatalar `Result` ile taşınacak. `Error` ve `ErrorType` hazırlık kodunda (1.1'deki tanımla aynı):
+
+      ```csharp
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+          public static Error NotFound(string code, string description) => ...;   // Conflict, Validation da var
+      }
+      ```
+
+      `Result` ve `Result<TValue>`'yu tamamla:
+
+      - **Kurucu** `protected Result(bool isSuccess, Error error)`: tutarsız durumu engeller. Başarılı sonucun hatası `Error.None` olmalı, başarısızın hatası `None` olamaz; `null` hata da kabul edilmez. İhlal bir programcı hatasıdır: `ArgumentException` (ya da alt tipi) fırlat.
+      - `IsSuccess`, `IsFailure`, `Error`; `Success()`, `Failure(error)` ve genel sürümleri `Success<TValue>(value)`, `Failure<TValue>(error)`.
+      - `Result<TValue>.Value`: başarısız sonucun değerine erişmek `InvalidOperationException` fırlatır; sessizce `default` dönmez.
+      - Örtük dönüşümler: bir değer başarılı, bir `Error` başarısız `Result<TValue>`'ya dönüşür. Handler'larda `return book.Id;` ya da `return BookErrors.NotFound(id);` yazılabilir.
+      - `Match(onSuccess, onFailure)`: duruma göre iki fonksiyondan birini çağırır. Faz 4'te endpoint'ler tek satıra bununla iner.
+    starter: |
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              // Tutarsız durumu henüz engellemiyor.
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          internal Result(TValue value, bool isSuccess, Error error)
+              : base(isSuccess, error) => Value = value;
+
+          // Başarısız sonuçta sessizce default döndürüyor.
+          public TValue Value { get; }
+
+          public static implicit operator Result<TValue>(TValue value) => throw new NotImplementedException();
+
+          public static implicit operator Result<TValue>(Error error) => throw new NotImplementedException();
+
+          public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<Error, TOut> onFailure) => throw new NotImplementedException();
+      }
+    solution: |
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              ArgumentNullException.ThrowIfNull(error);
+
+              if (isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Başarılı sonucun hatası None olmalı, başarısız sonucunki olamaz.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error)
+              : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess
+              ? _value
+              : throw new InvalidOperationException("Başarısız bir sonucun değeri yoktur.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+
+          public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<Error, TOut> onFailure) =>
+              IsSuccess ? onSuccess(_value) : onFailure(Error);
+      }
+    setup: |
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error NotFound(string code, string description) => new(code, description, ErrorType.NotFound);
+
+          public static Error Conflict(string code, string description) => new(code, description, ErrorType.Conflict);
+
+          public static Error Validation(string code, string description) => new(code, description, ErrorType.Validation);
+      }
+
+      public static class Sample
+      {
+          public static readonly Error Missing = Error.NotFound("Books.NotFound", "Kitap bulunamadı.");
+
+          public static bool Throws<T>(Action action) where T : Exception
+          {
+              try { action(); return false; }
+              catch (T) { return true; }
+          }
+      }
+
+      /// <summary>Korumalı kurucuyu doğrudan sınamak için.</summary>
+      public sealed class ProbeResult(bool isSuccess, Error error) : Result(isSuccess, error);
+    checks:
+      - name: Başarı ve başarısızlık durumları
+        test: |
+          Result.Success().IsSuccess && !Result.Success().IsFailure && Result.Success().Error == Error.None
+          && Result.Failure(Sample.Missing).IsFailure && Result.Failure(Sample.Missing).Error == Sample.Missing
+      - name: Tutarsız durum kurulamıyor
+        test: |
+          Sample.Throws<ArgumentException>(() => new ProbeResult(true, Sample.Missing))
+          && Sample.Throws<ArgumentException>(() => new ProbeResult(false, Error.None))
+          && Sample.Throws<ArgumentException>(() => Result.Failure(null))
+          && Sample.Throws<ArgumentException>(() => Result.Failure<int>(Error.None))
+          && new ProbeResult(true, Error.None).IsSuccess
+      - name: Başarısız sonucun değeri yok
+        test: |
+          Result.Success(42).Value == 42
+          && Sample.Throws<InvalidOperationException>(() => _ = Result.Failure<int>(Sample.Missing).Value)
+      - name: Değerden ve hatadan örtük dönüşüm
+        test: |
+          new Func<bool>(() =>
+          {
+              Result<Guid> found = Guid.Empty;
+              Result<Guid> missing = Sample.Missing;
+              return found.IsSuccess && found.Value == Guid.Empty && missing.IsFailure && missing.Error == Sample.Missing;
+          })()
+      - name: Match doğru dalı çağırıyor
+        test: |
+          Result.Success(5).Match(value => $"ok {value}", error => error.Code) == "ok 5"
+          && Result.Failure<int>(Sample.Missing).Match(value => $"ok {value}", error => error.Code) == "Books.NotFound"
+    hints:
+      - 'Tek koşul iki kuralı birden ifade eder: `isSuccess != (error == Error.None)` ise durum tutarsızdır. `null` için önce `ArgumentNullException.ThrowIfNull(error)`.'
+      - 'Değeri özel bir alanda tut, `Value` özelliği `IsSuccess ? _value : throw new InvalidOperationException(...)` döndürsün. Örtük dönüşümler `Success(value)` ve `Failure<TValue>(error)`''u çağırır.'
+
+  - section: Görevler
+    title: Kendini doğrulayan ISBN
+    language: csharp
+    instructions: |
+      `Isbn` bir value object: oluşturulduysa geçerlidir. BR-01'i uygula:
+
+      - Dışarıya kurucu açılmaz; tek yol `Isbn.Create(string)` ve `Result<Isbn>` döner.
+      - Girdideki tire ve boşluklar temizlenir; başka bir ayırıcı (nokta, eğik çizgi) ya da harf geçersizdir. `null` ve boş girdi de hata döner, exception fırlatmaz.
+      - Tam 13 rakam (yalnızca `0`–`9`) gerekir.
+      - **ISBN-13 kontrol hanesi:** ilk 12 hane sırayla 1 ve 3 ile çarpılıp toplanır; kontrol hanesi `(10 − toplam mod 10) mod 10`'dur ve 13. haneye eşit olmalı. Örnek: `978030640615` → toplam 93 → `(10 − 3) mod 10 = 7`.
+      - Saklanan değer (`Value`) temizlenmiş 13 rakamdır; `ToString()` da onu döndürür.
+      - Her hata `BookErrors.InvalidIsbn` (hazırlık kodunda). `Result` ve `Result<T>` bir önceki alıştırmadaki gibi hazır; örtük dönüşümler var.
+    starter: |
+      // Yalnızca tireleri siliyor ve uzunluğa bakıyor; kontrol hanesini doğrulamıyor ve kurucusu herkese açık.
+      public sealed record Isbn(string Value)
+      {
+          public static Result<Isbn> Create(string input)
+          {
+              var digits = input.Replace("-", "");
+              return digits.Length == 13 ? new Isbn(digits) : BookErrors.InvalidIsbn;
+          }
+      }
+    solution: |
+      public sealed record Isbn
+      {
+          private const int Length = 13;
+
+          private Isbn(string value) => Value = value;
+
+          public string Value { get; }
+
+          public static Result<Isbn> Create(string input)
+          {
+              if (string.IsNullOrWhiteSpace(input))
+              {
+                  return BookErrors.InvalidIsbn;
+              }
+
+              var digits = input.Replace("-", string.Empty).Replace(" ", string.Empty);
+              if (digits.Length != Length || !digits.All(char.IsAsciiDigit))
+              {
+                  return BookErrors.InvalidIsbn;
+              }
+
+              return CheckDigit(digits) == digits[^1] - '0' ? new Isbn(digits) : BookErrors.InvalidIsbn;
+          }
+
+          public override string ToString() => Value;
+
+          private static int CheckDigit(string digits)
+          {
+              var sum = 0;
+              for (var index = 0; index < Length - 1; index++)
+              {
+                  sum += (digits[index] - '0') * (index % 2 == 0 ? 1 : 3);
+              }
+
+              return (10 - sum % 10) % 10;
+          }
+      }
+    setup: |
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error Validation(string code, string description) => new(code, description, ErrorType.Validation);
+      }
+
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              if (error is null || isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Tutarsız sonuç.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error) : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess ? _value : throw new InvalidOperationException("Başarısız sonucun değeri yok.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+      }
+
+      public static class BookErrors
+      {
+          public static readonly Error InvalidIsbn = Error.Validation("Books.InvalidIsbn", "ISBN geçerli bir ISBN-13 değil.");
+      }
+
+      public static class Probe
+      {
+          public static bool Invalid(string input)
+          {
+              var result = Isbn.Create(input);
+              return result.IsFailure && result.Error == BookErrors.InvalidIsbn;
+          }
+      }
+    checks:
+      - name: Tireli yazım temizleniyor
+        test: |
+          Isbn.Create("978-0-306-40615-7").IsSuccess && Isbn.Create("978-0-306-40615-7").Value.Value == "9780306406157"
+      - name: Boşluklu yazım kabul ediliyor
+        test: Isbn.Create("978 0 306 40615 7").Value.Value == "9780306406157"
+      - name: Kontrol hanesi doğrulanıyor
+        test: Probe.Invalid("9780306406158") && Probe.Invalid("9781861972713") && Isbn.Create("9781861972712").IsSuccess
+      - name: Kontrol hanesi 0 olan ISBN
+        test: Isbn.Create("9780000000040").IsSuccess && Probe.Invalid("9780000000041")
+      - name: Uzunluk ve karakter kuralları
+        test: |
+          Probe.Invalid("978030640615") && Probe.Invalid("97803064061570") && Probe.Invalid("97803064061X7")
+          && Probe.Invalid("978.0.306.40615.7") && Probe.Invalid("978/0/306/40615/7")
+      - name: Boş ve null girdi hata döndürüyor
+        test: Probe.Invalid(null) && Probe.Invalid("") && Probe.Invalid("   ")
+      - name: Değere göre eşitlik ve ToString
+        test: |
+          Isbn.Create("978-0-306-40615-7").Value == Isbn.Create("9780306406157").Value
+          && Isbn.Create("978 0 306 40615 7").Value.ToString() == "9780306406157"
+      - name: Kurucu dışarıya kapalı
+        pattern: '^(?![\s\S]*(public\s+Isbn\s*\(|record\s+Isbn\s*\())'
+    hints:
+      - 'Önce `string.IsNullOrWhiteSpace`, sonra `Replace("-", "")` ve `Replace(" ", "")`. Rakam denetiminde `char.IsDigit` değil `char.IsAsciiDigit` kullan: `IsDigit` başka alfabelerin rakamlarını da kabul eder.'
+      - 'Kontrol hanesinde `% 10`''u iki kez al: toplam 10''un katıysa `10 - 0 = 10` olur, doğru hane 0''dır. `record` gövdesinde kurucuyu `private` yazarsan yalnızca `Create` nesne üretebilir.'
+
+  - section: Görevler
+    title: Ödünç, uzatma ve gecikme cezası
+    language: csharp
+    instructions: |
+      `Loan` aggregate'ini yaz (BR-09, BR-10, BR-11, BR-12). Hazırlık kodunda: `Entity` (Id, `Raise`, `DomainEvents`), `Result`, `LoanErrors` ve kural sabitleri:
+
+      ```csharp
+      public static class LendingPolicy
+      {
+          public const int MaxActiveLoans = 3;
+          public static readonly TimeSpan LoanPeriod = TimeSpan.FromDays(14);
+          public static readonly TimeSpan ExtensionPeriod = TimeSpan.FromDays(7);
+          public const decimal DailyLateFee = 5.00m;
+      }
+      ```
+
+      - `internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now)`: `BorrowedAt = now`, `DueAt = now + LoanPeriod`.
+      - `IsOverdue(now)`: iade edilmemiş ve `now` **`DueAt`'ten sonra**. Tam `DueAt` anında gecikme yoktur.
+      - `Extend(now)` → `Result`. Denetim sırası: iade edilmişse `AlreadyReturned`, daha önce uzatılmışsa `AlreadyExtended`, gecikmişse `OverdueCannotBeExtended`. Geçerse `DueAt` `ExtensionPeriod` kadar ileri gider ve `IsExtended` olur.
+      - `Return(now)` → `Result`. İade edilmişse `AlreadyReturned`. Değilse `ReturnedAt = now`; ceza, `DueAt`'ten sonra geçen **tam gün** sayısı × `DailyLateFee` (3 gün 23 saat → 3 gün). Bir `LoanReturnedDomainEvent(Id, BookId, MemberId, LateFee)` yayınlanır.
+      - Kural değerleri koda gömülmez, `LendingPolicy`'den okunur. Domain saati bilmez: şimdiki zaman hep parametreyle gelir.
+    starter: |
+      public sealed class Loan : Entity
+      {
+          private Loan(Guid bookId, Guid memberId, DateTimeOffset borrowedAt)
+              : base(Guid.CreateVersion7())
+          {
+              BookId = bookId;
+              MemberId = memberId;
+              BorrowedAt = borrowedAt;
+              DueAt = borrowedAt.AddDays(14);
+          }
+
+          public Guid BookId { get; private set; }
+
+          public Guid MemberId { get; private set; }
+
+          public DateTimeOffset BorrowedAt { get; private set; }
+
+          public DateTimeOffset DueAt { get; private set; }
+
+          public DateTimeOffset? ReturnedAt { get; private set; }
+
+          public bool IsExtended { get; private set; }
+
+          public decimal LateFee { get; private set; }
+
+          internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now) => new(bookId, memberId, now);
+
+          public bool IsOverdue(DateTimeOffset now) => now >= DueAt;
+
+          // Hiçbir kuralı denetlemiyor.
+          public Result Extend(DateTimeOffset now)
+          {
+              DueAt = DueAt.AddDays(7);
+              IsExtended = true;
+              return Result.Success();
+          }
+
+          // Yarım günü de tam gün sayıyor, iki kez iadeyi engellemiyor ve olay yayınlamıyor.
+          public Result Return(DateTimeOffset now)
+          {
+              LateFee = now > DueAt ? (decimal)Math.Ceiling((now - DueAt).TotalDays) * 5m : 0m;
+              ReturnedAt = now;
+              return Result.Success();
+          }
+      }
+    solution: |
+      public sealed class Loan : Entity
+      {
+          private Loan(Guid bookId, Guid memberId, DateTimeOffset borrowedAt)
+              : base(Guid.CreateVersion7())
+          {
+              BookId = bookId;
+              MemberId = memberId;
+              BorrowedAt = borrowedAt;
+              DueAt = borrowedAt + LendingPolicy.LoanPeriod;
+          }
+
+          public Guid BookId { get; private set; }
+
+          public Guid MemberId { get; private set; }
+
+          public DateTimeOffset BorrowedAt { get; private set; }
+
+          public DateTimeOffset DueAt { get; private set; }
+
+          public DateTimeOffset? ReturnedAt { get; private set; }
+
+          public bool IsExtended { get; private set; }
+
+          public decimal LateFee { get; private set; }
+
+          public bool IsReturned => ReturnedAt is not null;
+
+          internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now) => new(bookId, memberId, now);
+
+          public bool IsOverdue(DateTimeOffset now) => !IsReturned && now > DueAt;
+
+          public Result Extend(DateTimeOffset now)
+          {
+              if (IsReturned)
+              {
+                  return Result.Failure(LoanErrors.AlreadyReturned);
+              }
+
+              if (IsExtended)
+              {
+                  return Result.Failure(LoanErrors.AlreadyExtended);
+              }
+
+              if (IsOverdue(now))
+              {
+                  return Result.Failure(LoanErrors.OverdueCannotBeExtended);
+              }
+
+              DueAt += LendingPolicy.ExtensionPeriod;
+              IsExtended = true;
+              return Result.Success();
+          }
+
+          public Result Return(DateTimeOffset now)
+          {
+              if (IsReturned)
+              {
+                  return Result.Failure(LoanErrors.AlreadyReturned);
+              }
+
+              var fullDaysLate = Math.Max(0, (now - DueAt).Days);
+              LateFee = fullDaysLate * LendingPolicy.DailyLateFee;
+              ReturnedAt = now;
+
+              Raise(new LoanReturnedDomainEvent(Id, BookId, MemberId, LateFee));
+              return Result.Success();
+          }
+      }
+    setup: |
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error Conflict(string code, string description) => new(code, description, ErrorType.Conflict);
+      }
+
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              if (error is null || isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Tutarsız sonuç.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+      }
+
+      public interface IDomainEvent
+      {
+      }
+
+      public abstract class Entity
+      {
+          private readonly List<IDomainEvent> _domainEvents = [];
+
+          protected Entity(Guid id) => Id = id;
+
+          public Guid Id { get; private set; }
+
+          public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
+
+          protected void Raise(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
+
+          public void ClearDomainEvents() => _domainEvents.Clear();
+      }
+
+      public sealed record LoanReturnedDomainEvent(Guid LoanId, Guid BookId, Guid MemberId, decimal LateFee) : IDomainEvent;
+
+      public static class LendingPolicy
+      {
+          public const int MaxActiveLoans = 3;
+          public static readonly TimeSpan LoanPeriod = TimeSpan.FromDays(14);
+          public static readonly TimeSpan ExtensionPeriod = TimeSpan.FromDays(7);
+          public const decimal DailyLateFee = 5.00m;
+      }
+
+      public static class LoanErrors
+      {
+          public static readonly Error AlreadyReturned = Error.Conflict("Loans.AlreadyReturned", "Bu ödünç zaten iade edilmiş.");
+          public static readonly Error AlreadyExtended = Error.Conflict("Loans.AlreadyExtended", "Bu ödünç zaten bir kez uzatılmış.");
+          public static readonly Error OverdueCannotBeExtended = Error.Conflict("Loans.OverdueCannotBeExtended", "Gecikmiş ödünç uzatılamaz.");
+      }
+
+      public static class Day
+      {
+          /// <summary>Testler sabit bir başlangıç anı kullanır: 1 Ocak 2026, UTC.</summary>
+          public static readonly DateTimeOffset Zero = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+          public static DateTimeOffset At(double days) => Zero.AddDays(days);
+
+          public static Loan NewLoan() => Loan.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Zero);
+      }
+    checks:
+      - name: Süre 14 gün
+        test: |
+          new Func<bool>(() =>
+          {
+              var bookId = Guid.CreateVersion7();
+              var loan = Loan.Create(bookId, Guid.CreateVersion7(), Day.Zero);
+              return loan.BookId == bookId && loan.BorrowedAt == Day.Zero && loan.DueAt == Day.At(14)
+                  && loan.ReturnedAt == null && !loan.IsExtended && loan.LateFee == 0m;
+          })()
+      - name: Gecikmenin sınırı
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              var exactlyDue = !loan.IsOverdue(Day.At(14));
+              var oneSecondLate = loan.IsOverdue(Day.At(14).AddSeconds(1));
+              loan.Return(Day.At(20));
+              return exactlyDue && oneSecondLate && !loan.IsOverdue(Day.At(30));
+          })()
+      - name: Uzatma 7 gün ekliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              var result = loan.Extend(Day.At(14));
+              return result.IsSuccess && loan.IsExtended && loan.DueAt == Day.At(21);
+          })()
+      - name: İkinci uzatma reddediliyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              loan.Extend(Day.At(3));
+              var second = loan.Extend(Day.At(4));
+              return second.Error == LoanErrors.AlreadyExtended && loan.DueAt == Day.At(21);
+          })()
+      - name: Gecikmiş ödünç uzatılamıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              var result = loan.Extend(Day.At(15));
+              return result.Error == LoanErrors.OverdueCannotBeExtended && loan.DueAt == Day.At(14) && !loan.IsExtended;
+          })()
+      - name: İade edilmiş ödünç uzatılamıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              loan.Return(Day.At(2));
+              return loan.Extend(Day.At(3)).Error == LoanErrors.AlreadyReturned;
+          })()
+      - name: Zamanında iade cezasız
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              return loan.Return(Day.At(14)).IsSuccess && loan.LateFee == 0m && loan.ReturnedAt == Day.At(14);
+          })()
+      - name: Ceza tam gün başına
+        test: |
+          new Func<bool>(() =>
+          {
+              decimal FeeAt(TimeSpan after)
+              {
+                  var loan = Day.NewLoan();
+                  loan.Return(Day.Zero + after);
+                  return loan.LateFee;
+              }
+
+              return FeeAt(TimeSpan.FromDays(17)) == 15.00m
+                  && FeeAt(TimeSpan.FromDays(17) + TimeSpan.FromHours(23)) == 15.00m
+                  && FeeAt(TimeSpan.FromDays(14) + TimeSpan.FromHours(23)) == 0m;
+          })()
+      - name: Uzatılmış ödünçte ceza yeni tarihe göre
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              loan.Extend(Day.At(5));
+              loan.Return(Day.At(24));
+              return loan.LateFee == 15.00m;
+          })()
+      - name: İki kez iade edilemiyor, olay bir kez yayınlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var loan = Day.NewLoan();
+              loan.Return(Day.At(17));
+              var second = loan.Return(Day.At(30));
+              return second.Error == LoanErrors.AlreadyReturned
+                  && loan.LateFee == 15.00m
+                  && loan.ReturnedAt == Day.At(17)
+                  && loan.DomainEvents.Count == 1
+                  && loan.DomainEvents.Single().Equals(new LoanReturnedDomainEvent(loan.Id, loan.BookId, loan.MemberId, 15.00m));
+          })()
+      - name: Kural değerleri LendingPolicy'den
+        pattern: '^(?=[\s\S]*LendingPolicy\.LoanPeriod)(?=[\s\S]*LendingPolicy\.ExtensionPeriod)(?=[\s\S]*LendingPolicy\.DailyLateFee)'
+      - name: Sistem saatine erişilmiyor
+        pattern: '^(?![\s\S]*\b(DateTime|DateTimeOffset)\s*\.\s*(UtcNow|Now|Today)\b)'
+    hints:
+      - '`IsReturned => ReturnedAt is not null` gibi küçük bir özellik kuralları okunur kılar. `IsOverdue` iade edilmemiş olmayı ve `now > DueAt`''i birlikte ister.'
+      - 'Tam gün sayısı `TimeSpan.Days`''tir (kesirli kısmı atar): `Math.Max(0, (now - DueAt).Days) * LendingPolicy.DailyLateFee`. Olayı `Raise(new LoanReturnedDomainEvent(...))` ile, ancak iade gerçekten yapıldıktan sonra yayınla.'
+
+  - section: Görevler
+    title: Kuralları sırayla denetleyen LendingService
+    language: csharp
+    instructions: |
+      Ödünç verme kuralı tek bir aggregate'e sığmıyor: üyeyi, kitabı ve üyenin ödünçlerini birlikte ilgilendiriyor. Durumsuz, sealed bir domain service yaz:
+
+      ```csharp
+      public sealed class LendingService
+      {
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+      }
+      ```
+
+      Kuralları **bu sırayla** denetle; ilk başarısız kuralın hatası döner:
+
+      1. BR-08: pasif üye → `MemberErrors.Inactive`
+      2. BR-07: gecikmiş ödüncü var (`loan.IsOverdue(now)`) → `MemberErrors.HasOverdueLoans`
+      3. BR-06: aktif ödünç sayısı `LendingPolicy.MaxActiveLoans`'a ulaşmış → `MemberErrors.LoanLimitReached`
+      4. BR-17: bu kitap zaten üyede → `MemberErrors.AlreadyBorrowedThisBook`
+      5. BR-05: mevcut kopya yok → `BookErrors.NoCopiesAvailable`
+
+      Hepsi geçerse `book.Checkout()` ile stoğu düşür ve `Loan.Create(book.Id, member.Id, now)` döndür (oluşturma `LoanCreatedDomainEvent`'i kendisi yayınlar). Bir kural başarısızsa kitabın stoğu **değişmemeli**. `Member`, `Book`, `Loan`, hata sınıfları ve `Result` (örtük dönüşümleriyle) hazırlık kodunda.
+    starter: |
+      public sealed class LendingService
+      {
+          // Stoğu kurallardan önce düşürüyor, sırası yanlış ve iki kuralı atlıyor.
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+          {
+              var checkout = book.Checkout();
+              if (checkout.IsFailure)
+              {
+                  return checkout.Error;
+              }
+
+              if (activeLoansOfMember.Count >= 3)
+              {
+                  return MemberErrors.LoanLimitReached;
+              }
+
+              if (!member.IsActive)
+              {
+                  return MemberErrors.Inactive;
+              }
+
+              return Loan.Create(book.Id, member.Id, now);
+          }
+      }
+    solution: |
+      public sealed class LendingService
+      {
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+          {
+              if (!member.IsActive)
+              {
+                  return MemberErrors.Inactive;
+              }
+
+              if (activeLoansOfMember.Any(loan => loan.IsOverdue(now)))
+              {
+                  return MemberErrors.HasOverdueLoans;
+              }
+
+              if (activeLoansOfMember.Count >= LendingPolicy.MaxActiveLoans)
+              {
+                  return MemberErrors.LoanLimitReached;
+              }
+
+              if (activeLoansOfMember.Any(loan => loan.BookId == book.Id))
+              {
+                  return MemberErrors.AlreadyBorrowedThisBook;
+              }
+
+              var checkout = book.Checkout();
+              if (checkout.IsFailure)
+              {
+                  return checkout.Error;
+              }
+
+              return Loan.Create(book.Id, member.Id, now);
+          }
+      }
+    setup: |
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error Conflict(string code, string description) => new(code, description, ErrorType.Conflict);
+      }
+
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              if (error is null || isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Tutarsız sonuç.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error) : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess ? _value : throw new InvalidOperationException("Başarısız sonucun değeri yok.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+      }
+
+      public interface IDomainEvent
+      {
+      }
+
+      public abstract class Entity
+      {
+          private readonly List<IDomainEvent> _domainEvents = [];
+
+          protected Entity(Guid id) => Id = id;
+
+          public Guid Id { get; private set; }
+
+          public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
+
+          protected void Raise(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
+      }
+
+      public sealed record LoanCreatedDomainEvent(Guid LoanId, Guid BookId, Guid MemberId) : IDomainEvent;
+
+      public static class LendingPolicy
+      {
+          public const int MaxActiveLoans = 3;
+          public static readonly TimeSpan LoanPeriod = TimeSpan.FromDays(14);
+      }
+
+      public static class MemberErrors
+      {
+          public static readonly Error Inactive = Error.Conflict("Members.Inactive", "Pasif üye kitap alamaz.");
+          public static readonly Error HasOverdueLoans = Error.Conflict("Members.HasOverdueLoans", "Gecikmiş ödüncü olan üye kitap alamaz.");
+          public static readonly Error LoanLimitReached = Error.Conflict("Members.LoanLimitReached", "Ödünç limiti dolu.");
+          public static readonly Error AlreadyBorrowedThisBook = Error.Conflict("Members.AlreadyBorrowedThisBook", "Bu kitap zaten üyede.");
+          public static readonly Error HasActiveLoans = Error.Conflict("Members.HasActiveLoans", "Aktif ödüncü olan üye pasifleştirilemez.");
+      }
+
+      public static class BookErrors
+      {
+          public static readonly Error NoCopiesAvailable = Error.Conflict("Books.NoCopiesAvailable", "Mevcut kopya yok.");
+      }
+
+      public sealed class Member : Entity
+      {
+          private Member(string fullName) : base(Guid.CreateVersion7()) => FullName = fullName;
+
+          public string FullName { get; private set; }
+
+          public bool IsActive { get; private set; } = true;
+
+          public static Member Register(string fullName) => new(fullName);
+
+          public Result Deactivate(int activeLoanCount)
+          {
+              if (activeLoanCount > 0)
+              {
+                  return Result.Failure(MemberErrors.HasActiveLoans);
+              }
+
+              IsActive = false;
+              return Result.Success();
+          }
+      }
+
+      public sealed class Book : Entity
+      {
+          private Book(string title, int totalCopies) : base(Guid.CreateVersion7())
+          {
+              Title = title;
+              TotalCopies = totalCopies;
+              AvailableCopies = totalCopies;
+          }
+
+          public string Title { get; private set; }
+
+          public int TotalCopies { get; private set; }
+
+          public int AvailableCopies { get; private set; }
+
+          public static Book Create(string title, int totalCopies) => new(title, totalCopies);
+
+          public Result Checkout()
+          {
+              if (AvailableCopies == 0)
+              {
+                  return Result.Failure(BookErrors.NoCopiesAvailable);
+              }
+
+              AvailableCopies--;
+              return Result.Success();
+          }
+      }
+
+      public sealed class Loan : Entity
+      {
+          private Loan(Guid bookId, Guid memberId, DateTimeOffset borrowedAt) : base(Guid.CreateVersion7())
+          {
+              BookId = bookId;
+              MemberId = memberId;
+              BorrowedAt = borrowedAt;
+              DueAt = borrowedAt + LendingPolicy.LoanPeriod;
+              Raise(new LoanCreatedDomainEvent(Id, bookId, memberId));
+          }
+
+          public Guid BookId { get; private set; }
+
+          public Guid MemberId { get; private set; }
+
+          public DateTimeOffset BorrowedAt { get; private set; }
+
+          public DateTimeOffset DueAt { get; private set; }
+
+          internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now) => new(bookId, memberId, now);
+
+          public bool IsOverdue(DateTimeOffset now) => now > DueAt;
+      }
+
+      public static class Scenario
+      {
+          public static readonly DateTimeOffset Now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public static Member ActiveMember() => Member.Register("Ada Yılmaz");
+
+          public static Member InactiveMember()
+          {
+              var member = Member.Register("Can Demir");
+              member.Deactivate(0);
+              return member;
+          }
+
+          public static Book BookWithCopies(int available)
+          {
+              var book = Book.Create("Dune", Math.Max(1, available));
+              if (available == 0)
+              {
+                  book.Checkout();
+              }
+
+              return book;
+          }
+
+          /// <summary>Üyenin elindeki, süresi dolmamış ödünçler.</summary>
+          public static List<Loan> LoansOf(Member member, int count) =>
+              [.. Enumerable.Range(0, count).Select(_ => Loan.Create(Guid.CreateVersion7(), member.Id, Now.AddDays(-3)))];
+
+          public static Loan OverdueLoanOf(Member member) => Loan.Create(Guid.CreateVersion7(), member.Id, Now.AddDays(-20));
+
+          public static Loan LoanOfBook(Member member, Book book) => Loan.Create(book.Id, member.Id, Now.AddDays(-1));
+
+          /// <summary>Borrow başarısız olmalı, hatası beklenen olmalı ve kitabın stoğu değişmemeli.</summary>
+          public static bool Fails(Member member, Book book, List<Loan> loans, Error expected)
+          {
+              var before = book.AvailableCopies;
+              var result = new LendingService().Borrow(member, book, loans, Now);
+              return result.IsFailure && result.Error == expected && book.AvailableCopies == before;
+          }
+      }
+    checks:
+      - name: Başarılı ödünç stoğu düşürüyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var member = Scenario.ActiveMember();
+              var book = Scenario.BookWithCopies(2);
+              var result = new LendingService().Borrow(member, book, Scenario.LoansOf(member, 2), Scenario.Now);
+              return result.IsSuccess
+                  && result.Value.BookId == book.Id && result.Value.MemberId == member.Id
+                  && result.Value.DueAt == Scenario.Now.AddDays(14)
+                  && book.AvailableCopies == 1
+                  && result.Value.DomainEvents.OfType<LoanCreatedDomainEvent>().Count() == 1;
+          })()
+      - name: BR-08 pasif üye
+        test: Scenario.Fails(Scenario.InactiveMember(), Scenario.BookWithCopies(1), [], MemberErrors.Inactive)
+      - name: BR-07 gecikmiş ödünç
+        test: |
+          new Func<bool>(() =>
+          {
+              var member = Scenario.ActiveMember();
+              return Scenario.Fails(member, Scenario.BookWithCopies(1), [Scenario.OverdueLoanOf(member)], MemberErrors.HasOverdueLoans);
+          })()
+      - name: BR-06 ödünç limiti
+        test: |
+          new Func<bool>(() =>
+          {
+              var member = Scenario.ActiveMember();
+              return Scenario.Fails(member, Scenario.BookWithCopies(1), Scenario.LoansOf(member, 3), MemberErrors.LoanLimitReached);
+          })()
+      - name: BR-17 aynı kitap
+        test: |
+          new Func<bool>(() =>
+          {
+              var member = Scenario.ActiveMember();
+              var book = Scenario.BookWithCopies(2);
+              return Scenario.Fails(member, book, [Scenario.LoanOfBook(member, book)], MemberErrors.AlreadyBorrowedThisBook);
+          })()
+      - name: BR-05 kopya yok
+        test: Scenario.Fails(Scenario.ActiveMember(), Scenario.BookWithCopies(0), [], BookErrors.NoCopiesAvailable)
+      - name: Birden fazla kural bozulunca ilk kuralın hatası
+        test: |
+          new Func<bool>(() =>
+          {
+              var inactive = Scenario.InactiveMember();
+              var member = Scenario.ActiveMember();
+              var book = Scenario.BookWithCopies(0);
+              var sameBook = Scenario.LoanOfBook(member, book);
+
+              return Scenario.Fails(inactive, book, [Scenario.OverdueLoanOf(inactive)], MemberErrors.Inactive)
+                  && Scenario.Fails(member, book, [Scenario.OverdueLoanOf(member), .. Scenario.LoansOf(member, 2)], MemberErrors.HasOverdueLoans)
+                  && Scenario.Fails(member, book, [sameBook, .. Scenario.LoansOf(member, 2)], MemberErrors.LoanLimitReached)
+                  && Scenario.Fails(member, book, [sameBook], MemberErrors.AlreadyBorrowedThisBook);
+          })()
+      - name: Limit LendingPolicy'den okunuyor
+        pattern: 'LendingPolicy\.MaxActiveLoans'
+    hints:
+      - 'Önce bütün denetimleri yap, `book.Checkout()`''u en sona bırak: domain service bir kural bozulduğunda nesnelerin durumuna dokunmamalı.'
+      - 'Gecikme ve aynı kitap için `activeLoansOfMember.Any(loan => loan.IsOverdue(now))` ve `Any(loan => loan.BookId == book.Id)`. `Result<Loan>`''a hem `Error` hem `Loan` doğrudan döndürülebilir.'
+
+  - section: Görevler
+    title: Loan.Create neden internal?
+    type: choice
+    question: |
+      1.3'te `Loan`'ın oluşturma metodu `internal`. Bir ekip arkadaşı "test yazması zor, `public` yapalım; handler da doğrudan `Loan.Create(...)` çağırsın" diyor. En iyi değerlendirme hangisi?
+    options:
+      - '`public` olsun; nasıl oluşturulduğu önemli değil, yeter ki `DueAt` doğru hesaplansın.'
+      - '`internal` kalmalı: ödünç ancak BR-05, 06, 07, 08 ve 17 denetlendikten sonra doğabilir ve bunları birlikte bilen tek yer `LendingService`. `LendingService` aynı derlemede olduğu için `Create`''i görür; Application göremez, kuralları atlayan bir yol kalmaz. Testler ödüncü `LendingService` üzerinden kurar (gerekirse `InternalsVisibleTo`).'
+      - '`private` olmalı; `Loan`''ı yalnızca EF Core oluşturmalı.'
+      - '`Loan` bir record olmalı; o zaman oluşturma metoduna gerek kalmaz.'
+    answer: 2
+    why: |
+      Always-valid domain modelinde "geçersiz bir nesne hiç oluşturulamaz" kuralı, nesnenin bağlamına göre geçerli olmasını da kapsar: kurallara bakılmadan oluşturulmuş bir ödünç, stoğu düşürülmemiş bir kitapla ya da limiti aşmış bir üyeyle var olabilir. Görünürlüğü daraltmak bu kuralı derleyiciye denetletir. `private` olursa domain service de ulaşamaz; EF Core zaten parametresiz private kurucuyu kullanır. Record yapmak eşitliği değiştirir ama kimin oluşturabileceği sorusunu çözmez.
+
+  - section: Review'da bakacaklarım
+    type: choice
+    title: Domain'de sistem saati
+    question: |
+      Review'da şu kod çıkıyor:
+
+      ```csharp
+      public bool IsOverdue() => ReturnedAt is null && DateTimeOffset.UtcNow > DueAt;
+      ```
+
+      Kod doğru çalışıyor. Neden yine de bulgu?
+    options:
+      - '`UtcNow` yavaştır; `DateTime.Now` kullanılmalı.'
+      - 'Domain gizlice küresel saate bağlanmış: "17 gün sonra iade" gibi senaryolar ancak gerçekten 17 gün beklenerek ya da tarih verisi oynanarak test edilebilir ve aynı istekte farklı metotlar farklı "şimdi" görebilir. Şimdiki zaman parametre olarak gelmeli (`IsOverdue(DateTimeOffset now)`); handler onu `TimeProvider`''dan alır, testler sahte saati ileri sarar.'
+      - 'Sorun yok; testlerde `DueAt`''i geçmişe çekmek yeterli.'
+      - 'Saat dilimi yüzünden yanlış sonuç verir; `DateTime.UtcNow` kullanılmalı.'
+    answer: 2
+    why: |
+      Saat, rastgele sayı ve ağ gibi dış dünya parçaları gizli bağımlılıklardır. Domain onları parametre olarak alınca saf ve deterministik olur; Application'da `TimeProvider` enjekte edilir ve testlerde `FakeTimeProvider` ile istenen ana atlanır. `DueAt`'i geçmişe çekmek yalnızca bu metodu kurtarır; `Return`'deki ceza hesabı gibi diğer zaman kuralları yine gerçek saate bağlı kalır. `UtcNow` doğru seçimdir (sorun saat dilimi değil, gizli bağımlılık); `DateTime.Now` yerel saattir ve daha kötüdür.

@@ -1,0 +1,218 @@
+exercises:
+  - title: A book search that sorts with a whitelist
+    instructions: |
+      Write the query behind `IBookReadService.SearchAsync`: `BookSearch.Search(books, authors, query)` → `PagedList<BookSummaryResponse>`. In the setup code:
+
+      ```csharp
+      public sealed record AuthorRow(Guid Id, string FirstName, string LastName);
+      public sealed record BookRow(Guid Id, string Title, int PublicationYear, Guid AuthorId, int AvailableCopies, DateTimeOffset CreatedAt);
+      public sealed record SearchBooksQuery(string Search, Guid? AuthorId, string SortBy, string SortOrder, int Page = 1, int PageSize = 20);
+      public sealed record BookSummaryResponse(Guid Id, string Title, string AuthorName, int PublicationYear, int AvailableCopies);
+      public sealed record PagedList<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);   // TotalPages, HasNextPage...
+      ```
+
+      - **Filter:** if `Search` is set, it's trimmed and searched in the title case-insensitively (in the database the collation does this). If `AuthorId` is set, only that author's books.
+      - **Sorting:** `SortBy` is `title` (default), `year` or `createdAt`; `SortOrder` is `asc` (default) or `desc`. Both are case-insensitive. User input is **not** turned into a column name: each value's meaning is written out explicitly in code. Any other value throws `ArgumentOutOfRangeException` (the validator should already have stopped it with a 400; getting here is a programmer error).
+      - **Stable paging:** for equal values (e.g. the same year), the order is by ascending `Id`, whatever the direction. Otherwise the database may return ties in a different order on each query, and a book shows up on two pages or on none.
+      - **Total:** counted after the filters and before paging. The page is `Skip((Page − 1) × PageSize).Take(PageSize)`.
+      - **Projection:** the author name (`"First Last"`) is obtained by joining with the author rows. Don't load all the rows into memory (`ToList`/`ToArray`/`AsEnumerable`) before paging.
+    starter: |
+      public static class BookSearch
+      {
+          // Loads everything into memory first, ignores the sort parameters and counts the total from the page.
+          public static PagedList<BookSummaryResponse> Search(IEnumerable<BookRow> books, IEnumerable<AuthorRow> authors, SearchBooksQuery query)
+          {
+              var all = books.ToList();
+              var page = all
+                  .Where(book => query.Search == null || book.Title.Contains(query.Search))
+                  .OrderBy(book => book.Title)
+                  .Skip((query.Page - 1) * query.PageSize)
+                  .Take(query.PageSize)
+                  .Select(book => new BookSummaryResponse(book.Id, book.Title, "?", book.PublicationYear, book.AvailableCopies))
+                  .ToList();
+
+              return new PagedList<BookSummaryResponse>(page, query.Page, query.PageSize, page.Count);
+          }
+      }
+    solution: |
+      public static class BookSearch
+      {
+          public static PagedList<BookSummaryResponse> Search(IEnumerable<BookRow> books, IEnumerable<AuthorRow> authors, SearchBooksQuery query)
+          {
+              var filtered = books;
+
+              if (!string.IsNullOrWhiteSpace(query.Search))
+              {
+                  var term = query.Search.Trim();
+                  filtered = filtered.Where(book => book.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
+              }
+
+              if (query.AuthorId is { } authorId)
+              {
+                  filtered = filtered.Where(book => book.AuthorId == authorId);
+              }
+
+              var totalCount = filtered.Count();
+
+              var items = Sort(filtered, query.SortBy, query.SortOrder)
+                  .Skip((query.Page - 1) * query.PageSize)
+                  .Take(query.PageSize)
+                  .Join(
+                      authors,
+                      book => book.AuthorId,
+                      author => author.Id,
+                      (book, author) => new BookSummaryResponse(
+                          book.Id, book.Title, $"{author.FirstName} {author.LastName}", book.PublicationYear, book.AvailableCopies))
+                  .ToList();
+
+              return new PagedList<BookSummaryResponse>(items, query.Page, query.PageSize, totalCount);
+          }
+
+          private static IOrderedEnumerable<BookRow> Sort(IEnumerable<BookRow> books, string sortBy, string sortOrder)
+          {
+              var descending = (sortOrder ?? "asc").ToLowerInvariant() switch
+              {
+                  "asc" => false,
+                  "desc" => true,
+                  _ => throw new ArgumentOutOfRangeException(nameof(sortOrder), sortOrder, "Must be asc or desc."),
+              };
+
+              var sorted = (sortBy ?? "title").ToLowerInvariant() switch
+              {
+                  "title" => descending ? books.OrderByDescending(book => book.Title) : books.OrderBy(book => book.Title),
+                  "year" => descending ? books.OrderByDescending(book => book.PublicationYear) : books.OrderBy(book => book.PublicationYear),
+                  "createdat" => descending ? books.OrderByDescending(book => book.CreatedAt) : books.OrderBy(book => book.CreatedAt),
+                  _ => throw new ArgumentOutOfRangeException(nameof(sortBy), sortBy, "Unsupported sort field."),
+              };
+
+              // Fixes the order of equal keys, so nothing shifts between pages.
+              return sorted.ThenBy(book => book.Id);
+          }
+      }
+    checks:
+      - The default sort is by title
+      - The author name comes from a join
+      - The search is trimmed and case-insensitive
+      - Filter by author
+      - Descending by year, ties by Id
+      - Ties don't shift between pages
+      - The total is counted after filtering and before paging
+      - Values outside the whitelist are rejected
+      - Nothing is loaded into memory before paging
+    hints:
+      - 'Build the query step by step: `var filtered = books;`, then the conditional `Where`s, then `filtered.Count()`. Pick the sort in a separate helper with two `switch` expressions: `asc`/`desc` for the direction, `title`/`year`/`createdat` for the field; the `_` arm throws `ArgumentOutOfRangeException`.'
+      - 'Always add `.ThenBy(book => book.Id)` to the end of the chosen sort. For the author name, match the paged books with `Join(authors, book => book.AuthorId, author => author.Id, (book, author) => new BookSummaryResponse(...))`.'
+
+  - title: A Unit of Work that dispatches events after saving
+    instructions: |
+      Write `UnitOfWork.SaveChangesAsync` (3.1 and 3.4). The `FakeDbContext` in the setup code stands in for the DbContext:
+
+      - `SaveChangesCoreAsync(token)`: writes the changes and returns the number of affected rows. On a concurrency conflict it throws `DbUpdateConcurrencyException`.
+      - `TrackedEntities`: the tracked entities (in EF, `ChangeTracker.Entries<Entity>()`).
+
+      `IDomainEventsDispatcher.DispatchAsync(events, token)` passes events to their handlers. The rules:
+
+      1. Save first. Events are only dispatched **after** the save succeeds: an event for an unsaved change must not be published.
+      2. Translate `DbUpdateConcurrencyException` into Application's `ConcurrencyException`, keeping the original as `InnerException`. In that case no events are dispatched and the events on the entities aren't cleared. Other exceptions propagate as they are.
+      3. Collect the events of all tracked entities, clear the entities' lists, then dispatch. The next save mustn't dispatch the same events again.
+      4. Return the number of affected rows; pass the `CancellationToken` to both calls.
+    starter: |
+      using System.Threading;
+
+      internal sealed class UnitOfWork(FakeDbContext context, IDomainEventsDispatcher dispatcher) : IUnitOfWork
+      {
+          // Dispatches events before saving, doesn't clear the lists and leaks EF's exception.
+          public async Task<int> SaveChangesAsync(CancellationToken cancellationToken)
+          {
+              await dispatcher.DispatchAsync(context.TrackedEntities.SelectMany(entity => entity.DomainEvents), cancellationToken);
+              return await context.SaveChangesCoreAsync(cancellationToken);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      internal sealed class UnitOfWork(FakeDbContext context, IDomainEventsDispatcher dispatcher) : IUnitOfWork
+      {
+          public async Task<int> SaveChangesAsync(CancellationToken cancellationToken)
+          {
+              int affected;
+              try
+              {
+                  affected = await context.SaveChangesCoreAsync(cancellationToken);
+              }
+              catch (DbUpdateConcurrencyException exception)
+              {
+                  throw new ConcurrencyException("The record was changed by another request after it was read.", exception);
+              }
+
+              // Copy first, then clear: a lazy query would see empty lists after the clearing.
+              var entities = context.TrackedEntities.Where(entity => entity.DomainEvents.Count > 0).ToList();
+              var domainEvents = entities.SelectMany(entity => entity.DomainEvents).ToList();
+              entities.ForEach(entity => entity.ClearDomainEvents());
+
+              await dispatcher.DispatchAsync(domainEvents, cancellationToken);
+              return affected;
+          }
+      }
+    checks:
+      - Events are dispatched after saving
+      - The events of every entity are dispatched
+      - Events are dispatched once
+      - A conflict becomes a ConcurrencyException
+      - Other exceptions pass through as they are
+      - The CancellationToken is passed on
+    hints:
+      - 'Wrap the save in `try { affected = await context.SaveChangesCoreAsync(token); } catch (DbUpdateConcurrencyException exception) { throw new ConcurrencyException("...", exception); }`. Catch only that type; a general `catch (Exception)` would change the meaning of other errors.'
+      - 'Copy the events with `ToList()` and **then** call `ClearDomainEvents()`. If you leave `SelectMany` uncopied, the query runs at dispatch time and sees the cleared lists.'
+
+  - title: A DbContext injected into a singleton
+    question: |
+      `TokenProvider` is registered as a singleton. To put the member's current role in the token, it takes `LibraryDbContext` in its constructor:
+
+      ```csharp
+      services.AddSingleton<ITokenProvider, TokenProvider>();
+
+      internal sealed class TokenProvider(LibraryDbContext dbContext, IOptions<JwtOptions> options) : ITokenProvider
+      ```
+
+      In Development, the app fails at startup. What's the problem and the best fix?
+    options:
+      - 'No problem; `DbContext` is thread-safe and one instance can be shared for the whole app.'
+      - 'A captive dependency: the singleton captures the scoped `DbContext` and holds it for its whole lifetime. `DbContext` isn''t thread-safe; concurrent requests share the same instance and change tracking leaks between requests. In Development, scope validation catches this at startup. The fix: token creation shouldn''t go to the database; let the role come from the `Member` the handler has already loaded, and keep `TokenProvider` a singleton that only takes `IOptions`.'
+      - 'Making `TokenProvider` transient fixes everything.'
+      - 'Turning off scope validation in Development is enough; the error doesn''t appear in Production anyway.'
+    why: |
+      A service shouldn't hold a dependency with a shorter lifetime than its own. Scope validation is only on in Development, so no error appears in Production, but the problem silently continues: the single `DbContext` instance throws `InvalidOperationException` under concurrent requests and returns stale data from its cache. Making it transient fixes this registration, but another service resolved into a singleton could still capture it; the truly clean fix is not to need the dependency at all. Creating a token is a pure operation: it takes the member and the settings and produces a signed string.
+
+  - title: The cascade in the migration
+    question: |
+      The generated `InitialCreate` migration contains this:
+
+      ```csharp
+      table.ForeignKey(
+          name: "FK_Books_Authors_AuthorId",
+          column: x => x.AuthorId,
+          principalTable: "Authors",
+          principalColumn: "Id",
+          onDelete: ReferentialAction.Cascade);
+      ```
+
+      Should you accept this migration?
+    options:
+      - 'Yes; EF''s default is always right.'
+      - 'No. BR-13 forbids deleting an author who has books; a cascade silently deletes the author''s books along with them. EF chooses cascade by default for required relationships. Write `.OnDelete(DeleteBehavior.Restrict)` in the configuration and regenerate the migration; then the rule is protected in the database too, and even if the `HasBooksAsync` check in the handler is skipped, the delete stops with a foreign key error.'
+      - 'No; there should be no foreign key at all, and the relationship should be kept in application code.'
+      - 'Yes; books are soft-deleted anyway, so the cascade doesn''t delete anything.'
+    why: |
+      Migrations are the history of the database; a wrong delete behavior turns into data loss in production. EF Core chooses `Cascade` for required (non-nullable) foreign keys. In this project the rule is protected in two layers: Application returns a meaningful 409 with `HasBooksAsync`, and the database is the last line of defense with `Restrict`. The soft-delete global query filter only affects EF queries; a cascade in the database really deletes the rows. Removing the foreign key would lose the integrity guarantee entirely.
+
+  - title: Two requests for the last copy
+    question: |
+      `Book.RowVersion` is configured as a concurrency token. Two members' requests for a book with one copy left arrive at the same time; both load the book with `AvailableCopies = 1`, and `LendingService` passes in both. What happens?
+    options:
+      - 'Both are saved and the stock becomes -1; RowVersion is only for reading.'
+      - 'The database queues the requests; the second waits and then also succeeds.'
+      - 'The first save succeeds with `UPDATE ... WHERE Id = @id AND RowVersion = @old`, and RowVersion changes. The second save''s `WHERE` no longer matches any row, 0 rows are affected and EF throws `DbUpdateConcurrencyException`. Infrastructure turns it into `ConcurrencyException`, and Api into 409 Conflict; the stock never goes negative.'
+      - 'EF automatically retries the second request and returns `NoCopiesAvailable`.'
+    why: |
+      Optimistic concurrency doesn't hold locks; at save time it verifies that the row hasn't changed since it was read. SQL Server increments the `rowversion` column itself on every update, and EF adds it to the update condition. EF doesn't retry on its own; if you want, the client or the handler can retry the request, and it then gets `NoCopiesAvailable` with the current stock. The concurrency test in Phase 7 verifies exactly this scenario.

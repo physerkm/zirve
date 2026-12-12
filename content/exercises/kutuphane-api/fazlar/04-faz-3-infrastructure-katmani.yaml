@@ -1,0 +1,499 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Çalıştırıcıda EF Core yok: arama alıştırması bellekteki satırlar üzerinde (IEnumerable) çalışır, Unit of Work
+# alıştırması da DbContext'in yerine geçen küçük bir sahte bağlamla. Sorgunun biçimi ve sıralaması EF'tekiyle aynıdır.
+exercises:
+  - section: Görevler
+    title: Beyaz listeyle sıralayan kitap araması
+    language: csharp
+    instructions: |
+      `IBookReadService.SearchAsync`'in sorgusunu yaz: `BookSearch.Search(books, authors, query)` → `PagedList<BookSummaryResponse>`. Hazırlık kodunda:
+
+      ```csharp
+      public sealed record AuthorRow(Guid Id, string FirstName, string LastName);
+      public sealed record BookRow(Guid Id, string Title, int PublicationYear, Guid AuthorId, int AvailableCopies, DateTimeOffset CreatedAt);
+      public sealed record SearchBooksQuery(string Search, Guid? AuthorId, string SortBy, string SortOrder, int Page = 1, int PageSize = 20);
+      public sealed record BookSummaryResponse(Guid Id, string Title, string AuthorName, int PublicationYear, int AvailableCopies);
+      public sealed record PagedList<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);   // TotalPages, HasNextPage...
+      ```
+
+      - **Filtre:** `Search` doluysa kırpılır ve başlıkta büyük/küçük harfe duyarsız aranır (veritabanında bunu harmanlama yapar). `AuthorId` varsa yalnızca o yazarın kitapları.
+      - **Sıralama:** `SortBy` `title` (varsayılan), `year` ya da `createdAt`; `SortOrder` `asc` (varsayılan) ya da `desc`. İkisi de büyük/küçük harfe duyarsız. Kullanıcı girdisi sütun adına **çevrilmez**: her değerin karşılığı kodda açıkça yazılır. Başka bir değer gelirse `ArgumentOutOfRangeException` (validator bunu zaten 400'le durdurmuş olmalı; buraya gelmesi programcı hatasıdır).
+      - **Kararlı sayfalama:** eşit değerlerde (ör. aynı yıl) sıra `Id`'ye göre artandır, yön ne olursa olsun. Aksi halde veritabanı eşitleri her sorguda başka sırayla döndürebilir ve bir kitap iki sayfada birden görünür ya da hiç görünmez.
+      - **Toplam:** filtrelerden sonra, sayfalamadan önce sayılır. Sayfa `Skip((Page − 1) × PageSize).Take(PageSize)`.
+      - **Projeksiyon:** yazar adı (`"Ad Soyad"`) yazar satırlarıyla join edilerek alınır. Sayfalamadan önce bütün satırları belleğe alma (`ToList`/`ToArray`/`AsEnumerable`).
+    starter: |
+      public static class BookSearch
+      {
+          // Her şeyi önce belleğe alıyor, sıralama parametrelerini yok sayıyor ve toplamı sayfadan sayıyor.
+          public static PagedList<BookSummaryResponse> Search(IEnumerable<BookRow> books, IEnumerable<AuthorRow> authors, SearchBooksQuery query)
+          {
+              var all = books.ToList();
+              var page = all
+                  .Where(book => query.Search == null || book.Title.Contains(query.Search))
+                  .OrderBy(book => book.Title)
+                  .Skip((query.Page - 1) * query.PageSize)
+                  .Take(query.PageSize)
+                  .Select(book => new BookSummaryResponse(book.Id, book.Title, "?", book.PublicationYear, book.AvailableCopies))
+                  .ToList();
+
+              return new PagedList<BookSummaryResponse>(page, query.Page, query.PageSize, page.Count);
+          }
+      }
+    solution: |
+      public static class BookSearch
+      {
+          public static PagedList<BookSummaryResponse> Search(IEnumerable<BookRow> books, IEnumerable<AuthorRow> authors, SearchBooksQuery query)
+          {
+              var filtered = books;
+
+              if (!string.IsNullOrWhiteSpace(query.Search))
+              {
+                  var term = query.Search.Trim();
+                  filtered = filtered.Where(book => book.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
+              }
+
+              if (query.AuthorId is { } authorId)
+              {
+                  filtered = filtered.Where(book => book.AuthorId == authorId);
+              }
+
+              var totalCount = filtered.Count();
+
+              var items = Sort(filtered, query.SortBy, query.SortOrder)
+                  .Skip((query.Page - 1) * query.PageSize)
+                  .Take(query.PageSize)
+                  .Join(
+                      authors,
+                      book => book.AuthorId,
+                      author => author.Id,
+                      (book, author) => new BookSummaryResponse(
+                          book.Id, book.Title, $"{author.FirstName} {author.LastName}", book.PublicationYear, book.AvailableCopies))
+                  .ToList();
+
+              return new PagedList<BookSummaryResponse>(items, query.Page, query.PageSize, totalCount);
+          }
+
+          private static IOrderedEnumerable<BookRow> Sort(IEnumerable<BookRow> books, string sortBy, string sortOrder)
+          {
+              var descending = (sortOrder ?? "asc").ToLowerInvariant() switch
+              {
+                  "asc" => false,
+                  "desc" => true,
+                  _ => throw new ArgumentOutOfRangeException(nameof(sortOrder), sortOrder, "asc ya da desc olmalı."),
+              };
+
+              var sorted = (sortBy ?? "title").ToLowerInvariant() switch
+              {
+                  "title" => descending ? books.OrderByDescending(book => book.Title) : books.OrderBy(book => book.Title),
+                  "year" => descending ? books.OrderByDescending(book => book.PublicationYear) : books.OrderBy(book => book.PublicationYear),
+                  "createdat" => descending ? books.OrderByDescending(book => book.CreatedAt) : books.OrderBy(book => book.CreatedAt),
+                  _ => throw new ArgumentOutOfRangeException(nameof(sortBy), sortBy, "Desteklenmeyen sıralama alanı."),
+              };
+
+              // Eşit anahtarlarda sırayı sabitler; sayfalar arasında kayma olmaz.
+              return sorted.ThenBy(book => book.Id);
+          }
+      }
+    setup: |
+      public sealed record AuthorRow(Guid Id, string FirstName, string LastName);
+
+      public sealed record BookRow(Guid Id, string Title, int PublicationYear, Guid AuthorId, int AvailableCopies, DateTimeOffset CreatedAt);
+
+      public sealed record SearchBooksQuery(string Search, Guid? AuthorId, string SortBy, string SortOrder, int Page = 1, int PageSize = 20);
+
+      public sealed record BookSummaryResponse(Guid Id, string Title, string AuthorName, int PublicationYear, int AvailableCopies);
+
+      public sealed record PagedList<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
+      {
+          public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
+
+          public bool HasNextPage => Page < TotalPages;
+
+          public bool HasPreviousPage => Page > 1;
+      }
+
+      public static class Catalog
+      {
+          public static readonly AuthorRow Herbert = new(Id(101), "Frank", "Herbert");
+          public static readonly AuthorRow LeGuin = new(Id(102), "Ursula", "Le Guin");
+          public static readonly AuthorRow Pamuk = new(Id(103), "Orhan", "Pamuk");
+
+          public static readonly AuthorRow[] Authors = [Herbert, LeGuin, Pamuk];
+
+          /// <summary>Kimliklerin tersine sıralı: eşitlerdeki sıra, girdinin sırasından değil Id'den gelmeli.</summary>
+          public static readonly BookRow[] Books =
+          [
+              Book(7, "The Left Hand of Darkness", 1969, LeGuin),
+              Book(6, "Dune Messiah", 1969, Herbert),
+              Book(5, "Dune", 1965, Herbert),
+              Book(4, "The Dispossessed", 1974, LeGuin),
+              Book(3, "A Wizard of Earthsea", 1968, LeGuin),
+              Book(2, "Children of Dune", 1976, Herbert),
+              Book(1, "Benim Adım Kırmızı", 1998, Pamuk),
+          ];
+
+          public static Guid Id(int number) => new($"00000000-0000-0000-0000-{number:D12}");
+
+          public static PagedList<BookSummaryResponse> Run(
+              string search = null, Guid? authorId = null, string sortBy = null, string sortOrder = null, int page = 1, int pageSize = 20) =>
+              BookSearch.Search(Books, Authors, new SearchBooksQuery(search, authorId, sortBy, sortOrder, page, pageSize));
+
+          public static string Titles(PagedList<BookSummaryResponse> result) => string.Join("|", result.Items.Select(item => item.Title));
+
+          public static bool Rejects(string sortBy, string sortOrder)
+          {
+              try { Run(sortBy: sortBy, sortOrder: sortOrder); return false; }
+              catch (ArgumentOutOfRangeException) { return true; }
+          }
+
+          private static BookRow Book(int number, string title, int year, AuthorRow author) =>
+              new(Id(number), title, year, author.Id, number % 3, new DateTimeOffset(2026, 1, number, 0, 0, 0, TimeSpan.Zero));
+      }
+    checks:
+      - name: Varsayılan sıralama başlığa göre
+        test: |
+          Catalog.Titles(Catalog.Run()) == "A Wizard of Earthsea|Benim Adım Kırmızı|Children of Dune|Dune|Dune Messiah|The Dispossessed|The Left Hand of Darkness"
+          && Catalog.Run().TotalCount == 7
+      - name: Yazar adı join ile geliyor
+        test: |
+          Catalog.Run(search: "Messiah").Items.Single().AuthorName == "Frank Herbert"
+      - name: Arama kırpılıyor ve harfe duyarsız
+        test: |
+          Catalog.Titles(Catalog.Run(search: "  dUNE ")) == "Children of Dune|Dune|Dune Messiah" && Catalog.Run(search: "dune").TotalCount == 3
+          && Catalog.Run(search: "   ").TotalCount == 7
+      - name: Yazara göre filtre
+        test: |
+          Catalog.Titles(Catalog.Run(authorId: Catalog.LeGuin.Id)) == "A Wizard of Earthsea|The Dispossessed|The Left Hand of Darkness"
+      - name: Yıla göre azalan, eşitlerde Id
+        test: |
+          Catalog.Titles(Catalog.Run(sortBy: "year", sortOrder: "desc"))
+            == "Benim Adım Kırmızı|Children of Dune|The Dispossessed|Dune Messiah|The Left Hand of Darkness|A Wizard of Earthsea|Dune"
+      - name: Eşitler sayfalar arasında kaymıyor
+        test: |
+          Catalog.Titles(Catalog.Run(sortBy: "YEAR", page: 2, pageSize: 2)) == "Dune Messiah|The Left Hand of Darkness"
+          && Catalog.Titles(Catalog.Run(sortBy: "createdAt", sortOrder: "DESC", pageSize: 2)) == "The Left Hand of Darkness|Dune Messiah"
+      - name: Toplam filtreden sonra, sayfadan önce
+        test: |
+          new Func<bool>(() =>
+          {
+              var second = Catalog.Run(page: 2, pageSize: 3);
+              var last = Catalog.Run(page: 3, pageSize: 3);
+              var beyond = Catalog.Run(page: 5, pageSize: 3);
+              var filtered = Catalog.Run(search: "dune", page: 2, pageSize: 2);
+              return second.Items.Count == 3 && second.TotalCount == 7 && second.TotalPages == 3 && second.HasNextPage && second.HasPreviousPage
+                  && last.Items.Count == 1 && !last.HasNextPage
+                  && beyond.Items.Count == 0 && beyond.TotalCount == 7
+                  && filtered.Items.Count == 1 && filtered.TotalCount == 3;
+          })()
+      - name: Beyaz liste dışındaki değerler reddediliyor
+        test: Catalog.Rejects("hack", null) && Catalog.Rejects("Title; DROP TABLE Books", null) && Catalog.Rejects("title", "up")
+      - name: Sayfalamadan önce belleğe alınmıyor
+        pattern: '^(?![\s\S]*\.(ToList|ToArray|AsEnumerable)\s*\(\s*\)[\s\S]*\.Skip\s*\()'
+    hints:
+      - 'Sorguyu adım adım kur: `var filtered = books;` ardından koşullu `Where`''ler, sonra `filtered.Count()`. Sıralamayı ayrı bir yardımcıda iki `switch` ifadesiyle seç: yön için `asc`/`desc`, alan için `title`/`year`/`createdat`; `_` kolu `ArgumentOutOfRangeException` fırlatır.'
+      - 'Seçilen sıralamanın sonuna her zaman `.ThenBy(book => book.Id)` ekle. Yazar adı için sayfalanmış kitapları `Join(authors, book => book.AuthorId, author => author.Id, (book, author) => new BookSummaryResponse(...))` ile eşle.'
+
+  - section: Görevler
+    title: Kayıttan sonra olay dağıtan Unit of Work
+    language: csharp
+    instructions: |
+      `UnitOfWork.SaveChangesAsync`'i yaz (3.1 ve 3.4). Hazırlık kodundaki `FakeDbContext` DbContext'in yerine geçer:
+
+      - `SaveChangesCoreAsync(token)`: değişiklikleri yazar, etkilenen satır sayısını döner. Eşzamanlılık çakışmasında `DbUpdateConcurrencyException` fırlatır.
+      - `TrackedEntities`: takip edilen entity'ler (EF'te `ChangeTracker.Entries<Entity>()`).
+
+      `IDomainEventsDispatcher.DispatchAsync(events, token)` olayları handler'lara iletir. Kurallar:
+
+      1. Önce kaydet. Olaylar ancak kayıt **başarılı olduktan sonra** dağıtılır: kaydedilmemiş bir değişikliğin olayı yayınlanmamalı.
+      2. `DbUpdateConcurrencyException`'ı Application'daki `ConcurrencyException`'a çevir, orijinali `InnerException` olarak koru. Bu durumda hiçbir olay dağıtılmaz ve entity'lerdeki olaylar silinmez. Diğer exception'lar olduğu gibi yukarı gider.
+      3. Bütün takip edilen entity'lerin olaylarını topla, entity'lerdeki listeleri temizle, sonra dağıt. Bir sonraki kayıt aynı olayları tekrar dağıtmamalı.
+      4. Etkilenen satır sayısını döndür; `CancellationToken`'ı iki çağrıya da ilet.
+    starter: |
+      using System.Threading;
+
+      internal sealed class UnitOfWork(FakeDbContext context, IDomainEventsDispatcher dispatcher) : IUnitOfWork
+      {
+          // Olayları kayıttan önce dağıtıyor, listeleri temizlemiyor ve EF'in exception'ını dışarı sızdırıyor.
+          public async Task<int> SaveChangesAsync(CancellationToken cancellationToken)
+          {
+              await dispatcher.DispatchAsync(context.TrackedEntities.SelectMany(entity => entity.DomainEvents), cancellationToken);
+              return await context.SaveChangesCoreAsync(cancellationToken);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      internal sealed class UnitOfWork(FakeDbContext context, IDomainEventsDispatcher dispatcher) : IUnitOfWork
+      {
+          public async Task<int> SaveChangesAsync(CancellationToken cancellationToken)
+          {
+              int affected;
+              try
+              {
+                  affected = await context.SaveChangesCoreAsync(cancellationToken);
+              }
+              catch (DbUpdateConcurrencyException exception)
+              {
+                  throw new ConcurrencyException("Kayıt, okunduktan sonra başka bir istek tarafından değiştirildi.", exception);
+              }
+
+              // Önce kopyala, sonra temizle: tembel bir sorgu temizlikten sonra boş liste görür.
+              var entities = context.TrackedEntities.Where(entity => entity.DomainEvents.Count > 0).ToList();
+              var domainEvents = entities.SelectMany(entity => entity.DomainEvents).ToList();
+              entities.ForEach(entity => entity.ClearDomainEvents());
+
+              await dispatcher.DispatchAsync(domainEvents, cancellationToken);
+              return affected;
+          }
+      }
+    setup: |
+      using System.Threading;
+
+      public interface IDomainEvent
+      {
+      }
+
+      public abstract class Entity
+      {
+          private readonly List<IDomainEvent> _domainEvents = [];
+
+          public Guid Id { get; } = Guid.CreateVersion7();
+
+          public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
+
+          protected void Raise(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
+
+          public void ClearDomainEvents() => _domainEvents.Clear();
+      }
+
+      public sealed record BookCheckedOutDomainEvent(Guid BookId) : IDomainEvent;
+
+      public sealed record MemberRegisteredDomainEvent(Guid MemberId) : IDomainEvent;
+
+      public sealed class Book : Entity
+      {
+          public void Checkout() => Raise(new BookCheckedOutDomainEvent(Id));
+      }
+
+      public sealed class Member : Entity
+      {
+          public void Register() => Raise(new MemberRegisteredDomainEvent(Id));
+      }
+
+      public interface IUnitOfWork
+      {
+          Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+      }
+
+      public interface IDomainEventsDispatcher
+      {
+          Task DispatchAsync(IEnumerable<IDomainEvent> domainEvents, CancellationToken cancellationToken);
+      }
+
+      /// <summary>EF Core'un fırlattığı exception'ın yerine geçer (Infrastructure'a ait).</summary>
+      public sealed class DbUpdateConcurrencyException(string message) : Exception(message);
+
+      /// <summary>Application'daki karşılığı; Api bunu 409'a çevirir.</summary>
+      public sealed class ConcurrencyException(string message, Exception innerException) : Exception(message, innerException);
+
+      public sealed class FakeDbContext
+      {
+          public List<Entity> TrackedEntities { get; } = [];
+
+          public int SaveCount { get; private set; }
+
+          public Exception FailWith { get; set; }
+
+          public List<CancellationToken> Tokens { get; } = [];
+
+          public Task<int> SaveChangesCoreAsync(CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              if (FailWith is not null)
+              {
+                  return Task.FromException<int>(FailWith);
+              }
+
+              SaveCount++;
+              return Task.FromResult(TrackedEntities.Count);
+          }
+      }
+
+      public sealed class RecordingDispatcher(FakeDbContext context) : IDomainEventsDispatcher
+      {
+          public List<IDomainEvent> Dispatched { get; } = [];
+
+          /// <summary>Her dağıtım anında kaç kayıt yapılmış olduğu.</summary>
+          public List<int> SavesAtDispatch { get; } = [];
+
+          public List<CancellationToken> Tokens { get; } = [];
+
+          public Task DispatchAsync(IEnumerable<IDomainEvent> domainEvents, CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              SavesAtDispatch.Add(context.SaveCount);
+              Dispatched.AddRange(domainEvents);
+              return Task.CompletedTask;
+          }
+      }
+
+      public sealed class Scene
+      {
+          public FakeDbContext Context { get; } = new();
+
+          public RecordingDispatcher Dispatcher { get; }
+
+          public Book Book { get; } = new();
+
+          public Member Member { get; } = new();
+
+          public Scene()
+          {
+              Dispatcher = new RecordingDispatcher(Context);
+              Context.TrackedEntities.AddRange([Book, Member]);
+              Book.Checkout();
+              Member.Register();
+          }
+
+          public IUnitOfWork UnitOfWork => new UnitOfWork(Context, Dispatcher);
+      }
+    checks:
+      - name: Olaylar kayıttan sonra dağıtılıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var scene = new Scene();
+              var affected = await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+              return affected == 2 && scene.Context.SaveCount == 1
+                  && scene.Dispatcher.SavesAtDispatch.Count > 0 && scene.Dispatcher.SavesAtDispatch.All(saves => saves == 1);
+          })()
+      - name: Bütün entity'lerin olayları dağıtılıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var scene = new Scene();
+              await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+              return scene.Dispatcher.Dispatched.Count == 2
+                  && scene.Dispatcher.Dispatched.Contains(new BookCheckedOutDomainEvent(scene.Book.Id))
+                  && scene.Dispatcher.Dispatched.Contains(new MemberRegisteredDomainEvent(scene.Member.Id));
+          })()
+      - name: Olaylar bir kez dağıtılıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var scene = new Scene();
+              await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+              await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+              return scene.Dispatcher.Dispatched.Count == 2 && scene.Book.DomainEvents.Count == 0 && scene.Member.DomainEvents.Count == 0;
+          })()
+      - name: Çakışma ConcurrencyException'a çevriliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var scene = new Scene();
+              var original = new DbUpdateConcurrencyException("0 satır etkilendi");
+              scene.Context.FailWith = original;
+              try
+              {
+                  await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+                  return false;
+              }
+              catch (ConcurrencyException exception)
+              {
+                  return ReferenceEquals(exception.InnerException, original)
+                      && scene.Dispatcher.Dispatched.Count == 0
+                      && scene.Book.DomainEvents.Count == 1 && scene.Member.DomainEvents.Count == 1;
+              }
+          })()
+      - name: Diğer exception'lar olduğu gibi geçiyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var scene = new Scene();
+              var original = new InvalidOperationException("bağlantı koptu");
+              scene.Context.FailWith = original;
+              try
+              {
+                  await scene.UnitOfWork.SaveChangesAsync(CancellationToken.None);
+                  return false;
+              }
+              catch (Exception exception)
+              {
+                  return ReferenceEquals(exception, original) && scene.Dispatcher.Dispatched.Count == 0;
+              }
+          })()
+      - name: CancellationToken iletiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              using var source = new CancellationTokenSource();
+              var scene = new Scene();
+              await scene.UnitOfWork.SaveChangesAsync(source.Token);
+              return scene.Context.Tokens.Count == 1 && scene.Context.Tokens[0] == source.Token && scene.Dispatcher.Tokens.All(token => token == source.Token)
+                  && scene.Dispatcher.Tokens.Count > 0;
+          })()
+    hints:
+      - 'Kaydetmeyi `try { affected = await context.SaveChangesCoreAsync(token); } catch (DbUpdateConcurrencyException exception) { throw new ConcurrencyException("...", exception); }` ile sar. Yalnızca bu tipi yakala; genel `catch (Exception)` başka hataların anlamını bozar.'
+      - 'Olayları `ToList()` ile kopyala, **sonra** `ClearDomainEvents()` çağır. `SelectMany`''yi kopyalamadan bırakırsan sorgu dağıtım anında çalışır ve temizlenmiş listeleri görür.'
+
+  - section: Review'da bakacaklarım
+    type: choice
+    title: Singleton'a enjekte edilen DbContext
+    question: |
+      `TokenProvider` Singleton olarak kaydedilmiş. Token'a üyenin güncel rolünü yazmak için kurucusundan `LibraryDbContext` alıyor:
+
+      ```csharp
+      services.AddSingleton<ITokenProvider, TokenProvider>();
+
+      internal sealed class TokenProvider(LibraryDbContext dbContext, IOptions<JwtOptions> options) : ITokenProvider
+      ```
+
+      Development'ta uygulama açılırken hata alınıyor. Sorun ve en iyi çözüm hangisi?
+    options:
+      - 'Sorun yok; `DbContext` thread-safe''tir, uygulama boyunca tek örnek paylaşılabilir.'
+      - 'Esir bağımlılık (captive dependency): Singleton, Scoped `DbContext`''i yakalayıp ömrü boyunca tutar. `DbContext` thread-safe değildir; eşzamanlı istekler aynı örneği paylaşır ve değişiklik takibi istekler arasında sızar. Development''ta kapsam doğrulaması bunu açılışta yakalar. Çözüm: token üretimi veritabanına gitmemeli; rolü handler zaten yüklediği `Member`''dan versin, `TokenProvider` yalnızca `IOptions` alan bir Singleton olarak kalsın.'
+      - '`TokenProvider`''ı Transient yapmak her şeyi çözer.'
+      - 'Development''taki kapsam doğrulamasını kapatmak yeterli; Production''da hata zaten çıkmıyor.'
+    answer: 2
+    why: |
+      Bir servis, kendisinden kısa ömürlü bir bağımlılığı tutmamalıdır. Kapsam doğrulaması yalnızca Development'ta açık olduğundan Production'da hata çıkmaz, ama sorun sessizce sürer: tek `DbContext` örneği eşzamanlı isteklerde `InvalidOperationException` fırlatır ve eski veriyi önbellekten döndürür. Transient yapmak bu kaydı düzeltir ama Singleton'a çözülen başka bir servis onu yine yakalayabilir; asıl temiz çözüm, bağımlılığı hiç gerektirmemektir. Token üretimi saf bir işlemdir: üyeyi ve ayarları alır, imzalı bir dize üretir.
+
+  - section: Görevler
+    type: choice
+    title: Migration'daki cascade
+    question: |
+      Üretilen `InitialCreate` migration'ında şu satır var:
+
+      ```csharp
+      table.ForeignKey(
+          name: "FK_Books_Authors_AuthorId",
+          column: x => x.AuthorId,
+          principalTable: "Authors",
+          principalColumn: "Id",
+          onDelete: ReferentialAction.Cascade);
+      ```
+
+      Bu migration'ı kabul etmeli misin?
+    options:
+      - 'Evet; EF''in varsayılanı her zaman doğrudur.'
+      - 'Hayır. BR-13 kitabı olan yazarın silinmesini yasaklar; cascade ise yazarla birlikte kitaplarını da sessizce siler. EF zorunlu ilişkilerde varsayılan olarak cascade seçer. Konfigürasyonda `.OnDelete(DeleteBehavior.Restrict)` yazılmalı, migration yeniden üretilmeli; böylece kural veritabanında da korunur ve handler''daki `HasBooksAsync` denetimi atlansa bile silme foreign key hatasıyla durur.'
+      - 'Hayır; foreign key hiç olmamalı, ilişki uygulama kodunda tutulmalı.'
+      - 'Evet; zaten kitaplar soft delete olduğu için cascade hiçbir şeyi silmez.'
+    answer: 2
+    why: |
+      Migration veritabanının tarihçesidir; yanlış bir silme davranışı üretimde veri kaybına dönüşür. EF Core, zorunlu (nullable olmayan) foreign key'lerde `Cascade` seçer. Bu projede kural iki katmanda korunur: Application `HasBooksAsync` ile anlamlı bir 409 döner, veritabanı da `Restrict` ile son savunmayı yapar. Soft delete global query filter'ı yalnızca EF sorgularını etkiler; veritabanındaki cascade satırları gerçekten siler. Foreign key'i kaldırmak bütünlük güvencesini tamamen kaybettirir.
+
+  - section: Görevler
+    type: choice
+    title: Son kopya için iki istek
+    question: |
+      `Book.RowVersion` concurrency token olarak yapılandırılmış. Tek kopyası kalmış bir kitap için iki üyenin isteği aynı anda geliyor; ikisi de kitabı `AvailableCopies = 1` olarak yüklüyor, `LendingService` ikisinde de geçiyor. Ne olur?
+    options:
+      - 'İkisi de kaydedilir, stok -1 olur; RowVersion yalnızca okuma içindir.'
+      - 'Veritabanı istekleri sıraya koyar; ikinci istek beklenir ve sonra o da başarılı olur.'
+      - 'İlk kayıt `UPDATE ... WHERE Id = @id AND RowVersion = @eski` ile geçer ve RowVersion değişir. İkinci kaydın `WHERE`''i artık hiçbir satırla eşleşmez, 0 satır etkilenir ve EF `DbUpdateConcurrencyException` fırlatır. Infrastructure bunu `ConcurrencyException`''a, Api de 409 Conflict''e çevirir; stok eksiye düşmez.'
+      - 'EF ikinci isteği otomatik olarak yeniden dener ve `NoCopiesAvailable` döner.'
+    answer: 3
+    why: |
+      İyimser eşzamanlılık (optimistic concurrency) kilit tutmaz; kaydetme anında satırın okunduğundan beri değişmediğini doğrular. SQL Server `rowversion` sütununu her güncellemede kendisi artırır, EF de onu güncelleme koşuluna ekler. EF kendiliğinden yeniden denemez; isterseniz istemci ya da handler isteği yeniden deneyebilir, o zaman güncel stokla `NoCopiesAvailable` alır. Faz 7'deki eşzamanlılık testi tam olarak bu senaryoyu doğrular.

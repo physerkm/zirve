@@ -1,0 +1,318 @@
+exercises:
+  - title: A Result that rejects inconsistent state
+    instructions: |
+      Every expected failure in the project will be carried by `Result`. `Error` and `ErrorType` are in the setup code (the same as the definition in 1.1):
+
+      ```csharp
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+          public static Error NotFound(string code, string description) => ...;   // Conflict and Validation too
+      }
+      ```
+
+      Complete `Result` and `Result<TValue>`:
+
+      - **The constructor** `protected Result(bool isSuccess, Error error)` prevents inconsistent state. A successful result's error must be `Error.None`, a failed result's error can't be `None`, and a `null` error isn't accepted either. A violation is a programmer error: throw `ArgumentException` (or a subtype).
+      - `IsSuccess`, `IsFailure`, `Error`; `Success()`, `Failure(error)` and the generic versions `Success<TValue>(value)`, `Failure<TValue>(error)`.
+      - `Result<TValue>.Value`: accessing the value of a failed result throws `InvalidOperationException`; it doesn't silently return `default`.
+      - Implicit conversions: a value converts to a successful `Result<TValue>`, an `Error` to a failed one. Handlers can then write `return book.Id;` or `return BookErrors.NotFound(id);`.
+      - `Match(onSuccess, onFailure)`: calls one of the two functions depending on the state. In Phase 4 this brings endpoints down to a single line.
+    starter: |
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              // Doesn't prevent inconsistent state yet.
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          internal Result(TValue value, bool isSuccess, Error error)
+              : base(isSuccess, error) => Value = value;
+
+          // Silently returns default for a failed result.
+          public TValue Value { get; }
+
+          public static implicit operator Result<TValue>(TValue value) => throw new NotImplementedException();
+
+          public static implicit operator Result<TValue>(Error error) => throw new NotImplementedException();
+
+          public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<Error, TOut> onFailure) => throw new NotImplementedException();
+      }
+    solution: |
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              ArgumentNullException.ThrowIfNull(error);
+
+              if (isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("A successful result's error must be None, a failed result's must not.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error)
+              : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess
+              ? _value
+              : throw new InvalidOperationException("A failed result has no value.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+
+          public TOut Match<TOut>(Func<TValue, TOut> onSuccess, Func<Error, TOut> onFailure) =>
+              IsSuccess ? onSuccess(_value) : onFailure(Error);
+      }
+    checks:
+      - Success and failure states
+      - Inconsistent state can't be created
+      - A failed result has no value
+      - Implicit conversion from a value and an error
+      - Match calls the right branch
+    hints:
+      - 'A single condition expresses both rules: if `isSuccess != (error == Error.None)`, the state is inconsistent. For `null`, call `ArgumentNullException.ThrowIfNull(error)` first.'
+      - 'Keep the value in a private field and have the `Value` property return `IsSuccess ? _value : throw new InvalidOperationException(...)`. The implicit conversions call `Success(value)` and `Failure<TValue>(error)`.'
+
+  - title: An ISBN that validates itself
+    instructions: |
+      `Isbn` is a value object: if it was created, it is valid. Implement BR-01:
+
+      - No constructor is exposed; the only way in is `Isbn.Create(string)`, which returns `Result<Isbn>`.
+      - Hyphens and spaces in the input are removed; any other separator (dot, slash) or letter is invalid. `null` and empty input also return an error instead of throwing.
+      - Exactly 13 digits (only `0`–`9`) are required.
+      - **ISBN-13 check digit:** the first 12 digits are multiplied by 1 and 3 in turn and summed; the check digit is `(10 − sum mod 10) mod 10` and must equal the 13th digit. Example: `978030640615` → sum 93 → `(10 − 3) mod 10 = 7`.
+      - The stored value (`Value`) is the cleaned 13 digits; `ToString()` returns it too.
+      - Every failure is `BookErrors.InvalidIsbn` (in the setup code). `Result` and `Result<T>` are ready as in the previous exercise, with implicit conversions.
+    starter: |
+      // Only removes hyphens and checks the length; doesn't validate the check digit, and the constructor is public.
+      public sealed record Isbn(string Value)
+      {
+          public static Result<Isbn> Create(string input)
+          {
+              var digits = input.Replace("-", "");
+              return digits.Length == 13 ? new Isbn(digits) : BookErrors.InvalidIsbn;
+          }
+      }
+    checks:
+      - The hyphenated form is cleaned
+      - The spaced form is accepted
+      - The check digit is validated
+      - An ISBN whose check digit is 0
+      - Length and character rules
+      - Empty and null input return an error
+      - Value equality and ToString
+      - The constructor is not exposed
+    hints:
+      - 'First `string.IsNullOrWhiteSpace`, then `Replace("-", "")` and `Replace(" ", "")`. For the digit check use `char.IsAsciiDigit`, not `char.IsDigit`: `IsDigit` also accepts digits from other scripts.'
+      - 'Take `% 10` twice for the check digit: if the sum is a multiple of 10, `10 - 0 = 10`, but the correct digit is 0. If you make the constructor `private` in the `record` body, only `Create` can create instances.'
+
+  - title: Loans, extensions and late fees
+    instructions: |
+      Write the `Loan` aggregate (BR-09, BR-10, BR-11, BR-12). In the setup code: `Entity` (Id, `Raise`, `DomainEvents`), `Result`, `LoanErrors` and the rule constants:
+
+      ```csharp
+      public static class LendingPolicy
+      {
+          public const int MaxActiveLoans = 3;
+          public static readonly TimeSpan LoanPeriod = TimeSpan.FromDays(14);
+          public static readonly TimeSpan ExtensionPeriod = TimeSpan.FromDays(7);
+          public const decimal DailyLateFee = 5.00m;
+      }
+      ```
+
+      - `internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now)`: `BorrowedAt = now`, `DueAt = now + LoanPeriod`.
+      - `IsOverdue(now)`: not returned and `now` is **after `DueAt`**. At exactly `DueAt` it isn't overdue.
+      - `Extend(now)` → `Result`. The order of checks: if returned, `AlreadyReturned`; if already extended, `AlreadyExtended`; if overdue, `OverdueCannotBeExtended`. If it passes, `DueAt` moves forward by `ExtensionPeriod` and it becomes `IsExtended`.
+      - `Return(now)` → `Result`. If already returned, `AlreadyReturned`. Otherwise `ReturnedAt = now`; the fee is the number of **full days** past `DueAt` × `DailyLateFee` (3 days 23 hours → 3 days). A `LoanReturnedDomainEvent(Id, BookId, MemberId, LateFee)` is raised.
+      - Rule values aren't hard-coded; they're read from `LendingPolicy`. The domain doesn't know the clock: the current time always comes in as a parameter.
+    starter: |
+      public sealed class Loan : Entity
+      {
+          private Loan(Guid bookId, Guid memberId, DateTimeOffset borrowedAt)
+              : base(Guid.CreateVersion7())
+          {
+              BookId = bookId;
+              MemberId = memberId;
+              BorrowedAt = borrowedAt;
+              DueAt = borrowedAt.AddDays(14);
+          }
+
+          public Guid BookId { get; private set; }
+
+          public Guid MemberId { get; private set; }
+
+          public DateTimeOffset BorrowedAt { get; private set; }
+
+          public DateTimeOffset DueAt { get; private set; }
+
+          public DateTimeOffset? ReturnedAt { get; private set; }
+
+          public bool IsExtended { get; private set; }
+
+          public decimal LateFee { get; private set; }
+
+          internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now) => new(bookId, memberId, now);
+
+          public bool IsOverdue(DateTimeOffset now) => now >= DueAt;
+
+          // Doesn't check any rule.
+          public Result Extend(DateTimeOffset now)
+          {
+              DueAt = DueAt.AddDays(7);
+              IsExtended = true;
+              return Result.Success();
+          }
+
+          // Counts a partial day as a full day, doesn't prevent a second return and raises no event.
+          public Result Return(DateTimeOffset now)
+          {
+              LateFee = now > DueAt ? (decimal)Math.Ceiling((now - DueAt).TotalDays) * 5m : 0m;
+              ReturnedAt = now;
+              return Result.Success();
+          }
+      }
+    checks:
+      - The period is 14 days
+      - The overdue boundary
+      - An extension adds 7 days
+      - A second extension is rejected
+      - An overdue loan can't be extended
+      - A returned loan can't be extended
+      - An on-time return has no fee
+      - The fee is per full day
+      - For an extended loan the fee follows the new date
+      - It can't be returned twice, and the event is raised once
+      - Rule values come from LendingPolicy
+      - The system clock isn't used
+    hints:
+      - 'A small property like `IsReturned => ReturnedAt is not null` makes the rules readable. `IsOverdue` requires both not being returned and `now > DueAt`.'
+      - 'The number of full days is `TimeSpan.Days` (it drops the fraction): `Math.Max(0, (now - DueAt).Days) * LendingPolicy.DailyLateFee`. Raise the event with `Raise(new LoanReturnedDomainEvent(...))`, only after the return has actually happened.'
+
+  - title: A LendingService that checks the rules in order
+    instructions: |
+      The lending rule doesn't fit in a single aggregate: it involves the member, the book and the member's loans together. Write a stateless, sealed domain service:
+
+      ```csharp
+      public sealed class LendingService
+      {
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+      }
+      ```
+
+      Check the rules **in this order**; the error of the first failing rule is returned:
+
+      1. BR-08: inactive member → `MemberErrors.Inactive`
+      2. BR-07: has an overdue loan (`loan.IsOverdue(now)`) → `MemberErrors.HasOverdueLoans`
+      3. BR-06: the number of active loans has reached `LendingPolicy.MaxActiveLoans` → `MemberErrors.LoanLimitReached`
+      4. BR-17: the member already has this book → `MemberErrors.AlreadyBorrowedThisBook`
+      5. BR-05: no copies available → `BookErrors.NoCopiesAvailable`
+
+      If all pass, decrease the stock with `book.Checkout()` and return `Loan.Create(book.Id, member.Id, now)` (creation raises `LoanCreatedDomainEvent` itself). If a rule fails, the book's stock must **not change**. `Member`, `Book`, `Loan`, the error classes and `Result` (with its implicit conversions) are in the setup code.
+    starter: |
+      public sealed class LendingService
+      {
+          // Decreases the stock before the rules, has the wrong order and skips two rules.
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+          {
+              var checkout = book.Checkout();
+              if (checkout.IsFailure)
+              {
+                  return checkout.Error;
+              }
+
+              if (activeLoansOfMember.Count >= 3)
+              {
+                  return MemberErrors.LoanLimitReached;
+              }
+
+              if (!member.IsActive)
+              {
+                  return MemberErrors.Inactive;
+              }
+
+              return Loan.Create(book.Id, member.Id, now);
+          }
+      }
+    checks:
+      - A successful loan decreases the stock
+      - BR-08 inactive member
+      - BR-07 overdue loan
+      - BR-06 loan limit
+      - BR-17 same book
+      - BR-05 no copies
+      - When several rules fail, the first rule's error
+      - The limit is read from LendingPolicy
+    hints:
+      - 'Do all the checks first and leave `book.Checkout()` for the end: a domain service shouldn''t touch the objects'' state when a rule fails.'
+      - 'For overdue loans and the same book: `activeLoansOfMember.Any(loan => loan.IsOverdue(now))` and `Any(loan => loan.BookId == book.Id)`. Both an `Error` and a `Loan` can be returned directly as `Result<Loan>`.'
+
+  - title: Why is Loan.Create internal?
+    question: |
+      In 1.3, `Loan`'s creation method is `internal`. A teammate says: "It's hard to test; let's make it `public` and have the handler call `Loan.Create(...)` directly." What's the best assessment?
+    options:
+      - 'Make it `public`; how it''s created doesn''t matter as long as `DueAt` is calculated correctly.'
+      - 'It should stay `internal`: a loan may only come into existence after BR-05, 06, 07, 08 and 17 are checked, and the only place that knows them all together is `LendingService`. `LendingService` is in the same assembly, so it sees `Create`; Application doesn''t, so there''s no path that skips the rules. Tests set up loans through `LendingService` (with `InternalsVisibleTo` if needed).'
+      - 'It should be `private`; only EF Core should create a `Loan`.'
+      - '`Loan` should be a record; then no creation method is needed.'
+    why: |
+      In an always-valid domain model, the rule "an invalid object can never be created" also covers being valid in context: a loan created without checking the rules could exist alongside a book whose stock wasn't decreased, or a member who is over the limit. Narrowing visibility makes the compiler enforce that rule. If it were `private`, the domain service couldn't reach it either; EF Core already uses the parameterless private constructor. Making it a record changes equality, but doesn't answer the question of who may create it.
+
+  - title: The system clock in the domain
+    question: |
+      This code comes up in a review:
+
+      ```csharp
+      public bool IsOverdue() => ReturnedAt is null && DateTimeOffset.UtcNow > DueAt;
+      ```
+
+      The code works. Why is it still a finding?
+    options:
+      - '`UtcNow` is slow; `DateTime.Now` should be used.'
+      - 'The domain is secretly tied to the global clock: scenarios like "returned 17 days later" can only be tested by actually waiting 17 days or tampering with dates, and different methods in the same request may see a different "now". The current time should come in as a parameter (`IsOverdue(DateTimeOffset now)`); the handler gets it from `TimeProvider`, and tests move a fake clock forward.'
+      - 'There''s no problem; moving `DueAt` into the past in tests is enough.'
+      - 'It gives wrong results because of time zones; `DateTime.UtcNow` should be used.'
+    why: |
+      Pieces of the outside world such as the clock, random numbers and the network are hidden dependencies. When the domain takes them as parameters, it becomes pure and deterministic; in Application, `TimeProvider` is injected, and in tests `FakeTimeProvider` jumps to the desired moment. Moving `DueAt` into the past only rescues this method; other time rules, such as the fee calculation in `Return`, stay tied to the real clock. `UtcNow` is the right choice (the problem isn't time zones but the hidden dependency); `DateTime.Now` is local time and worse.

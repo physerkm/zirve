@@ -1,0 +1,35 @@
+exercises:
+  - title: NU1008 from the test template
+    question: |
+      Central Package Management is on. After adding the test project with `dotnet new xunit3`, `dotnet build` gives this error:
+
+      ```text
+      error NU1008: Projects that use central package version management should not define the version
+      on the PackageReference items but on the PackageVersion items: xunit.v3; Microsoft.NET.Test.Sdk; ...
+      ```
+
+      What's the right fix?
+    options:
+      - 'Set `ManagePackageVersionsCentrally` to `false` in `Directory.Packages.props`.'
+      - 'Move each package''s version into `Directory.Packages.props` as a `<PackageVersion Include="..." Version="..." />` line and delete the `Version` attribute from the `PackageReference`s in the csproj.'
+      - 'Write `VersionOverride` instead of `Version` in the csproj.'
+      - 'Suppress the error with `<NoWarn>NU1008</NoWarn>`.'
+    why: |
+      With central package management, `Directory.Packages.props` is the single source of versions; the csproj only says "I use this package". Templates write versioned references, so this error is common in new projects. `VersionOverride` is for a single project deliberately departing from the central version, and it breaks this phase's acceptance criterion ("no csproj specifies a package version"). Turning the feature off or suppressing the error removes the discipline you're trying to set up.
+
+  - title: global.json and roll forward
+    question: |
+      `global.json` looks like this:
+
+      ```json
+      { "sdk": { "version": "10.0.402", "rollForward": "latestFeature" } }
+      ```
+
+      The machine has the 10.0.300, 10.0.405 and 11.0.100 SDKs installed. Which SDK does `dotnet build` use?
+    options:
+      - '11.0.100: the newest SDK is always chosen.'
+      - '10.0.300: the one closest to the requested version is chosen.'
+      - '10.0.405: `latestFeature` picks the highest feature band and patch within the same major and minor version (10.0) that is greater than or equal to the requested one; it doesn''t move to a new major version (11), and it doesn''t go lower either.'
+      - 'None; it fails because exactly 10.0.402 isn''t installed.'
+    why: |
+      `global.json` makes everyone on the team and CI build with the same SDK family. `rollForward` says what happens if the requested version isn't installed: `latestFeature` accepts 10.0.4xx and later patches or newer feature bands such as 10.0.5xx, but doesn't move to 11. 10.0.300 is older than requested, so it isn't chosen. An exact version requirement is set with `disable`; in that case you'd get an error, since 10.0.402 isn't installed.

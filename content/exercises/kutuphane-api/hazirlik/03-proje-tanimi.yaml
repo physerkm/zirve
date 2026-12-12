@@ -1,0 +1,34 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 3.2 İş kuralları
+    type: choice
+    title: Uzatılmış ödüncün cezası
+    question: |
+      Bir üye kitabı 1 Ocak 00:00'da (UTC) ödünç alıyor ve 10 Ocak'ta süreyi uzatıyor. Kitabı 25 Ocak 10:00'da iade ediyor. BR-09, BR-10 ve BR-11'e göre ceza ne kadar?
+    options:
+      - '0,00 TL: uzatılmış ödünçlere ceza uygulanmaz.'
+      - '15,00 TL: son tarih 1 Ocak + 14 + 7 = 22 Ocak 00:00. 3 gün 10 saat gecikme var; yalnızca tam günler sayılır, 3 × 5,00.'
+      - '20,00 TL: başlamış her gecikme günü tam gün sayılır, 4 × 5,00.'
+      - '50,00 TL: ceza, uzatmadan bağımsız olarak ilk son tarihten (15 Ocak) itibaren hesaplanır.'
+    answer: 2
+    why: |
+      Uzatma 10 Ocak'ta, süre dolmadan yapıldığı için geçerli (BR-10) ve son tarihi 15 Ocak'tan 22 Ocak'a taşır. Ceza o andaki son tarihe göre ve "geciken her **tam** gün için" hesaplanır (BR-11): 22 Ocak 00:00 ile 25 Ocak 10:00 arası 3 tam gün. Kurallar böyle kodlarla yazıldığında test senaryoları da doğrudan onlardan türer: bu soru, Faz 1'deki Loan testlerinden biridir.
+
+  - section: 3.4 Hata yanıtları
+    type: choice
+    title: Hangi hata, hangi kod?
+    question: |
+      Aşağıdaki durumlar için 3.4'teki tabloya uyan eşleme hangisi?
+
+      - (a) `GET /books?pageSize=500`
+      - (b) Tek kopyası başka üyede olan kitabı ödünç almak
+      - (c) Kayıtlı olmayan bir e-postayla giriş yapmak
+      - (d) Member rolündeki bir kullanıcının `POST /books` isteği
+    options:
+      - (a) 400, (b) 409, (c) 404, (d) 401
+      - (a) 400, (b) 409, (c) 401, (d) 403
+      - (a) 422, (b) 400, (c) 401, (d) 403
+      - (a) 400, (b) 404, (c) 401, (d) 401
+    answer: 2
+    why: |
+      (a) girdi doğrulaması → Validation, 400. (b) istek geçerli ama kaynağın güncel durumuyla çelişiyor → Conflict, 409; kitap var, o yüzden 404 değil. (c) 404 dönmek e-postanın kayıtlı olmadığını söyler; giriş hataları ayrım yapmadan 401 `InvalidCredentials` döner. (d) kullanıcı kimliği doğrulanmış ama yetkisi yok → 403; 401 "kim olduğunu bilmiyorum" demektir. `title`'daki hata kodu (ör. `Books.NoCopiesAvailable`) istemcinin aynı status kodlu hataları ayırt etmesini sağlar.

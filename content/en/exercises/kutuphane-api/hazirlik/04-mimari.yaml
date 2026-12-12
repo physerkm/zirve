@@ -1,0 +1,33 @@
+exercises:
+  - title: Where does the repository interface live?
+    question: |
+      `BorrowBookCommandHandler` loads books through a repository. Under this project's dependency rule, where should the `IBookRepository` interface and its EF Core implementation live?
+    options:
+      - 'Both in Infrastructure; Application references Infrastructure.'
+      - 'The interface in Application (a port), the `internal sealed` implementation in Infrastructure. Infrastructure depends on Application, not the other way around; the DI registration in Api, the composition root, wires them together.'
+      - 'No interface is needed: the handler uses `LibraryDbContext` directly, and Application references the EF Core package.'
+      - 'Both in Api; database access is the presentation layer''s job.'
+    why: |
+      Dependencies flow inward. Application states what it needs from the outside world with an interface; Infrastructure implements that interface with EF Core. That way handlers can be tested without a database, with fake repositories, and when the database changes (the PostgreSQL migration in the bonus phase) only Infrastructure changes. Adding EF Core to Application breaks the architecture test you'll write in Phase 1. Some projects put repository interfaces in Domain; in this project all ports are gathered in Application.
+
+  - title: Guid v7 and SQL Server
+    question: |
+      IDs are generated with `Guid.CreateVersion7()`. A teammate says: "v7 is ordered by time, so in SQL Server's clustered index rows are always appended at the end and there's no fragmentation." Are they right?
+    options:
+      - 'Yes; Guid v7 preserves insertion order in every database.'
+      - 'No; Guid v7 is completely random as well and isn''t ordered.'
+      - 'Partly: v7''s first bytes are a timestamp and are ordered as text or by byte. But SQL Server compares `uniqueidentifier` starting from the last bytes, so that order isn''t preserved there. If clustered index fragmentation matters, the sequential GUIDs EF Core generates for SQL Server can be used.'
+      - 'Yes, but only when used together with `NEWID()`.'
+    why: |
+      What matters is which comparison rule a "sequential" value is sequential under. Guid v7 increases over time in the byte layout of RFC 9562; PostgreSQL's `uuid` type also compares bytes from the start, so the order helps there. SQL Server, however, compares the last six bytes of a `uniqueidentifier` first. That's why the note in the lesson's table justifies this choice as "unpredictable and time-ordered IDs" but adds a warning for SQL Server. `NEWID()` generates random GUIDs.
+
+  - title: Where is the loan limit checked?
+    question: |
+      Under BR-06, a member can hold at most 3 active loans at a time. Where in the journey of a `POST /api/v1/loans` request should this rule be checked?
+    options:
+      - 'In `BorrowBookCommandValidator` (FluentValidation): the validation decorator runs before the handler, so that''s the earliest place.'
+      - 'In the endpoint; returning 409 before reaching the handler is fastest.'
+      - 'In `LendingService` in the domain: the rule is an invariant that depends on the member''s active loans, that is, on state loaded from the database. The handler loads the loans and leaves the decision to the domain; the validator only looks at the shape of the input (is `BookId` empty).'
+      - 'Only in the database, with a check constraint.'
+    why: |
+      A validator checks input and knows no state; "how many loans does the member have right now" isn't an input rule but a business rule. Putting the rule in the domain gathers it in one place, makes it provable with framework-free unit tests, and guarantees it's applied whichever endpoint is used. There should be no business logic in endpoints. A counting rule across rows can't be expressed with a simple check constraint either.

@@ -1,0 +1,725 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Handler alıştırmalarında domain, port arayüzleri ve bellekte çalışan sahte repository'ler hazırlık kodunda durur;
+# testlerde NSubstitute'un yaptığı işi bu sahteler yapar.
+exercises:
+  - section: Görevler
+    title: BorrowBook handler'ı
+    language: csharp
+    instructions: |
+      `BorrowBookCommandHandler`'ı 2.5'teki akışla yaz. Hazırlık kodunda domain (`Member`, `Book`, `Loan`, `LendingService`, hata sınıfları), mesajlaşma arayüzleri ve şu port'lar var:
+
+      ```csharp
+      public interface IUserContext { Guid MemberId { get; } }
+      public interface IMemberRepository { Task<Member> GetByIdAsync(Guid id, CancellationToken cancellationToken); }
+      public interface IBookRepository { Task<Book> GetByIdAsync(Guid id, CancellationToken cancellationToken); }
+      public interface ILoanRepository
+      {
+          Task<IReadOnlyList<Loan>> GetActiveByMemberIdAsync(Guid memberId, CancellationToken cancellationToken);
+          void Add(Loan loan);
+      }
+      public interface IUnitOfWork { Task<int> SaveChangesAsync(CancellationToken cancellationToken); }
+      ```
+
+      1. Üyeyi `IUserContext.MemberId` ile yükle; yoksa `MemberErrors.NotFound(id)`.
+      2. Kitabı yükle; yoksa `BookErrors.NotFound(id)`.
+      3. Üyenin aktif ödünçlerini yükle ve kararı `LendingService.Borrow`'a bırak. Şimdiki zaman `TimeProvider`'dan gelir.
+      4. Domain'den gelen hatayı **aynen** ilet.
+      5. Başarıda ödüncü repository'ye ekle, `SaveChangesAsync`'i **bir kez** çağır ve ödüncün `Id`'sini döndür. Başarısızlıkta hiçbir şey kaydedilmez.
+
+      Bütün async çağrılar `CancellationToken`'ı aşağıya iletir. Kurucu imzasını değiştirme; testler handler'ı onunla kuruyor.
+    starter: |
+      using System.Threading;
+
+      internal sealed class BorrowBookCommandHandler(
+          IUserContext userContext,
+          IMemberRepository members,
+          IBookRepository books,
+          ILoanRepository loans,
+          LendingService lendingService,
+          IUnitOfWork unitOfWork,
+          TimeProvider timeProvider) : ICommandHandler<BorrowBookCommand, Guid>
+      {
+          // Saati sistemden alıyor, token'ı iletmiyor, eksik kitaba bakmıyor ve başarısızlıkta da kaydediyor.
+          public async Task<Result<Guid>> HandleAsync(BorrowBookCommand command, CancellationToken cancellationToken)
+          {
+              var member = await members.GetByIdAsync(userContext.MemberId, CancellationToken.None);
+              var book = await books.GetByIdAsync(command.BookId, CancellationToken.None);
+              var activeLoans = await loans.GetActiveByMemberIdAsync(member.Id, CancellationToken.None);
+
+              var result = lendingService.Borrow(member, book, activeLoans, DateTimeOffset.UtcNow);
+              if (result.IsSuccess)
+              {
+                  loans.Add(result.Value);
+              }
+
+              await unitOfWork.SaveChangesAsync(CancellationToken.None);
+              return result.IsSuccess ? result.Value.Id : result.Error;
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      internal sealed class BorrowBookCommandHandler(
+          IUserContext userContext,
+          IMemberRepository members,
+          IBookRepository books,
+          ILoanRepository loans,
+          LendingService lendingService,
+          IUnitOfWork unitOfWork,
+          TimeProvider timeProvider) : ICommandHandler<BorrowBookCommand, Guid>
+      {
+          public async Task<Result<Guid>> HandleAsync(BorrowBookCommand command, CancellationToken cancellationToken)
+          {
+              var memberId = userContext.MemberId;
+              var member = await members.GetByIdAsync(memberId, cancellationToken);
+              if (member is null)
+              {
+                  return MemberErrors.NotFound(memberId);
+              }
+
+              var book = await books.GetByIdAsync(command.BookId, cancellationToken);
+              if (book is null)
+              {
+                  return BookErrors.NotFound(command.BookId);
+              }
+
+              var activeLoans = await loans.GetActiveByMemberIdAsync(member.Id, cancellationToken);
+
+              var borrowed = lendingService.Borrow(member, book, activeLoans, timeProvider.GetUtcNow());
+              if (borrowed.IsFailure)
+              {
+                  return borrowed.Error;
+              }
+
+              loans.Add(borrowed.Value);
+              await unitOfWork.SaveChangesAsync(cancellationToken);
+
+              return borrowed.Value.Id;
+          }
+      }
+    setup: |
+      using System.Threading;
+
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error NotFound(string code, string description) => new(code, description, ErrorType.NotFound);
+
+          public static Error Conflict(string code, string description) => new(code, description, ErrorType.Conflict);
+      }
+
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              if (error is null || isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Tutarsız sonuç.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result Success() => new(true, Error.None);
+
+          public static Result Failure(Error error) => new(false, error);
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error) : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess ? _value : throw new InvalidOperationException("Başarısız sonucun değeri yok.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+      }
+
+      public abstract class Entity(Guid id)
+      {
+          public Guid Id { get; } = id;
+      }
+
+      public static class LendingPolicy
+      {
+          public const int MaxActiveLoans = 3;
+          public static readonly TimeSpan LoanPeriod = TimeSpan.FromDays(14);
+      }
+
+      public static class MemberErrors
+      {
+          public static Error NotFound(Guid id) => Error.NotFound("Members.NotFound", $"{id} kimlikli üye bulunamadı.");
+          public static readonly Error LoanLimitReached = Error.Conflict("Members.LoanLimitReached", "Ödünç limiti dolu.");
+      }
+
+      public static class BookErrors
+      {
+          public static Error NotFound(Guid id) => Error.NotFound("Books.NotFound", $"{id} kimlikli kitap bulunamadı.");
+          public static readonly Error NoCopiesAvailable = Error.Conflict("Books.NoCopiesAvailable", "Mevcut kopya yok.");
+      }
+
+      public sealed class Member() : Entity(Guid.CreateVersion7())
+      {
+      }
+
+      public sealed class Book(int availableCopies) : Entity(Guid.CreateVersion7())
+      {
+          public int AvailableCopies { get; private set; } = availableCopies;
+
+          public Result Checkout()
+          {
+              if (AvailableCopies == 0)
+              {
+                  return Result.Failure(BookErrors.NoCopiesAvailable);
+              }
+
+              AvailableCopies--;
+              return Result.Success();
+          }
+      }
+
+      public sealed class Loan : Entity
+      {
+          private Loan(Guid bookId, Guid memberId, DateTimeOffset borrowedAt) : base(Guid.CreateVersion7())
+          {
+              BookId = bookId;
+              MemberId = memberId;
+              BorrowedAt = borrowedAt;
+              DueAt = borrowedAt + LendingPolicy.LoanPeriod;
+          }
+
+          public Guid BookId { get; }
+
+          public Guid MemberId { get; }
+
+          public DateTimeOffset BorrowedAt { get; }
+
+          public DateTimeOffset DueAt { get; }
+
+          internal static Loan Create(Guid bookId, Guid memberId, DateTimeOffset now) => new(bookId, memberId, now);
+      }
+
+      public sealed class LendingService
+      {
+          public Result<Loan> Borrow(Member member, Book book, IReadOnlyCollection<Loan> activeLoansOfMember, DateTimeOffset now)
+          {
+              if (activeLoansOfMember.Count >= LendingPolicy.MaxActiveLoans)
+              {
+                  return MemberErrors.LoanLimitReached;
+              }
+
+              var checkout = book.Checkout();
+              return checkout.IsFailure ? checkout.Error : Loan.Create(book.Id, member.Id, now);
+          }
+      }
+
+      public interface ICommand<TResponse>
+      {
+      }
+
+      public interface ICommandHandler<TCommand, TResponse> where TCommand : ICommand<TResponse>
+      {
+          Task<Result<TResponse>> HandleAsync(TCommand command, CancellationToken cancellationToken);
+      }
+
+      public sealed record BorrowBookCommand(Guid BookId) : ICommand<Guid>;
+
+      public interface IUserContext
+      {
+          Guid MemberId { get; }
+      }
+
+      public interface IMemberRepository
+      {
+          Task<Member> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+      }
+
+      public interface IBookRepository
+      {
+          Task<Book> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+      }
+
+      public interface ILoanRepository
+      {
+          Task<IReadOnlyList<Loan>> GetActiveByMemberIdAsync(Guid memberId, CancellationToken cancellationToken);
+
+          void Add(Loan loan);
+      }
+
+      public interface IUnitOfWork
+      {
+          Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+      }
+
+      public sealed class FixedClock(DateTimeOffset now) : TimeProvider
+      {
+          public override DateTimeOffset GetUtcNow() => now;
+      }
+
+      /// <summary>Bütün port'ları bellekte uygulayan ve çağrıları kaydeden sahte kütüphane.</summary>
+      public sealed class FakeLibrary : IUserContext, IMemberRepository, IBookRepository, ILoanRepository, IUnitOfWork
+      {
+          public static readonly DateTimeOffset Now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public Member Member { get; } = new();
+
+          public Book Book { get; } = new(availableCopies: 2);
+
+          public Guid MemberId { get; set; }
+
+          public List<Loan> ActiveLoans { get; } = [];
+
+          public List<Loan> Added { get; } = [];
+
+          public List<Loan> Saved { get; } = [];
+
+          public int SaveCount { get; private set; }
+
+          public List<CancellationToken> Tokens { get; } = [];
+
+          public FakeLibrary() => MemberId = Member.Id;
+
+          public Task<Member> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              return Task.FromResult(id == Member.Id ? Member : null);
+          }
+
+          Task<Book> IBookRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              return Task.FromResult(id == Book.Id ? Book : null);
+          }
+
+          public Task<IReadOnlyList<Loan>> GetActiveByMemberIdAsync(Guid memberId, CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              return Task.FromResult<IReadOnlyList<Loan>>(memberId == Member.Id ? [.. ActiveLoans] : []);
+          }
+
+          public void Add(Loan loan) => Added.Add(loan);
+
+          public Task<int> SaveChangesAsync(CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              SaveCount++;
+              Saved.AddRange(Added);
+              var count = Added.Count;
+              Added.Clear();
+              return Task.FromResult(count);
+          }
+
+          public void GiveLoans(int count)
+          {
+              for (var index = 0; index < count; index++)
+              {
+                  ActiveLoans.Add(Loan.Create(Guid.CreateVersion7(), Member.Id, Now.AddDays(-2)));
+              }
+          }
+
+          public Task<Result<Guid>> BorrowAsync(Guid bookId, CancellationToken cancellationToken = default) =>
+              new BorrowBookCommandHandler(this, this, this, this, new LendingService(), this, new FixedClock(Now))
+                  .HandleAsync(new BorrowBookCommand(bookId), cancellationToken);
+      }
+    checks:
+      - name: Kitap yoksa NotFound, kayıt yok
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var library = new FakeLibrary();
+              var result = await library.BorrowAsync(Guid.CreateVersion7());
+              return result.IsFailure && result.Error.Code == "Books.NotFound" && result.Error.Type == ErrorType.NotFound
+                  && library.SaveCount == 0 && library.Added.Count == 0;
+          })()
+      - name: Üye yoksa NotFound
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var library = new FakeLibrary { MemberId = Guid.CreateVersion7() };
+              var result = await library.BorrowAsync(library.Book.Id);
+              return result.IsFailure && result.Error.Code == "Members.NotFound" && library.SaveCount == 0;
+          })()
+      - name: Domain hatası aynen iletiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var library = new FakeLibrary();
+              library.GiveLoans(3);
+              var result = await library.BorrowAsync(library.Book.Id);
+              return result.IsFailure && result.Error == MemberErrors.LoanLimitReached
+                  && library.SaveCount == 0 && library.Added.Count == 0 && library.Book.AvailableCopies == 2;
+          })()
+      - name: Başarıda bir kez ekleniyor ve kaydediliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var library = new FakeLibrary();
+              var result = await library.BorrowAsync(library.Book.Id);
+              return result.IsSuccess && library.SaveCount == 1 && library.Saved.Count == 1
+                  && library.Saved[0].Id == result.Value && library.Saved[0].BookId == library.Book.Id
+                  && library.Book.AvailableCopies == 1;
+          })()
+      - name: Zaman TimeProvider'dan geliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var library = new FakeLibrary();
+              await library.BorrowAsync(library.Book.Id);
+              return library.Saved.Count == 1 && library.Saved[0].BorrowedAt == FakeLibrary.Now;
+          })()
+      - name: CancellationToken her çağrıya iletiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              using var source = new CancellationTokenSource();
+              var library = new FakeLibrary();
+              await library.BorrowAsync(library.Book.Id, source.Token);
+              return library.Tokens.Count == 4 && library.Tokens.All(token => token == source.Token);
+          })()
+      - name: Sistem saatine erişilmiyor
+        pattern: '^(?![\s\S]*\b(DateTime|DateTimeOffset)\s*\.\s*(UtcNow|Now|Today)\b)'
+    hints:
+      - 'Repository `null` dönerse hemen hata döndür (guard clause): `if (book is null) return BookErrors.NotFound(command.BookId);`. `Result<Guid>`''un örtük dönüşümleri sayesinde hem `Error` hem `Guid` doğrudan döndürülebilir.'
+      - 'Kararı handler vermez: `lendingService.Borrow(member, book, activeLoans, timeProvider.GetUtcNow())`. Başarısızsa `borrowed.Error`''u döndür; `loans.Add` ve tek `SaveChangesAsync(cancellationToken)` yalnızca başarı yolunda.'
+
+  - section: Görevler
+    title: Kim olduğunu ele vermeyen giriş
+    language: csharp
+    instructions: |
+      `LoginCommandHandler`'ı yaz. Hazırlık kodunda:
+
+      ```csharp
+      public sealed record LoginCommand(string Email, string Password) : ICommand<TokenResponse>;
+      public sealed record TokenResponse(string AccessToken, DateTimeOffset ExpiresAt);
+      public interface IMemberRepository { Task<Member> GetByEmailAsync(Email email, CancellationToken cancellationToken); }
+      public interface IPasswordHasher { string Hash(string password); bool Verify(string password, string passwordHash); }
+      public interface ITokenProvider { TokenResponse Create(Member member); }
+      ```
+
+      `Email.Create(string)` (BR-16) kırpar ve küçük harfe çevirir; biçim bozuksa başarısız bir `Result` döner.
+
+      - Doğru e-posta ve şifrede `tokenProvider.Create(member)`'ın sonucunu döndür.
+      - E-posta biçimi bozuk, e-posta kayıtlı değil ya da şifre yanlış: üçünde de **aynı** `MemberErrors.InvalidCredentials`. Aksi halde saldırgan hangi e-postaların kayıtlı olduğunu öğrenir (user enumeration).
+      - Hata metni gibi **yanıt süresi** de ele vermemeli: üye bulunamasa da şifreyi bir hash'e karşı doğrula. Kasıtlı olarak yavaş olan şifre doğrulaması yalnızca kayıtlı e-postalarda çalışırsa, süre farkı e-postanın kayıtlı olduğunu söyler.
+      - Başarısız girişte token üretilmez. `CancellationToken` repository'ye iletilir.
+    starter: |
+      using System.Threading;
+
+      internal sealed class LoginCommandHandler(
+          IMemberRepository members,
+          IPasswordHasher passwordHasher,
+          ITokenProvider tokenProvider) : ICommandHandler<LoginCommand, TokenResponse>
+      {
+          // Kayıtlı olmayan e-postayı ayrı bir hatayla bildiriyor; bozuk e-postada exception fırlatıyor.
+          public async Task<Result<TokenResponse>> HandleAsync(LoginCommand command, CancellationToken cancellationToken)
+          {
+              var member = await members.GetByEmailAsync(Email.Create(command.Email).Value, cancellationToken);
+              if (member is null)
+              {
+                  return Error.NotFound("Members.NotFound", "Bu e-postayla kayıtlı üye yok.");
+              }
+
+              if (!passwordHasher.Verify(command.Password, member.PasswordHash))
+              {
+                  return MemberErrors.InvalidCredentials;
+              }
+
+              return tokenProvider.Create(member);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      internal sealed class LoginCommandHandler(
+          IMemberRepository members,
+          IPasswordHasher passwordHasher,
+          ITokenProvider tokenProvider) : ICommandHandler<LoginCommand, TokenResponse>
+      {
+          // Kayıtlı olmayan e-postada bu hash doğrulanır; gerçek hasher'la bir kez üretildiği için aynı süreyi harcatır.
+          private static string _dummyHash;
+
+          public async Task<Result<TokenResponse>> HandleAsync(LoginCommand command, CancellationToken cancellationToken)
+          {
+              var email = Email.Create(command.Email);
+              var member = email.IsSuccess ? await members.GetByEmailAsync(email.Value, cancellationToken) : null;
+
+              var hash = member?.PasswordHash ?? (_dummyHash ??= passwordHasher.Hash(Guid.NewGuid().ToString()));
+              var passwordMatches = passwordHasher.Verify(command.Password, hash);
+
+              if (member is null || !passwordMatches)
+              {
+                  return MemberErrors.InvalidCredentials;
+              }
+
+              return tokenProvider.Create(member);
+          }
+      }
+    setup: |
+      using System.Threading;
+
+      public enum ErrorType { Failure, Validation, NotFound, Conflict, Unauthorized, Forbidden }
+
+      public record Error(string Code, string Description, ErrorType Type)
+      {
+          public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
+
+          public static Error NotFound(string code, string description) => new(code, description, ErrorType.NotFound);
+
+          public static Error Validation(string code, string description) => new(code, description, ErrorType.Validation);
+
+          public static Error Unauthorized(string code, string description) => new(code, description, ErrorType.Unauthorized);
+      }
+
+      public class Result
+      {
+          protected Result(bool isSuccess, Error error)
+          {
+              if (error is null || isSuccess != (error == Error.None))
+              {
+                  throw new ArgumentException("Tutarsız sonuç.", nameof(error));
+              }
+
+              IsSuccess = isSuccess;
+              Error = error;
+          }
+
+          public bool IsSuccess { get; }
+
+          public bool IsFailure => !IsSuccess;
+
+          public Error Error { get; }
+
+          public static Result<TValue> Success<TValue>(TValue value) => new(value, true, Error.None);
+
+          public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
+      }
+
+      public sealed class Result<TValue> : Result
+      {
+          private readonly TValue _value;
+
+          internal Result(TValue value, bool isSuccess, Error error) : base(isSuccess, error) => _value = value;
+
+          public TValue Value => IsSuccess ? _value : throw new InvalidOperationException("Başarısız sonucun değeri yok.");
+
+          public static implicit operator Result<TValue>(TValue value) => Success(value);
+
+          public static implicit operator Result<TValue>(Error error) => Failure<TValue>(error);
+      }
+
+      public static class MemberErrors
+      {
+          public static readonly Error InvalidEmail = Error.Validation("Members.InvalidEmail", "E-posta geçersiz.");
+          public static readonly Error InvalidCredentials = Error.Unauthorized("Members.InvalidCredentials", "E-posta ya da şifre hatalı.");
+      }
+
+      public sealed record Email
+      {
+          private Email(string value) => Value = value;
+
+          public string Value { get; }
+
+          public static Result<Email> Create(string input)
+          {
+              var value = input?.Trim().ToLowerInvariant();
+              return string.IsNullOrEmpty(value) || value.Length > 256 || value.IndexOf('@') is <= 0 || value.EndsWith('@')
+                  ? MemberErrors.InvalidEmail
+                  : new Email(value);
+          }
+      }
+
+      public sealed class Member(Email email, string passwordHash)
+      {
+          public Guid Id { get; } = Guid.CreateVersion7();
+
+          public Email Email { get; } = email;
+
+          public string PasswordHash { get; } = passwordHash;
+      }
+
+      public interface ICommand<TResponse>
+      {
+      }
+
+      public interface ICommandHandler<TCommand, TResponse> where TCommand : ICommand<TResponse>
+      {
+          Task<Result<TResponse>> HandleAsync(TCommand command, CancellationToken cancellationToken);
+      }
+
+      public sealed record LoginCommand(string Email, string Password) : ICommand<TokenResponse>;
+
+      public sealed record TokenResponse(string AccessToken, DateTimeOffset ExpiresAt);
+
+      public interface IMemberRepository
+      {
+          Task<Member> GetByEmailAsync(Email email, CancellationToken cancellationToken);
+      }
+
+      public interface IPasswordHasher
+      {
+          string Hash(string password);
+
+          bool Verify(string password, string passwordHash);
+      }
+
+      public interface ITokenProvider
+      {
+          TokenResponse Create(Member member);
+      }
+
+      /// <summary>Sahte port'lar: hash "hash:" önekidir; her doğrulama ve token üretimi sayılır.</summary>
+      public sealed class FakeAuth : IMemberRepository, IPasswordHasher, ITokenProvider
+      {
+          public Member Ada { get; }
+
+          public int VerifyCount { get; private set; }
+
+          public int TokenCount { get; private set; }
+
+          public List<CancellationToken> Tokens { get; } = [];
+
+          public FakeAuth() => Ada = new Member(Email.Create("ada@example.com").Value, Hash("Gizli-Sifre1"));
+
+          public Task<Member> GetByEmailAsync(Email email, CancellationToken cancellationToken)
+          {
+              Tokens.Add(cancellationToken);
+              return Task.FromResult(email == Ada.Email ? Ada : null);
+          }
+
+          public string Hash(string password) => "hash:" + password;
+
+          public bool Verify(string password, string passwordHash)
+          {
+              VerifyCount++;
+              return passwordHash == Hash(password);
+          }
+
+          public TokenResponse Create(Member member)
+          {
+              TokenCount++;
+              return new TokenResponse("token:" + member.Id, new DateTimeOffset(2026, 3, 1, 10, 0, 0, TimeSpan.Zero));
+          }
+
+          public Task<Result<TokenResponse>> LoginAsync(string email, string password, CancellationToken cancellationToken = default) =>
+              new LoginCommandHandler(this, this, this).HandleAsync(new LoginCommand(email, password), cancellationToken);
+      }
+    checks:
+      - name: Doğru bilgiyle token
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var auth = new FakeAuth();
+              var result = await auth.LoginAsync("ada@example.com", "Gizli-Sifre1");
+              return result.IsSuccess && result.Value.AccessToken == "token:" + auth.Ada.Id && auth.TokenCount == 1;
+          })()
+      - name: E-posta normalleştiriliyor
+        test: (await new FakeAuth().LoginAsync("  ADA@Example.COM ", "Gizli-Sifre1")).IsSuccess
+      - name: Yanlış şifre InvalidCredentials
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var auth = new FakeAuth();
+              var result = await auth.LoginAsync("ada@example.com", "yanlis");
+              return result.IsFailure && result.Error == MemberErrors.InvalidCredentials && auth.TokenCount == 0;
+          })()
+      - name: Kayıtlı olmayan e-posta aynı hatayı alıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var auth = new FakeAuth();
+              var wrongPassword = await auth.LoginAsync("ada@example.com", "yanlis");
+              var unknownEmail = await auth.LoginAsync("kimse@example.com", "Gizli-Sifre1");
+              return unknownEmail.IsFailure && unknownEmail.Error == wrongPassword.Error && auth.TokenCount == 0;
+          })()
+      - name: Bozuk e-posta da aynı hata, exception yok
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var auth = new FakeAuth();
+              var result = await auth.LoginAsync("bu-bir-eposta-degil", "Gizli-Sifre1");
+              return result.IsFailure && result.Error == MemberErrors.InvalidCredentials;
+          })()
+      - name: Kayıtsız e-postada da şifre doğrulanıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var auth = new FakeAuth();
+              await auth.LoginAsync("kimse@example.com", "Gizli-Sifre1");
+              return auth.VerifyCount == 1;
+          })()
+      - name: CancellationToken iletiliyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              using var source = new CancellationTokenSource();
+              var auth = new FakeAuth();
+              await auth.LoginAsync("ada@example.com", "Gizli-Sifre1", source.Token);
+              return auth.Tokens.Count == 1 && auth.Tokens[0] == source.Token;
+          })()
+    hints:
+      - '`Email.Create`''in sonucuna bak: başarısızsa repository''ye hiç gitmeden üye `null` sayılabilir. Sonra tek bir koşul: `if (member is null || !passwordMatches) return MemberErrors.InvalidCredentials;`.'
+      - 'Üye yoksa doğrulamayı sahte bir hash''e karşı yap. O hash gerçek hasher''la üretilmiş olmalı (ör. ilk ihtiyaçta bir kez `passwordHasher.Hash(...)` ile üretip statik alanda tutmak): biçimi bozuk bir hash anında reddedilir ve süre farkı geri gelir.'
+
+  - section: Görevler
+    title: Decorator'ların sırası
+    type: choice
+    question: |
+      Handler'lar Scrutor ile şöyle sarılıyor:
+
+      ```csharp
+      services.Decorate(typeof(ICommandHandler<,>), typeof(ValidationDecorator.CommandHandler<,>));
+      services.Decorate(typeof(ICommandHandler<,>), typeof(LoggingDecorator.CommandHandler<,>));
+      ```
+
+      Bir istek geldiğinde hangi sırayla çalışırlar ve bu sıra neden doğrudur?
+    options:
+      - 'Önce validasyon, sonra loglama, sonra handler: ilk kaydedilen en dışta olur.'
+      - 'Önce loglama, sonra validasyon, sonra handler: her `Decorate` o ana kadarki kaydı sarar, son kaydedilen en dıştadır. Loglama en dışta olunca validasyon hataları da istek adı, süre ve hata koduyla loglanır; validasyon handler''ın hemen önünde durur ve geçersiz command handler''a hiç ulaşmaz.'
+      - 'Sıra kayıttan bağımsızdır; DI kapsayıcısı decorator''ları alfabetik sırayla uygular.'
+      - 'Yalnızca son `Decorate` geçerli olur; ilk decorator kaybolur.'
+    answer: 2
+    why: |
+      Scrutor'un `Decorate`'i mevcut kaydı alıp yenisiyle sarar; bu yüzden zincir içten dışa doğru kurulur: handler → validasyon → loglama. İstek dıştan içe akar. Loglamanın en dışta olması gözlemlenebilirlik için önemlidir: validasyon en dışta olsaydı 400 dönen istekler hiç loglanmazdı. Transaction gibi bir decorator eklenseydi o da handler'a en yakın yerde, validasyondan sonra durmalıydı; geçersiz bir istek için transaction açmanın anlamı yok.
+
+  - section: Review'da bakacaklarım
+    type: choice
+    title: Handler'a sızan kural
+    question: |
+      `ExtendLoanCommandHandler`'da şu satırlar var:
+
+      ```csharp
+      if (loan.IsExtended)
+      {
+          return LoanErrors.AlreadyExtended;
+      }
+
+      var result = loan.Extend(timeProvider.GetUtcNow());
+      ```
+
+      `Loan.Extend` zaten aynı kuralı denetliyor. Review'da ne söylenmeli?
+    options:
+      - 'İyi bir savunma: kural iki yerde denetlenirse daha güvenli olur.'
+      - 'Kural handler''a sızmış: BR-10''un sahibi domain. Handler''daki kopya zamanla domain''den ayrışır (ör. kural "iki kez uzatılabilir" olunca biri unutulur) ve testler yanlış katmanı doğrular. Handler yalnızca yükler, domain''e devreder, sonucu iletir ve kaydeder; bu satırlar silinmeli.'
+      - 'Denetim validator''a taşınmalı; FluentValidation iş kuralları için en doğru yerdir.'
+      - 'Handler''daki denetim kalmalı, `Loan.Extend`''teki silinmeli; handler daha hızlıdır.'
+    answer: 2
+    why: |
+      "Handler'lar orkestra şefidir; kuralı kendileri çalmazlar." Aynı kuralın iki kopyası, gerçek bir savunma katmanı değil bakım yüküdür. Validator yalnızca girdinin biçimine bakar (boş mu, aralıkta mı); `IsExtended` gibi bir aggregate'in durumuna bağlı kuralı bilemez, onun için veritabanından yüklenmiş nesne gerekir. Domain son savunma hattıdır ve kuralın tek sahibidir; handler'dan gelen her yol oradan geçer.
