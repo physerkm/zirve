@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui';
@@ -66,9 +66,52 @@ function readSolved(key: string): number[] {
  * Adım göstergesi başlıkta; adımlar arasında altındaki düğmelerle ve paneldeki oklarla gezilir. Ders tamamlama
  * ve dersler arası gezinme son adımdadır.
  */
+/** Yan panelin altında bırakılan boşluk (piksel). */
+const SIDE_PANEL_GAP = 16;
+
+/**
+ * Yapışkan yan paneli görünür alana sığdırır. Panel yapıştığında (top-20) yüksekliği CSS'teki gibi ekran eksi 6rem
+ * olur; sayfa en üstteyken ise panel başlığın altından başladığı için aynı yükseklik alt kenarı ekranın dışına taşırdı
+ * ve alttaki "Çalıştır" / "Kontrol et" düğmeleri görünmezdi. Yükseklik, panelin o anki üst kenarına göre ayarlanır.
+ */
+function useFitToViewport(enabled: boolean) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element) return;
+
+    // Sayfanın sonunda panel kapsayıcısıyla birlikte yukarı kayar; üst kenar yapışma çizgisinin üstüne çıkınca
+    // yükseklik artmaz (artarsa panel kendi kapsayıcısını uzatırdı).
+    const stickyTop = Number.parseFloat(getComputedStyle(element).top) || 0;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const top = Math.max(element.getBoundingClientRect().top, stickyTop);
+      element.style.height = `${window.innerHeight - top - SIDE_PANEL_GAP}px`;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    };
+
+    fit();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      element.style.height = '';
+    };
+  }, [enabled]);
+
+  return ref;
+}
+
 export default function LessonWithExercises({ lessonKey, content, exercises, breadcrumb, renderHeader, footer }: LessonWithExercisesProps) {
   const t = useMessages(messages);
   const split = useMediaQuery(SPLIT_QUERY);
+  const sidePanel = useFitToViewport(split);
   const [params, setParams] = useSearchParams();
   const solvedKey = `exercise:${lessonKey}:solved`;
   const [solved, setSolved] = useState(() => readSolved(solvedKey));
@@ -201,7 +244,9 @@ export default function LessonWithExercises({ lessonKey, content, exercises, bre
 
         {split && (
           <aside className="min-w-0">
-            <div className="sticky top-20 h-[calc(100dvh-6rem)]">{panel('side')}</div>
+            <div ref={sidePanel} className="sticky top-20 h-[calc(100dvh-6rem)]">
+              {panel('side')}
+            </div>
           </aside>
         )}
       </div>

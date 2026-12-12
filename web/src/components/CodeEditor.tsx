@@ -127,18 +127,49 @@ interface CodeEditorProps {
   onRun?: () => void;
   onSubmit?: () => void;
   ariaLabel: string;
+  /**
+   * Verilirse editör içeriğinin yüksekliğini (piksel) bildirir; kapsayıcı bu değerle büyüyüp küçülerek bütün satırları
+   * gösterir. Bu kipte editör kendi içinde kaymadığı için fare tekerleği sayfayı (ya da paneli) kaydırır.
+   */
+  onContentHeightChange?: (height: number) => void;
 }
 
-export default function CodeEditor({ path, language, value, onChange, diagnostics, errorLine, onRun, onSubmit, ariaLabel }: CodeEditorProps) {
+export default function CodeEditor({
+  path,
+  language,
+  value,
+  onChange,
+  diagnostics,
+  errorLine,
+  onRun,
+  onSubmit,
+  ariaLabel,
+  onContentHeightChange,
+}: CodeEditorProps) {
   const t = useMessages(messages);
   const { theme } = useTheme();
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const handlers = useRef<EditorHandlers>({ onRun, onSubmit });
+  const heightListener = useRef(onContentHeightChange);
+  const autoHeight = onContentHeightChange !== undefined;
 
   useEffect(() => {
     handlers.current = { onRun, onSubmit };
   }, [onRun, onSubmit]);
+
+  useEffect(() => {
+    heightListener.current = onContentHeightChange;
+  }, [onContentHeightChange]);
+
+  useEffect(() => {
+    if (!editor || !autoHeight) return;
+    heightListener.current?.(editor.getContentHeight());
+    const subscription = editor.onDidContentSizeChange((event) => {
+      if (event.contentHeightChanged) heightListener.current?.(event.contentHeight);
+    });
+    return () => subscription.dispose();
+  }, [editor, autoHeight]);
 
   useEffect(() => {
     if (!editor) return;
@@ -213,7 +244,8 @@ export default function CodeEditor({ path, language, value, onChange, diagnostic
         smoothScrolling: true,
         bracketPairColorization: { enabled: true },
         fixedOverflowWidgets: true,
-        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+        // Boyu içeriğe göre ayarlanan editör kendi içinde kaymaz; tekerlek olayını yutmazsa sayfa ya da panel kayar.
+        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, alwaysConsumeMouseWheel: !autoHeight },
         overviewRulerBorder: false,
         // Türkçe "ı" gibi harfler "karıştırılabilir karakter" diye kutu içine alınmasın; görünmez karakter uyarısı kalır.
         unicodeHighlight: { ambiguousCharacters: false },

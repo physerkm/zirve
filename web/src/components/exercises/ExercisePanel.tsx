@@ -24,6 +24,12 @@ const EXTENSIONS: Record<ExerciseLanguage, string> = { javascript: 'js', typescr
 /** Sunucuda (Runner'da) derlenip çalışan alıştırma dilleri ve gösterilen adları. */
 const SERVER_LANGUAGES: Partial<Record<ExerciseLanguage, string>> = { csharp: 'C#', dart: 'Dart' };
 
+/** Editörün en az yüksekliği: 12 satır (22 px) ve üst-alt boşluk; kısa başlangıç kodunda da yazacak yer kalır. */
+const EDITOR_MIN_HEIGHT = 12 * 22 + 24;
+
+/** Editör kapsayıcısının üst kenarlığı; içerik yüksekliğine eklenir ki son satır kesilmesin. */
+const EDITOR_BORDERS = 1;
+
 /** SQL sonuç tablolarında gösterilen en fazla satır. */
 const MAX_TABLE_ROWS = 100;
 /** Etkilenen satır sayısının anlamlı olduğu komutlar; diğerleri (CREATE, BEGIN…) psql'deki gibi yalnızca adıyla gösterilir. */
@@ -183,8 +189,10 @@ export default function ExercisePanel({
   const [result, setResult] = useState<(ExerciseRunResult & { mode: Mode }) | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [solutionShown, setSolutionShown] = useState(false);
+  const [contentHeight, setContentHeight] = useState(EDITOR_MIN_HEIGHT);
   const locale = useLocale();
   const frame = useRef<FrameController | null>(null);
+  const output = useRef<HTMLDivElement | null>(null);
 
   const { language } = exercise;
   const path = `file:///exercises/${storageKey.replace(/[^a-z0-9]+/gi, '-')}.${EXTENSIONS[language]}`;
@@ -201,6 +209,13 @@ export default function ExercisePanel({
   useEffect(() => {
     if (language === 'sql') warmUpSql();
   }, [language]);
+
+  // Sonuç gelince, görünmüyorsa çıktı alanı görünür alana kaydırılır (panelde ya da sayfada en yakın kaydırıcıda).
+  useEffect(() => {
+    if (!result) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    output.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [result]);
 
   const updateCode = (next: string) => {
     setCode(next);
@@ -282,12 +297,13 @@ export default function ExercisePanel({
   return (
     <section
       aria-label={exercise.title}
+      // Yan panel tek parça kayar: görev, editör ve sonuç alt alta durur, iç içe kaydırma alanı yoktur.
       className={cn(
         'flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card',
-        side && 'h-full min-h-0',
+        side && 'scrollbar-thin max-h-full overflow-y-auto',
       )}
     >
-      <header className="flex items-center gap-2 border-b border-border py-1.5 pr-1.5 pl-4">
+      <header className={cn('flex items-center gap-2 border-b border-border py-1.5 pr-1.5 pl-4', side && 'sticky top-0 z-10 bg-surface')}>
         <span className="text-xs font-medium text-muted tabular-nums">{t.exercise(number, total)}</span>
         {solved && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
@@ -309,7 +325,7 @@ export default function ExercisePanel({
         </div>
       </header>
 
-      <div className={cn('px-4 py-3', side && 'scrollbar-thin max-h-[38%] shrink-0 overflow-y-auto')}>
+      <div className="px-4 py-3">
         <h2 className="font-semibold text-balance">{exercise.title}</h2>
         <Markdown size="sm" className="mt-1.5">
           {exercise.instructions}
@@ -364,8 +380,13 @@ export default function ExercisePanel({
         </p>
       )}
 
-      <div className={cn('border-y border-border', side ? 'min-h-40 flex-1' : 'h-72')}>
+      {/* Editör içeriği kadar uzar (en az EDITOR_MIN_HEIGHT); çok uzun kodda üst sınıra gelince yalnızca editör kayar. */}
+      <div
+        className={cn('shrink-0 border-t border-border', side ? 'max-h-[calc(100dvh-14rem)]' : 'max-h-[70vh]')}
+        style={{ height: Math.max(EDITOR_MIN_HEIGHT, contentHeight) + EDITOR_BORDERS }}
+      >
         <CodeEditor
+          onContentHeightChange={setContentHeight}
           path={path}
           language={language}
           value={code}
@@ -377,7 +398,8 @@ export default function ExercisePanel({
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+      {/* Yan panelde düğmeler alta yapışır: görev metni okunurken de "Çalıştır" ve "Denetle" el altında kalır. */}
+      <div className={cn('flex flex-wrap items-center gap-2 border-t border-border px-3 py-2', side && 'sticky bottom-0 z-10 bg-surface')}>
         {/* HTML'de önizleme yazarken kendiliğinden güncellenir; ayrı bir "Çalıştır" gerekmez. */}
         {!html && (
           <Button size="sm" variant="secondary" onClick={() => void run('run')} loading={running === 'run'} disabled={running !== null || !canRun}>
@@ -412,8 +434,8 @@ export default function ExercisePanel({
         </div>
       </div>
 
-      <div className={cn('flex flex-col border-t border-border', side && (html ? 'min-h-72 flex-1' : 'max-h-[35%] min-h-24 shrink-0'))}>
-        <div aria-live="polite" className={cn('scrollbar-thin overflow-y-auto px-4 py-3 text-sm', html ? 'max-h-36 shrink-0' : 'min-h-0 flex-1')}>
+      <div className="flex flex-col border-t border-border">
+        <div ref={output} aria-live="polite" className="scroll-mb-16 px-4 py-3 text-sm">
           {running ? (
             <Spinner label={t.running} />
           ) : result ? (
@@ -436,7 +458,7 @@ export default function ExercisePanel({
         </div>
 
         {html && (
-          <div className={cn('flex flex-col border-t border-border', side ? 'min-h-0 flex-1' : 'h-72')}>
+          <div className="flex h-80 shrink-0 flex-col border-t border-border">
             <p className="px-4 pt-2 pb-1 text-xs font-medium text-muted">{t.preview}</p>
             <HtmlPreview html={code} controllerRef={frame} title={t.previewTitle(exercise.title)} className="min-h-0 w-full flex-1 bg-white" />
           </div>
