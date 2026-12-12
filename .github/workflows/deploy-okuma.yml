@@ -85,6 +85,8 @@ jobs:
         working-directory: web
         env:
           VITE_STATIC_SITE: "true"
+          # Paylaşım önizlemesinin görsel adresi (bkz. web/vite.config.ts).
+          ZIRVE_SITE_URL: https://zirve.web.app
 
       - name: Veriyi dışa aktar
         run: node scripts/export-static.mjs http://localhost:5080 web/dist/data https://zirve.web.app

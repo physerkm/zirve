@@ -1,5 +1,5 @@
 import { Check, Copy, SquareTerminal } from 'lucide-react';
-import { lazy, memo, Suspense, useState, type ComponentProps } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { Link } from 'react-router';
 import dart from 'highlight.js/lib/languages/dart';
@@ -20,6 +20,7 @@ const messages = defineMessages({
     copied: 'Kopyalandı',
     copyCode: 'Kodu kopyala',
     copy: 'Kopyala',
+    table: 'Tablo (yatay kaydırılabilir)',
   },
   en: {
     code: 'Code',
@@ -28,6 +29,7 @@ const messages = defineMessages({
     copied: 'Copied',
     copyCode: 'Copy code',
     copy: 'Copy',
+    table: 'Table (scrolls horizontally)',
   },
 });
 
@@ -42,6 +44,36 @@ const rehypePlugins: Plugins = [
   // Dart, lowlight'ın "common" kümesinde yok; Flutter dersleri için eklenir.
   [rehypeHighlight, { detect: false, languages: { ...common, dart }, aliases: { plaintext: ['text', 'txt'], csharp: ['cs'], bash: ['sh', 'shell', 'powershell'] } }],
 ];
+
+/**
+ * Başlıkları `shift` seviye yükseltir (ör. 1: `###` → h2). Sayfa başlığının (h1) hemen altında `###` ile başlayan
+ * metinlerde başlık sırası atlanmasın diye (WCAG 1.3.1). Hiçbir başlık h2'den yukarı çıkmaz: sayfanın tek h1'i kalır.
+ */
+function rehypeShiftHeadings(shift: number) {
+  const visit = (node: HastNode) => {
+    const level = node.tagName ? /^h([1-6])$/.exec(node.tagName)?.[1] : undefined;
+    if (level) node.tagName = `h${Math.max(2, Number(level) - shift)}`;
+    node.children?.forEach(visit);
+  };
+  return (tree: HastNode) => visit(tree);
+}
+
+/** Yatayda taşan bir alan klavyeyle de kaydırılabilsin diye odaklanabilir olur (WCAG 2.1.1); taşmayan alan sekme durağı olmaz. */
+function useOverflowFocus<T extends HTMLElement>() {
+  // Geri çağırma ref'i durumda tutulur: öğe takılınca etki yeniden çalışır, render sırasında ref okunmaz.
+  const [element, setElement] = useState<T | null>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useEffect(() => {
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    // ResizeObserver gözlemeye başlarken de bir kez çağrılır; ilk ölçüm buradan gelir.
+    const observer = new ResizeObserver(() => setOverflowing(element.scrollWidth > element.clientWidth + 1));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+
+  return [setElement, overflowing] as const;
+}
 
 const codeLanguageLabels: Record<string, string> = {
   ...languageLabels,
@@ -127,8 +159,9 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function CodeBlock({ node, children, playground }: { node?: HastNode; children?: React.ReactNode; playground: boolean }) {
+function CodeBlock({ node, children, playground }: { node?: HastNode; children?: ReactNode; playground: boolean }) {
   const t = useMessages(messages);
+  const [attachScroll, scrollable] = useOverflowFocus<HTMLPreElement>();
   const language = languageOf(node);
   const text = textOf(node).replace(/\n$/, '');
 
@@ -162,7 +195,27 @@ function CodeBlock({ node, children, playground }: { node?: HastNode; children?:
           <CopyButton text={text} />
         </div>
       </div>
-      <pre className="scrollbar-thin overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-code-fg">{children}</pre>
+      <pre ref={attachScroll} tabIndex={scrollable ? 0 : undefined} className="scrollbar-thin overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-code-fg">
+        {children}
+      </pre>
+    </div>
+  );
+}
+
+function ScrollableTable({ children }: { children?: ReactNode }) {
+  const t = useMessages(messages);
+  const [attachScroll, scrollable] = useOverflowFocus<HTMLDivElement>();
+
+  // Odaklanabilen kaydırma alanı ekran okuyucuya bir bölge olarak, adıyla duyurulur.
+  return (
+    <div
+      ref={attachScroll}
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? 'region' : undefined}
+      aria-label={scrollable ? t.table : undefined}
+      className="scrollbar-thin my-6 overflow-x-auto rounded-xl border border-border"
+    >
+      <table className="my-0!">{children}</table>
     </div>
   );
 }
@@ -184,11 +237,11 @@ function createComponents(playground: boolean): Components {
         </a>
       );
     },
-    table: ({ children }) => (
-      <div className="scrollbar-thin my-6 overflow-x-auto rounded-xl border border-border">
-        <table className="my-0!">{children}</table>
-      </div>
-    ),
+    table: ({ children }) => <ScrollableTable>{children}</ScrollableTable>,
+    // Karşılaştırma tablolarının boş sol üst köşesi başlık değildir: boş <th> ekran okuyucuda adsız bir başlık olur,
+    // W3C tablo rehberindeki gibi <td> olarak çizilir.
+    th: ({ node, children, ...rest }) =>
+      textOf(node as HastNode | undefined).trim() ? <th {...rest}>{children}</th> : <td {...(rest as ComponentProps<'td'>)} />,
     img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" className="rounded-xl border border-border" />,
   };
 }
@@ -216,15 +269,22 @@ interface MarkdownProps {
   /** Çalıştırılabilir kod bloklarında "Dene" bağlantısı gösterir. */
   playground?: boolean;
   size?: 'base' | 'sm';
+  /** Başlıkları bu kadar seviye yükseltir (bkz. rehypeShiftHeadings). */
+  headingShift?: number;
 }
 
 /** Güvenilir (depodaki) Markdown içeriğini işler. Ham HTML bilerek desteklenmez. */
-export const Markdown = memo(function Markdown({ children, className, playground = false, size = 'base' }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ children, className, playground = false, size = 'base', headingShift = 0 }: MarkdownProps) {
+  const plugins = useMemo<Plugins>(
+    () => (headingShift > 0 ? [[rehypeShiftHeadings, headingShift], ...rehypePlugins] : rehypePlugins),
+    [headingShift],
+  );
+
   return (
     <div className={cn('prose prose-zirve', size === 'sm' && 'prose-sm', className)}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={plugins}
         components={playground ? componentsWithPlayground : componentsPlain}
       >
         {children}

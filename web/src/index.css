@@ -16,7 +16,7 @@
   --border-strong: #cfcbbf;
   --fg: #171923;
   --muted: #5c6070;
-  --subtle: #8a8e9c;
+  --subtle: #666a76;
 
   --primary: #5343d6;
   --primary-hover: #4636c2;
@@ -27,12 +27,12 @@
   --code-bg: #f4f2ec;
   --code-fg: #24262e;
   --hl-keyword: #8031c7;
-  --hl-string: #1a7f4b;
-  --hl-number: #b5540b;
-  --hl-comment: #7a7e8c;
+  --hl-string: #197c4a;
+  --hl-number: #b0510b;
+  --hl-comment: #696d7a;
   --hl-type: #0b6fb8;
   --hl-function: #a3410f;
-  --hl-meta: #6b6f7d;
+  --hl-meta: #696d7b;
 
   --shadow-card: 0 1px 2px rgb(23 25 35 / 0.04), 0 4px 16px rgb(23 25 35 / 0.04);
 }
@@ -47,7 +47,7 @@
   --border-strong: #353b4d;
   --fg: #e7e9f0;
   --muted: #9ba1b4;
-  --subtle: #6d7387;
+  --subtle: #828799;
 
   --primary: #8f83f7;
   --primary-hover: #a399fa;
@@ -60,7 +60,7 @@
   --hl-keyword: #c792ea;
   --hl-string: #9ad08f;
   --hl-number: #f0a676;
-  --hl-comment: #6f768c;
+  --hl-comment: #7a8095;
   --hl-type: #7fc8f8;
   --hl-function: #f2c27b;
   --hl-meta: #8b91a5;
@@ -255,7 +255,8 @@
   vertical-align: -0.1em;
 }
 
-.prose-zirve :where(thead th):not(:where([class~='not-prose'] *)) {
+/* thead td: karşılaştırma tablolarının boş köşe hücresi (bkz. Markdown.tsx). */
+.prose-zirve :where(thead th, thead td):not(:where([class~='not-prose'] *)) {
   background-color: var(--surface-2);
   padding: 0.6em 0.85em;
   white-space: nowrap;

@@ -1,12 +1,39 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const apiTarget = process.env.ZIRVE_API_URL ?? 'http://localhost:5080';
+const siteUrl = process.env.ZIRVE_SITE_URL?.replace(/\/+$/, '');
+
+/**
+ * Paylaşım önizlemesinin görseli (public/og.png). Open Graph görsel adresi tam URL olmalıdır; sitenin adresi
+ * yalnızca yayımlanan derlemede bilindiği için etiketler ZIRVE_SITE_URL verildiğinde eklenir.
+ */
+function socialPreview(): Plugin {
+  return {
+    name: 'zirve-social-preview',
+    transformIndexHtml(html) {
+      if (!siteUrl) return html;
+      const meta = (attrs: Record<string, string>) => ({ tag: 'meta', attrs, injectTo: 'head' as const });
+      return {
+        html,
+        tags: [
+          meta({ property: 'og:url', content: `${siteUrl}/` }),
+          meta({ property: 'og:image', content: `${siteUrl}/og.png` }),
+          meta({ property: 'og:image:width', content: '1200' }),
+          meta({ property: 'og:image:height', content: '630' }),
+          meta({ property: 'og:image:alt', content: 'Zirve: yazılım mühendisliği mülakatlarına uçtan uca hazırlanın.' }),
+          meta({ name: 'twitter:card', content: 'summary_large_image' }),
+        ],
+      };
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), socialPreview()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

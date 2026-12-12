@@ -45,7 +45,7 @@ monaco.editor.defineTheme('zirve-dark', {
   colors: {
     'editor.background': '#0f121a',
     'editor.lineHighlightBackground': '#171b26',
-    'editorLineNumber.foreground': '#4a5068',
+    'editorLineNumber.foreground': '#7f8496',
     'editorLineNumber.activeForeground': '#9ba1b4',
     'editorGutter.background': '#0f121a',
     'editorWidget.background': '#13161f',
@@ -60,7 +60,7 @@ monaco.editor.defineTheme('zirve-light', {
   colors: {
     'editor.background': '#ffffff',
     'editor.lineHighlightBackground': '#f7f6f2',
-    'editorLineNumber.foreground': '#b3b0a6',
+    'editorLineNumber.foreground': '#706f6e',
     'editorLineNumber.activeForeground': '#5c6070',
     'editorGutter.background': '#ffffff',
   },

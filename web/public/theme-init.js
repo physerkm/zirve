@@ -9,6 +9,12 @@
   } catch (e) {
     document.documentElement.classList.add('dark');
   }
+  // Mobil tarayıcı çubuğunun rengi sayfanın arka planıyla aynı olsun (değerler index.css'teki --bg ile aynı;
+  // tema değişince src/lib/theme.ts günceller).
+  var themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute('content', document.documentElement.classList.contains('dark') ? '#0c0e14' : '#f7f6f2');
+  }
 
   var language = 'tr';
   try {

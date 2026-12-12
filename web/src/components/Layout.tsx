@@ -102,7 +102,8 @@ function LanguageToggle() {
       type="button"
       onClick={() => setLocale(next)}
       className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-      aria-label={t.switchLanguage}
+      // Erişilebilir ad, görünen "EN"/"TR" ile başlar (WCAG 2.5.3): sesli komutla "EN'e tıkla" diyen kullanıcı düğmeyi bulur.
+      aria-label={`${next.toUpperCase()}: ${t.switchLanguage}`}
       title={t.switchLanguage}
       lang={next}
     >

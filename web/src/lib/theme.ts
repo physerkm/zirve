@@ -16,8 +16,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Mobil tarayıcı çubuğunun rengi: index.css'teki --bg değerleri (ilk değeri public/theme-init.js atar). */
+export const themeColors: Record<Theme, string> = { light: '#f7f6f2', dark: '#0c0e14' };
+
 export function setTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme]);
   writeStorage('theme', theme);
   listeners.forEach((listener) => listener());
 }
