@@ -53,8 +53,6 @@ const messages = defineMessages({
     reset: 'Baştan başla',
     resetConfirm: 'Yazdığın kod silinip başlangıç koduna dönülecek. Emin misin?',
     running: 'Çalışıyor…',
-    emptyBefore: 'Kodunu yaz; ',
-    emptyRun: ' ile dene, ',
     emptyCheck: ' ile doğrula.',
     allPassed: 'Tebrikler! Bütün denetimler geçti.',
     passedCount: (passed: number, total: number) => `${passed} / ${total} denetim geçti`,
@@ -108,8 +106,6 @@ const messages = defineMessages({
     reset: 'Start over',
     resetConfirm: 'Your code will be replaced with the starter code. Are you sure?',
     running: 'Running…',
-    emptyBefore: 'Write your code; press ',
-    emptyRun: ' to try it and ',
     emptyCheck: ' to check it.',
     allPassed: 'Well done! Every check passed.',
     passedCount: (passed: number, total: number) => `${passed} of ${total} checks passed`,
@@ -192,7 +188,7 @@ export default function ExercisePanel({
   const [contentHeight, setContentHeight] = useState(EDITOR_MIN_HEIGHT);
   const locale = useLocale();
   const frame = useRef<FrameController | null>(null);
-  const output = useRef<HTMLDivElement | null>(null);
+  const outputArea = useRef<HTMLDivElement | null>(null);
 
   const { language } = exercise;
   const path = `file:///exercises/${storageKey.replace(/[^a-z0-9]+/gi, '-')}.${EXTENSIONS[language]}`;
@@ -214,7 +210,7 @@ export default function ExercisePanel({
   useEffect(() => {
     if (!result) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    output.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    outputArea.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [result]);
 
   const updateCode = (next: string) => {
@@ -293,6 +289,19 @@ export default function ExercisePanel({
   };
 
   const iconButton = 'inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent';
+
+  // Henüz çalıştırılmamış alıştırmada çıktı alanı boştur; yalnızca HTML'de önizlemenin nasıl çalıştığı söylenir.
+  const output = running ? (
+    <Spinner label={t.running} />
+  ) : result ? (
+    <Result result={result} language={language} onNext={onNext} />
+  ) : html ? (
+    <p className="text-muted">
+      {t.emptyHtml}
+      <Kbd>Ctrl</Kbd> + <Kbd>Shift</Kbd> + <Kbd>Enter</Kbd>
+      {t.emptyCheck}
+    </p>
+  ) : null;
 
   return (
     <section
@@ -434,27 +443,10 @@ export default function ExercisePanel({
         </div>
       </div>
 
-      <div className="flex flex-col border-t border-border">
-        <div ref={output} aria-live="polite" className="scroll-mb-16 px-4 py-3 text-sm">
-          {running ? (
-            <Spinner label={t.running} />
-          ) : result ? (
-            <Result result={result} language={language} onNext={onNext} />
-          ) : (
-            <p className="text-muted">
-              {html ? (
-                t.emptyHtml
-              ) : (
-                <>
-                  {t.emptyBefore}
-                  <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
-                  {t.emptyRun}
-                </>
-              )}
-              <Kbd>Ctrl</Kbd> + <Kbd>Shift</Kbd> + <Kbd>Enter</Kbd>
-              {t.emptyCheck}
-            </p>
-          )}
+      {/* Çıktı alanı her zaman yerindedir (aria-live bölgesi içerik gelmeden önce var olmalı); boşken yer kaplamaz. */}
+      <div className={cn('flex flex-col', (output !== null || html) && 'border-t border-border')}>
+        <div ref={outputArea} aria-live="polite" className={cn('scroll-mb-16 text-sm', output !== null && 'px-4 py-3')}>
+          {output}
         </div>
 
         {html && (
