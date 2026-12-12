@@ -1,0 +1,43 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 4.1 Katmanlar ve bağımlılık kuralı
+    type: choice
+    title: Repository arayüzü nerede durur?
+    question: |
+      `BorrowBookCommandHandler` kitapları bir repository üzerinden yüklüyor. Bu projenin bağımlılık kuralına göre `IBookRepository` arayüzü ve onun EF Core'lu implementasyonu nerede durmalı?
+    options:
+      - 'İkisi de Infrastructure''da; Application, Infrastructure''a referans verir.'
+      - 'Arayüz Application''da (bir port), `internal sealed` implementasyon Infrastructure''da. Infrastructure Application''a bağımlıdır, tersi değil; ikisini kompozisyon kökü olan Api''deki DI kaydı bağlar.'
+      - 'Arayüze gerek yok: handler `LibraryDbContext`''i doğrudan kullanır, Application EF Core paketini referans alır.'
+      - 'İkisi de Api''de; veritabanı erişimi sunum katmanının işidir.'
+    answer: 2
+    why: |
+      Bağımlılıklar içe doğru akar. Application dış dünyadan ne istediğini bir arayüzle söyler; Infrastructure bu arayüzü EF Core ile uygular. Böylece handler'lar veritabanı olmadan, sahte repository'lerle test edilebilir ve veritabanı değiştiğinde (bonus fazdaki PostgreSQL geçişi) yalnızca Infrastructure değişir. Application'a EF Core eklemek Faz 1'de yazacağın mimari testi kırar. Bazı projeler repository arayüzünü Domain'e koyar; bu projede port'ların hepsi Application'da toplanır.
+
+  - section: 4.3 Temel tasarım kararları
+    type: choice
+    title: Guid v7 ve SQL Server
+    question: |
+      Kimlikler `Guid.CreateVersion7()` ile üretiliyor. Bir ekip arkadaşı "v7 zamana göre sıralı, demek ki SQL Server'daki clustered index'te satırlar hep sona eklenir ve parçalanma olmaz" diyor. Doğru mu?
+    options:
+      - 'Evet; Guid v7 her veritabanında ekleme sırasını korur.'
+      - 'Hayır; Guid v7 de tamamen rastgeledir, sıralı değildir.'
+      - 'Kısmen: v7''nin ilk baytları zaman damgasıdır ve metin ya da bayt sırasıyla sıralıdır. Ama SQL Server `uniqueidentifier`''ı son baytlardan başlayarak karşılaştırır, o yüzden bu sıra orada korunmaz. Clustered index parçalanması önemliyse EF Core''un SQL Server için ürettiği sıralı GUID''ler kullanılabilir.'
+      - 'Evet, ama yalnızca `NEWID()` ile birlikte kullanılırsa.'
+    answer: 3
+    why: |
+      "Sıralı" bir değerin hangi karşılaştırma kuralına göre sıralı olduğu önemlidir. Guid v7, RFC 9562'deki bayt düzeninde zamana göre artar; PostgreSQL'in `uuid` tipi de baytları baştan karşılaştırdığı için orada bu sıra işe yarar. SQL Server ise `uniqueidentifier`'da önce son altı baytı karşılaştırır. Bu yüzden ders tablosundaki not bu kararı "tahmin edilemez ve zamana göre sıralı kimlik" diye gerekçelendirir ama SQL Server için bir uyarı ekler. `NEWID()` rastgele GUID üretir.
+
+  - section: 4.4 Bir isteğin yolculuğu
+    type: choice
+    title: Ödünç limiti nerede denetlenir?
+    question: |
+      BR-06'ya göre bir üye aynı anda en fazla 3 aktif ödünç tutabilir. `POST /api/v1/loans` isteğinin yolculuğunda bu kural nerede denetlenmeli?
+    options:
+      - '`BorrowBookCommandValidator`''da (FluentValidation): validasyon decorator''ı handler''dan önce çalıştığı için en erken yer orası.'
+      - 'Endpoint''te; handler''a gitmeden 409 dönmek en hızlısı.'
+      - 'Domain''deki `LendingService`''te: kural üyenin aktif ödünçlerine, yani veritabanından yüklenen duruma bağlı bir değişmezdir. Handler ödünçleri yükleyip kararı domain''e bırakır; validator yalnızca girdinin biçimine bakar (`BookId` boş mu).'
+      - 'Yalnızca veritabanında bir check constraint ile.'
+    answer: 3
+    why: |
+      Validator girdiyi doğrular ve durum bilmez; "üyenin şu an kaç ödüncü var" sorusu bir girdi kuralı değil, iş kuralıdır. Kuralı domain'e koymak onu tek yerde toplar, framework'süz unit testlerle kanıtlanabilir kılar ve hangi uç noktadan gelinirse gelinsin uygulanmasını garanti eder. Endpoint'te iş mantığı olmamalı. Satırlar arası bir sayım kuralı da basit bir check constraint ile ifade edilemez.

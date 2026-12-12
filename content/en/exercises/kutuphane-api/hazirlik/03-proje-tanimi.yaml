@@ -1,0 +1,27 @@
+exercises:
+  - title: The fee for an extended loan
+    question: |
+      A member borrows a book on January 1 at 00:00 (UTC) and extends it on January 10. They return the book on January 25 at 10:00. Under BR-09, BR-10 and BR-11, what is the fee?
+    options:
+      - '0.00 TL: extended loans aren''t charged a fee.'
+      - '15.00 TL: the due date is January 1 + 14 + 7 = January 22 at 00:00. It''s 3 days 10 hours late; only full days count, 3 × 5.00.'
+      - '20.00 TL: every started day of delay counts as a full day, 4 × 5.00.'
+      - '50.00 TL: the fee is calculated from the first due date (January 15), regardless of the extension.'
+    why: |
+      The extension was made on January 10, before the period ran out, so it's valid (BR-10) and moves the due date from January 15 to January 22. The fee is based on the due date at that moment and is charged "for each **full** day of delay" (BR-11): there are 3 full days between January 22 at 00:00 and January 25 at 10:00. When rules are written down with codes like this, test scenarios follow directly from them: this question is one of the Loan tests in Phase 1.
+
+  - title: Which error, which code?
+    question: |
+      Which mapping fits the table in 3.4 for the following cases?
+
+      - (a) `GET /books?pageSize=500`
+      - (b) Borrowing a book whose only copy is with another member
+      - (c) Logging in with an unregistered email
+      - (d) A `POST /books` request from a user with the Member role
+    options:
+      - (a) 400, (b) 409, (c) 404, (d) 401
+      - (a) 400, (b) 409, (c) 401, (d) 403
+      - (a) 422, (b) 400, (c) 401, (d) 403
+      - (a) 400, (b) 404, (c) 401, (d) 401
+    why: |
+      (a) input validation → Validation, 400. (b) the request is valid but conflicts with the resource's current state → Conflict, 409; the book exists, so it isn't a 404. (c) returning 404 says the email isn't registered; login failures return 401 `InvalidCredentials` without distinguishing. (d) the user is authenticated but not authorized → 403; 401 means "I don't know who you are". The error code in `title` (e.g. `Books.NoCopiesAvailable`) lets the client tell apart errors with the same status code.

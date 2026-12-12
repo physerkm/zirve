@@ -1,0 +1,42 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Görevler
+    type: choice
+    title: Test şablonundan gelen NU1008
+    question: |
+      Central Package Management açık. `dotnet new xunit3` ile test projesini ekledikten sonra `dotnet build` şu hatayı veriyor:
+
+      ```text
+      error NU1008: Projects that use central package version management should not define the version
+      on the PackageReference items but on the PackageVersion items: xunit.v3; Microsoft.NET.Test.Sdk; ...
+      ```
+
+      Doğru düzeltme hangisi?
+    options:
+      - '`Directory.Packages.props`''ta `ManagePackageVersionsCentrally`''yi `false` yapmak.'
+      - 'Her paket için sürümü `Directory.Packages.props`''a bir `<PackageVersion Include="..." Version="..." />` satırı olarak taşımak ve csproj''daki `PackageReference`''lardan `Version` özniteliğini silmek.'
+      - 'csproj''daki `Version` yerine `VersionOverride` yazmak.'
+      - 'Hatayı `<NoWarn>NU1008</NoWarn>` ile bastırmak.'
+    answer: 2
+    why: |
+      Merkezi paket yönetiminde sürümün tek kaynağı `Directory.Packages.props`'tur; csproj yalnızca "bu paketi kullanıyorum" der. Şablonlar sürümlü referans yazdığı için bu hata yeni projelerde sık görülür. `VersionOverride` tek bir projenin merkezi sürümden bilerek ayrılması içindir ve bu fazın kabul kriterini ("hiçbir csproj'da paket sürümü yazmıyor") bozar. Özelliği kapatmak ya da uyarıyı bastırmak, kurmaya çalıştığın disiplini ortadan kaldırır.
+
+  - section: Görevler
+    type: choice
+    title: global.json ve roll forward
+    question: |
+      `global.json` şöyle:
+
+      ```json
+      { "sdk": { "version": "10.0.402", "rollForward": "latestFeature" } }
+      ```
+
+      Makinede 10.0.300, 10.0.405 ve 11.0.100 SDK'ları kurulu. `dotnet build` hangi SDK'yı kullanır?
+    options:
+      - '11.0.100: her zaman en yeni SDK seçilir.'
+      - '10.0.300: istenen sürüme en yakın olan seçilir.'
+      - '10.0.405: `latestFeature` aynı ana ve ara sürümde (10.0), istenenden büyük ya da eşit en yüksek feature band ve yamayı seçer; büyük sürüme (11) geçmez, daha eskiye de inmez.'
+      - 'Hiçbiri; tam 10.0.402 kurulu olmadığı için hata verir.'
+    answer: 3
+    why: |
+      `global.json` ekipteki herkesin ve CI'ın aynı SDK ailesiyle derlemesini sağlar. `rollForward` istenen sürüm kurulu değilse ne olacağını söyler: `latestFeature` 10.0.4xx ve üstü yamaları ya da 10.0.5xx gibi daha yeni feature band'leri kabul eder, ama 11'e geçmez. 10.0.300 istenenden eskidir, seçilmez. Tam sürüm şartı `disable` ile konur; o durumda 10.0.402 kurulu olmadığı için hata alınırdı.

@@ -1,0 +1,186 @@
+exercises:
+  - title: The BorrowBook handler
+    instructions: |
+      Write `BorrowBookCommandHandler` following the flow in 2.5. The setup code has the domain (`Member`, `Book`, `Loan`, `LendingService`, error classes), the messaging interfaces and these ports:
+
+      ```csharp
+      public interface IUserContext { Guid MemberId { get; } }
+      public interface IMemberRepository { Task<Member> GetByIdAsync(Guid id, CancellationToken cancellationToken); }
+      public interface IBookRepository { Task<Book> GetByIdAsync(Guid id, CancellationToken cancellationToken); }
+      public interface ILoanRepository
+      {
+          Task<IReadOnlyList<Loan>> GetActiveByMemberIdAsync(Guid memberId, CancellationToken cancellationToken);
+          void Add(Loan loan);
+      }
+      public interface IUnitOfWork { Task<int> SaveChangesAsync(CancellationToken cancellationToken); }
+      ```
+
+      1. Load the member by `IUserContext.MemberId`; if missing, `MemberErrors.NotFound(id)`.
+      2. Load the book; if missing, `BookErrors.NotFound(id)`.
+      3. Load the member's active loans and leave the decision to `LendingService.Borrow`. The current time comes from `TimeProvider`.
+      4. Pass an error from the domain through **unchanged**.
+      5. On success, add the loan to the repository, call `SaveChangesAsync` **once** and return the loan's `Id`. On failure nothing is saved.
+
+      Every async call passes the `CancellationToken` down. Don't change the constructor signature; the tests build the handler with it.
+    starter: |
+      using System.Threading;
+
+      internal sealed class BorrowBookCommandHandler(
+          IUserContext userContext,
+          IMemberRepository members,
+          IBookRepository books,
+          ILoanRepository loans,
+          LendingService lendingService,
+          IUnitOfWork unitOfWork,
+          TimeProvider timeProvider) : ICommandHandler<BorrowBookCommand, Guid>
+      {
+          // Takes the time from the system, doesn't pass the token, doesn't check for a missing book and saves on failure too.
+          public async Task<Result<Guid>> HandleAsync(BorrowBookCommand command, CancellationToken cancellationToken)
+          {
+              var member = await members.GetByIdAsync(userContext.MemberId, CancellationToken.None);
+              var book = await books.GetByIdAsync(command.BookId, CancellationToken.None);
+              var activeLoans = await loans.GetActiveByMemberIdAsync(member.Id, CancellationToken.None);
+
+              var result = lendingService.Borrow(member, book, activeLoans, DateTimeOffset.UtcNow);
+              if (result.IsSuccess)
+              {
+                  loans.Add(result.Value);
+              }
+
+              await unitOfWork.SaveChangesAsync(CancellationToken.None);
+              return result.IsSuccess ? result.Value.Id : result.Error;
+          }
+      }
+    checks:
+      - NotFound if the book is missing, nothing saved
+      - NotFound if the member is missing
+      - A domain error is passed through unchanged
+      - On success it's added and saved once
+      - The time comes from TimeProvider
+      - The CancellationToken is passed to every call
+      - The system clock isn't used
+    hints:
+      - 'If a repository returns `null`, return an error right away (guard clause): `if (book is null) return BookErrors.NotFound(command.BookId);`. Thanks to `Result<Guid>`''s implicit conversions, both an `Error` and a `Guid` can be returned directly.'
+      - 'The handler doesn''t make the decision: `lendingService.Borrow(member, book, activeLoans, timeProvider.GetUtcNow())`. If it fails, return `borrowed.Error`; `loans.Add` and the single `SaveChangesAsync(cancellationToken)` are only on the success path.'
+
+  - title: A login that doesn't give away who's registered
+    instructions: |
+      Write `LoginCommandHandler`. In the setup code:
+
+      ```csharp
+      public sealed record LoginCommand(string Email, string Password) : ICommand<TokenResponse>;
+      public sealed record TokenResponse(string AccessToken, DateTimeOffset ExpiresAt);
+      public interface IMemberRepository { Task<Member> GetByEmailAsync(Email email, CancellationToken cancellationToken); }
+      public interface IPasswordHasher { string Hash(string password); bool Verify(string password, string passwordHash); }
+      public interface ITokenProvider { TokenResponse Create(Member member); }
+      ```
+
+      `Email.Create(string)` (BR-16) trims and lower-cases; if the format is invalid it returns a failed `Result`.
+
+      - With the correct email and password, return the result of `tokenProvider.Create(member)`.
+      - Invalid email format, unregistered email or wrong password: all three get the **same** `MemberErrors.InvalidCredentials`. Otherwise an attacker learns which emails are registered (user enumeration).
+      - Like the error message, the **response time** mustn't give it away either: verify the password against a hash even if no member is found. If the deliberately slow password verification only runs for registered emails, the time difference reveals that the email is registered.
+      - No token is created on a failed login. The `CancellationToken` is passed to the repository.
+    starter: |
+      using System.Threading;
+
+      internal sealed class LoginCommandHandler(
+          IMemberRepository members,
+          IPasswordHasher passwordHasher,
+          ITokenProvider tokenProvider) : ICommandHandler<LoginCommand, TokenResponse>
+      {
+          // Reports an unregistered email with a separate error; throws an exception for an invalid email.
+          public async Task<Result<TokenResponse>> HandleAsync(LoginCommand command, CancellationToken cancellationToken)
+          {
+              var member = await members.GetByEmailAsync(Email.Create(command.Email).Value, cancellationToken);
+              if (member is null)
+              {
+                  return Error.NotFound("Members.NotFound", "No member is registered with this email.");
+              }
+
+              if (!passwordHasher.Verify(command.Password, member.PasswordHash))
+              {
+                  return MemberErrors.InvalidCredentials;
+              }
+
+              return tokenProvider.Create(member);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      internal sealed class LoginCommandHandler(
+          IMemberRepository members,
+          IPasswordHasher passwordHasher,
+          ITokenProvider tokenProvider) : ICommandHandler<LoginCommand, TokenResponse>
+      {
+          // Verified for an unregistered email; created once with the real hasher, so it takes the same time.
+          private static string _dummyHash;
+
+          public async Task<Result<TokenResponse>> HandleAsync(LoginCommand command, CancellationToken cancellationToken)
+          {
+              var email = Email.Create(command.Email);
+              var member = email.IsSuccess ? await members.GetByEmailAsync(email.Value, cancellationToken) : null;
+
+              var hash = member?.PasswordHash ?? (_dummyHash ??= passwordHasher.Hash(Guid.NewGuid().ToString()));
+              var passwordMatches = passwordHasher.Verify(command.Password, hash);
+
+              if (member is null || !passwordMatches)
+              {
+                  return MemberErrors.InvalidCredentials;
+              }
+
+              return tokenProvider.Create(member);
+          }
+      }
+    checks:
+      - A token with the right credentials
+      - The email is normalized
+      - A wrong password is InvalidCredentials
+      - An unregistered email gets the same error
+      - An invalid email gets the same error, with no exception
+      - The password is verified for an unregistered email too
+      - The CancellationToken is passed on
+    hints:
+      - 'Look at the result of `Email.Create`: if it failed, the member can be treated as `null` without going to the repository at all. Then a single condition: `if (member is null || !passwordMatches) return MemberErrors.InvalidCredentials;`.'
+      - 'If there''s no member, verify against a dummy hash. That hash must be produced by the real hasher (e.g. created once with `passwordHasher.Hash(...)` the first time it''s needed and kept in a static field): a malformed hash is rejected immediately and the time difference comes back.'
+
+  - title: The order of the decorators
+    question: |
+      Handlers are wrapped with Scrutor like this:
+
+      ```csharp
+      services.Decorate(typeof(ICommandHandler<,>), typeof(ValidationDecorator.CommandHandler<,>));
+      services.Decorate(typeof(ICommandHandler<,>), typeof(LoggingDecorator.CommandHandler<,>));
+      ```
+
+      When a request comes in, in what order do they run, and why is that order right?
+    options:
+      - 'Validation first, then logging, then the handler: the first one registered is outermost.'
+      - 'Logging first, then validation, then the handler: each `Decorate` wraps the registration made so far, so the last one registered is outermost. With logging outermost, validation failures are logged too, with the request name, duration and error code; validation sits right in front of the handler, and an invalid command never reaches it.'
+      - 'The order doesn''t depend on registration; the DI container applies decorators in alphabetical order.'
+      - 'Only the last `Decorate` takes effect; the first decorator is lost.'
+    why: |
+      Scrutor's `Decorate` takes the existing registration and wraps it with the new one, so the chain is built from the inside out: handler → validation → logging. A request flows from the outside in. Having logging outermost matters for observability: if validation were outermost, requests that return 400 would never be logged. If a decorator like a transaction were added, it would also belong closest to the handler, after validation; there's no point opening a transaction for an invalid request.
+
+  - title: A rule that leaked into the handler
+    question: |
+      `ExtendLoanCommandHandler` contains these lines:
+
+      ```csharp
+      if (loan.IsExtended)
+      {
+          return LoanErrors.AlreadyExtended;
+      }
+
+      var result = loan.Extend(timeProvider.GetUtcNow());
+      ```
+
+      `Loan.Extend` already checks the same rule. What should the review say?
+    options:
+      - 'A good defense: checking the rule in two places is safer.'
+      - 'The rule has leaked into the handler: the domain owns BR-10. The copy in the handler drifts from the domain over time (e.g. when the rule becomes "can be extended twice", one of them is forgotten), and tests verify the wrong layer. The handler only loads, delegates to the domain, passes the result on and saves; these lines should be deleted.'
+      - 'The check should move to the validator; FluentValidation is the right place for business rules.'
+      - 'The check in the handler should stay and the one in `Loan.Extend` should go; the handler is faster.'
+    why: |
+      "Handlers are conductors; they don't play the rule themselves." Two copies of the same rule aren't a real defensive layer but a maintenance burden. A validator only looks at the shape of the input (is it empty, is it in range); it can't know a rule that depends on an aggregate's state like `IsExtended`, which needs the object loaded from the database. The domain is the last line of defense and the rule's sole owner; every path from a handler goes through it.
