@@ -313,10 +313,10 @@ exercises:
 
   - title: A request that works on mobile fails on the web
     question: |
-      The same `http.get('https://api.sirket.com/products')` call works fine on Android and iOS. In the Flutter web build, the browser console says the request was blocked and the app gets `ClientException: XMLHttpRequest error`. What's the most likely cause and fix?
+      The same `http.get('https://api.example.com/products')` call works fine on Android and iOS. In the Flutter web build, the browser console says the request was blocked and the app gets `ClientException: XMLHttpRequest error`. What's the most likely cause and fix?
     options:
       - 'The `http` package doesn''t work on the web; `HttpClient` from `dart:io` should be used.'
-      - 'CORS: on the web the browser makes the request, and it only allows a request to another origin if the server permits it with the `Access-Control-Allow-Origin` header (and, if needed, the other `Access-Control-*` headers for the preflight request). This can''t be fixed in Flutter code; the server must allow the app''s origin, or the request must go through a reverse proxy on the same origin.'
+      - 'CORS: on the web the browser makes the request, and it only hands the response from another origin to the page''s code if the server permits it with the `Access-Control-Allow-Origin` header (and, if needed, the other `Access-Control-*` headers for the preflight request). This can''t be fixed in Flutter code; the server must allow the app''s origin, or the request must go through a reverse proxy on the same origin.'
       - 'The `INTERNET` permission is missing from the Android manifest.'
       - 'Since there are no isolates on the web, the request should be made with `compute`.'
     why: |

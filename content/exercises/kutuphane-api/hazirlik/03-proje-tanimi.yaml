@@ -12,7 +12,7 @@ exercises:
       - '50,00 TL: ceza, uzatmadan bağımsız olarak ilk son tarihten (15 Ocak) itibaren hesaplanır.'
     answer: 2
     why: |
-      Uzatma 10 Ocak'ta, süre dolmadan yapıldığı için geçerli (BR-10) ve son tarihi 15 Ocak'tan 22 Ocak'a taşır. Ceza o andaki son tarihe göre ve "geciken her **tam** gün için" hesaplanır (BR-11): 22 Ocak 00:00 ile 25 Ocak 10:00 arası 3 tam gün. Kurallar böyle kodlarla yazıldığında test senaryoları da doğrudan onlardan türer: bu soru, Faz 1'deki Loan testlerinden biridir.
+      Uzatma 10 Ocak'ta, süre dolmadan yapıldığı için geçerli (BR-10) ve son tarihi 15 Ocak'tan 22 Ocak'a taşır. Ceza o andaki son tarihe göre ve "geciken her **tam** gün için" hesaplanır (BR-11): 22 Ocak 00:00 ile 25 Ocak 10:00 arası 3 tam gün. Kurallar böyle kodlarla yazıldığında test senaryoları da doğrudan onlardan türer: aynı senaryo Faz 1'deki Loan alıştırmasında da denetlenir.
 
   - section: 3.4 Hata yanıtları
     type: choice

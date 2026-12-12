@@ -44,7 +44,7 @@ exercises:
       - Shared randomness isn't used
     hints:
       - 'First build the 12 digits (`"978"` or `"979"` + 9 random digits), then calculate the check digit with the ISBN rule from Phase 1 and append it: the weights alternate 1 and 3, and the digit is `(10 - sum % 10) % 10`.'
-      - 'For a unique email, `Guid.NewGuid():N` (lower-case hex without hyphens) is a good piece: unlike a shared counter, it needs no lock in concurrent tests.'
+      - 'For a unique email, `Guid.NewGuid().ToString("N")` (lower-case hex without hyphens) is a good piece: unlike a shared counter, it needs no lock in concurrent tests.'
 
   - title: A concurrency test that isn't concurrent
     question: |

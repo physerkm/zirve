@@ -15,7 +15,7 @@ exercises:
           );
       ```
 
-      Ekranda ne görürsünüz?
+      Ekranda ne görürsün?
     options:
       - 'Sol üst köşede 100×100 bir kırmızı kare.'
       - 'Ekranın ortasında 100×100 bir kırmızı kare.'
@@ -584,10 +584,10 @@ exercises:
     type: choice
     title: Mobilde çalışan istek web'de başarısız
     question: |
-      Aynı `http.get('https://api.sirket.com/products')` çağrısı Android ve iOS'ta sorunsuz çalışıyor. Flutter web sürümünde ise tarayıcı konsolunda isteğin engellendiği yazıyor ve uygulama `ClientException: XMLHttpRequest error` alıyor. En olası sebep ve çözüm?
+      Aynı `http.get('https://api.example.com/products')` çağrısı Android ve iOS'ta sorunsuz çalışıyor. Flutter web sürümünde ise tarayıcı konsolunda isteğin engellendiği yazıyor ve uygulama `ClientException: XMLHttpRequest error` alıyor. En olası sebep ve çözüm?
     options:
       - 'Web''de `http` paketi çalışmaz; `dart:io`''daki `HttpClient` kullanılmalı.'
-      - 'CORS: web''de isteği tarayıcı atar ve başka bir kökene (origin) gidilmesine ancak sunucu `Access-Control-Allow-Origin` (ve gerekiyorsa ön kontrol isteği için diğer `Access-Control-*`) başlıklarıyla izin verirse izin verir. Bu Flutter kodunda çözülemez; sunucuda uygulamanın kökenine izin verilmeli ya da istek aynı kökendeki bir ters vekil (reverse proxy) üzerinden geçirilmeli.'
+      - 'CORS: web''de isteği tarayıcı atar ve başka bir kökene (origin) giden isteğin yanıtını sayfadaki koda ancak sunucu `Access-Control-Allow-Origin` (ve gerekiyorsa ön kontrol isteği için diğer `Access-Control-*`) başlıklarıyla izin verdiğinde teslim eder. Bu Flutter kodunda çözülemez; sunucuda uygulamanın kökenine izin verilmeli ya da istek aynı kökendeki bir ters vekil (reverse proxy) üzerinden geçirilmeli.'
       - 'Android manifest''inde `INTERNET` izni eksik.'
       - 'Web''de isolate olmadığı için istek `compute` ile atılmalı.'
     answer: 2

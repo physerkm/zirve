@@ -499,7 +499,7 @@ exercises:
     type: choice
     title: Hot reload sonrası sayaç
     question: |
-      Sayaç ekranı açık ve sayaç 7'de. State'teki iki satırı değiştirip **hot reload** yapıyorsunuz:
+      Sayaç ekranı açık ve sayaç 7'de. State'teki iki satırı değiştirip **hot reload** yapıyorsun:
 
       ```dart
       @override
@@ -513,7 +513,7 @@ exercises:
           Text('$_count', style: const TextStyle(color: Colors.red));   // önce: mavi
       ```
 
-      Ekranda ne görürsünüz?
+      Ekranda ne görürsün?
     options:
       - 'Kırmızı renkte 10.'
       - 'Kırmızı renkte 7: hot reload yeni kodu çalışan VM''e enjekte edip ağacı yeniden build eder ama State''i korur ve `initState`''i yeniden çalıştırmaz. Sayacın 10''dan başlaması için hot restart gerekir (State sıfırlanır, `main` ve `initState` yeniden çalışır).'

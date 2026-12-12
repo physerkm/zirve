@@ -153,7 +153,7 @@ exercises:
       - '404 hata değil, ASP.NET''in bir eksikliğidir; özel bir middleware ile 400''e çevrilmeli.'
     answer: 2
     why: |
-      URL'deki yol bir kaynağı adlandırır; "abc" diye bir kitap yoksa doğru yanıt 404'tür. Microsoft da route kısıtlarının girdi doğrulaması için kullanılmamasını önerir: kısıt eşleşmezse yanıt 400 değil 404 olur, ve kısıtın amacı doğru endpoint'i seçmektir. Sorgu parametreleri ve gövde ise girdidir ve validator'larla 400 dönmelidir (ör. `pageSize=500`). Kimlikler Guid v7 olduğu için `{id:int}` zaten yanlış.
+      URL'deki yol bir kaynağı adlandırır; "abc" diye bir kitap yoksa doğru yanıt 404'tür. Microsoft da route kısıtlarının girdi doğrulaması için kullanılmamasını önerir: kısıt eşleşmezse yanıt 400 değil 404 olur; kısıtın amacı doğru endpoint'i seçmektir. Sorgu parametreleri ve gövde ise girdidir ve validator'larla 400 dönmelidir (ör. `pageSize=500`). Kimlikler Guid v7 olduğu için `{id:int}` zaten yanlış.
 
   - section: Review'da bakacaklarım
     type: choice

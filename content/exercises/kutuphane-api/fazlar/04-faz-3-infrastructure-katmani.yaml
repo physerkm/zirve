@@ -496,4 +496,4 @@ exercises:
       - 'EF ikinci isteği otomatik olarak yeniden dener ve `NoCopiesAvailable` döner.'
     answer: 3
     why: |
-      İyimser eşzamanlılık (optimistic concurrency) kilit tutmaz; kaydetme anında satırın okunduğundan beri değişmediğini doğrular. SQL Server `rowversion` sütununu her güncellemede kendisi artırır, EF de onu güncelleme koşuluna ekler. EF kendiliğinden yeniden denemez; isterseniz istemci ya da handler isteği yeniden deneyebilir, o zaman güncel stokla `NoCopiesAvailable` alır. Faz 7'deki eşzamanlılık testi tam olarak bu senaryoyu doğrular.
+      İyimser eşzamanlılık (optimistic concurrency) kilit tutmaz; kaydetme anında satırın okunduğundan beri değişmediğini doğrular. SQL Server `rowversion` sütununu her güncellemede kendisi artırır, EF de onu güncelleme koşuluna ekler. EF kendiliğinden yeniden denemez; istenirse istemci ya da handler isteği yeniden deneyebilir, o zaman güncel stokla `NoCopiesAvailable` alır. Faz 7'deki eşzamanlılık testi tam olarak bu senaryoyu doğrular.

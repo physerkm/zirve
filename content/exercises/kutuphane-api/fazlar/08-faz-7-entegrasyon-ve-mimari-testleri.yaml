@@ -101,7 +101,7 @@ exercises:
         pattern: '^(?![\s\S]*(Random\.Shared|new\s+Random\s*\())'
     hints:
       - 'Önce 12 haneyi kur (`"978"` ya da `"979"` + 9 rastgele hane), sonra Faz 1''deki ISBN kuralıyla kontrol hanesini hesaplayıp sona ekle: ağırlıklar sırayla 1 ve 3, hane `(10 - toplam % 10) % 10`.'
-      - 'Benzersiz e-posta için `Guid.NewGuid():N` (tiresiz, küçük harfli onaltılık) iyi bir parçadır: paylaşılan bir sayacın aksine eşzamanlı testlerde kilit gerektirmez.'
+      - 'Benzersiz e-posta için `Guid.NewGuid().ToString("N")` (tiresiz, küçük harfli onaltılık) iyi bir parçadır: paylaşılan bir sayacın aksine eşzamanlı testlerde kilit gerektirmez.'
 
   - section: Review'da bakacaklarım
     type: choice
