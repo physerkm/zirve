@@ -1,0 +1,104 @@
+exercises:
+  - title: From Result to ProblemDetails
+    instructions: |
+      Write the single helper from 4.3: `CustomResults.Problem(result)` turns a failed `Result` into ProblemDetails fields. The setup code has `Error`, `ErrorType`, `Result` and:
+
+      ```csharp
+      public sealed record ValidationError(Error[] Errors)
+          : Error("Validation.General", "One or more validation errors occurred.", ErrorType.Validation);
+
+      public sealed record ProblemResponse(int Status, string Type, string Title, string Detail, IReadOnlyDictionary<string, string[]> Errors);
+      ```
+
+      - **Status** follows the table in 3.4: Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409; Failure and any unrecognized type 500.
+      - **Type** is the relevant RFC 9110 section: `https://tools.ietf.org/html/rfc9110#section-` followed by `15.5.1` for 400, `15.5.2` for 401, `15.5.4` for 403, `15.5.5` for 404, `15.5.10` for 409, `15.6.1` for 500.
+      - **Title** is the error code (`Books.NotFound`), **Detail** the description. The client decides based on the code in `Title`.
+      - **Errors** is only filled for a `ValidationError`: messages grouped by field name (each inner error's `Code`); several messages for the same field keep their order. `null` for other errors.
+      - Converting a successful result is a programmer error: `InvalidOperationException`.
+    starter: |
+      public static class CustomResults
+      {
+          // Treats every error as 400 and loses the fields of validation errors.
+          public static ProblemResponse Problem(Result result) =>
+              new(400, "about:blank", result.Error.Code, result.Error.Description, null);
+      }
+    solution: |
+      public static class CustomResults
+      {
+          private const string Rfc9110 = "https://tools.ietf.org/html/rfc9110#section-";
+
+          public static ProblemResponse Problem(Result result)
+          {
+              if (result.IsSuccess)
+              {
+                  throw new InvalidOperationException("A successful result can't be converted to ProblemDetails.");
+              }
+
+              var error = result.Error;
+              var (status, section) = error.Type switch
+              {
+                  ErrorType.Validation => (400, "15.5.1"),
+                  ErrorType.Unauthorized => (401, "15.5.2"),
+                  ErrorType.Forbidden => (403, "15.5.4"),
+                  ErrorType.NotFound => (404, "15.5.5"),
+                  ErrorType.Conflict => (409, "15.5.10"),
+                  _ => (500, "15.6.1"),
+              };
+
+              var errors = error is ValidationError validation
+                  ? validation.Errors
+                      .GroupBy(fieldError => fieldError.Code)
+                      .ToDictionary(group => group.Key, group => group.Select(fieldError => fieldError.Description).ToArray())
+                  : null;
+
+              return new ProblemResponse(status, Rfc9110 + section, error.Code, error.Description, errors);
+          }
+      }
+    checks:
+      - NotFound is 404, with the error code in the title
+      - Each error type maps to the right status code
+      - The Type field is the RFC 9110 section
+      - Validation errors field by field
+      - A successful result isn't converted
+    hints:
+      - 'Write a switch expression that picks the status and the RFC section together: `var (status, section) = error.Type switch { ErrorType.Validation => (400, "15.5.1"), ..., _ => (500, "15.6.1") };`.'
+      - 'For field errors, the pattern `error is ValidationError validation`, then `validation.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray())`.'
+
+  - title: Why is GET /books/abc a 404?
+    question: |
+      The endpoint is defined as `app.MapGet("/books/{id:guid}", ...)`. A `GET /api/v1/books/abc` request returns 404. A teammate says: "This is invalid input, it should be 400; let's write `{id}` and return 400 from the handler with `Guid.TryParse`." What's the best assessment?
+    options:
+      - 'They''re right; route constraints should never be used, and all validation should happen in the handler.'
+      - '404 is right: when the `{id:guid}` constraint doesn''t match, no endpoint is selected; there is no book resource with the ID `abc`. Route constraints are for **matching**, not input validation (e.g. telling `{id:guid}` and `{slug}` apart on the same path). The constraint also gives you a type-safe `Guid` parameter before the body is reached.'
+      - 'Use `{id:int}` instead of the constraint.'
+      - 'The 404 isn''t an error but a shortcoming of ASP.NET; a custom middleware should turn it into 400.'
+    why: |
+      The path in a URL names a resource; if there's no book called "abc", the right answer is 404. Microsoft also recommends not using route constraints for input validation: if a constraint doesn't match, the response is 404 rather than 400, and the constraint's purpose is selecting the right endpoint. Query parameters and the body, on the other hand, are input and should return 400 through validators (e.g. `pageSize=500`). IDs are Guid v7, so `{id:int}` would be wrong anyway.
+
+  - title: A stack trace in Production
+    question: |
+      `GlobalExceptionHandler` looks like this:
+
+      ```csharp
+      public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
+      {
+          logger.LogError(exception, "Unexpected error");
+          context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+          await context.Response.WriteAsJsonAsync(new ProblemDetails
+          {
+              Status = 500,
+              Title = "Server.Failure",
+              Detail = exception.ToString(),
+          }, cancellationToken);
+          return true;
+      }
+      ```
+
+      What's the most important finding in the review?
+    options:
+      - '`LogWarning` should be used instead of `LogError`.'
+      - '`exception.ToString()` is written to the response in every environment: the stack trace, internal class names, SQL or connection details go to an attacker. Details should only be shown in Development (`IHostEnvironment.IsDevelopment()`); in Production a generic message and the `traceId` should be returned; the full details are in the logs anyway. Writing the response with `IProblemDetailsService` also adds shared fields like `traceId`.'
+      - 'It should return `false` instead of `true`.'
+      - 'The status should be 400 instead of 500; the error comes from the client''s request.'
+    why: |
+      The details of an unexpected error are valuable to the developer, and to an attacker too: they can reveal which libraries are used with which versions, table names, even secrets (OWASP: security misconfiguration). The right split: details go to the logs and to Development; the client gets a generic message and a `traceId` that can be searched in the logs. An unexpected error is logged at Error level; returning `true` says the error was handled here. Expected errors already come back as 4xx through `Result`; what reaches this point really is a server error.

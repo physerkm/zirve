@@ -1,0 +1,252 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+#
+# Çalıştırıcıda ASP.NET Core yok: health check alıştırması HealthCheckService'in yaptığı işi düz C# ile kurar.
+exercises:
+  - section: Görevler
+    title: Canlılık ve hazırlık denetimleri
+    language: csharp
+    instructions: |
+      6.4'teki `/health/live` ve `/health/ready` uçlarının arkasındaki çalıştırıcıyı yaz. Hazırlık kodunda (ASP.NET'tekilerle aynı anlamda):
+
+      ```csharp
+      public enum HealthStatus { Unhealthy = 0, Degraded = 1, Healthy = 2 }
+      public sealed record HealthCheckResult(HealthStatus Status, string Description = null);
+      public sealed record HealthCheckRegistration(string Name, string[] Tags, Func<CancellationToken, Task<HealthCheckResult>> Check);
+      public sealed record HealthReportEntry(string Name, HealthStatus Status, string Description);
+      public sealed record HealthReport(HealthStatus Status, int StatusCode, IReadOnlyList<HealthReportEntry> Entries);
+      ```
+
+      `HealthEndpoint.RunAsync(registrations, predicate, timeout, cancellationToken)`:
+
+      - Yalnızca `predicate`'i geçen denetimleri çalıştır (`/health/live` yalnızca `live` etiketlileri, `/health/ready` veritabanını da). Denetimler **aynı anda** çalışır; toplam süre en yavaşınınki kadardır, toplamları kadar değil.
+      - Bir denetim `timeout` içinde bitmezse sonucu `Unhealthy` olur. Denetime iptal edilen bir token verilir, ama token'ı dinlemeyen bir denetim de beklenmez.
+      - Exception fırlatan denetim `Unhealthy` olur ve diğerleri yine raporlanır. Exception mesajı bağlantı dizesi gibi ayrıntılar içerebilir; açıklamaya **yazılmaz** (yalnızca tür adı yazılabilir).
+      - Genel durum en kötü sonuçtur; denetim yoksa `Healthy`. Status kodu yalnızca `Unhealthy`'de 503, `Degraded` ve `Healthy`'de 200.
+      - Girişler kayıt sırasıyla döner. Dışarıdan gelen `cancellationToken` iptal edilirse (istek koptu) `OperationCanceledException` yukarı gider; bu bir zaman aşımı sayılmaz.
+    starter: |
+      using System.Threading;
+
+      public static class HealthEndpoint
+      {
+          // Denetimleri sırayla çalıştırıyor; filtreyi, hatayı ve zaman aşımını yok sayıyor, genel durumu yanlış hesaplıyor.
+          public static async Task<HealthReport> RunAsync(
+              IEnumerable<HealthCheckRegistration> registrations,
+              Func<HealthCheckRegistration, bool> predicate,
+              TimeSpan timeout,
+              CancellationToken cancellationToken)
+          {
+              var entries = new List<HealthReportEntry>();
+              foreach (var registration in registrations)
+              {
+                  var result = await registration.Check(cancellationToken);
+                  entries.Add(new HealthReportEntry(registration.Name, result.Status, result.Description));
+              }
+
+              var status = entries.Count == 0 ? HealthStatus.Healthy : entries[0].Status;
+              return new HealthReport(status, status == HealthStatus.Healthy ? 200 : 503, entries);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      public static class HealthEndpoint
+      {
+          public static async Task<HealthReport> RunAsync(
+              IEnumerable<HealthCheckRegistration> registrations,
+              Func<HealthCheckRegistration, bool> predicate,
+              TimeSpan timeout,
+              CancellationToken cancellationToken)
+          {
+              var entries = await Task.WhenAll(
+                  registrations.Where(predicate).Select(registration => RunOneAsync(registration, timeout, cancellationToken)));
+
+              var status = entries.Length == 0 ? HealthStatus.Healthy : entries.Min(entry => entry.Status);
+              return new HealthReport(status, status == HealthStatus.Unhealthy ? 503 : 200, entries);
+          }
+
+          private static async Task<HealthReportEntry> RunOneAsync(
+              HealthCheckRegistration registration, TimeSpan timeout, CancellationToken cancellationToken)
+          {
+              using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+              timeoutSource.CancelAfter(timeout);
+
+              try
+              {
+                  // WaitAsync, token'ı dinlemeyen bir denetimi de beklemeyi bırakır.
+                  var result = await registration.Check(timeoutSource.Token).WaitAsync(timeoutSource.Token);
+                  return new HealthReportEntry(registration.Name, result.Status, result.Description);
+              }
+              catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+              {
+                  return new HealthReportEntry(registration.Name, HealthStatus.Unhealthy, "Zaman aşımı");
+              }
+              catch (Exception exception) when (exception is not OperationCanceledException)
+              {
+                  // Mesaj sır içerebilir; ayrıntı loglara, uca yalnızca tür adı.
+                  return new HealthReportEntry(registration.Name, HealthStatus.Unhealthy, $"Denetim hata verdi: {exception.GetType().Name}");
+              }
+          }
+      }
+    setup: |
+      using System.Diagnostics;
+      using System.Threading;
+
+      public enum HealthStatus { Unhealthy = 0, Degraded = 1, Healthy = 2 }
+
+      public sealed record HealthCheckResult(HealthStatus Status, string Description = null);
+
+      public sealed record HealthCheckRegistration(string Name, string[] Tags, Func<CancellationToken, Task<HealthCheckResult>> Check);
+
+      public sealed record HealthReportEntry(string Name, HealthStatus Status, string Description);
+
+      public sealed record HealthReport(HealthStatus Status, int StatusCode, IReadOnlyList<HealthReportEntry> Entries);
+
+      public static class Checks
+      {
+          public static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(300);
+
+          public static HealthCheckRegistration Returns(string name, HealthStatus status, params string[] tags) =>
+              new(name, tags, _ => Task.FromResult(new HealthCheckResult(status, name + " yanıt verdi")));
+
+          public static HealthCheckRegistration Slow(string name, int milliseconds) =>
+              new(name, ["ready"], async token =>
+              {
+                  await Task.Delay(milliseconds, token);
+                  return new HealthCheckResult(HealthStatus.Healthy);
+              });
+
+          /// <summary>Token'ı dinlemeyen, takılı kalmış bir denetim.</summary>
+          public static HealthCheckRegistration Stuck(string name) =>
+              new(name, ["ready"], async _ =>
+              {
+                  await Task.Delay(5000);
+                  return new HealthCheckResult(HealthStatus.Healthy);
+              });
+
+          public static HealthCheckRegistration Throws(string name) =>
+              new(name, ["ready"], _ => throw new InvalidOperationException("Server=db.internal;Password=gizli-parola"));
+
+          public static Task<HealthReport> Run(params HealthCheckRegistration[] registrations) =>
+              HealthEndpoint.RunAsync(registrations, _ => true, Timeout, CancellationToken.None);
+
+          public static string Describe(HealthReport report) =>
+              $"{report.Status}/{report.StatusCode}: " + string.Join(", ", report.Entries.Select(entry => $"{entry.Name}={entry.Status}"));
+
+          public static async Task<(HealthReport Report, TimeSpan Elapsed)> Timed(Func<Task<HealthReport>> run)
+          {
+              var watch = Stopwatch.StartNew();
+              var report = await run();
+              return (report, watch.Elapsed);
+          }
+      }
+    checks:
+      - name: Hepsi sağlıklıysa 200
+        test: |
+          Checks.Describe(await Checks.Run(Checks.Returns("self", HealthStatus.Healthy, "live"), Checks.Returns("database", HealthStatus.Healthy, "ready")))
+            == "Healthy/200: self=Healthy, database=Healthy"
+      - name: Genel durum en kötü sonuç
+        test: |
+          Checks.Describe(await Checks.Run(Checks.Returns("a", HealthStatus.Healthy), Checks.Returns("b", HealthStatus.Degraded)))
+            == "Degraded/200: a=Healthy, b=Degraded"
+          && Checks.Describe(await Checks.Run(Checks.Returns("a", HealthStatus.Unhealthy), Checks.Returns("b", HealthStatus.Degraded)))
+            == "Unhealthy/503: a=Unhealthy, b=Degraded"
+      - name: Exception sağlıksız sayılıyor, sır sızmıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var report = await Checks.Run(Checks.Throws("database"), Checks.Returns("self", HealthStatus.Healthy));
+              var database = report.Entries[0];
+              return Checks.Describe(report) == "Unhealthy/503: database=Unhealthy, self=Healthy"
+                  && !(database.Description ?? "").Contains("gizli") && !(database.Description ?? "").Contains("Server=");
+          })()
+      - name: Zaman aşımı, token'ı dinlemeyen denetimde de
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var (report, elapsed) = await Checks.Timed(() => Checks.Run(Checks.Slow("database", 10_000), Checks.Stuck("cache")));
+              return Checks.Describe(report) == "Unhealthy/503: database=Unhealthy, cache=Unhealthy" && elapsed < TimeSpan.FromMilliseconds(1200);
+          })()
+      - name: Denetimler aynı anda çalışıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              var (report, elapsed) = await Checks.Timed(() => HealthEndpoint.RunAsync(
+                  [Checks.Slow("a", 200), Checks.Slow("b", 200), Checks.Slow("c", 200)], _ => true, TimeSpan.FromSeconds(1), CancellationToken.None));
+              return report.Status == HealthStatus.Healthy && elapsed < TimeSpan.FromMilliseconds(500);
+          })()
+      - name: Filtre yalnızca seçilen denetimleri çalıştırıyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              HealthCheckRegistration[] all = [Checks.Returns("self", HealthStatus.Healthy, "live"), Checks.Throws("database")];
+              var live = await HealthEndpoint.RunAsync(all, registration => registration.Tags.Contains("live"), Checks.Timeout, CancellationToken.None);
+              var none = await HealthEndpoint.RunAsync(all, _ => false, Checks.Timeout, CancellationToken.None);
+              return Checks.Describe(live) == "Healthy/200: self=Healthy" && none.Status == HealthStatus.Healthy && none.StatusCode == 200 && none.Entries.Count == 0;
+          })()
+      - name: İstek iptal edilince exception yukarı gidiyor
+        test: |
+          await new Func<Task<bool>>(async () =>
+          {
+              using var source = new CancellationTokenSource();
+              source.CancelAfter(50);
+              try
+              {
+                  await HealthEndpoint.RunAsync([Checks.Slow("database", 10_000)], _ => true, TimeSpan.FromSeconds(1), source.Token);
+                  return false;
+              }
+              catch (OperationCanceledException)
+              {
+                  return true;
+              }
+          })()
+    hints:
+      - 'Her denetimi ayrı bir async yardımcıda çalıştır ve hepsini `Task.WhenAll` ile bekle. Genel durum `entries.Min(e => e.Status)`: enum''da `Unhealthy` en küçük değer.'
+      - 'Zaman aşımı için `CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)` ve `CancelAfter(timeout)`; denetimin görevini `.WaitAsync(token)` ile bekle. `catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)` zaman aşımını istek iptalinden ayırır.'
+
+  - section: Görevler
+    type: choice
+    title: AllowAnyOrigin hata verince
+    question: |
+      `AllowAnyOrigin().AllowCredentials()` uygulama açılırken hata verdi. Bir ekip arkadaşı bunu şöyle "çözmüş":
+
+      ```csharp
+      policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+      ```
+
+      Ne söylemelisin?
+    options:
+      - 'Doğru çözüm; hata kalktığına göre yapılandırma geçerli.'
+      - 'Hata bilerek konmuş bir korumaydı ve bu kod onu atlatıyor: her origin''i yansıtıp credentials''a izin vermek, herhangi bir sitenin kullanıcının tarayıcısından kimlik bilgileriyle istek atıp **yanıtı okumasına** izin verir. İzin verilen origin''ler yapılandırmadan okunan açık bir liste olmalı (`WithOrigins(...)`); credentials yalnızca gerçekten gerekiyorsa (ör. çerezle kimlik doğrulama) açılmalı.'
+      - 'Yalnızca `AllowAnyHeader` kaldırılırsa güvenli olur.'
+      - 'CORS sunucu tarafında bir güvenlik önlemi olmadığı için fark etmez; asıl koruma JWT''dir.'
+    answer: 2
+    why: |
+      CORS, tarayıcının başka bir kökenden gelen sayfanın yanıtı okumasına izin verip vermeyeceğini sunucuya sorduğu bir protokoldür. Joker origin ile credentials'ın birlikte kullanılması protokolün kendisinde yasaktır; ASP.NET bu yüzden açılışta durur. `SetIsOriginAllowed(_ => true)` her isteğin origin'ini aynen geri yazarak aynı sonucu doğurur. Bu API token'ı `Authorization` başlığında taşıdığı için çoğu senaryoda credentials'a hiç gerek yoktur; gerekirse izin listesi dar tutulur.
+
+  - section: Görevler
+    type: choice
+    title: Ödünç almak kitap önbelleğini neden temizler?
+    question: |
+      6.6'da `GET /books` ve `GET /books/{id}` `books` etiketiyle önbelleğe alınıyor. Kitap oluşturma ve güncellemenin etiketi temizlemesi anlaşılır. Ödünç alma ve iade neden de temizlemeli?
+    options:
+      - 'Temizlemesine gerek yok; ödünç ve iade `Loans` tablosunu değiştirir, `Books`''u değil.'
+      - 'Kitap yanıtlarında `AvailableCopies` var ve ödünç ile iade onu değiştirir. Temizlenmezse kitap listesi önbellek süresi boyunca var olmayan kopyaları "mevcut" gösterir; kullanıcı ödünç almaya çalışınca 409 alır ya da boşalan bir kopyayı göremez.'
+      - 'Önbellek bellekte yer kaplamasın diye; her yazma işleminde bütün önbellek temizlenmeli.'
+      - 'Ödünç alma kitabın `RowVersion`''ını değiştirdiği için önbellek bozulur ve 500 hatası alınır.'
+    answer: 2
+    why: |
+      Önbellek geçersiz kılma, "hangi yazma işlemi hangi okumanın sonucunu değiştiriyor?" sorusunun cevabıdır; tablo adlarına değil yanıtların içeriğine bakılır. `Book.Checkout()` ve `ReturnCopy()` stoğu değiştirdiği için kitap yanıtları bayatlar. Etiketle temizlemek yalnızca ilgili girişleri siler; her yazmada bütün önbelleği silmek önbelleğin faydasını yok eder. RowVersion önbelleği etkilemez.
+
+  - section: Görevler
+    type: choice
+    title: Veritabanı düşünce canlılık denetimi
+    question: |
+      Uygulama Kubernetes'te çalışıyor. Tek bir `/health` ucu var ve veritabanı denetimini içeriyor; hem liveness hem readiness probe'u bu uca bakıyor. Veritabanı 10 dakika erişilemez olunca ne olur ve doğru tasarım nedir?
+    options:
+      - 'Hiçbir şey olmaz; probe''lar yalnızca bilgi amaçlıdır.'
+      - 'Liveness başarısız olduğu için Kubernetes pod''ları sürekli yeniden başlatır; bu veritabanını düzeltmez, açılış yükü ve kaybolan istekler sorunu büyütür. Liveness (`/health/live`) yalnızca sürecin kendisine bakmalı; veritabanı gibi bağımlılıklar readiness''e (`/health/ready`) girer: hazır olmayan pod yeniden başlatılmaz, yalnızca trafik almaz.'
+      - 'Readiness başarısız olduğu için pod silinir ve yerine yenisi açılır; doğru davranış budur.'
+      - 'Veritabanı denetimi liveness''e taşınmalı, readiness hiç kullanılmamalı.'
+    answer: 2
+    why: |
+      İki probe iki farklı soruyu sorar. Liveness: "süreç takıldı mı, yeniden başlatmak düzeltir mi?" Readiness: "şu an trafik almalı mı?" Bir bağımlılığın arızası yeniden başlatmayla düzelmez; onu liveness'e koymak bütün pod'ların aynı anda yeniden başlamasına yol açar. Readiness başarısız olunca Kubernetes pod'u yalnızca servis uç noktalarından çıkarır; bağımlılık dönünce pod kendiliğinden trafiğe döner.
