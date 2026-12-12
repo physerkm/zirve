@@ -1,0 +1,79 @@
+exercises:
+  - title: A test data generator
+    instructions: |
+      Write the helpers from 7.3. Every integration test creates its own data; that way tests don't borrow each other's books, and the result is the same whatever order they run in.
+
+      - `TestData.Isbn(Random random)`: a 13-digit string starting with `978` or `979`, followed by 9 random digits and ending with the correct **ISBN-13 check digit**. If the check digit is wrong, the API returns `Books.InvalidIsbn` and the test fails for the wrong reason.
+      - Randomness comes from the given `Random` (not `Random.Shared` or a new `Random`): the same seed produces the same data, so a failing test can be reproduced exactly.
+      - `TestData.Email()`: a **unique**, lower-case address on every call, ending in `@example.test`. (The `.test` domain is reserved, so it never reaches a real address.) Tests run in parallel, so use a value that can't collide, not a counter.
+
+      `IsbnRules.IsValid` in the setup code is the same rule as in the domain; the checks test the generated ISBNs with it.
+    starter: |
+      public static class TestData
+      {
+          // Doesn't calculate the check digit, and every test gets the same email.
+          public static string Isbn(Random random) =>
+              "978" + string.Concat(Enumerable.Range(0, 10).Select(_ => random.Next(10)));
+
+          public static string Email() => "test@example.test";
+      }
+    solution: |
+      public static class TestData
+      {
+          public static string Isbn(Random random)
+          {
+              var prefix = random.Next(2) == 0 ? "978" : "979";
+              var body = prefix + string.Concat(Enumerable.Range(0, 9).Select(_ => random.Next(10)));
+              return body + CheckDigit(body);
+          }
+
+          public static string Email() => $"member-{Guid.NewGuid():N}@example.test";
+
+          private static int CheckDigit(string twelveDigits)
+          {
+              var sum = twelveDigits.Select((digit, index) => (digit - '0') * (index % 2 == 0 ? 1 : 3)).Sum();
+              return (10 - sum % 10) % 10;
+          }
+      }
+    checks:
+      - The generated ISBNs are valid
+      - The 978 and 979 prefixes
+      - There's enough variety
+      - The same seed produces the same data
+      - Emails are unique and lower-case
+      - Shared randomness isn't used
+    hints:
+      - 'First build the 12 digits (`"978"` or `"979"` + 9 random digits), then calculate the check digit with the ISBN rule from Phase 1 and append it: the weights alternate 1 and 3, and the digit is `(10 - sum % 10) % 10`.'
+      - 'For a unique email, `Guid.NewGuid():N` (lower-case hex without hyphens) is a good piece: unlike a shared counter, it needs no lock in concurrent tests.'
+
+  - title: A concurrency test that isn't concurrent
+    question: |
+      The concurrency test from 7.4 is written like this, and it passes:
+
+      ```csharp
+      var first = await memberA.PostAsJsonAsync("/api/v1/loans", new { bookId });
+      var second = await memberB.PostAsJsonAsync("/api/v1/loans", new { bookId });
+
+      first.StatusCode.ShouldBe(HttpStatusCode.Created);
+      second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+      ```
+
+      What should the review say?
+    options:
+      - 'The test is correct; two requests were sent and the expected codes came back.'
+      - 'This test doesn''t test concurrency: the second request starts after the first one finishes and gets a 409 with `NoCopiesAvailable` because the stock is 0. The test would pass even if RowVersion were removed. Start both requests first and await them with `Task.WhenAll`, then check that exactly one result is 201 and one is 409 (regardless of order) and that the book''s stock stays at 0. Passing once isn''t enough; repeating a few rounds increases the chance that the race actually happens.'
+      - '`Assert.Equal` should be used instead of `ShouldBe`.'
+      - 'If `Task.Delay(100)` is added between the two requests, the test becomes concurrent.'
+    why: |
+      A test is valuable when it breaks as the code it protects breaks. This test stays green even when the mechanism it checks (RowVersion) is removed, so it proves nothing. With parallel requests, which member wins is undetermined, so the assertion must take the form "one 201, the other 409". Reading the stock separately to confirm it didn't go negative verifies the database state beyond the response codes. `Task.Delay` pushes the requests even further apart.
+
+  - title: A test that passes alone and fails with the others
+    question: |
+      The test `Borrow_WhenCopiesAvailable_Returns201` borrows the "Dune" book from the seed data. Run on its own, it always passes; run with the whole suite, it sometimes gets a 409 `Members.AlreadyBorrowedThisBook` or `Books.NoCopiesAvailable`. What's the root cause and the fix?
+    options:
+      - 'xUnit runs tests in random order; tests need order numbers and must run sequentially.'
+      - 'The tests depend on shared data (the seed book, and perhaps the same member): when another test borrows the same book, this test''s precondition breaks. Each test should create its own author, its own book with a valid random ISBN and its own member with a unique email through the API; then tests are independent of order and parallelism.'
+      - 'The database is slow; a retry should be added to the test.'
+      - 'Turning off parallel test execution is the permanent fix.'
+    why: |
+      Tests that depend on order or shared state become flaky: their result is decided not by whether the code is correct but by which test runs first. Order numbers or turning off parallelism hide the problem and slow the suite down; it comes back when a test is added. A test that creates its own data isn't affected by other tests, and what it verifies stays readable. This phase's acceptance criterion measures exactly this: the suite must be green three times in a row.

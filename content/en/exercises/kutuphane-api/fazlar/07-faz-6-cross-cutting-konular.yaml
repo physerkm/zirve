@@ -1,0 +1,134 @@
+exercises:
+  - title: Liveness and readiness checks
+    instructions: |
+      Write the runner behind the `/health/live` and `/health/ready` endpoints from 6.4. In the setup code (with the same meaning as in ASP.NET):
+
+      ```csharp
+      public enum HealthStatus { Unhealthy = 0, Degraded = 1, Healthy = 2 }
+      public sealed record HealthCheckResult(HealthStatus Status, string Description = null);
+      public sealed record HealthCheckRegistration(string Name, string[] Tags, Func<CancellationToken, Task<HealthCheckResult>> Check);
+      public sealed record HealthReportEntry(string Name, HealthStatus Status, string Description);
+      public sealed record HealthReport(HealthStatus Status, int StatusCode, IReadOnlyList<HealthReportEntry> Entries);
+      ```
+
+      `HealthEndpoint.RunAsync(registrations, predicate, timeout, cancellationToken)`:
+
+      - Run only the checks that pass `predicate` (`/health/live` only those tagged `live`, `/health/ready` the database too). The checks run **at the same time**; the total time is that of the slowest one, not their sum.
+      - If a check doesn't finish within `timeout`, its result is `Unhealthy`. The check gets a token that is cancelled, but a check that ignores the token isn't waited for either.
+      - A check that throws is `Unhealthy`, and the others are still reported. The exception message may contain details such as a connection string; it is **not** written into the description (only the type name may be).
+      - The overall status is the worst result; with no checks, `Healthy`. The status code is 503 only for `Unhealthy`, 200 for `Degraded` and `Healthy`.
+      - Entries come back in registration order. If the `cancellationToken` passed in from outside is cancelled (the request was aborted), `OperationCanceledException` propagates; that doesn't count as a timeout.
+    starter: |
+      using System.Threading;
+
+      public static class HealthEndpoint
+      {
+          // Runs the checks one after another; ignores the filter, errors and timeouts, and gets the overall status wrong.
+          public static async Task<HealthReport> RunAsync(
+              IEnumerable<HealthCheckRegistration> registrations,
+              Func<HealthCheckRegistration, bool> predicate,
+              TimeSpan timeout,
+              CancellationToken cancellationToken)
+          {
+              var entries = new List<HealthReportEntry>();
+              foreach (var registration in registrations)
+              {
+                  var result = await registration.Check(cancellationToken);
+                  entries.Add(new HealthReportEntry(registration.Name, result.Status, result.Description));
+              }
+
+              var status = entries.Count == 0 ? HealthStatus.Healthy : entries[0].Status;
+              return new HealthReport(status, status == HealthStatus.Healthy ? 200 : 503, entries);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      public static class HealthEndpoint
+      {
+          public static async Task<HealthReport> RunAsync(
+              IEnumerable<HealthCheckRegistration> registrations,
+              Func<HealthCheckRegistration, bool> predicate,
+              TimeSpan timeout,
+              CancellationToken cancellationToken)
+          {
+              var entries = await Task.WhenAll(
+                  registrations.Where(predicate).Select(registration => RunOneAsync(registration, timeout, cancellationToken)));
+
+              var status = entries.Length == 0 ? HealthStatus.Healthy : entries.Min(entry => entry.Status);
+              return new HealthReport(status, status == HealthStatus.Unhealthy ? 503 : 200, entries);
+          }
+
+          private static async Task<HealthReportEntry> RunOneAsync(
+              HealthCheckRegistration registration, TimeSpan timeout, CancellationToken cancellationToken)
+          {
+              using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+              timeoutSource.CancelAfter(timeout);
+
+              try
+              {
+                  // WaitAsync also stops waiting for a check that ignores the token.
+                  var result = await registration.Check(timeoutSource.Token).WaitAsync(timeoutSource.Token);
+                  return new HealthReportEntry(registration.Name, result.Status, result.Description);
+              }
+              catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+              {
+                  return new HealthReportEntry(registration.Name, HealthStatus.Unhealthy, "Timed out");
+              }
+              catch (Exception exception) when (exception is not OperationCanceledException)
+              {
+                  // The message may contain secrets; details go to the logs, only the type name to the endpoint.
+                  return new HealthReportEntry(registration.Name, HealthStatus.Unhealthy, $"Check failed: {exception.GetType().Name}");
+              }
+          }
+      }
+    checks:
+      - 200 when everything is healthy
+      - The overall status is the worst result
+      - An exception counts as unhealthy, and no secret leaks
+      - Timeout, also for a check that ignores the token
+      - The checks run at the same time
+      - The filter runs only the selected checks
+      - When the request is cancelled, the exception propagates
+    hints:
+      - 'Run each check in a separate async helper and await them all with `Task.WhenAll`. The overall status is `entries.Min(e => e.Status)`: `Unhealthy` is the smallest value in the enum.'
+      - 'For the timeout, `CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)` and `CancelAfter(timeout)`; await the check''s task with `.WaitAsync(token)`. `catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)` tells a timeout apart from the request being cancelled.'
+
+  - title: When AllowAnyOrigin fails
+    question: |
+      `AllowAnyOrigin().AllowCredentials()` failed at app startup. A teammate "fixed" it like this:
+
+      ```csharp
+      policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+      ```
+
+      What should you say?
+    options:
+      - 'It''s the right fix; the error is gone, so the configuration is valid.'
+      - 'The error was a deliberate safeguard, and this code bypasses it: reflecting every origin and allowing credentials lets any site send requests with credentials from the user''s browser and **read the response**. Allowed origins should be an explicit list read from configuration (`WithOrigins(...)`); credentials should only be enabled if really needed (e.g. cookie authentication).'
+      - 'It''s safe if only `AllowAnyHeader` is removed.'
+      - 'It doesn''t matter, because CORS isn''t a server-side security measure; the real protection is the JWT.'
+    why: |
+      CORS is a protocol in which the browser asks the server whether a page from another origin may read the response. Combining a wildcard origin with credentials is forbidden by the protocol itself; that's why ASP.NET stops at startup. `SetIsOriginAllowed(_ => true)` echoes back every request's origin and produces the same result. Since this API carries the token in the `Authorization` header, credentials aren't needed at all in most scenarios; if they are, the allow list is kept narrow.
+
+  - title: Why does borrowing clear the book cache?
+    question: |
+      In 6.6, `GET /books` and `GET /books/{id}` are cached with the `books` tag. It's clear why creating and updating a book clears the tag. Why should borrowing and returning clear it too?
+    options:
+      - 'They don''t need to; borrowing and returning change the `Loans` table, not `Books`.'
+      - 'Book responses include `AvailableCopies`, and borrowing and returning change it. If it isn''t cleared, the book list shows copies that no longer exist as "available" for the cache duration; the user gets a 409 when trying to borrow, or doesn''t see a copy that has become free.'
+      - 'So the cache doesn''t take up memory; the whole cache should be cleared on every write.'
+      - 'Borrowing changes the book''s `RowVersion`, which corrupts the cache and causes a 500 error.'
+    why: |
+      Cache invalidation is the answer to "which write changes the result of which read?"; you look at the content of the responses, not at table names. `Book.Checkout()` and `ReturnCopy()` change the stock, so book responses go stale. Clearing by tag removes only the relevant entries; clearing the whole cache on every write defeats its purpose. RowVersion doesn't affect the cache.
+
+  - title: A liveness check when the database is down
+    question: |
+      The app runs on Kubernetes. There's a single `/health` endpoint that includes the database check, and both the liveness and readiness probes use it. What happens when the database is unreachable for 10 minutes, and what's the right design?
+    options:
+      - 'Nothing; probes are informational only.'
+      - 'Because liveness fails, Kubernetes keeps restarting the pods; that doesn''t fix the database, and the startup load and lost requests make the problem worse. Liveness (`/health/live`) should only look at the process itself; dependencies like the database belong in readiness (`/health/ready`): a pod that isn''t ready isn''t restarted, it just doesn''t receive traffic.'
+      - 'Because readiness fails, the pod is deleted and a new one is started; that''s the right behavior.'
+      - 'The database check should move to liveness, and readiness shouldn''t be used at all.'
+    why: |
+      The two probes ask two different questions. Liveness: "is the process stuck, and would restarting fix it?" Readiness: "should it receive traffic right now?" A dependency failure isn't fixed by a restart; putting it in liveness makes all pods restart at once. When readiness fails, Kubernetes only removes the pod from the service endpoints; when the dependency comes back, the pod returns to traffic by itself.

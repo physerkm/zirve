@@ -1,0 +1,70 @@
+exercises:
+  - title: A fixed window partitioned by IP
+    instructions: |
+      Write yourself the behavior of ASP.NET Core's `PartitionedRateLimiter` and `FixedWindowRateLimiter` that you'll use for login (5.4): `LoginRateLimiter(timeProvider, permitLimit = 5, window = 1 minute)`.
+
+      `TryAcquire(ipAddress, out retryAfter)`:
+
+      - Each IP address has its own partition and its own counter; one IP's attempts don't affect another. If the address is `null` or empty (e.g. it couldn't be read behind a proxy), they all share a common `"unknown"` partition.
+      - A partition's first window starts with that IP's **first request**. Windows are fixed and don't slide: the window is `[start, start + window)`; when it runs out, the next window starts at the moment the previous one ended (empty windows in between are skipped) and the counter resets.
+      - If the window has a permit left, `true` with `retryAfter = TimeSpan.Zero`. Otherwise `false`, and `retryAfter` is the time left until the window ends (the `Retry-After` header in the response comes from this).
+      - Time is only read from `TimeProvider`. Concurrent requests mustn't corrupt the counter: out of 200 concurrent requests exactly 5 must pass.
+    starter: |
+      using System.Threading;
+
+      public sealed class LoginRateLimiter(TimeProvider timeProvider, int permitLimit = 5, TimeSpan? window = null)
+      {
+          private readonly Dictionary<string, int> _attempts = [];
+
+          // The window never renews, it crashes on a null address and isn't safe for concurrent requests.
+          public bool TryAcquire(string ipAddress, out TimeSpan retryAfter)
+          {
+              _attempts.TryGetValue(ipAddress, out var count);
+              _attempts[ipAddress] = count + 1;
+              retryAfter = TimeSpan.Zero;
+              return count < permitLimit;
+          }
+      }
+    checks:
+      - Five attempts pass, the sixth is rejected
+      - Each IP has its own partition
+      - The counter resets at the end of the window
+      - Windows don't slide
+      - Retry-After is the rest of the window
+      - The window stays aligned after a long pause
+      - Unreadable addresses share a partition
+      - Exactly five pass under concurrent requests
+    hints:
+      - 'A small class holding the window start and the counter for each partition is enough. The number of full windows elapsed is `(now - start).Ticks / window.Ticks`; if it''s greater than zero, move the start forward by that many windows and reset the counter.'
+      - 'Put the dictionary access and the counter update inside a single `lock` (`System.Threading.Lock` in .NET 9+). When rejecting, `retryAfter = start + window - now`.'
+
+  - title: An expired token that still works
+    question: |
+      For testing, the token lifetime was reduced to 1 minute. A request sent 3 minutes after getting the token still returns 200. `ValidateLifetime = true` in `TokenValidationParameters`. What's the cause and the right setting?
+    options:
+      - '`ValidateLifetime` only looks at the `nbf` field; `exp` is never checked.'
+      - 'The `ClockSkew` default is 5 minutes: the validator adds that much leeway to `exp` to tolerate clock differences between servers. In a system where a single server both issues and validates tokens, this leeway is unnecessarily large; reduce `ClockSkew` (e.g. 30 seconds or zero).'
+      - 'JWTs can''t be revoked on the server; expiry is only checked on the client.'
+      - 'The token is cached, so it isn''t validated again; set `SaveToken = false`.'
+    why: |
+      `ClockSkew` exists so that valid tokens aren't rejected when the clocks of the identity server that issues the token and the API that validates it differ slightly. The price is that every token effectively lives that much longer: a 15-minute access token lives 20 minutes. In systems with short-lived tokens, or that issue and validate on the same server, the leeway is reduced. JWTs are validated on the server by signature and expiry; revoking them needs a refresh token or a block list on top (a bonus task).
+
+  - title: Middleware in reverse order
+    question: |
+      `Program.cs` has this order:
+
+      ```csharp
+      app.UseExceptionHandler();
+      app.UseAuthorization();
+      app.UseAuthentication();
+      app.UseRateLimiter();
+      ```
+
+      What does a `POST /books` request with a valid Librarian token get, and why?
+    options:
+      - '201; the order doesn''t matter, ASP.NET puts middleware in the right order itself.'
+      - '401: when the authorization middleware runs, authentication hasn''t happened yet; `HttpContext.User` is empty, and the policy evaluates an anonymous user. `UseAuthentication` must come before `UseAuthorization`.'
+      - '403: the token is valid, but the role claim can''t be read.'
+      - '429: since the rate limiter is last, it rejects every request.'
+    why: |
+      Middleware runs in the order it's registered. Authentication reads the token and sets up `User`; authorization looks at that user. In reverse, authorization never sees the identity, and every protected endpoint returns 401. The exception handler comes first so it can catch every error after it. ASP.NET Core doesn't fix this order for you; that's why ordering mistakes are on the list of things to look for in reviews.

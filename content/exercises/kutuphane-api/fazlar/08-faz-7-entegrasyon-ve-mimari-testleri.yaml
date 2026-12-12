@@ -1,0 +1,142 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Görevler
+    title: Testlere özel veri üreticisi
+    language: csharp
+    instructions: |
+      7.3'teki yardımcıları yaz. Her entegrasyon testi kendi verisini üretir; böylece testler birbirinin kitabını ödünç almaz ve hangi sırayla çalışırsa çalışsın sonuç aynıdır.
+
+      - `TestData.Isbn(Random random)`: `978` ya da `979` ile başlayan, rastgele 9 hane ve doğru **ISBN-13 kontrol hanesiyle** biten 13 haneli bir dize. Kontrol hanesi yanlışsa API `Books.InvalidIsbn` döner ve test yanlış sebeple kırılır.
+      - Rastgelelik verilen `Random`'dan gelir (`Random.Shared` ya da yeni bir `Random` değil): aynı tohumla aynı veri üretilir, kırılan bir test aynen tekrarlanabilir.
+      - `TestData.Email()`: her çağrıda **benzersiz**, küçük harfli bir adres, `@example.test` ile biter. (`.test` alan adı gerçek bir adrese hiç gitmeyeceği için ayrılmıştır.) Testler paralel çalıştığı için bir sayaç değil, çakışmayan bir değer kullan.
+
+      Hazırlık kodundaki `IsbnRules.IsValid` domain'deki kuralın aynısıdır; denetimler üretilen ISBN'leri onunla sınar.
+    starter: |
+      public static class TestData
+      {
+          // Kontrol hanesini hesaplamıyor ve her test aynı e-postayı alıyor.
+          public static string Isbn(Random random) =>
+              "978" + string.Concat(Enumerable.Range(0, 10).Select(_ => random.Next(10)));
+
+          public static string Email() => "test@example.test";
+      }
+    solution: |
+      public static class TestData
+      {
+          public static string Isbn(Random random)
+          {
+              var prefix = random.Next(2) == 0 ? "978" : "979";
+              var body = prefix + string.Concat(Enumerable.Range(0, 9).Select(_ => random.Next(10)));
+              return body + CheckDigit(body);
+          }
+
+          public static string Email() => $"uye-{Guid.NewGuid():N}@example.test";
+
+          private static int CheckDigit(string twelveDigits)
+          {
+              var sum = twelveDigits.Select((digit, index) => (digit - '0') * (index % 2 == 0 ? 1 : 3)).Sum();
+              return (10 - sum % 10) % 10;
+          }
+      }
+    setup: |
+      public static class IsbnRules
+      {
+          public static bool IsValid(string isbn)
+          {
+              if (isbn is null || isbn.Length != 13 || !isbn.All(char.IsAsciiDigit))
+              {
+                  return false;
+              }
+
+              var sum = 0;
+              for (var index = 0; index < 12; index++)
+              {
+                  sum += (isbn[index] - '0') * (index % 2 == 0 ? 1 : 3);
+              }
+
+              return (10 - sum % 10) % 10 == isbn[12] - '0';
+          }
+      }
+    checks:
+      - name: Üretilen ISBN'ler geçerli
+        test: |
+          new Func<bool>(() =>
+          {
+              var random = new Random(7);
+              return Enumerable.Range(0, 2000).Select(_ => TestData.Isbn(random)).All(IsbnRules.IsValid);
+          })()
+      - name: 978 ve 979 önekleri
+        test: |
+          new Func<bool>(() =>
+          {
+              var random = new Random(11);
+              var prefixes = Enumerable.Range(0, 500).Select(_ => TestData.Isbn(random)[..3]).Distinct().OrderBy(prefix => prefix);
+              return string.Join(",", prefixes) == "978,979";
+          })()
+      - name: Çeşitlilik yeterli
+        test: |
+          new Func<bool>(() =>
+          {
+              var random = new Random(3);
+              return Enumerable.Range(0, 1000).Select(_ => TestData.Isbn(random)).Distinct().Count() > 990;
+          })()
+      - name: Aynı tohum aynı veriyi üretiyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var first = new Random(2026);
+              var second = new Random(2026);
+              return Enumerable.Range(0, 50).All(_ => TestData.Isbn(first) == TestData.Isbn(second));
+          })()
+      - name: E-postalar benzersiz ve küçük harfli
+        test: |
+          new Func<bool>(() =>
+          {
+              var emails = new System.Collections.Concurrent.ConcurrentBag<string>();
+              Parallel.For(0, 2000, _ => emails.Add(TestData.Email()));
+              return emails.Distinct().Count() == 2000
+                  && emails.All(email => email == email.ToLowerInvariant() && email.EndsWith("@example.test") && email.IndexOf('@') > 0);
+          })()
+      - name: Paylaşılan rastgelelik kullanılmıyor
+        pattern: '^(?![\s\S]*(Random\.Shared|new\s+Random\s*\())'
+    hints:
+      - 'Önce 12 haneyi kur (`"978"` ya da `"979"` + 9 rastgele hane), sonra Faz 1''deki ISBN kuralıyla kontrol hanesini hesaplayıp sona ekle: ağırlıklar sırayla 1 ve 3, hane `(10 - toplam % 10) % 10`.'
+      - 'Benzersiz e-posta için `Guid.NewGuid():N` (tiresiz, küçük harfli onaltılık) iyi bir parçadır: paylaşılan bir sayacın aksine eşzamanlı testlerde kilit gerektirmez.'
+
+  - section: Review'da bakacaklarım
+    type: choice
+    title: Eşzamanlı olmayan eşzamanlılık testi
+    question: |
+      7.4'teki eşzamanlılık testi şöyle yazılmış ve geçiyor:
+
+      ```csharp
+      var first = await memberA.PostAsJsonAsync("/api/v1/loans", new { bookId });
+      var second = await memberB.PostAsJsonAsync("/api/v1/loans", new { bookId });
+
+      first.StatusCode.ShouldBe(HttpStatusCode.Created);
+      second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+      ```
+
+      Review'da ne söylenmeli?
+    options:
+      - 'Test doğru; iki istek atılmış ve beklenen kodlar dönmüş.'
+      - 'Bu test eşzamanlılığı sınamıyor: ikinci istek birincisi bitince başlıyor ve stok 0 olduğu için `NoCopiesAvailable` ile 409 alıyor. RowVersion silinse de test geçer. İki isteği önce başlatıp `Task.WhenAll` ile beklemeli, sonuçlardan tam birinin 201 ve birinin 409 olduğunu (sıradan bağımsız) ve kitabın stoğunun 0 kaldığını doğrulamalı. Bir kez geçmesi yetmez; birkaç tur tekrarlamak yarışın gerçekten oluşma ihtimalini artırır.'
+      - '`ShouldBe` yerine `Assert.Equal` kullanılmalı.'
+      - 'İki istek arasına `Task.Delay(100)` eklenirse test eşzamanlı olur.'
+    answer: 2
+    why: |
+      Bir testin değeri, koruduğu kod bozulduğunda kırılmasıdır. Bu test, kontrol ettiği mekanizma (RowVersion) kaldırıldığında da yeşil kalır; yani hiçbir şey kanıtlamaz. Paralel istekte hangi üyenin kazanacağı belirsizdir, bu yüzden doğrulama "biri 201, diğeri 409" biçiminde olmalı. Stoğun eksiye düşmediğini ayrıca okumak, yanıt kodlarının ötesinde veritabanı durumunu doğrular. `Task.Delay` istekleri birbirinden daha da uzaklaştırır.
+
+  - section: Kabul kriterleri
+    type: choice
+    title: Tek başına geçen, birlikte kırılan test
+    question: |
+      `Borrow_WhenCopiesAvailable_Returns201` testi seed verisindeki "Dune" kitabını ödünç alıyor. Tek başına çalıştırınca hep geçiyor; bütün paketle çalışınca bazen 409 `Members.AlreadyBorrowedThisBook` ya da `Books.NoCopiesAvailable` alıyor. Kök neden ve düzeltme hangisi?
+    options:
+      - 'xUnit testleri rastgele sırayla çalıştırıyor; testlere sıra numarası verip sıralı çalıştırmak gerekir.'
+      - 'Testler paylaşılan bir veriye (seed kitabı ve belki aynı üye) bağımlı: başka bir test aynı kitabı ödünç alınca bu testin ön koşulu bozuluyor. Her test kendi yazarını, geçerli rastgele ISBN''li kitabını ve benzersiz e-postalı üyesini API üzerinden oluşturmalı; böylece testler sıradan ve paralellikten bağımsız olur.'
+      - 'Veritabanı yavaş; teste yeniden deneme eklenmeli.'
+      - 'Testlerin paralel çalışmasını kapatmak kalıcı çözümdür.'
+    answer: 2
+    why: |
+      Sıraya ya da paylaşılan duruma bağlı testler flaky olur: sonucu kodun doğruluğu değil, hangi testin önce çalıştığı belirler. Sıra numarası ya da paralelliği kapatmak sorunu gizler ve paketi yavaşlatır; bir test eklendiğinde yeniden ortaya çıkar. Kendi verisini üreten test, başka testlerden etkilenmez ve ne doğruladığı okunur kalır. Bu fazın kabul kriteri de bunu ölçer: paket üst üste üç kez yeşil olmalı.

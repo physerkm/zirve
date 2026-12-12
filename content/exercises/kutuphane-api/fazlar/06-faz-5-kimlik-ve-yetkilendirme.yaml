@@ -1,0 +1,226 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: Görevler
+    title: IP'ye göre bölümlenmiş sabit pencere
+    language: csharp
+    instructions: |
+      ASP.NET Core'un `PartitionedRateLimiter` ve `FixedWindowRateLimiter`'ının login için kullanacağın davranışını kendin yaz (5.4): `LoginRateLimiter(timeProvider, permitLimit = 5, window = 1 dakika)`.
+
+      `TryAcquire(ipAddress, out retryAfter)`:
+
+      - Her IP adresinin kendi bölümü (partition) ve kendi sayacı vardır; bir IP'nin denemeleri diğerini etkilemez. Adres `null` ya da boşsa (ör. vekil arkasında okunamadıysa) hepsi ortak `"unknown"` bölümünü paylaşır.
+      - Bir bölümün ilk penceresi o IP'nin **ilk isteğiyle** başlar. Pencereler sabittir ve kaymaz: pencere `[başlangıç, başlangıç + window)` aralığıdır; süre dolunca sıradaki pencere bir öncekinin bittiği anda başlar (aradaki boş pencereler atlanır) ve sayaç sıfırlanır.
+      - Pencerede `permitLimit` hakkı varsa `true`, `retryAfter = TimeSpan.Zero`. Yoksa `false` ve `retryAfter` = pencerenin bitmesine kalan süre (yanıttaki `Retry-After` başlığı buradan gelir).
+      - Zaman yalnızca `TimeProvider`'dan okunur. Aynı anda gelen istekler sayacı bozmamalı: 200 eşzamanlı istekten tam 5'i geçmeli.
+    starter: |
+      using System.Threading;
+
+      public sealed class LoginRateLimiter(TimeProvider timeProvider, int permitLimit = 5, TimeSpan? window = null)
+      {
+          private readonly Dictionary<string, int> _attempts = [];
+
+          // Pencere hiç yenilenmiyor, null adreste çöküyor ve eşzamanlı isteklerde güvenli değil.
+          public bool TryAcquire(string ipAddress, out TimeSpan retryAfter)
+          {
+              _attempts.TryGetValue(ipAddress, out var count);
+              _attempts[ipAddress] = count + 1;
+              retryAfter = TimeSpan.Zero;
+              return count < permitLimit;
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      public sealed class LoginRateLimiter(TimeProvider timeProvider, int permitLimit = 5, TimeSpan? window = null)
+      {
+          private const string UnknownPartition = "unknown";
+
+          private readonly TimeSpan _window = window ?? TimeSpan.FromMinutes(1);
+          private readonly Dictionary<string, Partition> _partitions = [];
+          private readonly Lock _gate = new();
+
+          public bool TryAcquire(string ipAddress, out TimeSpan retryAfter)
+          {
+              var key = string.IsNullOrWhiteSpace(ipAddress) ? UnknownPartition : ipAddress;
+
+              lock (_gate)
+              {
+                  var now = timeProvider.GetUtcNow();
+                  if (!_partitions.TryGetValue(key, out var partition))
+                  {
+                      partition = new Partition(now);
+                      _partitions[key] = partition;
+                  }
+
+                  var elapsedWindows = (now - partition.WindowStart).Ticks / _window.Ticks;
+                  if (elapsedWindows > 0)
+                  {
+                      partition.WindowStart += TimeSpan.FromTicks(_window.Ticks * elapsedWindows);
+                      partition.Count = 0;
+                  }
+
+                  if (partition.Count < permitLimit)
+                  {
+                      partition.Count++;
+                      retryAfter = TimeSpan.Zero;
+                      return true;
+                  }
+
+                  retryAfter = partition.WindowStart + _window - now;
+                  return false;
+              }
+          }
+
+          private sealed class Partition(DateTimeOffset windowStart)
+          {
+              public DateTimeOffset WindowStart { get; set; } = windowStart;
+
+              public int Count { get; set; }
+          }
+      }
+    setup: |
+      using System.Threading;
+
+      public sealed class ManualClock : TimeProvider
+      {
+          private DateTimeOffset _now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
+
+          public override DateTimeOffset GetUtcNow() => _now;
+
+          public void Advance(TimeSpan by) => _now += by;
+      }
+
+      public static class Attempts
+      {
+          /// <summary>Aynı adresten art arda istek atar ve sonuçları "+" (geçti) ve "-" (reddedildi) olarak döndürür.</summary>
+          public static string Run(LoginRateLimiter limiter, string ip, int count)
+          {
+              var marks = new StringBuilder();
+              for (var index = 0; index < count; index++)
+              {
+                  marks.Append(limiter.TryAcquire(ip, out _) ? '+' : '-');
+              }
+
+              return marks.ToString();
+          }
+      }
+    checks:
+      - name: Beş deneme geçiyor, altıncısı reddediliyor
+        test: Attempts.Run(new LoginRateLimiter(new ManualClock()), "10.0.0.1", 7) == "+++++--"
+      - name: Her IP kendi bölümünde
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new LoginRateLimiter(new ManualClock());
+              return Attempts.Run(limiter, "10.0.0.1", 6) == "+++++-" && Attempts.Run(limiter, "10.0.0.2", 5) == "+++++";
+          })()
+      - name: Pencere sonunda sayaç sıfırlanıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var clock = new ManualClock();
+              var limiter = new LoginRateLimiter(clock);
+              Attempts.Run(limiter, "10.0.0.1", 5);
+              clock.Advance(TimeSpan.FromSeconds(59.999));
+              var stillBlocked = Attempts.Run(limiter, "10.0.0.1", 1) == "-";
+              clock.Advance(TimeSpan.FromMilliseconds(1));
+              return stillBlocked && Attempts.Run(limiter, "10.0.0.1", 6) == "+++++-";
+          })()
+      - name: Pencereler kaymıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var clock = new ManualClock();
+              var limiter = new LoginRateLimiter(clock);
+              Attempts.Run(limiter, "10.0.0.1", 1);
+              clock.Advance(TimeSpan.FromSeconds(50));
+              var lateInFirst = Attempts.Run(limiter, "10.0.0.1", 5);
+              clock.Advance(TimeSpan.FromSeconds(15));
+              return lateInFirst == "++++-" && Attempts.Run(limiter, "10.0.0.1", 6) == "+++++-";
+          })()
+      - name: Retry-After pencerenin kalanı
+        test: |
+          new Func<bool>(() =>
+          {
+              var clock = new ManualClock();
+              var limiter = new LoginRateLimiter(clock);
+              Attempts.Run(limiter, "10.0.0.1", 5);
+              clock.Advance(TimeSpan.FromSeconds(20));
+              var rejected = !limiter.TryAcquire("10.0.0.1", out var retryAfter);
+              var allowed = new LoginRateLimiter(clock).TryAcquire("10.0.0.9", out var none);
+              return rejected && retryAfter == TimeSpan.FromSeconds(40) && allowed && none == TimeSpan.Zero;
+          })()
+      - name: Uzun aradan sonra pencere hizalı kalıyor
+        test: |
+          new Func<bool>(() =>
+          {
+              var clock = new ManualClock();
+              var limiter = new LoginRateLimiter(clock);
+              Attempts.Run(limiter, "10.0.0.1", 5);
+              clock.Advance(TimeSpan.FromSeconds(605));
+              var marks = Attempts.Run(limiter, "10.0.0.1", 5);
+              var rejected = !limiter.TryAcquire("10.0.0.1", out var retryAfter);
+              return marks == "+++++" && rejected && retryAfter == TimeSpan.FromSeconds(55);
+          })()
+      - name: Okunamayan adresler ortak bölümde
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new LoginRateLimiter(new ManualClock());
+              return Attempts.Run(limiter, null, 3) == "+++" && Attempts.Run(limiter, "", 2) == "++" && Attempts.Run(limiter, " ", 1) == "-";
+          })()
+      - name: Eşzamanlı isteklerde tam beş geçiş
+        test: |
+          new Func<bool>(() =>
+          {
+              var limiter = new LoginRateLimiter(new ManualClock());
+              var allowed = 0;
+              Parallel.For(0, 200, attempt =>
+              {
+                  if (limiter.TryAcquire("10.0.0.1", out _))
+                  {
+                      Interlocked.Increment(ref allowed);
+                  }
+              });
+              return allowed == 5;
+          })()
+    hints:
+      - 'Her bölüm için pencere başlangıcını ve sayacı tutan küçük bir sınıf yeterli. Geçen tam pencere sayısı `(now - start).Ticks / window.Ticks`; sıfırdan büyükse başlangıcı o kadar pencere ileri al ve sayacı sıfırla.'
+      - 'Sözlüğe erişimi ve sayaç güncellemesini tek bir `lock` içine al (.NET 9+ `System.Threading.Lock`). Reddederken `retryAfter = start + window - now`.'
+
+  - section: Görevler
+    type: choice
+    title: Süresi dolmuş ama geçen token
+    question: |
+      Test için token süresi 1 dakikaya indirildi. Token alındıktan 3 dakika sonra atılan istek hâlâ 200 dönüyor. `TokenValidationParameters`'ta `ValidateLifetime = true`. Sebep ve doğru ayar hangisi?
+    options:
+      - '`ValidateLifetime` yalnızca `nbf` alanına bakar; `exp` hiç denetlenmez.'
+      - '`ClockSkew` varsayılanı 5 dakikadır: doğrulayıcı, sunucular arasındaki saat farkını tolere etmek için `exp`''e bu kadar pay ekler. Tek bir sunucunun hem ürettiği hem doğruladığı bir sistemde bu pay gereksiz büyüktür; `ClockSkew`''i küçült (ör. 30 saniye ya da sıfır).'
+      - 'JWT''ler sunucu tarafında iptal edilemez; süre yalnızca istemcide denetlenir.'
+      - 'Token önbellekte tutulduğu için yeniden doğrulanmıyor; `SaveToken = false` yapılmalı.'
+    answer: 2
+    why: |
+      `ClockSkew`, token'ı üreten kimlik sunucusuyla doğrulayan API'nin saatleri birbirinden biraz farklı olduğunda geçerli token'ların reddedilmemesi için vardır. Bedeli, her token'ın ömrünün fiilen o kadar uzamasıdır: 15 dakikalık bir access token 20 dakika yaşar. Kısa ömürlü token kullanan ya da aynı sunucuda üretip doğrulayan sistemlerde pay küçültülür. JWT'ler sunucuda imza ve süreyle doğrulanır; iptal için ayrıca refresh token ya da engel listesi gerekir (bonus görev).
+
+  - section: Review'da bakacaklarım
+    type: choice
+    title: Ters sıradaki middleware
+    question: |
+      `Program.cs`'te şu sıra var:
+
+      ```csharp
+      app.UseExceptionHandler();
+      app.UseAuthorization();
+      app.UseAuthentication();
+      app.UseRateLimiter();
+      ```
+
+      Geçerli bir Librarian token'ıyla atılan `POST /books` isteği ne alır ve neden?
+    options:
+      - '201; sıra önemli değil, ASP.NET middleware''leri doğru sıraya kendisi dizer.'
+      - '401: yetkilendirme middleware''i çalıştığında kimlik doğrulama henüz yapılmamıştır; `HttpContext.User` boştur ve policy anonim bir kullanıcıyı değerlendirir. `UseAuthentication` `UseAuthorization`''dan önce gelmeli.'
+      - '403: token geçerli ama rol claim''i okunamaz.'
+      - '429: rate limiter en sonda olduğu için her isteği reddeder.'
+    answer: 2
+    why: |
+      Middleware'ler kaydedildikleri sırayla çalışır. Kimlik doğrulama token'ı okuyup `User`'ı kurar, yetkilendirme o kullanıcıya bakar; tersi olunca yetkilendirme kimliği hiç görmez ve korumalı her uç 401 döner. Exception handler en başta durur ki sonrasındaki her hatayı yakalayabilsin. ASP.NET Core bu sırayı kendisi düzeltmez; sıra hataları bu yüzden review'da aranacaklar listesinde.
