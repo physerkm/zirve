@@ -112,6 +112,55 @@ public sealed class ContentValidationTests(RunnerFixture runner) : IClassFixture
         Assert.Equal(problem.Tests.Count, result.Tests.Count);
     }
 
+    /// <summary>
+    /// "Ders Programı II" birden fazla doğru cevabı kabul eder: her adımda numarası EN BÜYÜK uygun dersi seçen
+    /// bir çözüm, testlerdeki beklenen sıradan farklı ama geçerli sıralar döndürür ve yine bütün testleri geçmelidir.
+    /// Ön koşulu ters çeviren bir çözüm ise kalmalıdır.
+    /// </summary>
+    [Fact]
+    public async Task Course_schedule_accepts_any_valid_order_and_rejects_invalid_ones()
+    {
+        const string largestFirst = """
+            function findOrder(numCourses, prerequisites) {
+              const next = Array.from({ length: numCourses }, () => []);
+              const indegree = new Array(numCourses).fill(0);
+              for (const [course, before] of prerequisites) { next[before].push(course); indegree[course]++; }
+              const ready = [];
+              for (let course = 0; course < numCourses; course++) if (indegree[course] === 0) ready.push(course);
+              const order = [];
+              while (ready.length > 0) {
+                ready.sort((a, b) => a - b);
+                const course = ready.pop();
+                order.push(course);
+                for (const after of next[course]) if (--indegree[after] === 0) ready.push(after);
+              }
+              return order.length === numCourses ? order : [];
+            }
+            """;
+        const string reversed = largestFirst + "\nconst valid = findOrder;\nfindOrder = (n, p) => valid(n, p).reverse();";
+
+        var problem = Bundle.Value.Problems.Single(p => p.Slug == "ders-programi-ii");
+        Assert.Equal(CompareModes.TopologicalOrder, problem.Spec.Compare);
+
+        async Task<ExecutionResult> Run(string code) => await runner.Service.ExecuteAsync(
+            new ExecutionRequest
+            {
+                Language = Languages.JavaScript,
+                Mode = ExecutionMode.Tests,
+                Code = code,
+                Spec = problem.Spec,
+                Tests = [.. problem.Tests.Select((test, index) => new TestCaseInput { Id = index, Args = test.Args, Expected = test.Expected })],
+            },
+            TestContext.Current.CancellationToken);
+
+        var valid = await Run(largestFirst);
+        Assert.All(valid.Tests, test => Assert.Equal(TestStatus.Passed, test.Status));
+        Assert.Contains(valid.Tests, test => test.Actual!.Value.GetRawText() != JsonSerializer.Serialize(JsonSerializer.Deserialize<int[]>(problem.Tests[test.Id].Expected)));
+
+        var invalid = await Run(reversed);
+        Assert.Contains(invalid.Tests, test => test.Status == TestStatus.Failed);
+    }
+
     [Fact]
     public void Quiz_questions_have_a_correct_option_and_an_explanation()
     {
@@ -155,6 +204,41 @@ public sealed class ContentValidationTests(RunnerFixture runner) : IClassFixture
         Assert.Contains(errors, error => error.Contains("difficulty", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("matris", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("solution", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    // Beklenen sıra kenara uymuyor: 1, ön koşulu 0'dan önce.
+    [InlineData("int, int[][]", "int[]", """[ { "args": [2, [[1, 0]]], "expected": [1, 0], "sample": true } ]""", "kenarlara uyan")]
+    // Sonuç girdiyle doğrulanır; bu yüzden kip yalnızca (n, kenarlar) -> int[] imzasında anlamlıdır.
+    [InlineData("int, int[]", "int[]", """[ { "args": [2, [1, 0]], "expected": [0, 1], "sample": true } ]""", "imzasıyla")]
+    public void Topological_order_problems_are_validated(string paramTypes, string returns, string tests, string error)
+    {
+        var types = paramTypes.Split(", ");
+        var problemText = $$"""
+            ---
+            title: Sıralama
+            difficulty: medium
+            tags: [graf]
+            function: order
+            params:
+              - { name: n, type: "{{types[0]}}" }
+              - { name: edges, type: "{{types[1]}}" }
+            returns: "{{returns}}"
+            compare: topological-order
+            ---
+            Tanım.
+
+            ## Testler
+
+            ```json
+            {{tests}}
+            ```
+            """;
+
+        var errors = new List<string>();
+        ContentLoader.ParseProblem(problemText, "siralama", 1, "siralama.md", errors);
+
+        Assert.Contains(errors, message => message.Contains(error, StringComparison.Ordinal));
     }
 
     [Fact]

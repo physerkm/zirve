@@ -12,11 +12,17 @@ public static class ResultComparer
 {
     private const double Tolerance = 1e-6;
 
-    public static bool AreEqual(JsonElement expected, JsonElement actual, string mode)
+    /// <param name="args">Testin girdisi; yalnızca sonucu girdiye göre doğrulayan kiplerde (topological-order) kullanılır.</param>
+    public static bool AreEqual(JsonElement expected, JsonElement actual, string mode, JsonElement args = default)
     {
         if (actual.ValueKind == JsonValueKind.Undefined)
         {
             return false;
+        }
+
+        if (mode == CompareModes.TopologicalOrder)
+        {
+            return TopologicalOrder.Matches(expected, actual, args);
         }
 
         var sortTop = mode is CompareModes.Unordered or CompareModes.UnorderedNested;

@@ -7,6 +7,7 @@ params:
   - { name: numCourses, type: "int" }
   - { name: prerequisites, type: "int[][]" }
 returns: "int[]"
+compare: topological-order
 ---
 Toplam `numCourses` adet ders almanız gerekiyor; dersler `0`'dan `numCourses - 1`'e kadar numaralandırılmıştır.
 
@@ -160,6 +161,11 @@ function findOrder(numCourses: number, prerequisites: number[][]): number[] {
   { "args": [2, [[1, 0]]], "expected": [0, 1], "sample": true },
   { "args": [4, [[1, 0], [2, 1], [3, 2], [3, 0]]], "expected": [0, 1, 2, 3], "sample": true },
   { "args": [1, []], "expected": [0], "sample": true },
+  { "args": [4, [[1, 0], [2, 0], [3, 1], [3, 2]]], "expected": [0, 1, 2, 3], "sample": true },
+  { "args": [3, []], "expected": [0, 1, 2] },
+  { "args": [6, [[1, 0], [3, 2], [5, 4]]], "expected": [0, 1, 2, 3, 4, 5] },
+  { "args": [5, [[1, 0], [2, 0], [3, 1], [3, 2], [4, 3], [4, 0]]], "expected": [0, 1, 2, 3, 4] },
+  { "args": [6, [[5, 0], [4, 0], [5, 1], [4, 1], [2, 3], [3, 5]]], "expected": [0, 1, 4, 5, 3, 2] },
   { "args": [2, [[1, 0], [0, 1]]], "expected": [] },
   { "args": [3, [[0, 2], [1, 0], [2, 1]]], "expected": [] },
   { "args": [4, [[0, 2], [1, 0], [3, 1]]], "expected": [2, 0, 1, 3] },

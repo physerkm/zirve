@@ -41,7 +41,13 @@ public static class CompareModes
     /// <summary>Hem dış dizinin hem iç dizilerin eleman sırası önemsiz.</summary>
     public const string UnorderedNested = "unordered-nested";
 
-    public static readonly IReadOnlyList<string> All = [Exact, Unordered, UnorderedNested];
+    /// <summary>
+    /// Birden fazla doğru cevabı olan topolojik sıralama: sonuç beklenen değerle değil, girdiyle doğrulanır
+    /// (bkz. <see cref="TopologicalOrder"/>). Beklenen değer yalnızca "sıra yok" (boş dizi) durumunu belirtir.
+    /// </summary>
+    public const string TopologicalOrder = "topological-order";
+
+    public static readonly IReadOnlyList<string> All = [Exact, Unordered, UnorderedNested, TopologicalOrder];
 }
 
 public sealed record ParamSpec(string Name, string Type);

@@ -504,6 +504,13 @@ public static partial class ContentLoader
             }
 
             CheckType(meta.Returns, allowVoid: false, "returns");
+
+            var signature = string.Join(", ", meta.Params.Select(parameter => parameter.Type)) + " -> " + meta.Returns;
+            if (compare == CompareModes.TopologicalOrder && signature != "int, int[][] -> int[]")
+            {
+                errors.Add($"{where}: compare topological-order yalnızca (int n, int[][] kenarlar) -> int[] imzasıyla kullanılabilir.");
+            }
+
             spec = new ProblemSpec
             {
                 Kind = kind,
@@ -515,6 +522,11 @@ public static partial class ContentLoader
         }
         else if (kind == ProblemKinds.Class)
         {
+            if (compare == CompareModes.TopologicalOrder)
+            {
+                errors.Add($"{where}: compare topological-order sınıf problemlerinde kullanılamaz.");
+            }
+
             if (!IdentifierPattern().IsMatch(meta.Class))
             {
                 errors.Add($"{where}: class adı eksik ya da geçersiz.");
@@ -704,6 +716,14 @@ public static partial class ContentLoader
                 if (test.Args.GetArrayLength() != spec.Params.Count)
                 {
                     errors.Add($"{label}: {spec.Params.Count} argüman bekleniyor, {test.Args.GetArrayLength()} verilmiş.");
+                }
+
+                // Sonuç girdiyle doğrulanacağı için beklenen değer ya boş dizi (sıra yok) ya da kendisi geçerli bir sıra olmalı.
+                if (spec.Compare == CompareModes.TopologicalOrder
+                    && !(test.Expected.ValueKind == JsonValueKind.Array && test.Expected.GetArrayLength() == 0)
+                    && !TopologicalOrder.IsValidOrder(test.Expected, test.Args))
+                {
+                    errors.Add($"{label}: expected boş dizi ya da girdideki kenarlara uyan bir sıra olmalı.");
                 }
 
                 continue;

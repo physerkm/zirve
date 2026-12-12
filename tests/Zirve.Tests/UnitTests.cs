@@ -44,6 +44,37 @@ public sealed class ResultComparerTests
     {
         Assert.False(ResultComparer.AreEqual(RunnerFixture.Json("null"), default, CompareModes.Exact));
     }
+
+    // Elmas: 0 -> {1, 2} -> 3. [0,1,2,3] ve [0,2,1,3] ikisi de geçerli.
+    private const string Diamond = "[4,[[1,0],[2,0],[3,1],[3,2]]]";
+
+    [Theory]
+    [InlineData(Diamond, "[0,1,2,3]", "[0,1,2,3]", true)]
+    [InlineData(Diamond, "[0,1,2,3]", "[0,2,1,3]", true)]
+    [InlineData(Diamond, "[0,1,2,3]", "[1,0,2,3]", false)] // 1, ön koşulu 0'dan önce
+    [InlineData(Diamond, "[0,1,2,3]", "[0,1,2]", false)] // eksik ders
+    [InlineData(Diamond, "[0,1,2,3]", "[0,1,1,3]", false)] // tekrar eden ders
+    [InlineData(Diamond, "[0,1,2,3]", "[0,1,2,4]", false)] // aralık dışında
+    [InlineData(Diamond, "[0,1,2,3]", "[0,1,2,3,3]", false)]
+    [InlineData(Diamond, "[0,1,2,3]", "[]", false)] // sıra varken boş dönmek
+    [InlineData(Diamond, "[0,1,2,3]", "[0,\"1\",2,3]", false)]
+    [InlineData(Diamond, "[0,1,2,3]", "null", false)]
+    [InlineData("[2,[[1,0],[0,1]]]", "[]", "[]", true)] // döngü: sıra yok
+    [InlineData("[2,[[1,0],[0,1]]]", "[]", "[0,1]", false)]
+    [InlineData("[3,[]]", "[0,1,2]", "[2,0,1]", true)] // kenarsız: her permütasyon
+    [InlineData("[1,[]]", "[0]", "[0]", true)]
+    public void Topological_order_accepts_any_valid_order(string args, string expected, string actual, bool equal)
+    {
+        Assert.Equal(equal, ResultComparer.AreEqual(RunnerFixture.Json(expected), RunnerFixture.Json(actual), CompareModes.TopologicalOrder, RunnerFixture.Json(args)));
+    }
+
+    [Fact]
+    public void Topological_order_rejects_malformed_input()
+    {
+        Assert.False(ResultComparer.AreEqual(RunnerFixture.Json("[0]"), RunnerFixture.Json("[0]"), CompareModes.TopologicalOrder));
+        Assert.False(TopologicalOrder.IsValidOrder(RunnerFixture.Json("[0,1]"), RunnerFixture.Json("[2,[[1]]]")));
+        Assert.False(TopologicalOrder.IsValidOrder(RunnerFixture.Json("[0,1]"), RunnerFixture.Json("[2,[[1,5]]]")));
+    }
 }
 
 public sealed class TypeRefTests
