@@ -1,0 +1,452 @@
+exercises:
+  - title: final list, const list
+    question: |
+      Which statement about this code is true?
+
+      ```dart
+      final a = [1, 2];
+      const b = [1, 2];
+
+      a.add(3);   // (1)
+      b.add(3);   // (2)
+      a = [];     // (3)
+      ```
+    options:
+      - '(1) and (2) work, (3) doesn''t compile: `final` and `const` only lock the variable.'
+      - '(1) works; (2) compiles but throws `UnsupportedError` at runtime because a `const` list is deeply immutable; (3) doesn''t compile because a `final` variable can''t be reassigned.'
+      - '(1) and (2) don''t compile; (3) works.'
+      - 'All three compile; (2) and (3) fail at runtime.'
+    why: |
+      `final` locks only the **variable**: `a` can't be bound to another list (3 is a compile error), but the list it points to can change. `const` freezes the value itself at compile time; `[1, 2]` is a constant list and the `add` call compiles (its type is still `List<int>`) but throws `UnsupportedError` at runtime. Because `const` objects with the same value are shared as a single instance, this immutability is essential: if one place changed it, the "constant" would change everywhere.
+
+  - title: Build a profile name null-safely
+    instructions: |
+      A profile screen shows the user's name. The fields of the `Profile` class can be null (defined in the setup code, don't change it):
+
+      ```dart
+      class Profile {
+        const Profile({this.firstName, this.lastName, this.nickname});
+        final String? firstName;
+        final String? lastName;
+        final String? nickname;
+      }
+      ```
+
+      Write two functions:
+
+      - `displayName(p, {fallback = '?'})`: returns the trimmed nickname if it isn't empty. Otherwise it joins the non-empty trimmed first and last names with a single space. If there are none, it returns `fallback`.
+      - `initials(p)`: the first letters of the trimmed (non-empty) first and last names, upper-cased (`'ada'`, `'lovelace'` → `'AL'`). If there are none, `'?'`.
+
+      **Don't use** the `!` operator: every `!` is a potential runtime error. Use `?.`, `??` and type promotion instead. Note: `p.nickname` is a class field, so it isn't promoted after `if (p.nickname != null)`; copy the value into a local variable first.
+    starter: |
+      void main() {
+        print(displayName(const Profile(firstName: 'Ada', lastName: 'Lovelace')));
+      }
+
+      String displayName(Profile p, {String fallback = '?'}) {
+        // Ignores an empty nickname and null names.
+        return p.nickname ?? '${p.firstName} ${p.lastName}';
+      }
+
+      String initials(Profile p) {
+        // Fails at runtime if the first or last name is null.
+        return '${p.firstName![0]}${p.lastName![0]}'.toUpperCase();
+      }
+    solution: |
+      void main() {
+        print(displayName(const Profile(firstName: 'Ada', lastName: 'Lovelace')));
+      }
+
+      String displayName(Profile p, {String fallback = '?'}) {
+        final nickname = p.nickname?.trim();
+        if (nickname != null && nickname.isNotEmpty) return nickname;
+
+        final full = _parts(p).join(' ');
+        return full.isEmpty ? fallback : full;
+      }
+
+      String initials(Profile p) {
+        final letters = _parts(p).map((part) => part[0].toUpperCase()).join();
+        return letters.isEmpty ? '?' : letters;
+      }
+
+      /// Trimmed, non-empty name parts.
+      Iterable<String> _parts(Profile p) => [p.firstName, p.lastName]
+          .map((part) => part?.trim() ?? '')
+          .where((part) => part.isNotEmpty);
+    checks:
+      - The nickname wins and is trimmed
+      - An empty nickname is ignored
+      - Missing names and the fallback
+      - Initials
+      - '`!` isn''t used'
+    hints:
+      - '`final nickname = p.nickname?.trim();` is a local variable; after `if (nickname != null && nickname.isNotEmpty)` the compiler treats it as a `String`.'
+      - 'Gather the first and last names into one list: `[p.firstName, p.lastName].map((part) => part?.trim() ?? '''').where((part) => part.isNotEmpty)`. Both `displayName` and `initials` can use this sequence.'
+
+  - title: Build the menu with collection if and for
+    instructions: |
+      In Flutter, `children` lists are usually built with conditions and loops. Write two functions:
+
+      `buildMenu({required isAdmin, required tags, pinned})` returns a list of routes, in this order:
+
+      1. `'/'`
+      2. the routes in `pinned` (may be null; use the null-aware spread `...?`)
+      3. `'/admin'` if `isAdmin`
+      4. `'/tags/<tag>'` for each tag, tags in alphabetical order
+
+      The list must be **a single list literal**: use collection `if` and collection `for` instead of `add` calls.
+
+      `groupByInitial(words)`: groups words by the upper-cased first letter of their trimmed form. Empty words are skipped; the same word doesn't appear twice in a group. Groups are in order of first appearance, and words within a group in arrival order (Dart's `Map` and `[]` literals keep insertion order).
+    starter: |
+      void main() {
+        print(buildMenu(isAdmin: true, tags: {'flutter', 'dart'}));
+      }
+
+      List<String> buildMenu({required bool isAdmin, required Set<String> tags, List<String>? pinned}) {
+        final menu = <String>['/'];
+        // pinned, '/admin' and the tag routes are missing.
+        return menu;
+      }
+
+      Map<String, List<String>> groupByInitial(Iterable<String> words) {
+        return {};
+      }
+    checks:
+      - The basic menu
+      - pinned, admin and sorted tags
+      - Words are grouped by initial
+      - Collection if and for are used
+    hints:
+      - 'Inside the list literal: `[''/'', ...?pinned, if (isAdmin) ''/admin'', for (final tag in sortedTags) ''/tags/$tag'']`. For a sorted copy use `tags.toList()..sort()` (the cascade `..` sorts the list and returns the list).'
+      - '`groups.putIfAbsent(key, () => [])` creates the group if it doesn''t exist and returns the group either way.'
+
+  - title: A version class
+    instructions: |
+      Write a semantic version (`1.12.0`) class for the app's "is an update required?" check. `Version`:
+
+      - A `const Version(major, minor, patch)` constructor and `const Version.initial()`: a named constructor redirecting to `0.1.0`.
+      - `factory Version.parse(text)`: the trimmed text, with an optional `v` prefix, must be exactly `number.number.number` (`^v?(\d+)\.(\d+)\.(\d+)$`). Otherwise `FormatException`.
+      - Value equality: `==` and `hashCode` (the same version must be a single element in a `Set`).
+      - `Comparable<Version>`: major first, then minor, then patch, numerically (`1.10.0 > 1.2.0`). That makes `list.sort()` work.
+      - Getters `nextMajor`, `nextMinor`, `nextPatch`: for `1.4.2`, `2.0.0`, `1.5.0` and `1.4.3` respectively.
+      - `toString()`: `1.4.2`.
+    starter: |
+      void main() {
+        print(Version.parse('v1.12.0'));
+      }
+
+      class Version implements Comparable<Version> {
+        const Version(this.major, this.minor, this.patch);
+        const Version.initial() : this(0, 0, 0);
+
+        // Throws RangeError for incomplete text like '1.2' and doesn't know the 'v' prefix.
+        factory Version.parse(String text) {
+          final parts = text.split('.');
+          return Version(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+        }
+
+        final int major;
+        final int minor;
+        final int patch;
+
+        Version get nextMajor => this;
+        Version get nextMinor => this;
+        Version get nextPatch => this;
+
+        // Only looks at major; no equality or hashCode.
+        @override
+        int compareTo(Version other) => major.compareTo(other.major);
+
+        @override
+        String toString() => '$major.$minor.$patch';
+      }
+    solution: |
+      void main() {
+        print(Version.parse('v1.12.0'));
+      }
+
+      class Version implements Comparable<Version> {
+        const Version(this.major, this.minor, this.patch);
+        const Version.initial() : this(0, 1, 0);
+
+        factory Version.parse(String text) {
+          final match = _pattern.firstMatch(text.trim());
+          if (match == null) throw FormatException('Invalid version', text);
+          return Version(int.parse(match[1]!), int.parse(match[2]!), int.parse(match[3]!));
+        }
+
+        static final _pattern = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$');
+
+        final int major;
+        final int minor;
+        final int patch;
+
+        Version get nextMajor => Version(major + 1, 0, 0);
+        Version get nextMinor => Version(major, minor + 1, 0);
+        Version get nextPatch => Version(major, minor, patch + 1);
+
+        @override
+        int compareTo(Version other) => switch (major.compareTo(other.major)) {
+              0 => switch (minor.compareTo(other.minor)) {
+                  0 => patch.compareTo(other.patch),
+                  final result => result,
+                },
+              final result => result,
+            };
+
+        @override
+        bool operator ==(Object other) =>
+            other is Version && other.major == major && other.minor == minor && other.patch == patch;
+
+        @override
+        int get hashCode => Object.hash(major, minor, patch);
+
+        @override
+        String toString() => '$major.$minor.$patch';
+      }
+    checks:
+      - Parsing with a prefix and whitespace
+      - Invalid text throws FormatException
+      - Value equality and hashCode
+      - Numeric ordering
+      - Next versions and initial
+      - Output is 1.12.0
+    hints:
+      - '`RegExp(r''^v?(\d+)\.(\d+)\.(\d+)$'').firstMatch(text.trim())` returns null if it doesn''t match; if it does, `match[1]!` is the text of the first group. Create the regex once in a `static final` field.'
+      - 'In the comparison the first differing field wins: if `major.compareTo(other.major)` isn''t zero return it, otherwise move on to minor, then patch. For `hashCode` use `Object.hash(major, minor, patch)`.'
+
+  - title: Handle payment results with patterns
+    instructions: |
+      The payment service's result is a closed set: paid, declined or failed. Defined in the setup code (don't change it):
+
+      ```dart
+      sealed class Payment {}
+      final class Paid extends Payment { Paid(this.amountCents); final int amountCents; }
+      final class Declined extends Payment { Declined(this.reason); final String reason; }
+      final class Failed extends Payment { Failed({required this.retryable}); final bool retryable; }
+      ```
+
+      Write three functions:
+
+      - `describe(payment)`: with a **switch expression** (no default arm, so the compiler checks exhaustiveness):
+        - A payment of 100,000 cents or more → `'review'`; other payments → `'paid 12.34'` (cents formatted with two decimals: 1234 → `12.34`, 5 → `0.05`).
+        - A decline with reason `'insufficient_funds'` → `'declined: funds'`; other declines → `'declined'`.
+        - A retryable failure → `'retry'`, others → `'failed'`.
+      - `summarize(payments)`: returns a named record: `(paidCents: total of paid payments, declined: number of declines, retryable: number of retryable failures)`.
+      - `parsePayment(json)`: validates decoded JSON (`Object?`) with patterns and turns it into a payment; `null` if it doesn't match:
+        - `{'status': 'paid', 'amountCents': int}` (the amount can't be negative)
+        - `{'status': 'declined', 'reason': String}`
+        - `{'status': 'failed', 'retryable': bool}`
+    starter: |
+      void main() {
+        print(describe(Paid(1234)));
+      }
+
+      String describe(Payment payment) {
+        // Ignores the amount and the reason; silently says 'failed' if a new subtype is added.
+        if (payment is Paid) return 'paid';
+        if (payment is Declined) return 'declined';
+        return 'failed';
+      }
+
+      ({int paidCents, int declined, int retryable}) summarize(List<Payment> payments) {
+        return (paidCents: 0, declined: 0, retryable: 0);
+      }
+
+      Payment? parsePayment(Object? json) {
+        return null;
+      }
+    checks:
+      - Successful payments
+      - Declines and failures
+      - The summary as a record
+      - JSON is validated with patterns
+      - Invalid JSON is null
+      - describe uses a switch expression
+    hints:
+      - 'Patterns are tried in order: write the `Paid(amountCents: >= 100000) => ''review''` arm before the general `Paid(:final amountCents)` arm. `Declined(reason: ''insufficient_funds'')` matches with a constant pattern.'
+      - 'A map pattern only looks at the keys you write and checks their types: `{''status'': ''paid'', ''amountCents'': int amount} when amount >= 0`. For everything that doesn''t match, the last arm is `_ => null`.'
+
+  - title: Retries and concurrent loading
+    instructions: |
+      Mobile networks are unreliable; requests need to be retried on transient errors. Write two functions:
+
+      `retry(action, {attempts = 3, delay = Duration.zero})`:
+
+      - Runs `action()` and returns its result if it succeeds.
+      - If it throws an `Exception` (an expected, transient error), it waits and tries again. The wait doubles on each attempt: `delay`, `2 × delay`, `4 × delay`…
+      - It tries at most `attempts` times and rethrows the last attempt's error **keeping its stack trace** (`rethrow`).
+      - An `Error` (programming errors such as `StateError`, `TypeError`) is not retried; it is thrown immediately.
+      - `ArgumentError` if `attempts < 1`.
+
+      `loadAll(ids, fetch)`: starts `fetch(id)` for every `id` **concurrently** (without waiting for one to finish before starting the next) and returns an `id → result` map in the order of `ids`.
+    starter: |
+      Future<void> main() async {
+        print(await retry(() async => 'ok'));
+      }
+
+      Future<T> retry<T>(Future<T> Function() action, {int attempts = 3, Duration delay = Duration.zero}) {
+        // Makes a single attempt.
+        return action();
+      }
+
+      Future<Map<int, String>> loadAll(List<int> ids, Future<String> Function(int id) fetch) async {
+        // Awaits the requests one by one: the total time is the sum of their durations.
+        final result = <int, String>{};
+        for (final id in ids) {
+          result[id] = await fetch(id);
+        }
+        return result;
+      }
+    solution: |
+      Future<void> main() async {
+        print(await retry(() async => 'ok'));
+      }
+
+      Future<T> retry<T>(Future<T> Function() action, {int attempts = 3, Duration delay = Duration.zero}) async {
+        if (attempts < 1) throw ArgumentError.value(attempts, 'attempts', 'must be at least 1');
+
+        var wait = delay;
+        for (var attempt = 1;; attempt++) {
+          try {
+            return await action();
+          } on Exception {
+            if (attempt >= attempts) rethrow;
+          }
+          await Future<void>.delayed(wait);
+          wait *= 2;
+        }
+      }
+
+      Future<Map<int, String>> loadAll(List<int> ids, Future<String> Function(int id) fetch) async {
+        final results = await Future.wait(ids.map(fetch));
+        return {for (var i = 0; i < ids.length; i++) ids[i]: results[i]};
+      }
+    checks:
+      - Retries on a transient error
+      - Rethrows the last error
+      - An Error isn't retried
+      - The wait doubles
+      - attempts is validated
+      - loadAll starts the requests concurrently
+    hints:
+      - 'Inside the loop: `try { return await action(); } on Exception { if (attempt >= attempts) rethrow; }`. Without `await`, the Future''s error surfaces outside the `try` block and isn''t caught. `on Exception` doesn''t catch `Error`s; they propagate on their own.'
+      - '`Future.wait(ids.map(fetch))` first creates all the Futures (the requests start), then awaits them together; the result list is in the same order as `ids`.'
+
+  - title: Transform streams and let go of the subscription
+    instructions: |
+      Write three stream helpers:
+
+      - `runningTotal(source)`: with `async*`, emits the total so far for each incoming number (`1, 2, 3` → `1, 3, 6`).
+      - `chunked(source, size)`: emits the items as lists of `size`; the incomplete group at the end is emitted too (`1..5`, 2 → `[1, 2]`, `[3, 4]`, `[5]`). `ArgumentError` if `size < 1`.
+      - `collectUntil(source, stop)`: collects the incoming strings until `stop` arrives (`stop` not included) and returns them. When `stop` arrives it must **let go of the subscription**: continuing to listen to the rest of the source wastes memory and work. If the stream ends before `stop`, it returns what it has collected so far.
+
+      Leaving an `await for` loop with `break` or `return` cancels the subscription automatically.
+    starter: |
+      Future<void> main() async {
+        print(await runningTotal(Stream.fromIterable([1, 2, 3])).toList());
+      }
+
+      Stream<int> runningTotal(Stream<int> source) async* {
+        yield* source;
+      }
+
+      Stream<List<T>> chunked<T>(Stream<T> source, int size) async* {
+        await for (final item in source) {
+          yield [item];
+        }
+      }
+
+      Future<List<String>> collectUntil(Stream<String> source, String stop) async {
+        return [];
+      }
+    solution: |
+      Future<void> main() async {
+        print(await runningTotal(Stream.fromIterable([1, 2, 3])).toList());
+      }
+
+      Stream<int> runningTotal(Stream<int> source) async* {
+        var total = 0;
+        await for (final value in source) {
+          total += value;
+          yield total;
+        }
+      }
+
+      Stream<List<T>> chunked<T>(Stream<T> source, int size) async* {
+        if (size < 1) throw ArgumentError.value(size, 'size', 'must be at least 1');
+
+        var chunk = <T>[];
+        await for (final item in source) {
+          chunk.add(item);
+          if (chunk.length == size) {
+            yield chunk;
+            chunk = <T>[];
+          }
+        }
+        if (chunk.isNotEmpty) yield chunk;
+      }
+
+      Future<List<String>> collectUntil(Stream<String> source, String stop) async {
+        final collected = <String>[];
+        await for (final value in source) {
+          if (value == stop) break;
+          collected.add(value);
+        }
+        return collected;
+      }
+    checks:
+      - Running total
+      - Chunks and the incomplete last chunk
+      - An invalid chunk size
+      - The subscription is released on stop
+      - If the stream ends, the collected items are returned
+      - Output is [1, 3, 6]
+    hints:
+      - 'In an `async*` function: `await for (final value in source) { ...; yield total; }`. The state (the total, the current chunk) lives in local variables outside the loop.'
+      - 'In `chunked`, when a chunk is full, `yield chunk;` and then create a **new** list (`chunk = <T>[]`); if you clear the same list, the list the listener holds becomes empty too.'
+
+  - title: The order of the output
+    question: |
+      What does this program print?
+
+      ```dart
+      import 'dart:async';
+
+      void main() {
+        print('A');
+        Future(() => print('B'));
+        Future.microtask(() => print('C'));
+        Future.value(1).then((_) => print('D'));
+        scheduleMicrotask(() => print('E'));
+        print('F');
+      }
+      ```
+    options:
+      - A B C D E F
+      - A F B C D E
+      - A F C D E B
+      - A C D E F B
+    why: |
+      First the synchronous lines of `main` run: `A`, `F`. Then, before moving on to the next task in the event queue, **all microtasks** run in order: `Future.microtask` (`C`), the `then` attached to a completed Future (`D`) and `scheduleMicrotask` (`E`). `Future(() => ...)` puts the computation on the event queue (like `setTimeout(..., 0)` in JavaScript); `B` is printed last.
+
+  - title: async wasn't enough
+    question: |
+      The product list screen freezes for half a second while parsing a 5 MB JSON response. A teammate moves the parsing into an `async` function:
+
+      ```dart
+      Future<List<Product>> parse(String body) async {
+        final list = jsonDecode(body) as List<dynamic>;
+        return list.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      ```
+
+      Does the freeze go away?
+    options:
+      - 'Yes: an `async` function runs in the background on a separate thread.'
+      - 'Yes: while the awaiting code waits, the UI keeps rendering.'
+      - 'No: `async` only wraps the result in a Future; since the body has no `await`, all the work runs on the same isolate''s event loop in one go and still blocks frames. CPU-heavy work has to be moved to a separate isolate with `Isolate.run(() => parseProducts(body))` (or `compute` in Flutter).'
+      - 'No, but wrapping it in `Future.microtask` fixes the problem.'
+    why: |
+      In Dart `async` gives asynchrony, not parallelism: the function body runs synchronously up to the first `await`, and there is no `await` here. I/O (network, files) doesn't block the event loop, but `jsonDecode` and the loop are pure CPU work; while they keep the event loop busy, no frame can be drawn. A microtask runs on the same event loop too. The fix is a separate isolate with its own memory and event loop: `Isolate.run` sends the result back as a message. Remember there are no isolates on the web; there you have to move heavy work to the server or paginate the response.

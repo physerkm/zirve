@@ -1,0 +1,290 @@
+exercises:
+  - title: Two bugs in the clock widget
+    question: |
+      The State of a clock widget that refreshes every second. What's wrong with this code?
+
+      ```dart
+      class _ClockState extends State<Clock> {
+        late final Timer _timer;
+        late Color _color;
+
+        @override
+        void initState() {
+          super.initState();
+          _color = Theme.of(context).colorScheme.primary;
+          _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+        }
+
+        @override
+        Widget build(BuildContext context) =>
+            Text('${DateTime.now()}', style: TextStyle(color: _color));
+      }
+      ```
+    options:
+      - 'Nothing; the `late` fields take care of the initialization order.'
+      - '`setState` can''t be called with an empty callback; it should be `setState(() => _now = DateTime.now())`. Nothing else is wrong.'
+      - '`Theme.of(context)` is called in `initState`: an InheritedWidget lookup can''t be done there, and if the theme changes later (dark mode) `_color` isn''t updated; the color should be read in `build`. The timer is never cancelled either: without `_timer.cancel()` in `dispose`, after the widget leaves the tree `setState` is called every second on a dead State (an error) and the timer stays in memory.'
+      - '`Timer.periodic` can''t be used in Flutter; write a loop with `Future.delayed` instead.'
+    why: |
+      `initState` runs once while the element is being inserted into the tree; since dependencies can't be registered at that point, lookups like `Theme.of` and `MediaQuery.of` belong in `didChangeDependencies` or `build`. Reading the color in `build` also makes the widget rebuild on its own when the theme changes. Everything set up in `initState` (timers, controllers, subscriptions) must be closed in `dispose`, followed by `super.dispose()`. `setState(() {})` with an empty callback is valid: the state that changes here is time itself.
+
+  - title: A Debouncer for a search box
+    instructions: |
+      The search box shouldn't fire a request on every keystroke: when the user stops typing, a single request should go out 300 ms after the last character. The `Debouncer` class that does this is used in a State like this:
+
+      ```dart
+      class _SearchBoxState extends State<SearchBox> {
+        final _debouncer = Debouncer(const Duration(milliseconds: 300));
+
+        @override
+        void dispose() {
+          _debouncer.dispose();                       // cancel the pending search
+          super.dispose();
+        }
+
+        @override
+        Widget build(BuildContext context) =>
+            TextField(onChanged: (text) => _debouncer(() => widget.onSearch(text)));
+      }
+      ```
+
+      Write `Debouncer` with `Timer` from `dart:async`:
+
+      - `call(action)`: cancels any pending work and schedules `action` to run after `delay`. Because the class has a `call` method, the object can be called like a function: `_debouncer(() => ...)`.
+      - `isPending`: is there work that has been scheduled but hasn't run yet?
+      - `dispose()`: cancels pending work. It may be called more than once. After `dispose`, `call` throws `StateError` (like Flutter's controllers: using a disposed object is a programming error).
+    starter: |
+      import 'dart:async';
+
+      class Debouncer {
+        Debouncer(this.delay);
+
+        final Duration delay;
+
+        bool get isPending => false;
+
+        // Runs immediately without waiting: every keystroke sends a request.
+        void call(void Function() action) => action();
+
+        // Doesn't cancel pending work: it still runs after the widget leaves the tree.
+        void dispose() {}
+      }
+    solution: |
+      import 'dart:async';
+
+      class Debouncer {
+        Debouncer(this.delay);
+
+        final Duration delay;
+        Timer? _timer;
+        bool _disposed = false;
+
+        bool get isPending => _timer?.isActive ?? false;
+
+        void call(void Function() action) {
+          if (_disposed) throw StateError('Debouncer used after being disposed.');
+          _timer?.cancel();
+          _timer = Timer(delay, action);
+        }
+
+        void dispose() {
+          _timer?.cancel();
+          _timer = null;
+          _disposed = true;
+        }
+      }
+    checks:
+      - Only the last call runs
+      - Doesn't run before the delay
+      - Calls far enough apart both run
+      - dispose cancels pending work
+      - Use after dispose is a StateError
+    hints:
+      - 'Keep the pending work in a `Timer? _timer` field. In `call`, first `_timer?.cancel()`, then `_timer = Timer(delay, action)`. A one-shot `Timer` reports `isActive` as false once it has run.'
+      - 'Track disposal with a `bool _disposed` field; `dispose` both cancels the timer and sets this field.'
+
+  - title: Element matching and keys
+    instructions: |
+      After a new `build`, for each new child widget Flutter either **reuses** one of the old elements or creates a new one. Since State lives in the element, this matching decides which row the state stays on. Write a simplified copy of this matching. The widget description in the setup code:
+
+      ```dart
+      class Node {
+        const Node(this.type, {this.key, this.label = ''});
+        final String type;   // the widget's runtimeType
+        final Object? key;   // the ValueKey's value; null: no key
+        final String label;  // configuration; doesn't affect matching
+      }
+      ```
+
+      - `canUpdate(oldNode, newNode)`: like Flutter's `Widget.canUpdate`, true if the **type and key** are the same. Keys are compared with `==`.
+      - `reconcile(oldChildren, newChildren)`: for each new child, returns the index of the reused old child, or `null`:
+        - A **keyed** new child looks for the old child with the same key; if found and `canUpdate` is true, it reuses it.
+        - **Unkeyed** children match unkeyed old children in order: the k-th unkeyed new child looks at the k-th unkeyed old child and reuses it if `canUpdate` is true.
+        - Keys are unique among siblings; an old child is used at most once.
+
+      The real algorithm (`RenderObjectElement.updateChildren`) also scans matching runs from the start and end of the list separately; the result is the same as with these rules. One of the checks shows why, without keys, the state **stays on the wrong row** in a reordered list.
+    starter: |
+      bool canUpdate(Node oldNode, Node newNode) => oldNode.type == newNode.type;
+
+      // Ignores keys: matches the children only by their position.
+      List<int?> reconcile(List<Node> oldChildren, List<Node> newChildren) => [
+            for (var i = 0; i < newChildren.length; i++)
+              if (i < oldChildren.length && canUpdate(oldChildren[i], newChildren[i])) i else null,
+          ];
+    checks:
+      - canUpdate looks at the type and the key
+      - Without keys the state stays in place
+      - With keys the state follows the item
+      - Removed and inserted items
+      - A changed type is rebuilt
+      - Keyed and unkeyed children together
+    hints:
+      - 'First build two tables from the old children: a key → index map and a list of the indexes of unkeyed children. The pattern `if (node.key case final key?)` binds the key to `key` when it isn''t null.'
+      - 'Keep a counter for unkeyed new children (`nextUnkeyed`); each unkeyed new child looks at the next unkeyed old child in the list. The candidate found is always checked with `canUpdate`.'
+
+  - title: A cart model with ChangeNotifier
+    instructions: |
+      Write a cart model to use with Provider. The setup code has a simplified copy of Flutter's `ChangeNotifier` (`addListener`, `removeListener`, `notifyListeners`, `dispose`) and the products:
+
+      ```dart
+      class Item {
+        const Item(this.id, this.name, this.priceCents);
+        final String id;
+        final String name;
+        final int priceCents;
+      }
+
+      const pen = Item('pen', 'Kalem', 1250);
+      const book = Item('book', 'Defter', 3000);
+      const bag = Item('bag', 'Çanta', 45000);
+      ```
+
+      `CartModel extends ChangeNotifier`:
+
+      - `add(item, {quantity = 1})`: adds the product or increases its quantity. `ArgumentError` if `quantity < 1`.
+      - `remove(id)`: removes the product from the cart.
+      - `setQuantity(id, quantity)`: sets the quantity; `0` removes the product, a negative quantity is an `ArgumentError`. Does nothing for a product that isn't in the cart.
+      - `clear()`: empties the cart.
+      - `items`: the distinct products in the cart, in order of first addition, as an **unmodifiable** list (calling `add` on it from outside throws `UnsupportedError`; the model must change only through its own methods so that every change is notified).
+      - `quantityOf(id)` (0 if not in the cart), `itemCount` (the sum of quantities), `totalCents`.
+
+      `notifyListeners()` must be called once when the state **actually changes**; removing a missing product, setting a quantity to the same value or clearing an empty cart must not trigger needless rebuilds.
+    starter: |
+      class CartModel extends ChangeNotifier {
+        // Adds the same product separately for each unit; doesn't notify listeners of changes.
+        final List<Item> _items = [];
+
+        List<Item> get items => _items;
+        int quantityOf(String id) => _items.where((item) => item.id == id).length;
+        int get itemCount => _items.length;
+        int get totalCents => _items.fold(0, (sum, item) => sum + item.priceCents);
+
+        void add(Item item, {int quantity = 1}) {
+          for (var i = 0; i < quantity; i++) {
+            _items.add(item);
+          }
+        }
+
+        void remove(String id) => _items.removeWhere((item) => item.id == id);
+
+        void setQuantity(String id, int quantity) {}
+
+        void clear() => _items.clear();
+      }
+    solution: |
+      class CartModel extends ChangeNotifier {
+        final _lines = <String, ({Item item, int quantity})>{};
+
+        List<Item> get items => List.unmodifiable(_lines.values.map((line) => line.item));
+        int quantityOf(String id) => _lines[id]?.quantity ?? 0;
+        int get itemCount => _lines.values.fold(0, (sum, line) => sum + line.quantity);
+        int get totalCents => _lines.values.fold(0, (sum, line) => sum + line.item.priceCents * line.quantity);
+
+        void add(Item item, {int quantity = 1}) {
+          if (quantity < 1) throw ArgumentError.value(quantity, 'quantity', 'must be at least 1');
+          // Assigning to an existing key doesn't change its position in the map.
+          _lines[item.id] = (item: item, quantity: quantityOf(item.id) + quantity);
+          notifyListeners();
+        }
+
+        void remove(String id) {
+          if (_lines.remove(id) != null) notifyListeners();
+        }
+
+        void setQuantity(String id, int quantity) {
+          if (quantity < 0) throw ArgumentError.value(quantity, 'quantity', 'must not be negative');
+          final line = _lines[id];
+          if (line == null || line.quantity == quantity) return;
+
+          if (quantity == 0) {
+            _lines.remove(id);
+          } else {
+            _lines[id] = (item: line.item, quantity: quantity);
+          }
+          notifyListeners();
+        }
+
+        void clear() {
+          if (_lines.isEmpty) return;
+          _lines.clear();
+          notifyListeners();
+        }
+      }
+    checks:
+      - Quantities and totals
+      - Notifies only on a real change
+      - A zero quantity removes the product, order is kept
+      - items can't be changed from outside
+      - Invalid quantities are rejected
+    hints:
+      - 'Keep a single line per product: `final _lines = <String, ({Item item, int quantity})>{};`. Dart''s `Map` literal keeps insertion order, and reassigning an existing key doesn''t change the order.'
+      - 'For an unmodifiable view use `List.unmodifiable(...)`. In every method first ask "will the state actually change?"; if not, return without calling `notifyListeners()`.'
+
+  - title: watch and read swapped
+    question: |
+      A button showing the number of products in the cart:
+
+      ```dart
+      @override
+      Widget build(BuildContext context) {
+        final count = context.read<CartModel>().items.length;
+        return ElevatedButton(
+          onPressed: () => context.watch<CartModel>().add(item),
+          child: Text('Cart ($count)'),
+        );
+      }
+      ```
+
+      How does this code behave?
+    options:
+      - 'It works; `read` and `watch` return the same object.'
+      - 'They should be swapped. `read` inside `build` doesn''t listen, so the count isn''t updated when the cart changes; `watch` can''t be used in an event handler (outside build) and throws when the button is pressed. Use `context.watch<CartModel>()` in build (or `context.select((CartModel cart) => cart.items.length)` to subscribe only to the count) and `context.read<CartModel>()` in `onPressed`.'
+      - 'Both should be `watch`; the event handler needs to listen too.'
+      - 'Both can be `read`; the screen is redrawn anyway when `CartModel` calls `notifyListeners`.'
+    why: |
+      `context.watch` makes this widget a listener of the model: when the model calls `notifyListeners`, the widget is rebuilt. That registration only makes sense during `build`; Provider reports calling `watch` outside build as an error. `context.read` gives the current object without listening; that's the right choice for event handlers. `notifyListeners` rebuilds only the **listeners**; a widget that read with `read` isn't updated. `select` rebuilds only when one part of the model changes.
+
+  - title: The counter after a hot reload
+    question: |
+      The counter screen is open and the counter is at 7. You change two lines in the State and do a **hot reload**:
+
+      ```dart
+      @override
+      void initState() {
+        super.initState();
+        _count = 10;                                  // before: _count = widget.initial;
+      }
+
+      @override
+      Widget build(BuildContext context) =>
+          Text('$_count', style: const TextStyle(color: Colors.red));   // before: blue
+      ```
+
+      What do you see on the screen?
+    options:
+      - '10 in red.'
+      - '7 in red: hot reload injects the new code into the running VM and rebuilds the tree, but it keeps the State and doesn''t run `initState` again. For the counter to start at 10 you need a hot restart (the State is reset, `main` and `initState` run again).'
+      - '7 in blue; hot reload only takes effect when a new widget is added.'
+      - 'The app is recompiled with its native code and starts over; 10 in red.'
+    why: |
+      Hot reload loads the changed source into the Dart VM running with JIT during development and reruns the `build` methods; State objects stay in place. That's why the change in `build` (the color) shows up immediately, while changes to `initState`, `main` and global or static initializers don't. Hot restart starts the Dart app from scratch and resets the state; native code or plugin changes need a full rebuild.

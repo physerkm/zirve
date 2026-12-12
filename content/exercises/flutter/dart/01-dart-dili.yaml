@@ -1,0 +1,725 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+exercises:
+  - section: 'Değişkenler: var, final, const'
+    type: choice
+    title: final liste, const liste
+    question: |
+      Aşağıdaki kod için hangisi doğru?
+
+      ```dart
+      final a = [1, 2];
+      const b = [1, 2];
+
+      a.add(3);   // (1)
+      b.add(3);   // (2)
+      a = [];     // (3)
+      ```
+    options:
+      - '(1) ve (2) çalışır, (3) derlenmez: `final` ve `const` yalnızca değişkeni kilitler.'
+      - '(1) çalışır; (2) derlenir ama çalışırken `UnsupportedError` fırlatır, çünkü `const` liste derinlemesine değişmezdir; (3) derlenmez, çünkü `final` değişken yeniden atanamaz.'
+      - '(1) ve (2) derlenmez; (3) çalışır.'
+      - 'Üçü de derlenir; (2) ve (3) çalışırken hata verir.'
+    answer: 2
+    why: |
+      `final` yalnızca **değişkeni** kilitler: `a` başka bir listeye bağlanamaz (3 derleme hatasıdır) ama gösterdiği liste değişebilir. `const` ise değerin kendisini derleme zamanında dondurur; `[1, 2]` sabit bir listedir ve `add` çağrısı derlenir (tipi yine `List<int>`), çalışırken `UnsupportedError` fırlatır. Aynı değerli `const` nesneler tek bir örnek olarak paylaşıldığı için bu değişmezlik şarttır: biri değiştirseydi her yerdeki "sabit" değişirdi.
+
+  - section: Tipler ve sound null safety
+    title: Profil adını null güvenli kur
+    language: dart
+    instructions: |
+      Bir profil ekranı kullanıcının adını gösteriyor. `Profile` sınıfının alanları null olabilir (hazırlık kodunda tanımlı, değiştirme):
+
+      ```dart
+      class Profile {
+        const Profile({this.firstName, this.lastName, this.nickname});
+        final String? firstName;
+        final String? lastName;
+        final String? nickname;
+      }
+      ```
+
+      İki fonksiyon yaz:
+
+      - `displayName(p, {fallback = '?'})`: kırpılmış takma ad boş değilse onu döndürür. Değilse kırpılmış ad ve soyadından boş olmayanları tek boşlukla birleştirir. Hiçbiri yoksa `fallback`'i döndürür.
+      - `initials(p)`: kırpılmış ad ve soyadının (boş olmayanların) ilk harfleri, büyük harfle (`'ada'`, `'lovelace'` → `'AL'`). Hiç yoksa `'?'`.
+
+      `!` operatörünü **kullanma**: her `!` olası bir çalışma zamanı hatasıdır. Bunun yerine `?.`, `??` ve tip daraltma kullan. Dikkat: `p.nickname` bir sınıf alanı olduğu için `if (p.nickname != null)` sonrasında daralmaz; değeri önce yerel bir değişkene al.
+    starter: |
+      void main() {
+        print(displayName(const Profile(firstName: 'Ada', lastName: 'Lovelace')));
+      }
+
+      String displayName(Profile p, {String fallback = '?'}) {
+        // Boş takma adı ve null adları hesaba katmıyor.
+        return p.nickname ?? '${p.firstName} ${p.lastName}';
+      }
+
+      String initials(Profile p) {
+        // Ad ya da soyad null ise çalışırken hata verir.
+        return '${p.firstName![0]}${p.lastName![0]}'.toUpperCase();
+      }
+    solution: |
+      void main() {
+        print(displayName(const Profile(firstName: 'Ada', lastName: 'Lovelace')));
+      }
+
+      String displayName(Profile p, {String fallback = '?'}) {
+        final nickname = p.nickname?.trim();
+        if (nickname != null && nickname.isNotEmpty) return nickname;
+
+        final full = _parts(p).join(' ');
+        return full.isEmpty ? fallback : full;
+      }
+
+      String initials(Profile p) {
+        final letters = _parts(p).map((part) => part[0].toUpperCase()).join();
+        return letters.isEmpty ? '?' : letters;
+      }
+
+      /// Kırpılmış, boş olmayan ad parçaları.
+      Iterable<String> _parts(Profile p) => [p.firstName, p.lastName]
+          .map((part) => part?.trim() ?? '')
+          .where((part) => part.isNotEmpty);
+    setup: |
+      class Profile {
+        const Profile({this.firstName, this.lastName, this.nickname});
+        final String? firstName;
+        final String? lastName;
+        final String? nickname;
+      }
+    checks:
+      - name: Takma ad öncelikli ve kırpılıyor
+        test: |
+          displayName(const Profile(firstName: 'Ada', nickname: '  ada99 ')) == 'ada99'
+      - name: Boş takma ad yok sayılıyor
+        test: |
+          displayName(const Profile(firstName: ' Ada ', lastName: 'Lovelace', nickname: '   ')) == 'Ada Lovelace'
+      - name: Eksik adlar ve fallback
+        test: |
+          displayName(const Profile(lastName: 'Hopper')) == 'Hopper'
+            && displayName(const Profile()) == '?'
+            && displayName(const Profile(firstName: '', lastName: ' '), fallback: 'Misafir') == 'Misafir'
+      - name: Baş harfler
+        test: |
+          initials(const Profile(firstName: 'ada', lastName: 'lovelace')) == 'AL'
+            && initials(const Profile(lastName: 'hopper')) == 'H'
+            && initials(const Profile(firstName: '  ', nickname: 'x')) == '?'
+      - name: '`!` kullanılmıyor'
+        pattern: '^(?![\s\S]*[\w)\]]![^=])'
+    hints:
+      - '`final nickname = p.nickname?.trim();` yerel bir değişkendir; `if (nickname != null && nickname.isNotEmpty)` sonrasında derleyici onu `String` sayar.'
+      - 'Ad ve soyadı tek bir listede topla: `[p.firstName, p.lastName].map((part) => part?.trim() ?? '''').where((part) => part.isNotEmpty)`. Hem `displayName` hem `initials` bu diziyi kullanabilir.'
+
+  - section: Koleksiyonlar
+    title: Menüyü collection if ve for ile kur
+    language: dart
+    instructions: |
+      Flutter'da `children` listeleri çoğunlukla koşullu ve döngüyle kurulur. İki fonksiyon yaz:
+
+      `buildMenu({required isAdmin, required tags, pinned})` rota listesi döndürür, bu sırayla:
+
+      1. `'/'`
+      2. `pinned` listesindeki rotalar (null olabilir; null-aware spread `...?` kullan)
+      3. `isAdmin` ise `'/admin'`
+      4. etiketlerin her biri için `'/tags/<etiket>'`, etiketler alfabetik sırayla
+
+      Liste **tek bir liste literali** olmalı: `add` çağrıları yerine collection `if` ve collection `for` kullan.
+
+      `groupByInitial(words)`: kelimeleri kırpılmış hallerinin büyük harfe çevrilmiş ilk harfine göre gruplar. Boş kelimeler atlanır; bir grupta aynı kelime iki kez yer almaz. Gruplar ilk göründükleri sırada, kelimeler grup içinde geliş sırasındadır (Dart'ın `Map` ve `[]` literalleri ekleme sırasını korur).
+    starter: |
+      void main() {
+        print(buildMenu(isAdmin: true, tags: {'flutter', 'dart'}));
+      }
+
+      List<String> buildMenu({required bool isAdmin, required Set<String> tags, List<String>? pinned}) {
+        final menu = <String>['/'];
+        // pinned, '/admin' ve etiket rotaları eksik.
+        return menu;
+      }
+
+      Map<String, List<String>> groupByInitial(Iterable<String> words) {
+        return {};
+      }
+    solution: |
+      void main() {
+        print(buildMenu(isAdmin: true, tags: {'flutter', 'dart'}));
+      }
+
+      List<String> buildMenu({required bool isAdmin, required Set<String> tags, List<String>? pinned}) => [
+            '/',
+            ...?pinned,
+            if (isAdmin) '/admin',
+            for (final tag in tags.toList()..sort()) '/tags/$tag',
+          ];
+
+      Map<String, List<String>> groupByInitial(Iterable<String> words) {
+        final groups = <String, List<String>>{};
+        for (final raw in words) {
+          final word = raw.trim();
+          if (word.isEmpty) continue;
+          final group = groups.putIfAbsent(word[0].toUpperCase(), () => []);
+          if (!group.contains(word)) group.add(word);
+        }
+        return groups;
+      }
+    checks:
+      - name: Temel menü
+        test: |
+          buildMenu(isAdmin: false, tags: {}).join(' ') == '/'
+      - name: pinned, yönetim ve sıralı etiketler
+        test: |
+          buildMenu(isAdmin: true, tags: {'flutter', 'dart'}, pinned: ['/inbox', '/drafts']).join(' ')
+            == '/ /inbox /drafts /admin /tags/dart /tags/flutter'
+            && buildMenu(isAdmin: false, tags: {'b', 'a'}, pinned: null).join(' ') == '/ /tags/a /tags/b'
+      - name: Kelimeler ilk harfe göre gruplanıyor
+        test: |
+          groupByInitial(['elma', 'Armut', ' erik ', '', 'ayva', 'elma']).toString() == '{E: [elma, erik], A: [Armut, ayva]}'
+            && groupByInitial([]).isEmpty
+      - name: Collection if ve for kullanılıyor
+        pattern: '^(?=[\s\S]*\bif\s*\(\s*isAdmin\s*\)\s*[''"]/admin)(?=[\s\S]*\bfor\s*\([^;]*?\bin\b[\s\S]*?\)\s*[''"]/tags/)'
+    hints:
+      - 'Liste literalinin içinde: `[''/'', ...?pinned, if (isAdmin) ''/admin'', for (final tag in sortedTags) ''/tags/$tag'']`. Sıralı kopya için `tags.toList()..sort()` (cascade `..` listeyi sıralayıp listeyi döndürür).'
+      - '`groups.putIfAbsent(key, () => [])` grubu yoksa oluşturur ve her durumda grubu döndürür.'
+
+  - section: Sınıflar
+    title: Sürüm sınıfı
+    language: dart
+    instructions: |
+      Uygulamanın "güncelleme gerekli mi?" denetimi için anlamsal sürüm (`1.12.0`) sınıfı yaz. `Version`:
+
+      - `const Version(major, minor, patch)` yapıcısı ve `const Version.initial()`: `0.1.0`'a yönlendiren isimli yapıcı.
+      - `factory Version.parse(text)`: kırpılmış metin, isteğe bağlı `v` önekiyle, tam olarak `sayı.sayı.sayı` olmalı (`^v?(\d+)\.(\d+)\.(\d+)$`). Değilse `FormatException`.
+      - Değer eşitliği: `==` ve `hashCode` (aynı sürüm bir `Set`'te tek eleman olmalı).
+      - `Comparable<Version>`: önce major, sonra minor, sonra patch sayısal olarak (`1.10.0 > 1.2.0`). Böylece `list.sort()` çalışır.
+      - `nextMajor`, `nextMinor`, `nextPatch` getter'ları: `1.4.2` için sırasıyla `2.0.0`, `1.5.0`, `1.4.3`.
+      - `toString()`: `1.4.2`.
+    starter: |
+      void main() {
+        print(Version.parse('v1.12.0'));
+      }
+
+      class Version implements Comparable<Version> {
+        const Version(this.major, this.minor, this.patch);
+        const Version.initial() : this(0, 0, 0);
+
+        // '1.2' gibi eksik metinde RangeError verir, 'v' önekini tanımaz.
+        factory Version.parse(String text) {
+          final parts = text.split('.');
+          return Version(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+        }
+
+        final int major;
+        final int minor;
+        final int patch;
+
+        Version get nextMajor => this;
+        Version get nextMinor => this;
+        Version get nextPatch => this;
+
+        // Yalnızca major'a bakıyor; eşitlik ve hashCode yok.
+        @override
+        int compareTo(Version other) => major.compareTo(other.major);
+
+        @override
+        String toString() => '$major.$minor.$patch';
+      }
+    solution: |
+      void main() {
+        print(Version.parse('v1.12.0'));
+      }
+
+      class Version implements Comparable<Version> {
+        const Version(this.major, this.minor, this.patch);
+        const Version.initial() : this(0, 1, 0);
+
+        factory Version.parse(String text) {
+          final match = _pattern.firstMatch(text.trim());
+          if (match == null) throw FormatException('Geçersiz sürüm', text);
+          return Version(int.parse(match[1]!), int.parse(match[2]!), int.parse(match[3]!));
+        }
+
+        static final _pattern = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$');
+
+        final int major;
+        final int minor;
+        final int patch;
+
+        Version get nextMajor => Version(major + 1, 0, 0);
+        Version get nextMinor => Version(major, minor + 1, 0);
+        Version get nextPatch => Version(major, minor, patch + 1);
+
+        @override
+        int compareTo(Version other) => switch (major.compareTo(other.major)) {
+              0 => switch (minor.compareTo(other.minor)) {
+                  0 => patch.compareTo(other.patch),
+                  final result => result,
+                },
+              final result => result,
+            };
+
+        @override
+        bool operator ==(Object other) =>
+            other is Version && other.major == major && other.minor == minor && other.patch == patch;
+
+        @override
+        int get hashCode => Object.hash(major, minor, patch);
+
+        @override
+        String toString() => '$major.$minor.$patch';
+      }
+    checks:
+      - name: Önek ve boşlukla ayrıştırma
+        test: |
+          Version.parse(' v1.12.0 ') == const Version(1, 12, 0)
+      - name: Geçersiz metin FormatException
+        test: |
+          ['1.2', '1.2.3.4', '1.-2.3', 'a.b.c', '', '1.2.3-beta'].every((text) {
+            try {
+              Version.parse(text);
+              return false;
+            } on FormatException {
+              return true;
+            }
+          })
+      - name: Değer eşitliği ve hashCode
+        test: |
+          {const Version(1, 0, 0), Version.parse('1.0.0')}.length == 1
+            && const Version(1, 0, 0) != const Version(1, 0, 1)
+      - name: Sayısal sıralama
+        test: |
+          ([Version.parse('1.10.0'), Version.parse('1.2.0'), Version.parse('0.9.9'), Version.parse('1.2.10')]..sort()).join(' ')
+            == '0.9.9 1.2.0 1.2.10 1.10.0'
+      - name: Sonraki sürümler ve initial
+        test: |
+          const Version(1, 4, 2).nextMajor == const Version(2, 0, 0)
+            && const Version(1, 4, 2).nextMinor == const Version(1, 5, 0)
+            && const Version(1, 4, 2).nextPatch.toString() == '1.4.3'
+            && const Version.initial() == const Version(0, 1, 0)
+      - name: Çıktı 1.12.0
+        output: '1.12.0'
+    hints:
+      - '`RegExp(r''^v?(\d+)\.(\d+)\.(\d+)$'').firstMatch(text.trim())` eşleşmezse null döner; eşleşirse `match[1]!` ilk grubun metnidir. Regex''i `static final` alanda bir kez oluştur.'
+      - 'Karşılaştırmada ilk farklı alan kazanır: `major.compareTo(other.major)` sıfır değilse onu döndür, sıfırsa minor''a, sonra patch''e geç. `hashCode` için `Object.hash(major, minor, patch)`.'
+
+  - section: Records, patterns ve sealed sınıflar
+    title: Ödeme sonuçlarını desenlerle işle
+    language: dart
+    instructions: |
+      Ödeme servisinin sonucu kapalı bir küme: başarılı, reddedildi ya da hata. Hazırlık kodunda tanımlı (değiştirme):
+
+      ```dart
+      sealed class Payment {}
+      final class Paid extends Payment { Paid(this.amountCents); final int amountCents; }
+      final class Declined extends Payment { Declined(this.reason); final String reason; }
+      final class Failed extends Payment { Failed({required this.retryable}); final bool retryable; }
+      ```
+
+      Üç fonksiyon yaz:
+
+      - `describe(payment)`: **switch ifadesiyle** (default kolu olmadan, eksiksizliği derleyici denetlesin):
+        - 100 000 kuruş ve üstü ödeme → `'review'`; diğer ödemeler → `'paid 12.34'` (kuruşu iki haneli lira biçiminde: 1234 → `12.34`, 5 → `0.05`).
+        - Sebebi `'insufficient_funds'` olan red → `'declined: funds'`; diğer redler → `'declined'`.
+        - Yeniden denenebilir hata → `'retry'`, diğerleri → `'failed'`.
+      - `summarize(payments)`: isimli bir record döndürür: `(paidCents: başarılı ödemelerin toplamı, declined: red sayısı, retryable: yeniden denenebilir hata sayısı)`.
+      - `parsePayment(json)`: çözülmüş JSON'u (`Object?`) desenle doğrulayıp ödemeye çevirir; uymazsa `null`:
+        - `{'status': 'paid', 'amountCents': int}` (tutar negatif olamaz)
+        - `{'status': 'declined', 'reason': String}`
+        - `{'status': 'failed', 'retryable': bool}`
+    starter: |
+      void main() {
+        print(describe(Paid(1234)));
+      }
+
+      String describe(Payment payment) {
+        // Tutarı ve sebebi yok sayıyor; yeni bir alt tip eklenirse sessizce 'failed' der.
+        if (payment is Paid) return 'paid';
+        if (payment is Declined) return 'declined';
+        return 'failed';
+      }
+
+      ({int paidCents, int declined, int retryable}) summarize(List<Payment> payments) {
+        return (paidCents: 0, declined: 0, retryable: 0);
+      }
+
+      Payment? parsePayment(Object? json) {
+        return null;
+      }
+    solution: |
+      void main() {
+        print(describe(Paid(1234)));
+      }
+
+      String describe(Payment payment) => switch (payment) {
+            Paid(amountCents: >= 100000) => 'review',
+            Paid(:final amountCents) => 'paid ${_money(amountCents)}',
+            Declined(reason: 'insufficient_funds') => 'declined: funds',
+            Declined() => 'declined',
+            Failed(retryable: true) => 'retry',
+            Failed() => 'failed',
+          };
+
+      String _money(int cents) => '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+
+      ({int paidCents, int declined, int retryable}) summarize(List<Payment> payments) {
+        var paidCents = 0, declined = 0, retryable = 0;
+        for (final payment in payments) {
+          switch (payment) {
+            case Paid(:final amountCents):
+              paidCents += amountCents;
+            case Declined():
+              declined++;
+            case Failed(retryable: true):
+              retryable++;
+            case Failed():
+              break;
+          }
+        }
+        return (paidCents: paidCents, declined: declined, retryable: retryable);
+      }
+
+      Payment? parsePayment(Object? json) => switch (json) {
+            {'status': 'paid', 'amountCents': int amount} when amount >= 0 => Paid(amount),
+            {'status': 'declined', 'reason': String reason} => Declined(reason),
+            {'status': 'failed', 'retryable': bool retryable} => Failed(retryable: retryable),
+            _ => null,
+          };
+    setup: |
+      sealed class Payment {}
+
+      final class Paid extends Payment {
+        Paid(this.amountCents);
+        final int amountCents;
+      }
+
+      final class Declined extends Payment {
+        Declined(this.reason);
+        final String reason;
+      }
+
+      final class Failed extends Payment {
+        Failed({required this.retryable});
+        final bool retryable;
+      }
+    checks:
+      - name: Başarılı ödemeler
+        test: |
+          describe(Paid(1234)) == 'paid 12.34' && describe(Paid(5)) == 'paid 0.05' && describe(Paid(100000)) == 'review'
+            && describe(Paid(99999)) == 'paid 999.99'
+      - name: Redler ve hatalar
+        test: |
+          describe(Declined('insufficient_funds')) == 'declined: funds' && describe(Declined('fraud')) == 'declined'
+            && describe(Failed(retryable: true)) == 'retry' && describe(Failed(retryable: false)) == 'failed'
+      - name: Özet record olarak
+        test: |
+          summarize([Paid(1000), Declined('x'), Failed(retryable: true), Paid(500), Failed(retryable: false), Declined('y')])
+            == (paidCents: 1500, declined: 2, retryable: 1)
+            && summarize([]) == (paidCents: 0, declined: 0, retryable: 0)
+      - name: JSON desenle doğrulanıyor
+        test: |
+          switch (parsePayment({'status': 'paid', 'amountCents': 250})) { Paid(amountCents: 250) => true, _ => false }
+            && switch (parsePayment({'status': 'declined', 'reason': 'fraud'})) { Declined(reason: 'fraud') => true, _ => false }
+            && switch (parsePayment({'status': 'failed', 'retryable': true})) { Failed(retryable: true) => true, _ => false }
+      - name: Geçersiz JSON null
+        test: |
+          [
+            {'status': 'paid', 'amountCents': -1},
+            {'status': 'paid', 'amountCents': '250'},
+            {'status': 'declined'},
+            {'status': 'refunded'},
+            ['paid', 250],
+            null,
+          ].every((json) => parsePayment(json) == null)
+      - name: describe bir switch ifadesi kullanıyor
+        pattern: '\bswitch\s*\(\s*\w+\s*\)\s*\{\s*(?!case\b)\w+\('
+    hints:
+      - 'Desenler sırayla denenir: `Paid(amountCents: >= 100000) => ''review''` kolunu genel `Paid(:final amountCents)` kolundan önce yaz. `Declined(reason: ''insufficient_funds'')` sabit desenle eşleşir.'
+      - 'Map deseni yalnızca yazdığın anahtarlara bakar ve tipleri denetler: `{''status'': ''paid'', ''amountCents'': int amount} when amount >= 0`. Uymayan her şey için son kol `_ => null`.'
+
+  - section: 'Asenkron programlama: Future'
+    title: Yeniden deneme ve eşzamanlı yükleme
+    language: dart
+    instructions: |
+      Mobil ağlar kararsızdır; geçici hatalarda isteği tekrar denemek gerekir. İki fonksiyon yaz:
+
+      `retry(action, {attempts = 3, delay = Duration.zero})`:
+
+      - `action()`'ı çalıştırır, başarılı olursa sonucunu döndürür.
+      - `Exception` (beklenen, geçici hata) fırlatırsa bekleyip yeniden dener. Bekleme her denemede ikiye katlanır: `delay`, `2 × delay`, `4 × delay`…
+      - En fazla `attempts` kez dener; son denemenin hatasını **yığın izini koruyarak** (`rethrow`) yeniden fırlatır.
+      - `Error` (`StateError`, `TypeError` gibi programlama hataları) yeniden denenmez, hemen fırlatılır.
+      - `attempts < 1` ise `ArgumentError`.
+
+      `loadAll(ids, fetch)`: her `id` için `fetch(id)`'yi **eşzamanlı** başlatır (biri bitmeden öbürünü beklemez) ve `id → sonuç` haritası döndürür; haritanın sırası `ids`'in sırasıdır.
+    starter: |
+      Future<void> main() async {
+        print(await retry(() async => 'ok'));
+      }
+
+      Future<T> retry<T>(Future<T> Function() action, {int attempts = 3, Duration delay = Duration.zero}) {
+        // Tek deneme yapıyor.
+        return action();
+      }
+
+      Future<Map<int, String>> loadAll(List<int> ids, Future<String> Function(int id) fetch) async {
+        // İstekleri tek tek bekliyor: toplam süre isteklerin süreleri toplamı.
+        final result = <int, String>{};
+        for (final id in ids) {
+          result[id] = await fetch(id);
+        }
+        return result;
+      }
+    solution: |
+      Future<void> main() async {
+        print(await retry(() async => 'ok'));
+      }
+
+      Future<T> retry<T>(Future<T> Function() action, {int attempts = 3, Duration delay = Duration.zero}) async {
+        if (attempts < 1) throw ArgumentError.value(attempts, 'attempts', 'en az 1 olmalı');
+
+        var wait = delay;
+        for (var attempt = 1;; attempt++) {
+          try {
+            return await action();
+          } on Exception {
+            if (attempt >= attempts) rethrow;
+          }
+          await Future<void>.delayed(wait);
+          wait *= 2;
+        }
+      }
+
+      Future<Map<int, String>> loadAll(List<int> ids, Future<String> Function(int id) fetch) async {
+        final results = await Future.wait(ids.map(fetch));
+        return {for (var i = 0; i < ids.length; i++) ids[i]: results[i]};
+      }
+    checks:
+      - name: Geçici hatada yeniden deniyor
+        test: |
+          await (() async {
+            var calls = 0;
+            final result = await retry(() async {
+              calls++;
+              if (calls < 3) throw const FormatException('geçici');
+              return 'ok';
+            });
+            return result == 'ok' && calls == 3;
+          })()
+      - name: Son hatayı yeniden fırlatıyor
+        test: |
+          await (() async {
+            var calls = 0;
+            try {
+              await retry<int>(() async {
+                calls++;
+                throw TimeoutException('deneme $calls');
+              }, attempts: 2);
+              return false;
+            } on TimeoutException catch (error) {
+              return error.message == 'deneme 2' && calls == 2;
+            }
+          })()
+      - name: Error yeniden denenmiyor
+        test: |
+          await (() async {
+            var calls = 0;
+            try {
+              await retry<int>(() async {
+                calls++;
+                throw StateError('hata');
+              });
+              return false;
+            } on StateError {
+              return calls == 1;
+            }
+          })()
+      - name: Bekleme ikiye katlanıyor
+        test: |
+          await (() async {
+            var calls = 0;
+            final watch = Stopwatch()..start();
+            await retry(() async {
+              if (++calls < 3) throw const FormatException('geçici');
+              return calls;
+            }, delay: const Duration(milliseconds: 20));
+            return watch.elapsedMilliseconds >= 55;
+          })()
+      - name: attempts doğrulanıyor
+        test: |
+          await (() async {
+            try {
+              await retry(() async => 1, attempts: 0);
+              return false;
+            } on ArgumentError {
+              return true;
+            }
+          })()
+      - name: loadAll istekleri eşzamanlı başlatıyor
+        test: |
+          await (() async {
+            var active = 0, peak = 0;
+            final result = await loadAll([3, 1, 2], (id) async {
+              active++;
+              if (active > peak) peak = active;
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+              active--;
+              return 'u$id';
+            });
+            return peak == 3 && result.toString() == '{3: u3, 1: u1, 2: u2}';
+          })()
+    hints:
+      - 'Döngünün içinde `try { return await action(); } on Exception { if (attempt >= attempts) rethrow; }`. `await` yazmazsan Future''ın hatası `try` bloğunun dışında çıkar ve yakalanmaz. `on Exception` `Error`''ları yakalamaz; onlar kendiliğinden yukarı çıkar.'
+      - '`Future.wait(ids.map(fetch))` bütün Future''ları önce oluşturur (istekler başlar), sonra hepsini birlikte bekler; sonuç listesi `ids` ile aynı sıradadır.'
+
+  - section: Stream
+    title: Akışları dönüştür ve aboneliği bırak
+    language: dart
+    instructions: |
+      Üç akış yardımcısı yaz:
+
+      - `runningTotal(source)`: `async*` ile, gelen her sayı için o ana kadarki toplamı yayar (`1, 2, 3` → `1, 3, 6`).
+      - `chunked(source, size)`: öğeleri `size`'lık listeler halinde yayar; sondaki eksik grup da yayılır (`1..5`, 2 → `[1, 2]`, `[3, 4]`, `[5]`). `size < 1` ise `ArgumentError`.
+      - `collectUntil(source, stop)`: `stop` gelene kadar gelen dizgileri toplar (`stop` dahil değil) ve döndürür. `stop` geldiğinde **aboneliği bırakmalı**: kaynak akışın geri kalanını dinlemeye devam etmek bellek ve iş israfıdır. Akış `stop` gelmeden biterse o ana kadar toplananları döndürür.
+
+      `await for` döngüsünden `break` ya da `return` ile çıkmak aboneliği kendiliğinden iptal eder.
+    starter: |
+      Future<void> main() async {
+        print(await runningTotal(Stream.fromIterable([1, 2, 3])).toList());
+      }
+
+      Stream<int> runningTotal(Stream<int> source) async* {
+        yield* source;
+      }
+
+      Stream<List<T>> chunked<T>(Stream<T> source, int size) async* {
+        await for (final item in source) {
+          yield [item];
+        }
+      }
+
+      Future<List<String>> collectUntil(Stream<String> source, String stop) async {
+        return [];
+      }
+    solution: |
+      Future<void> main() async {
+        print(await runningTotal(Stream.fromIterable([1, 2, 3])).toList());
+      }
+
+      Stream<int> runningTotal(Stream<int> source) async* {
+        var total = 0;
+        await for (final value in source) {
+          total += value;
+          yield total;
+        }
+      }
+
+      Stream<List<T>> chunked<T>(Stream<T> source, int size) async* {
+        if (size < 1) throw ArgumentError.value(size, 'size', 'en az 1 olmalı');
+
+        var chunk = <T>[];
+        await for (final item in source) {
+          chunk.add(item);
+          if (chunk.length == size) {
+            yield chunk;
+            chunk = <T>[];
+          }
+        }
+        if (chunk.isNotEmpty) yield chunk;
+      }
+
+      Future<List<String>> collectUntil(Stream<String> source, String stop) async {
+        final collected = <String>[];
+        await for (final value in source) {
+          if (value == stop) break;
+          collected.add(value);
+        }
+        return collected;
+      }
+    checks:
+      - name: Birikimli toplam
+        test: |
+          (await runningTotal(Stream.fromIterable([1, 2, 3, -4])).toList()).join(',') == '1,3,6,2'
+            && (await runningTotal(const Stream.empty()).toList()).isEmpty
+      - name: Gruplar ve sondaki eksik grup
+        test: |
+          await chunked(Stream.fromIterable([1, 2, 3, 4, 5]), 2).map((chunk) => chunk.join()).join(' ') == '12 34 5'
+            && await chunked(Stream.fromIterable(['a', 'b']), 2).map((chunk) => chunk.join()).join(' ') == 'ab'
+      - name: Geçersiz grup boyu
+        test: |
+          await (() async {
+            try {
+              await chunked(Stream.fromIterable([1]), 0).toList();
+              return false;
+            } on ArgumentError {
+              return true;
+            }
+          })()
+      - name: stop gelince abonelik bırakılıyor
+        test: |
+          await (() async {
+            var cancelled = false;
+            final controller = StreamController<String>(onCancel: () => cancelled = true);
+            final future = collectUntil(controller.stream, 'stop');
+            for (final word in ['a', 'b', 'stop', 'c']) {
+              controller.add(word);
+            }
+            final collected = await future;
+            return collected.join() == 'ab' && cancelled;
+          })()
+      - name: Akış biterse toplananlar dönüyor
+        test: |
+          (await collectUntil(Stream.fromIterable(['x', 'y']), 'stop')).join() == 'xy'
+      - name: Çıktı [1, 3, 6]
+        output: '[1, 3, 6]'
+    hints:
+      - '`async*` fonksiyonunda `await for (final value in source) { ...; yield total; }`. Durum (toplam, o anki grup) döngünün dışındaki yerel değişkenlerde tutulur.'
+      - '`chunked`''de grup dolunca `yield chunk;` ve ardından **yeni** bir liste oluştur (`chunk = <T>[]`); aynı listeyi temizlersen dinleyicinin elindeki liste de boşalır.'
+
+  - section: Event loop ve mikro görevler
+    type: choice
+    title: Çıktının sırası
+    question: |
+      Bu programın çıktısı nedir?
+
+      ```dart
+      import 'dart:async';
+
+      void main() {
+        print('A');
+        Future(() => print('B'));
+        Future.microtask(() => print('C'));
+        Future.value(1).then((_) => print('D'));
+        scheduleMicrotask(() => print('E'));
+        print('F');
+      }
+      ```
+    options:
+      - A B C D E F
+      - A F B C D E
+      - A F C D E B
+      - A C D E F B
+    answer: 3
+    why: |
+      Önce `main`'in eşzamanlı satırları çalışır: `A`, `F`. Ardından olay kuyruğundaki bir sonraki işe geçmeden **bütün mikro görevler** sırayla çalışır: `Future.microtask` (`C`), tamamlanmış bir Future'a bağlanan `then` (`D`) ve `scheduleMicrotask` (`E`). `Future(() => ...)` ise hesaplamayı olay kuyruğuna koyar (JavaScript'teki `setTimeout(..., 0)` gibi); en son `B` yazılır.
+
+  - section: Isolate'lar
+    type: choice
+    title: async yazmak yetmedi
+    question: |
+      Ürün listesi ekranı 5 MB'lık bir JSON yanıtını ayrıştırırken yarım saniye donuyor. Bir ekip arkadaşı ayrıştırmayı `async` bir fonksiyona taşıyor:
+
+      ```dart
+      Future<List<Product>> parse(String body) async {
+        final list = jsonDecode(body) as List<dynamic>;
+        return list.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      ```
+
+      Donma geçer mi?
+    options:
+      - 'Evet: `async` fonksiyon arka planda, ayrı bir thread''de çalışır.'
+      - 'Evet: `await` eden kod beklerken arayüz çizilmeye devam eder.'
+      - 'Hayır: `async` yalnızca sonucu bir Future''a sarar; gövdede `await` olmadığı için bütün iş aynı isolate''ın event loop''unda, tek seferde çalışır ve kareleri yine bloklar. İşlemci yoğun işi `Isolate.run(() => parseProducts(body))` (ya da Flutter''daki `compute`) ile ayrı bir isolate''a taşımak gerekir.'
+      - 'Hayır, ama `Future.microtask` içine almak sorunu çözer.'
+    answer: 3
+    why: |
+      Dart'ta `async` eşzamanlılık değil, asenkronluk sağlar: fonksiyonun gövdesi ilk `await`'e kadar eşzamanlı çalışır ve burada hiç `await` yok. G/Ç (ağ, dosya) event loop'u bloklamaz, ama `jsonDecode` ve döngü saf işlemci işidir; event loop'u meşgul ettiği sürece kare çizilemez. Mikro görev de aynı event loop'ta çalışır. Çözüm, kendi belleği ve event loop'u olan ayrı bir isolate: `Isolate.run` sonucu mesajla geri gönderir. Web'de isolate olmadığını unutmayın; orada ağır işi sunucuya taşımak ya da yanıtı sayfalamak gerekir.
