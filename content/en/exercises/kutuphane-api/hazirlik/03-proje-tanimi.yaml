@@ -8,7 +8,7 @@ exercises:
       - '20.00 TL: every started day of delay counts as a full day, 4 × 5.00.'
       - '50.00 TL: the fee is calculated from the first due date (January 15), regardless of the extension.'
     why: |
-      The extension was made on January 10, before the period ran out, so it's valid (BR-10) and moves the due date from January 15 to January 22. The fee is based on the due date at that moment and is charged "for each **full** day of delay" (BR-11): there are 3 full days between January 22 at 00:00 and January 25 at 10:00. When rules are written down with codes like this, test scenarios follow directly from them: this question is one of the Loan tests in Phase 1.
+      The extension was made on January 10, before the period ran out, so it's valid (BR-10) and moves the due date from January 15 to January 22. The fee is based on the due date at that moment and is charged "for each **full** day of delay" (BR-11): there are 3 full days between January 22 at 00:00 and January 25 at 10:00. When rules are written down with codes like this, test scenarios follow directly from them: the same scenario is also checked in the Loan exercise in Phase 1.
 
   - title: Which error, which code?
     question: |
