@@ -4,7 +4,7 @@ exercises:
     title: Aralıklı tekrar ve hata defteri
     language: typescript
     instructions: |
-      "Bir problemi bir hafta sonra yeniden çözemiyorsanız onu öğrenmemişsinizdir." Deneme kayıtlarından hangi problemin bugün tekrar edileceğini ve hangi kalıpların zayıf olduğunu çıkaran iki fonksiyon yaz. Her deneme `{ problem, pattern, date, solved }`; `date` `YYYY-MM-DD` biçimindedir, `solved` problemin **ipucusuz ve sürede** çözülüp çözülmediğidir.
+      "Bir problemi bir hafta sonra yeniden çözemiyorsanız onu öğrenmemişsinizdir." Deneme kayıtlarından hangi problemin bugün tekrar edileceğini ve hangi kalıpların zayıf olduğunu çıkaran iki fonksiyon yazın. Her deneme `{ problem, pattern, date, solved }`; `date` `YYYY-MM-DD` biçimindedir, `solved` problemin **ipucusuz ve sürede** çözülüp çözülmediğidir.
 
       **`dueReviews(attempts, today)`**: her problemin denemeleri tarihe göre sıralanır (aynı gün içinde girdi sırası korunur) ve bir **aşama** izlenir:
       - Başarılı deneme aşamayı bir artırır. Aşama 1 olduysa sonraki tekrar **1 gün**, 2 olduysa **7 gün**, 3 olduysa **30 gün** sonradır. Aşama 4'e ulaşan problem öğrenilmiştir ve bir daha planlanmaz.
@@ -13,7 +13,7 @@ exercises:
 
       **`weakPatterns(attempts, minAttempts)`**: en az `minAttempts` denemesi olan kalıplar, başarı oranına (`solved` denemeler / bütün denemeler) göre artan, eşitlikte deneme sayısına göre azalan, sonra ada göre sıralı olarak `{ pattern, rate }` döner. Aynı tür hata yineleniyorsa çalışılacak konu odur.
 
-      Tarihleri saat dilimine takılmadan hesapla: `Date.UTC` ile gün sayısına çevir.
+      Tarihleri saat dilimine takılmadan hesaplayın: `Date.UTC` ile gün sayısına çevirin.
     starter: |
       type Attempt = { problem: string; pattern: string; date: string; solved: boolean };
 
@@ -141,8 +141,8 @@ exercises:
             ]) && same(weakPatterns(log, 10), []);
           })()
     hints:
-      - '`toDay` ve `fromDay` adında iki yardımcı yaz: `Date.UTC(y, m - 1, d) / 86_400_000` tarihi gün sayısına, `new Date(gün * 86_400_000).toISOString().slice(0, 10)` geri çevirir. Böylece ay ve yıl geçişleri kendiliğinden doğru olur.'
-      - 'Her problem için denemeleri tarihe göre sırala ve aşamayı yürüt: `stage = a.solved ? stage + 1 : 0`. Aralık tablosu `[1, 1, 7, 30]` aşama 0''dan 3''e kadar; aşama 4 ve üstü öğrenilmiştir.'
+      - '`toDay` ve `fromDay` adında iki yardımcı yazın: `Date.UTC(y, m - 1, d) / 86_400_000` tarihi gün sayısına, `new Date(gün * 86_400_000).toISOString().slice(0, 10)` geri çevirir. Böylece ay ve yıl geçişleri kendiliğinden doğru olur.'
+      - 'Her problem için denemeleri tarihe göre sıralayın ve aşamayı yürütün: `stage = a.solved ? stage + 1 : 0`. Aralık tablosu `[1, 1, 7, 30]` aşama 0''dan 3''e kadar; aşama 4 ve üstü öğrenilmiştir.'
 
   - section: İlerlemeyi ölçmek
     type: choice
@@ -160,12 +160,12 @@ exercises:
 
   - section: Aşama 2 — Derinleşme (5.–8. hafta)
     type: choice
-    title: 30 dakikadır takıldığın problem
+    title: 30 dakikadır takıldığınız problem
     question: |
       Orta zorlukta bir problemde 30 dakikadır ilerleyemiyorsunuz. Hangi yol öğrenmeyi en çok artırır?
     options:
       - Çözülene kadar bırakmamak; gerekirse iki üç saat uğraşmak.
-      - 'Önce ipucuna bakıp tekrar denemek; yine çıkmazsa çözümü okuyup neden işe yaradığını anlamak, sonra kapatıp kendi başına yazmak; ertesi gün sıfırdan yeniden çözmek ve takıldığın noktayı hata defterine yazmak.'
+      - 'Önce ipucuna bakıp tekrar denemek; yine çıkmazsa çözümü okuyup neden işe yaradığını anlamak, sonra kapatıp kendi başına yazmak; ertesi gün sıfırdan yeniden çözmek ve takıldığınız noktayı hata defterine yazmak.'
       - Çözümü okuyup "anladım" deyip sonraki probleme geçmek.
       - Problemi atlayıp daha kolay bir problemle günü kapatmak.
     answer: 2

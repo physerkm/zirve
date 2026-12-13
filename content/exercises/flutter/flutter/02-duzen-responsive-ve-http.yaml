@@ -15,7 +15,7 @@ exercises:
           );
       ```
 
-      Ekranda ne görürsün?
+      Ekranda ne görürsünüz?
     options:
       - 'Sol üst köşede 100×100 bir kırmızı kare.'
       - 'Ekranın ortasında 100×100 bir kırmızı kare.'
@@ -29,7 +29,7 @@ exercises:
     title: Row'un genişlik dağıtımı
     language: dart
     instructions: |
-      `Row`'un çocuklarına genişliği nasıl dağıttığını (RenderFlex) sadeleştirerek yaz. Çocuklar hazırlık kodunda tanımlı:
+      `Row`'un çocuklarına genişliği nasıl dağıttığını (RenderFlex) sadeleştirerek yazın. Çocuklar hazırlık kodunda tanımlı:
 
       ```dart
       sealed class FlexChild {}
@@ -137,8 +137,8 @@ exercises:
             }
           })()
     hints:
-      - 'İki toplamla başla: sabit genişliklerin toplamı ve flex''lerin toplamı. Flex başına düşen alan `max(0, maxWidth - sabit) / toplamFlex`.'
-      - 'Genişlikleri bir switch ifadesiyle üret: `Fixed(:final width) => width`, `Expanded(:final flex) => birim * flex`, `Flexible(...) => min(preferredWidth, birim * flex)`. `dart:math`''i `import ''dart:math'' as math;` ile al.'
+      - 'İki toplamla başlayın: sabit genişliklerin toplamı ve flex''lerin toplamı. Flex başına düşen alan `max(0, maxWidth - sabit) / toplamFlex`.'
+      - 'Genişlikleri bir switch ifadesiyle üretin: `Fixed(:final width) => width`, `Expanded(:final flex) => birim * flex`, `Flexible(...) => min(preferredWidth, birim * flex)`. `dart:math`''i `import ''dart:math'' as math;` ile alın.'
 
   - section: Taşma hataları ve çözümleri
     type: choice
@@ -172,7 +172,7 @@ exercises:
     title: Kırılma noktaları ve ızgara sütunları
     language: dart
     instructions: |
-      `LayoutBuilder`'dan gelen genişliğe göre karar veren yardımcıları yaz. Hazırlık kodunda `enum WindowClass { compact, medium, expanded }` var.
+      `LayoutBuilder`'dan gelen genişliğe göre karar veren yardımcıları yazın. Hazırlık kodunda `enum WindowClass { compact, medium, expanded }` var.
 
       - `windowClassOf(width)`: Material 3 pencere sınıfları: 600'ün altı `compact`, 600 ile 840 arası (840 hariç) `medium`, 840 ve üstü `expanded`.
       - `navigationFor(width)`: compact'te alt gezinme çubuğu `'bar'`, medium'da `'rail'` (NavigationRail), expanded'da `'extendedRail'`.
@@ -234,17 +234,17 @@ exercises:
             && tileWidth(760, spacing: 10) == 182.5 && tileWidth(100) == 100
     hints:
       - 'Aralıklar için switch ifadesinde ilişkisel desenler: `switch (width) { < 600 => ..., < 840 => ..., _ => ... }`. Kollar sırayla denenir.'
-      - 'Sütun sayısında yukarı yuvarla (`ceil`): aşağı yuvarlarsan kutular `maxExtent`''ten genişler. `math.max(1, ...)` sıfır genişlikte bile bir sütun bırakır.'
+      - 'Sütun sayısında yukarı yuvarlayın (`ceil`): aşağı yuvarlarsanız kutular `maxExtent`''ten genişler. `math.max(1, ...)` sıfır genişlikte bile bir sütun bırakır.'
 
   - section: REST istekleri ve JSON
     title: Tipli JSON modeli
     language: dart
     instructions: |
-      `jsonDecode` yalnızca `dynamic` verir; model sınıfı bunu doğrulanmış, tipli bir nesneye çevirir. `Product`'ı ve `parseProducts`'ı tamamla:
+      `jsonDecode` yalnızca `dynamic` verir; model sınıfı bunu doğrulanmış, tipli bir nesneye çevirir. `Product`'ı ve `parseProducts`'ı tamamlayın:
 
       - `Product.fromJson(json)`:
         - `id` tam sayı, `name` kırpıldıktan sonra boş olmayan dize (kırpılmış hali saklanır), `price` sıfır ya da pozitif **sayı**.
-        - JSON'da `10` bir `int`'tir: fiyatı `num` olarak okuyup `toDouble()` ile çevir.
+        - JSON'da `10` bir `int`'tir: fiyatı `num` olarak okuyup `toDouble()` ile çevirin.
         - `tags` isteğe bağlı: yoksa ya da `null` ise boş liste; varsa yalnızca dizelerden oluşan bir liste olmalı.
         - Kurala uymayan her şey `FormatException`. `as` dönüşümleri bunun yerine `TypeError` (bir `Error`) fırlatır; çağıran onu "bozuk yanıt" olarak yakalayamaz.
       - `toJson()`: `{'id', 'name', 'price', 'tags'}`.
@@ -375,12 +375,12 @@ exercises:
       - `class ApiFailure implements Exception { const ApiFailure(this.code); final String code; }`
       - `Product(id, name)` ve `Product.fromJson` (geçersiz üründe `FormatException`).
 
-      `ProductRepository(client, {timeout = 10 sn})` sınıfında `fetchAll({page = 1})`'i yaz:
+      `ProductRepository(client, {timeout = 10 sn})` sınıfında `fetchAll({page = 1})`'i yazın:
 
       - `page < 1` ise istek atmadan `ArgumentError`.
       - `GET https://api.example.com/products?page=<page>`, `Accept: application/json` başlığıyla (`Uri.https` sorgu parametresini kendisi kodlar).
       - `timeout` içinde yanıt gelmezse `ApiFailure('timeout')`.
-      - `http` paketi 4xx/5xx'te hata **fırlatmaz**, durum kodunu sen denetlemelisin: 200 başarı; 401 ve 403 `'unauthorized'`; 404 `'not_found'`; 500–599 `'server'`; diğerleri `'http_<kod>'` (ör. `'http_429'`).
+      - `http` paketi 4xx/5xx'te hata **fırlatmaz**, durum kodunu siz denetlemelisiniz: 200 başarı; 401 ve 403 `'unauthorized'`; 404 `'not_found'`; 500–599 `'server'`; diğerleri `'http_<kod>'` (ör. `'http_429'`).
       - 200'de gövde bir ürün listesi olmalı; bozuk JSON, liste olmayan gövde, nesne olmayan eleman ya da geçersiz ürün `ApiFailure('format')`.
     starter: |
       import 'dart:convert';
@@ -547,7 +547,7 @@ exercises:
           })()
     hints:
       - '`Future.timeout(süre, onTimeout: () => throw const ApiFailure(''timeout''))` süre dolunca Future''ı bu hatayla bitirir. İsteği iptal etmez; yalnızca bekleyeni serbest bırakır.'
-      - 'Durum kodunu bir switch ifadesiyle eşle: `401 || 403 => ...`, `>= 500 && < 600 => ...`, `final code => ''http_$code''`. Ayrıştırmayı `try { ... } on FormatException { throw const ApiFailure(''format''); }` içine al.'
+      - 'Durum kodunu bir switch ifadesiyle eşleyin: `401 || 403 => ...`, `>= 500 && < 600 => ...`, `final code => ''http_$code''`. Ayrıştırmayı `try { ... } on FormatException { throw const ApiFailure(''format''); }` içine alın.'
 
   - section: FutureBuilder ve StreamBuilder
     type: choice

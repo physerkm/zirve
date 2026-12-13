@@ -4,13 +4,13 @@ exercises:
     title: merge-base, ahead/behind ve a..b
     language: typescript
     instructions: |
-      Git'in geçmişi, her commit'in ebeveynlerine işaret ettiği bir yönlü döngüsüz graftır; dallar yalnızca etikettir. `git status`'taki "ahead 1, behind 4", `git log main..feature` ve `git merge-base` hep bu graf üzerinde **erişilebilirlik** sorularıdır. `graph` her commit'in ebeveyn listesini verir (birleştirme commit'inin iki ebeveyni vardır). Yaz:
+      Git'in geçmişi, her commit'in ebeveynlerine işaret ettiği bir yönlü döngüsüz graftır; dallar yalnızca etikettir. `git status`'taki "ahead 1, behind 4", `git log main..feature` ve `git merge-base` hep bu graf üzerinde **erişilebilirlik** sorularıdır. `graph` her commit'in ebeveyn listesini verir (birleştirme commit'inin iki ebeveyni vardır). Yazın:
 
       - `range(graph, from, to)`: `git log from..to`. `to`'dan erişilebilen ama `from`'dan erişilemeyen commit'ler (bir commit kendisinden erişilebilir sayılır), `sort()` ile sıralı.
       - `aheadBehind(graph, local, upstream)`: `{ ahead, behind }`. `ahead` yerelde olup upstream'de olmayan, `behind` upstream'de olup yerelde olmayan commit sayısı.
       - `mergeBases(graph, a, b)`: **en iyi** ortak atalar: ikisinden de erişilebilen commit'lerden, başka bir ortak atanın atası **olmayanlar**, sıralı. Çapraz birleştirmelerde birden fazla olabilir; ilgisiz geçmişlerde boştur.
 
-      Geçmiş on binlerce commit uzunluğunda olabilir: özyineleme yerine yığın ya da kuyrukla gez.
+      Geçmiş on binlerce commit uzunluğunda olabilir: özyineleme yerine yığın ya da kuyrukla gezin.
     starter: |
       type Graph = Record<string, string[]>;
 
@@ -124,14 +124,14 @@ exercises:
             return same(aheadBehind(g, 'side', 'n50000'), { ahead: 1, behind: 49_990 }) && same(mergeBases(g, 'side', 'n50000'), ['n10']);
           })()
     hints:
-      - 'Her şey tek bir yardımcıya dayanır: `ancestors(graph, commit)`, commit''i ve bütün atalarını bir `Set` olarak döndürür. Bütün ebeveynleri izle, yalnızca ilkini değil; birleştirme commit''i diğer dalın commit''lerini de getirir.'
-      - 'En iyi ortak atalar: ortak ataları bul, sonra her ortak atanın **ebeveynlerinden** erişilebilenleri "elendi" diye işaretle. Elenmeyenler en iyi ortak atalardır.'
+      - 'Her şey tek bir yardımcıya dayanır: `ancestors(graph, commit)`, commit''i ve bütün atalarını bir `Set` olarak döndürür. Bütün ebeveynleri izleyin, yalnızca ilkini değil; birleştirme commit''i diğer dalın commit''lerini de getirir.'
+      - 'En iyi ortak atalar: ortak ataları bulun, sonra her ortak atanın **ebeveynlerinden** erişilebilenleri "elendi" diye işaretleyin. Elenmeyenler en iyi ortak atalardır.'
 
   - section: İyi commit ve PR
     title: Conventional Commits'ten sonraki sürüm
     language: typescript
     instructions: |
-      Conventional Commits kullanan ekiplerde sürüm numarası commit mesajlarından üretilir. İki fonksiyon yaz.
+      Conventional Commits kullanan ekiplerde sürüm numarası commit mesajlarından üretilir. İki fonksiyon yazın.
 
       **`parseCommit(message)`**: ilk satır `tür(kapsam)!: açıklama` biçimindeyse `{ type, scope, breaking, description }`, değilse `null`.
       - `tür` yalnızca harflerden oluşur ve büyük/küçük harf duyarsızdır (`Feat` geçerli); küçük harfe çevrilip döndürülür.
@@ -223,8 +223,8 @@ exercises:
           nextVersion('1.4.2', ['docs: x', 'chore: y', 'Merge pull request #12', 'feature: z']) === '1.4.2' && nextVersion('1.4.2', []) === '1.4.2'
             && nextVersion('0.4.2', ['feat!: yeni şema']) === '0.5.0' && nextVersion('0.4.2', ['fix: x']) === '0.4.3'
     hints:
-      - 'Başlık için tek bir düzenli ifade yeter: `^([A-Za-z]+)(?:\(([^()]+)\))?(!)?: (.*\S.*)$`. Alt bilgi için mesajı satırlara böl ve ilk satırdan sonrakilerde `^BREAKING[ -]CHANGE: ` ara.'
-      - 'Her mesajı bir artış türüne çevir (`none` < `patch` < `minor` < `major`) ve en büyüğünü al. 0.x kuralını artış seçildikten sonra uygula.'
+      - 'Başlık için tek bir düzenli ifade yeter: `^([A-Za-z]+)(?:\(([^()]+)\))?(!)?: (.*\S.*)$`. Alt bilgi için mesajı satırlara bölün ve ilk satırdan sonrakilerde `^BREAKING[ -]CHANGE: ` arayın.'
+      - 'Her mesajı bir artış türüne çevirin (`none` < `patch` < `minor` < `major`) ve en büyüğünü alın. 0.x kuralını artış seçildikten sonra uygulayın.'
 
   - section: İyi commit ve PR
     type: choice

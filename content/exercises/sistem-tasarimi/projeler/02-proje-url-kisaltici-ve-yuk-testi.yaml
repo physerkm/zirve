@@ -4,7 +4,7 @@ exercises:
     title: Yük testi raporu ve koordineli ihmal
     language: csharp
     instructions: |
-      k6'nın ölçüm tablosunu dolduran raporu kendin yaz. Her istek için üç an kaydedilir: **planlanan** başlangıç (sabit gelen istek hızında isteğin gönderilmesi gereken an), **gerçek** başlangıç (istemci ya da sunucu onu gerçekten işlemeye başladığında) ve bitiş.
+      k6'nın ölçüm tablosunu dolduran raporu kendiniz yazın. Her istek için üç an kaydedilir: **planlanan** başlangıç (sabit gelen istek hızında isteğin gönderilmesi gereken an), **gerçek** başlangıç (istemci ya da sunucu onu gerçekten işlemeye başladığında) ve bitiş.
 
       **`LoadReport.Percentile(values, p)`:** en yakın sıra yöntemi. Değerler küçükten büyüğe sıralanır; sıra `⌈p / 100 × n⌉`, sonuç o sıradaki (1 tabanlı) değerdir. `p` `(0, 100]` aralığında değilse `ArgumentOutOfRangeException`, liste boşsa `InvalidOperationException`. Girdi listesi değiştirilmez.
 
@@ -161,8 +161,8 @@ exercises:
       - name: Çıktı 50 99 100
         output: '50 99 100'
     hints:
-      - '`values.Order().ToArray()` ile sıralı bir kopya al (girdiye dokunma). Sıra `(int)Math.Ceiling(p / 100 * n)`; dizide indeks `sıra − 1`. Çok küçük `p` için sıra 0 çıkabilir; en az 1 olsun.'
-      - 'İki ayrı gecikme listesi oluştur: `Finished − Scheduled` ve `Finished − Started`, ikisi de `TotalMilliseconds`. Hata için `Status is < 200 or > 399` desenini kullan.'
+      - '`values.Order().ToArray()` ile sıralı bir kopya alın (girdiye dokunma). Sıra `(int)Math.Ceiling(p / 100 * n)`; dizide indeks `sıra − 1`. Çok küçük `p` için sıra 0 çıkabilir; en az 1 olsun.'
+      - 'İki ayrı gecikme listesi oluşturun: `Finished − Scheduled` ve `Finished − Started`, ikisi de `TotalMilliseconds`. Hata için `Status is < 200 or > 399` desenini kullanın.'
 
   - section: 'Aşama 4: yatay ölçek'
     type: choice

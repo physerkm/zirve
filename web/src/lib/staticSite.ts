@@ -13,7 +13,7 @@ import type { QuizAttemptResult, SearchResults } from './types';
 export const isStaticSite = import.meta.env.VITE_STATIC_SITE === 'true';
 
 const messages = defineMessages({
-  tr: { unavailable: 'Bu özellik okuma sürümünde yok. Kod çalıştırmak ve ilerlemeni kaydetmek için tam sürümü kullan.' },
+  tr: { unavailable: 'Bu özellik okuma sürümünde yok. Kod çalıştırmak ve ilerlemenizi kaydetmek için tam sürümü kullanın.' },
   en: { unavailable: 'This feature is not available in the reading version. Use the full version to run code and save your progress.' },
 });
 

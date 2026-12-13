@@ -37,12 +37,12 @@ exercises:
     title: Gerçeğe sadık bir sahte repository
     language: csharp
     instructions: |
-      Birim testlerde PostgreSQL yerine bellekte çalışan bir **fake** kullanılacak. Sahte, gerçek veritabanından farklı davranırsa testler geçer ama üretim bozulur. Bu yüzden iki uygulama da aynı **sözleşme testlerinden** geçmelidir. `IUserRepository`, `User` ve `DuplicateEmailException` sağlanmış; `InMemoryUserRepository`'yi sözleşmeye uygun yaz:
+      Birim testlerde PostgreSQL yerine bellekte çalışan bir **fake** kullanılacak. Sahte, gerçek veritabanından farklı davranırsa testler geçer ama üretim bozulur. Bu yüzden iki uygulama da aynı **sözleşme testlerinden** geçmelidir. `IUserRepository`, `User` ve `DuplicateEmailException` sağlanmış; `InMemoryUserRepository`'yi sözleşmeye uygun yazın:
 
       - **`Add(user)`:** e-posta benzersizdir ve veritabanındaki gibi **büyük/küçük harf duyarsız** karşılaştırılır (`ADA@x.com` ile `ada@x.com` aynı). Aynısı varsa `DuplicateEmailException`.
       - **`FindByEmail(email)`:** büyük/küçük harf duyarsız arar; yoksa `null`.
       - **`Update(user)`:** kimliği bilinen kullanıcıyı değiştirir; bilinmiyorsa `KeyNotFoundException`. E-posta değişip başka bir kullanıcınınkiyle çakışırsa `DuplicateEmailException`.
-      - **Yalıtım:** veritabanı nesne referansı saklamaz. `Add`'e verilen ya da `FindByEmail`'den dönen nesneyi değiştirmek, `Update` çağrılmadan saklanan veriyi **değiştirmemeli**. Kopyalamak için `user.Copy()` kullan.
+      - **Yalıtım:** veritabanı nesne referansı saklamaz. `Add`'e verilen ya da `FindByEmail`'den dönen nesneyi değiştirmek, `Update` çağrılmadan saklanan veriyi **değiştirmemeli**. Kopyalamak için `user.Copy()` kullanın.
     starter: |
       var repository = new InMemoryUserRepository();
       repository.Add(new User(Guid.NewGuid(), "ada@example.com", "Ada"));
@@ -194,8 +194,8 @@ exercises:
       - name: Çıktı Ada
         output: 'Ada'
     hints:
-      - 'Kullanıcıları `Dictionary<Guid, User>` içinde tut. Saklarken ve dışarı verirken `Copy()` kullan; böylece dışarıdaki nesne ile depodaki nesne hiçbir zaman aynı referans olmaz.'
-      - 'E-posta karşılaştırmalarında `StringComparison.OrdinalIgnoreCase` kullan. `Update`''te benzersizlik denetimi güncellenen kullanıcının kendisini hariç tutmalı.'
+      - 'Kullanıcıları `Dictionary<Guid, User>` içinde tutun. Saklarken ve dışarı verirken `Copy()` kullanın; böylece dışarıdaki nesne ile depodaki nesne hiçbir zaman aynı referans olmaz.'
+      - 'E-posta karşılaştırmalarında `StringComparison.OrdinalIgnoreCase` kullanın. `Update`''te benzersizlik denetimi güncellenen kullanıcının kendisini hariç tutmalı.'
 
   - section: Kapsam (coverage) ve CI
     title: Mutantları öldüren test durumları
@@ -210,7 +210,7 @@ exercises:
 
       Mevcut test durumları satırların hepsini kapsıyor, ama kodu bozan değişiklikleri yakalamıyor. **Mutation testing** bunu ölçer: araç kodu küçük değişikliklerle bozar (`>=` yerine `>`, `&&` yerine `||`, korumayı silmek) ve her bozuk sürüme **mutant** denir. Testlerden en az biri başarısız olursa mutant **öldürülmüş** olur.
 
-      `Cases()`'i, gerçek kuralda hepsi geçen ve sağlanan altı mutantın hepsini öldüren durumlarla doldur. Bir durum `FeeCase(Total, IsMember, Expected)`'dır; `Expected` null ise o girdide `ArgumentOutOfRangeException` beklenir. Sınır değerlerini düşün: sınırın tam üstü ve bir altı.
+      `Cases()`'i, gerçek kuralda hepsi geçen ve sağlanan altı mutantın hepsini öldüren durumlarla doldurun. Bir durum `FeeCase(Total, IsMember, Expected)`'dır; `Expected` null ise o girdide `ArgumentOutOfRangeException` beklenir. Sınır değerlerini düşünün: sınırın tam üstü ve bir altı.
     starter: |
       Console.WriteLine($"{Mutation.Killed(Cases())}/{Mutation.Mutants.Count} mutant öldürüldü");
 
@@ -297,8 +297,8 @@ exercises:
       - name: Çıktı 6/6 mutant öldürüldü
         output: '6/6 mutant öldürüldü'
     hints:
-      - '`>=` ile `>`''yı ayırabilen tek girdi sınırın kendisidir: 500 ve 250. Bir altını (499, 249) da ekle ki sınırın yeri tam belli olsun.'
-      - '`&&` yerine `||` mutantını ancak **üye olmayan** ve tutarı 250–499 arasında olan bir müşteri öldürür. Koruma için 0''ı (`<` ile `<=` farkı) ve negatif bir tutarı dene; beklenen sonuç `null`.'
+      - '`>=` ile `>`''yı ayırabilen tek girdi sınırın kendisidir: 500 ve 250. Bir altını (499, 249) da ekleyin ki sınırın yeri tam belli olsun.'
+      - '`&&` yerine `||` mutantını ancak **üye olmayan** ve tutarı 250–499 arasında olan bir müşteri öldürür. Koruma için 0''ı (`<` ile `<=` farkı) ve negatif bir tutarı deneyin; beklenen sonuç `null`.'
 
   - section: 'Entegrasyon testi: WebApplicationFactory'
     type: choice

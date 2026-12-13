@@ -4,7 +4,7 @@ exercises:
     title: Bu sürüm aralığa uyuyor mu?
     language: typescript
     instructions: |
-      `npm install`, `package.json`'daki aralığa uyan **en yüksek** sürümü kurar. Bu kararı veren iki fonksiyonu yaz: `satisfies(version, range)` ve `maxSatisfying(versions, range)` (uyan yoksa `null`).
+      `npm install`, `package.json`'daki aralığa uyan **en yüksek** sürümü kurar. Bu kararı veren iki fonksiyonu yazın: `satisfies(version, range)` ve `maxSatisfying(versions, range)` (uyan yoksa `null`).
 
       **Sürüm:** `MAJOR.MINOR.PATCH`, isteğe bağlı ön sürümle: `2.0.0-beta.1`. Geçersizse `TypeError`. Karşılaştırma önce major, minor, patch; sonra ön sürüm: ön sürümlü sürüm aynı numaralı sürümden **küçüktür** (`1.0.0-rc.1 < 1.0.0`); ön sürüm parçaları noktayla ayrılıp sırayla karşılaştırılır: ikisi de sayıysa sayısal (`beta.2 < beta.10`), sayı metinden küçük, metinler sözlük sırasıyla; ortak parçalar eşitse az parçalı olan küçük.
 
@@ -168,17 +168,17 @@ exercises:
           ['1.2', '01.2.3', 'v1.2.3', '1.2.3-'].every((bad) => { try { satisfies(bad, '*'); return false; } catch (e) { return e instanceof TypeError; } })
             && ['~>1.2.3', '^1.2', '>1.2', '1.x.3', 'latest'].every((bad) => { try { satisfies('1.2.3', bad); return false; } catch (e) { return e instanceof TypeError; } })
     hints:
-      - 'Önce sürümü `{ major, minor, patch, pre }` biçimine ayrıştır ve bir `compare(a, b)` yaz; gerisi bunun üstüne kurulur. Sonra her aralığı `||`''ye ve boşluklara bölüp `{ op, version }` koşullarına çevir: `^`, `~` ve jokerler hep bir alt ve bir üst sınıra dönüşür.'
-      - '`^` için üst sınır, soldaki ilk sıfır olmayan parçanın bir artırılmasıdır. Ön sürüm kuralı küme düzeyinde uygulanır: hedef sürümün ön sürümü varsa, kümede aynı `major.minor.patch`''e sahip ön sürümlü bir koşul arayın. Dizgi sıralaması `1.10.0`''ı `1.9.3`''ten küçük sayar; en yüksek sürümü `compare` ile seç.'
+      - 'Önce sürümü `{ major, minor, patch, pre }` biçimine ayrıştırın ve bir `compare(a, b)` yazın; gerisi bunun üstüne kurulur. Sonra her aralığı `||`''ye ve boşluklara bölüp `{ op, version }` koşullarına çevirin: `^`, `~` ve jokerler hep bir alt ve bir üst sınıra dönüşür.'
+      - '`^` için üst sınır, soldaki ilk sıfır olmayan parçanın bir artırılmasıdır. Ön sürüm kuralı küme düzeyinde uygulanır: hedef sürümün ön sürümü varsa, kümede aynı `major.minor.patch`''e sahip ön sürümlü bir koşul arayın. Dizgi sıralaması `1.10.0`''ı `1.9.3`''ten küçük sayar; en yüksek sürümü `compare` ile seçin.'
 
   - section: node_modules nasıl çözümlenir
     title: import 'paket' hangi dosyaya gider?
     language: typescript
     instructions: |
-      Node'un (ve paketleyicilerin) bir **çıplak belirteci** (`import x from 'debug'`) dosyaya çeviren algoritmasını yaz: `resolvePackage(fromFile, specifier, files)`. Dosya sistemi `files` nesnesidir: anahtar mutlak yol (`/` ile ayrılmış), değer dosya içeriği; `package.json` dosyalarının değeri ayrıştırılmış nesnedir (`main`, `exports`).
+      Node'un (ve paketleyicilerin) bir **çıplak belirteci** (`import x from 'debug'`) dosyaya çeviren algoritmasını yazın: `resolvePackage(fromFile, specifier, files)`. Dosya sistemi `files` nesnesidir: anahtar mutlak yol (`/` ile ayrılmış), değer dosya içeriği; `package.json` dosyalarının değeri ayrıştırılmış nesnedir (`main`, `exports`).
 
-      1. **Belirteci ayır:** paket adı ve alt yol. `lodash` → `lodash` + `.`; `lodash/fp.js` → `lodash` + `./fp.js`; kapsamlı paketlerde ad iki parçadır: `@acme/ui/button` → `@acme/ui` + `./button`.
-      2. **Yukarı doğru ara:** içe aktaran dosyanın klasöründen başlayıp köke kadar her klasör için `<klasör>/node_modules/<ad>/package.json` var mı bak. Adı zaten `node_modules` olan klasörlerin içine bir `node_modules` daha eklenmez. İlk bulunan paket kullanılır; içinde dosya bulunamasa bile aramaya yukarıda devam **edilmez**.
+      1. **Belirteci ayırın:** paket adı ve alt yol. `lodash` → `lodash` + `.`; `lodash/fp.js` → `lodash` + `./fp.js`; kapsamlı paketlerde ad iki parçadır: `@acme/ui/button` → `@acme/ui` + `./button`.
+      2. **Yukarı doğru arayın:** içe aktaran dosyanın klasöründen başlayıp köke kadar her klasör için `<klasör>/node_modules/<ad>/package.json` var mı bakın. Adı zaten `node_modules` olan klasörlerin içine bir `node_modules` daha eklenmez. İlk bulunan paket kullanılır; içinde dosya bulunamasa bile aramaya yukarıda devam **edilmez**.
       3. **Paketin içinde:**
          - `exports` varsa paketin **tek kapısıdır**: dizgiyse `.` için hedeftir, nesneyse alt yollara (`"."`, `"./button"`) hedef verir. Alt yol listede yoksa `ERR_PACKAGE_PATH_NOT_EXPORTED` ile başlayan bir `Error`; paketin iç dosyalarına derin import böylece engellenir.
          - `exports` yoksa: `.` için `main`, o da yoksa `index.js`; alt yol için paket klasöründeki o dosya.
@@ -310,8 +310,8 @@ exercises:
             && fails(() => resolvePackage('/app/src/a.js', 'broken', tree), 'MODULE_NOT_FOUND')
             && fails(() => resolvePackage('/app/src/a.js', 'lodash/yok.js', tree), 'MODULE_NOT_FOUND')
     hints:
-      - 'Klasör döngüsü: `dir = dirname(fromFile)` ile başla, her adımda `dirname(dir)` ile bir üst klasöre çık, `/`''ü de dene ve dur. Adı `node_modules` olan klasörü atla; böylece iç içe bir paketin içinden yapılan arama önce kendi `node_modules`''ına, sonra üst paketlere bakar.'
-      - '`exports` varsa `main`''e hiç bakma: dizgiyse `{ ".": exports }` gibi davran, alt yol listede yoksa hata ver. Paket bulunduğunda sonucu (ya da hatayı) hemen döndür; yukarıdaki başka bir kopyaya geçmek Node''un davranışı değildir.'
+      - 'Klasör döngüsü: `dir = dirname(fromFile)` ile başlayın, her adımda `dirname(dir)` ile bir üst klasöre çıkın, `/`''ü de deneyin ve durun. Adı `node_modules` olan klasörü atlayın; böylece iç içe bir paketin içinden yapılan arama önce kendi `node_modules`''ına, sonra üst paketlere bakar.'
+      - '`exports` varsa `main`''e hiç bakmayın: dizgiyse `{ ".": exports }` gibi davranın, alt yol listede yoksa hata verin. Paket bulunduğunda sonucu (ya da hatayı) hemen döndürün; yukarıdaki başka bir kopyaya geçmek Node''un davranışı değildir.'
 
   - section: Güvenlik ve tedarik zinciri
     type: choice

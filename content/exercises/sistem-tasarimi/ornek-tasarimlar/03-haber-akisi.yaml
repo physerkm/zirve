@@ -4,7 +4,7 @@ exercises:
     title: Melez akış servisi
     language: csharp
     instructions: |
-      Melez modeli kur: sıradan hesaplar yazma anında dağıtılır, ünlü hesaplar okuma anında birleştirilir. Gönderi kimlikleri Snowflake gibi zamana göre artar; büyük kimlik daha yeni demektir. `FeedService(celebrityThreshold, feedLimit)`:
+      Melez modeli kurun: sıradan hesaplar yazma anında dağıtılır, ünlü hesaplar okuma anında birleştirilir. Gönderi kimlikleri Snowflake gibi zamana göre artar; büyük kimlik daha yeni demektir. `FeedService(celebrityThreshold, feedLimit)`:
 
       - `Follow(follower, followee)`, `Unfollow(follower, followee)`.
       - Takipçi sayısı `celebrityThreshold` ve üstü olan hesap **ünlüdür**.
@@ -242,8 +242,8 @@ exercises:
       - name: Çıktı 2,1 2
         output: '2,1 2'
     hints:
-      - 'İki yönlü takip haritası tut (takip eden → takip edilenler, takip edilen → takipçiler); ünlülük takipçi sayısından anlaşılır. Akış listesi için `LinkedList<long>`: `AddFirst` ile ekle, sınırı aşınca `RemoveLast`.'
-      - 'Okumada üç kaynaktan aday kimlikleri topla, her kaynaktan görünür olan en fazla `limit` tane al. Sonra `Distinct`, kimliğe göre azalan sırala, `limit` kadar al. Görünürlük: kimlik imleçten küçük, gönderi silinmemiş, yazar kullanıcının kendisi ya da hâlâ takip edilen biri.'
+      - 'İki yönlü takip haritası tutun (takip eden → takip edilenler, takip edilen → takipçiler); ünlülük takipçi sayısından anlaşılır. Akış listesi için `LinkedList<long>`: `AddFirst` ile ekleyin, sınırı aşınca `RemoveLast`.'
+      - 'Okumada üç kaynaktan aday kimlikleri toplayın, her kaynaktan görünür olan en fazla `limit` tane alın. Sonra `Distinct`, kimliğe göre azalan sıralayın, `limit` kadar alın. Görünürlük: kimlik imleçten küçük, gönderi silinmemiş, yazar kullanıcının kendisi ya da hâlâ takip edilen biri.'
 
   - section: 6. Derinleşme
     type: choice

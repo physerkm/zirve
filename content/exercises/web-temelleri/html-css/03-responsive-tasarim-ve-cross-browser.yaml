@@ -6,8 +6,8 @@ exercises:
     instructions: |
       Ürün listesi her ekranda iki sütun; telefonda kartlar sıkışıyor.
 
-      Mobile-first yaz: temel stil **tek sütun** olsun; `min-width` media query'leriyle **40em**'den (640px)
-      itibaren **iki**, **64em**'den (1024px) itibaren **dört** sütun. `max-width` kullanma.
+      Mobile-first yazın: temel stil **tek sütun** olsun; `min-width` media query'leriyle **40em**'den (640px)
+      itibaren **iki**, **64em**'den (1024px) itibaren **dört** sütun. `max-width` kullanmayın.
     starter: |
       <style>
         .products {
@@ -64,7 +64,7 @@ exercises:
         test: $$('style').every((sheet) => !/max-width/.test(sheet.textContent)) && $$('style').some((sheet) => /@media[^{]*min-width/.test(sheet.textContent))
     hints:
       - Media query'nin dışındaki kurallar her ekranda geçerlidir; temel stil en dar ekran içindir.
-      - "Grid'de `grid-template-columns` verilmezse tek sütun oluşur; genişleyen ekranlar için `@media (min-width: 40em) { … }` ekle."
+      - "Grid'de `grid-template-columns` verilmezse tek sütun oluşur; genişleyen ekranlar için `@media (min-width: 40em) { … }` ekleyin."
 
   - section: Akışkan tipografi ve boyutlar
     title: Media query'siz büyüyen başlık
@@ -107,7 +107,7 @@ exercises:
         test: $$('style').every((sheet) => !sheet.textContent.includes('@media'))
     hints:
       - "`clamp(en az, tercih edilen, en fazla)` değeri iki sınır arasında tutar."
-      - "Tercih edilen değere `vw` ekle ki ekranla büyüsün; bir `rem` parçası da ekle ki kullanıcı yakınlaştırınca yazı büyüsün: `clamp(1.5rem, 1rem + 2vw, 3rem)`."
+      - "Tercih edilen değere `vw` ekleyin ki ekranla büyüsün; bir `rem` parçası da ekleyin ki kullanıcı yakınlaştırınca yazı büyüsün: `clamp(1.5rem, 1rem + 2vw, 3rem)`."
 
   - section: Container query'ler
     title: Kart kendi yerine baksın
@@ -117,7 +117,7 @@ exercises:
       **solunda**, yer olmadığında **üstünde** durmalı. Şu an bu karar ekran genişliğine göre veriliyor; bu yüzden
       kenar çubuğundaki kart da yan yana diziliyor ve sıkışıyor.
 
-      Kararı kartın **kapsayıcısının** genişliğine bağla: `.slot` genişliği **400px** ve üstündeyse yan yana,
+      Kararı kartın **kapsayıcısının** genişliğine bağlayın: `.slot` genişliği **400px** ve üstündeyse yan yana,
       değilse alt alta.
     starter: |
       <style>
@@ -173,5 +173,5 @@ exercises:
       - name: Ekran daralsa da karar değişmiyor
         test: (await viewport(360), rect('.content .body').left >= rect('.content .thumb').right && rect('.sidebar .body').top >= rect('.sidebar .thumb').bottom)
     hints:
-      - "Önce kapsayıcıyı sorgulanabilir yap: `.slot { container-type: inline-size; }`."
-      - "Sonra `@media` yerine `@container (min-width: 400px) { … }` yaz; koşul en yakın kapsayıcının genişliğine bakar."
+      - "Önce kapsayıcıyı sorgulanabilir yapın: `.slot { container-type: inline-size; }`."
+      - "Sonra `@media` yerine `@container (min-width: 400px) { … }` yazın; koşul en yakın kapsayıcının genişliğine bakar."

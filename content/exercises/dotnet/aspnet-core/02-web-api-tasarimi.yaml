@@ -24,11 +24,11 @@ exercises:
       - Sayı sayfa boyutunun katıysa son sayfadan sonra boş bir sayfa isteniyor.
       - `limit` sınırsız.
 
-      `GetPage`'i imleçle sayfalamaya çevir:
+      `GetPage`'i imleçle sayfalamaya çevirin:
 
       - Sıra: `CreatedAt` azalan, eşitlikte `Id` azalan. Bu sıra her zaman kesin ve değişmez olmalı.
       - `NextCursor`, sayfanın son kaydının `(CreatedAt, Id)` değerini taşıyan **opak** bir dizgi olsun; istemci onu çözmeye çalışmaz. Sonraki sayfa yoksa `null`.
-      - Sonraki sayfa olup olmadığını anlamak için `limit + 1` kayıt oku.
+      - Sonraki sayfa olup olmadığını anlamak için `limit + 1` kayıt okuyun.
       - `limit` 1 ile 100 arasına sıkıştırılır.
       - Çözülemeyen bir imleç `ArgumentException` fırlatır (uç nokta bunu 400'e çevirir).
     starter: |
@@ -166,18 +166,18 @@ exercises:
       - name: Çıktı 5,4
         output: '5,4'
     hints:
-      - 'İmleçten sonrasını iste: `o.CreatedAt < c.CreatedAt || (o.CreatedAt == c.CreatedAt && o.Id < c.Id)`. Sıralamayı da aynı iki alanla yap (`OrderByDescending(...).ThenByDescending(o => o.Id)`); ikinci alan olmadan eşit zamanlı kayıtların sırası belirsizdir.'
-      - '`Take(limit + 1)` ile bir fazla oku; fazladan kayıt geldiyse sonraki sayfa vardır. İmleci `Convert.ToBase64String` ile opak yap; çözerken `FormatException`''ı `ArgumentException`''a çevir.'
+      - 'İmleçten sonrasını isteyin: `o.CreatedAt < c.CreatedAt || (o.CreatedAt == c.CreatedAt && o.Id < c.Id)`. Sıralamayı da aynı iki alanla yapın (`OrderByDescending(...).ThenByDescending(o => o.Id)`); ikinci alan olmadan eşit zamanlı kayıtların sırası belirsizdir.'
+      - '`Take(limit + 1)` ile bir fazla okuyun; fazladan kayıt geldiyse sonraki sayfa vardır. İmleci `Convert.ToBase64String` ile opak yapın; çözerken `FormatException`''ı `ArgumentException`''a çevirin.'
 
   - section: Idempotency anahtarı
     title: Bir kez çekilen ödeme
     language: csharp
     instructions: |
-      Ödeme uç noktası `Idempotency-Key` başlığını alıyor ama henüz kullanmıyor; istemci zaman aşımından sonra tekrar denediğinde müşteriden iki kez para çekiliyor. `IdempotentPayments.HandleAsync`'i düzelt:
+      Ödeme uç noktası `Idempotency-Key` başlığını alıyor ama henüz kullanmıyor; istemci zaman aşımından sonra tekrar denediğinde müşteriden iki kez para çekiliyor. `IdempotentPayments.HandleAsync`'i düzeltin:
 
-      - Anahtar ilk kez geliyorsa ödemeyi çek (`charge`) ve sonucu istekle birlikte sakla.
-      - Aynı anahtar **aynı istekle** tekrar gelirse ödemeyi yeniden çekme; saklanan yanıtı dön.
-      - Aynı anahtar **farklı bir istekle** gelirse ödeme çekmeden `PaymentResponse(422, "")` dön (istemci anahtarı yanlış kullanıyor).
+      - Anahtar ilk kez geliyorsa ödemeyi çekin (`charge`) ve sonucu istekle birlikte saklayın.
+      - Aynı anahtar **aynı istekle** tekrar gelirse ödemeyi yeniden çekme; saklanan yanıtı dönün.
+      - Aynı anahtar **farklı bir istekle** gelirse ödeme çekmeden `PaymentResponse(422, "")` dönün (istemci anahtarı yanlış kullanıyor).
       - Aynı anahtarla iki istek **aynı anda** gelirse ödeme yine yalnızca bir kez çekilmeli; ikisi de aynı yanıtı almalı.
       - Ödeme çekme hata verirse anahtar saklanmamalı; istemci aynı anahtarla yeniden deneyebilmeli.
     starter: |
@@ -313,20 +313,20 @@ exercises:
       - name: Çıktı pay_1 pay_1 1
         output: 'pay_1 pay_1 1'
     hints:
-      - Anahtar başına isteği ve yanıtın **görevini** (`Task<PaymentResponse>`) sakla. Görevi saklamak, ikinci istek ilki bitmeden gelse bile aynı görevi beklemesini sağlar.
-      - '`ConcurrentDictionary.GetOrAdd` yarışta fabrikayı iki kez çalıştırabilir; ödemeyi fabrikanın içinde değil, `new Lazy<Task<PaymentResponse>>(() => charge(request))` içinde başlat. Hata olursa girdiyi `TryRemove` ile çıkar.'
+      - Anahtar başına isteği ve yanıtın **görevini** (`Task<PaymentResponse>`) saklayın. Görevi saklamak, ikinci istek ilki bitmeden gelse bile aynı görevi beklemesini sağlar.
+      - '`ConcurrentDictionary.GetOrAdd` yarışta fabrikayı iki kez çalıştırabilir; ödemeyi fabrikanın içinde değil, `new Lazy<Task<PaymentResponse>>(() => charge(request))` içinde başlatın. Hata olursa girdiyi `TryRemove` ile çıkarın.'
 
   - section: 'Eşzamanlı güncelleme: ETag'
     title: If-Match ile kayıp güncellemeyi önlemek
     language: csharp
     instructions: |
-      `ProductStore.Update` şu an `If-Match` başlığını yok sayıp her isteği uyguluyor; iki yönetici aynı ürünü düzenlerse sonradan kaydeden öncekinin değişikliğini sessizce eziyor. Koşullu güncellemeyi uygula. ETag, ürünün sürümünün tırnak içindeki hâlidir (`"3"`).
+      `ProductStore.Update` şu an `If-Match` başlığını yok sayıp her isteği uyguluyor; iki yönetici aynı ürünü düzenlerse sonradan kaydeden öncekinin değişikliğini sessizce eziyor. Koşullu güncellemeyi uygulayın. ETag, ürünün sürümünün tırnak içindeki hâlidir (`"3"`).
 
       | Durum | Yanıt |
       | --- | --- |
       | Ürün yok | 404 |
       | `If-Match` gönderilmemiş | 428 Precondition Required |
-      | `If-Match` güncel ETag'i içeriyor ya da `*` | Fiyatı güncelle, sürümü 1 artır, 200 ve yeni ETag |
+      | `If-Match` güncel ETag'i içeriyor ya da `*` | Fiyatı güncelleyin, sürümü 1 artırın, 200 ve yeni ETag |
       | Eski ETag ya da zayıf ETag (`W/"3"`) | 412, ürün değişmez |
 
       `If-Match` virgülle ayrılmış birden çok ETag içerebilir (`"2", "3"`); biri tutarsa yeterli. If-Match **güçlü** karşılaştırma kullanır: zayıf ETag hiçbir zaman eşleşmez.
@@ -441,14 +441,14 @@ exercises:
       - name: Çıktı 412
         output: '412'
     hints:
-      - 'Önce varlığı, sonra başlığın varlığını denetle: ürün yoksa 404, `ifMatch` null ise 428. İstemciyi koşullu istek göndermeye zorlamak, kayıp güncellemeyi baştan önler.'
-      - '`ifMatch.Split('','', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)` ile listeyi ayır ve her parçayı `*` ya da güncel ETag ile **tam** karşılaştır. `W/"5"` hiçbir zaman `"5"`''e eşit olmadığı için zayıf ETag kendiliğinden reddedilir.'
+      - 'Önce varlığı, sonra başlığın varlığını denetleyin: ürün yoksa 404, `ifMatch` null ise 428. İstemciyi koşullu istek göndermeye zorlamak, kayıp güncellemeyi baştan önler.'
+      - '`ifMatch.Split('','', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)` ile listeyi ayırın ve her parçayı `*` ya da güncel ETag ile **tam** karşılaştırın. `W/"5"` hiçbir zaman `"5"`''e eşit olmadığı için zayıf ETag kendiliğinden reddedilir.'
 
   - section: Hız sınırlama
     title: Belirteç kovası
     language: csharp
     instructions: |
-      ASP.NET Core'un `TokenBucketRateLimiter`'ının çekirdeğini, bölüm (partition) anahtarı başına ayrı bir kova tutacak biçimde yaz:
+      ASP.NET Core'un `TokenBucketRateLimiter`'ının çekirdeğini, bölüm (partition) anahtarı başına ayrı bir kova tutacak biçimde yazın:
 
       - Her kova **dolu** başlar (`tokenLimit` belirteç). `TryAcquire` bir belirteç harcar; belirteç yoksa `false` döner (uç nokta 429 verir).
       - Her **tam** `period` geçtiğinde kovaya `tokensPerPeriod` belirteç eklenir; kova hiçbir zaman `tokenLimit`'i aşmaz.
@@ -571,5 +571,5 @@ exercises:
       - name: Çıktı True,True,True,False
         output: 'True,True,True,False'
     hints:
-      - 'Her bölüm için kalan belirteç sayısını ve son doldurma anını sakla. Geçen tam periyot sayısı: `(now - lastRefill).Ticks / period.Ticks` (tam sayı bölmesi).'
-      - 'Son doldurma anını `now` yapma; yalnızca harcanan periyotlar kadar ilerlet: `lastRefill += periods * period`. Böylece artan 200 ms bir sonraki hesaba kalır. Sözlüğe birden çok istek aynı anda erişeceği için gövdeyi `lock` içine al.'
+      - 'Her bölüm için kalan belirteç sayısını ve son doldurma anını saklayın. Geçen tam periyot sayısı: `(now - lastRefill).Ticks / period.Ticks` (tam sayı bölmesi).'
+      - 'Son doldurma anını `now` yapmayın; yalnızca harcanan periyotlar kadar ilerletin: `lastRefill += periods * period`. Böylece artan 200 ms bir sonraki hesaba kalır. Sözlüğe birden çok istek aynı anda erişeceği için gövdeyi `lock` içine alın.'

@@ -8,7 +8,7 @@ exercises:
       Sayfanın yapısı yalnızca `div`'lerle ve sınıf adlarıyla kurulmuş; ekran okuyucular ve arama motorları
       bölümleri ayırt edemiyor.
 
-      Sınıf adlarının anlattığı yapıyı semantik öğelerle kur: üst bilgi `header`, gezinme bağlantıları onun
+      Sınıf adlarının anlattığı yapıyı semantik öğelerle kurun: üst bilgi `header`, gezinme bağlantıları onun
       içinde bir `nav`, ana içerik **tek** bir `main`, yazı bir `article` ve alt bilgi `footer` olsun.
     starter: |
       <div class="header">
@@ -60,8 +60,8 @@ exercises:
       Başlıklar görünüşlerine göre seçilmiş: sayfada iki `h1` var ve bazı seviyeler atlanmış. Ekran okuyucu
       kullanıcıları sayfada başlıklar arasında gezinir; bu düzen onlar için kafa karıştırıcıdır.
 
-      Başlıkları düzelt: sayfada **tek bir `h1`** olsun ve hiçbir başlık bir öncekinden birden fazla seviye
-      derine inmesin (`h2`'den sonra `h4` gelemez). Metinleri değiştirme.
+      Başlıkları düzeltin: sayfada **tek bir `h1`** olsun ve hiçbir başlık bir öncekinden birden fazla seviye
+      derine inmesin (`h2`'den sonra `h4` gelemez). Metinleri değiştirmeyin.
     starter: |
       <h1>Kahve Rehberi</h1>
       <h3>Demleme yöntemleri</h3>
@@ -156,8 +156,8 @@ exercises:
       Araç çubuğundaki "Kaydet" bir `div`: klavyeyle odaklanılamıyor ve ekran okuyucu onu düğme olarak
       tanıtmıyor. Yalnızca simgeden oluşan "Sil" düğmesinin ise erişilebilir bir adı yok.
 
-      - Kaydet'i gerçek bir `button` yap (sınıfı kalsın).
-      - Sil düğmesine, ekran okuyucunun okuyacağı bir ad ver.
+      - Kaydet'i gerçek bir `button` yapın (sınıfı kalsın).
+      - Sil düğmesine, ekran okuyucunun okuyacağı bir ad verin.
     starter: |
       <div class="toolbar">
         <div class="save">Kaydet</div>

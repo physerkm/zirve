@@ -4,7 +4,7 @@ exercises:
     title: Parçalı veriye dayanıklı RESP ayrıştırıcısı
     language: csharp
     instructions: |
-      TCP bir bayt akışıdır: bir komut iki okumaya bölünebilir, tek okumada birden çok komut gelebilir (boru hattı). Sunucunun istemciden gelen baytları komutlara çeviren parçasını yaz.
+      TCP bir bayt akışıdır: bir komut iki okumaya bölünebilir, tek okumada birden çok komut gelebilir (boru hattı). Sunucunun istemciden gelen baytları komutlara çeviren parçasını yazın.
 
       **`RespParser.Feed(chunk)`:** okunan baytları alır ve bu baytlarla **tamamlanan** komutları sırayla döndürür (hiç yoksa boş liste). Tamamlanmayan kısım bir sonraki `Feed` çağrısını bekler. Bir komut, bulk string'lerden oluşan bir RESP dizisidir:
 
@@ -246,8 +246,8 @@ exercises:
       - name: Çıktı 0 2 GET|kullanici:42|PING 11
         output: '0 2 GET|kullanici:42|PING 11'
     hints:
-      - 'Tamponu bir `byte[]` ve iki konumla (`start`, `end`) tut. Bir komutu ayrıştırmayı dene; eksik veri görürsen **hiçbir şey tüketmeden** `false` döndür ve sonraki `Feed`''i bekle. Başarılıysa `start`''ı ilerlet; döngü bitince kalan baytları bir kez başa kaydır.'
-      - 'Satır başlığı için `\r` ara, ardından `\n` gelmeli; aradaki baytları `int.TryParse(..., NumberStyles.None, CultureInfo.InvariantCulture, ...)` ile oku. Bulk veride ise önce `length + 2` baytın gelmiş olduğunu kontrol et, sonra `Encoding.UTF8.GetString(buffer, pos, length)` ile çöz. `Resp.Bulk` için uzunluğu `Encoding.UTF8.GetBytes(value).Length` ile hesapla.'
+      - 'Tamponu bir `byte[]` ve iki konumla (`start`, `end`) tutun. Bir komutu ayrıştırmayı deneyin; eksik veri görürseniz **hiçbir şey tüketmeden** `false` döndürün ve sonraki `Feed`''i bekleyin. Başarılıysa `start`''ı ilerletin; döngü bitince kalan baytları bir kez başa kaydırın.'
+      - 'Satır başlığı için `\r` arayın, ardından `\n` gelmeli; aradaki baytları `int.TryParse(..., NumberStyles.None, CultureInfo.InvariantCulture, ...)` ile okuyun. Bulk veride ise önce `length + 2` baytın gelmiş olduğunu kontrol edin, sonra `Encoding.UTF8.GetString(buffer, pos, length)` ile çözün. `Resp.Bulk` için uzunluğu `Encoding.UTF8.GetBytes(value).Length` ile hesaplayın.'
 
   - section: 'Aşama 2: eşzamanlılık modeli'
     type: choice

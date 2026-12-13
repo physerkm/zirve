@@ -32,7 +32,7 @@ exercises:
     title: Sanal düğümlü tutarlı hash halkası
     language: csharp
     instructions: |
-      `hash(key) % N` ile parçalamada düğüm sayısı değişince anahtarların neredeyse hepsi yer değiştirir. **Tutarlı hash** bunu, eklenen ya da çıkarılan düğümün komşuluğuyla sınırlar. `HashRing`'i yaz:
+      `hash(key) % N` ile parçalamada düğüm sayısı değişince anahtarların neredeyse hepsi yer değiştirir. **Tutarlı hash** bunu, eklenen ya da çıkarılan düğümün komşuluğuyla sınırlar. `HashRing`'i yazın:
 
       - Her düğüm halkaya `virtualNodes` kez yerleştirilir: `"{düğüm}#{i}"` (`i` = 0, 1, …) adlarının hash'leri. Sanal düğümler yükü dengeler.
       - `GetNode(key)`: anahtarın hash'inden **büyük ya da eşit** ilk noktanın düğümü; böyle bir nokta yoksa halka başa döner (en küçük nokta). Halka boşsa `InvalidOperationException`.
@@ -166,19 +166,19 @@ exercises:
       - name: Çıktı True
         output: 'True'
     hints:
-      - 'Halkayı `(uint Hash, string Node)` çiftlerinden oluşan, hash''e göre sıralı bir liste olarak tut. `AddNode` her sanal düğüm için bir nokta ekleyip listeyi sıralar; `RemoveNode` o düğümün bütün noktalarını siler.'
-      - '`GetNode` için hash''i küçük olmayan ilk noktayı ikili aramayla bul (alt sınır araması). Sonuç listenin sonunu gösteriyorsa ilk noktaya dön: halka döngüseldir.'
+      - 'Halkayı `(uint Hash, string Node)` çiftlerinden oluşan, hash''e göre sıralı bir liste olarak tutun. `AddNode` her sanal düğüm için bir nokta ekleyip listeyi sıralar; `RemoveNode` o düğümün bütün noktalarını siler.'
+      - '`GetNode` için hash''i küçük olmayan ilk noktayı ikili aramayla bulun (alt sınır araması). Sonuç listenin sonunu gösteriyorsa ilk noktaya dönün: halka döngüseldir.'
 
   - section: Dağıtık kimlik üretimi
     title: Snowflake kimlik üreteci
     language: csharp
     instructions: |
-      64 bitlik, zamana göre sıralı Snowflake kimlikleri üret: `| 41 bit milisaniye (başlangıç: 2024-01-01 UTC) | 10 bit makine | 12 bit sıra |`. Saat `TimeProvider` ile okunur.
+      64 bitlik, zamana göre sıralı Snowflake kimlikleri üretin: `| 41 bit milisaniye (başlangıç: 2024-01-01 UTC) | 10 bit makine | 12 bit sıra |`. Saat `TimeProvider` ile okunur.
 
       - Makine kimliği 0–1023 olmalı; değilse `ArgumentOutOfRangeException`.
       - Aynı milisaniyede üretilen kimliklerde sıra numarası artar; yeni milisaniyede 0'dan başlar.
       - Bir milisaniyede 4096 kimlik tükenirse **mantıksal** zaman damgası bir ilerletilir ve sıra 0'dan devam eder (saat bekletilmez; kimlikler yine benzersiz ve artan).
-      - **Saat geri giderse** (NTP düzeltmesi) son kullanılan zaman damgasıyla devam edilir: kimlikler asla azalmaz. Ancak saat 10 saniyeden fazla geri gittiyse bu bir arızadır: `InvalidOperationException` fırlat.
+      - **Saat geri giderse** (NTP düzeltmesi) son kullanılan zaman damgasıyla devam edilir: kimlikler asla azalmaz. Ancak saat 10 saniyeden fazla geri gittiyse bu bir arızadır: `InvalidOperationException` fırlatın.
       - Başlangıçtan önceki bir saat `InvalidOperationException`'dır.
       - `Decode(id)` kimliği zaman damgası, makine ve sıra olarak geri çözer.
     starter: |
@@ -337,5 +337,5 @@ exercises:
       - name: Çıktı 7 1
         output: '7 1'
     hints:
-      - 'Son kullanılan zaman damgasını ve sırayı sakla. Şimdiki milisaniye daha büyükse damgayı güncelle ve sırayı 0 yap; değilse (aynı ya da geri) sırayı artır, 4095''i aşarsa damgayı bir ilerletip sırayı 0 yap. Kimlik: `ts << 22 | machine << 12 | seq`.'
-      - 'Geri çözmede kaydır ve maskele: `id >> 22`, `(id >> 12) & 1023`, `id & 4095`. Üreteci birden çok iş parçacığı çağırabileceği için gövdeyi `lock` içine al.'
+      - 'Son kullanılan zaman damgasını ve sırayı saklayın. Şimdiki milisaniye daha büyükse damgayı güncelleyin ve sırayı 0 yapın; değilse (aynı ya da geri) sırayı artırın, 4095''i aşarsa damgayı bir ilerletip sırayı 0 yapın. Kimlik: `ts << 22 | machine << 12 | seq`.'
+      - 'Geri çözmede kaydırın ve maskeleyin: `id >> 22`, `(id >> 12) & 1023`, `id & 4095`. Üreteci birden çok iş parçacığı çağırabileceği için gövdeyi `lock` içine alın.'

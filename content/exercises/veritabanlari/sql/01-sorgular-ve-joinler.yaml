@@ -8,7 +8,7 @@ exercises:
       Sorgu, KDV'li tutarı (`total * 1.2`) `with_tax` adıyla hesaplayıp 300'ü geçen siparişleri en yükseğinden
       başlayarak listelemek istiyor ama hata veriyor.
 
-      Hatayı oku ve düzelt. Sonuçta `id` ve `with_tax` sütunları olsun.
+      Hatayı okuyun ve düzeltin. Sonuçta `id` ve `with_tax` sütunları olsun.
     setup: &setup |
       CREATE TABLE customers (
           id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -49,13 +49,13 @@ exercises:
         result: ordered
     hints:
       - "`WHERE`, `SELECT`'ten önce değerlendirilir: o anda `with_tax` diye bir sütun henüz yoktur."
-      - "`ORDER BY` ise `SELECT`'ten sonra çalışır; takma adı orada kullanmaya devam edebilirsin."
+      - "`ORDER BY` ise `SELECT`'ten sonra çalışır; takma adı orada kullanmaya devam edebilirsiniz."
 
   - section: Join türleri
     title: Hiç siparişi olmayanlar da sayılsın
     language: sql
     instructions: |
-      Her müşterinin adını ve sipariş sayısını (`order_count`) listele. Hiç siparişi olmayan müşteriler de
+      Her müşterinin adını ve sipariş sayısını (`order_count`) listeleyin. Hiç siparişi olmayan müşteriler de
       **0** ile görünmeli.
 
       Başlangıç sorgusu siparişi olmayan müşterileri listeliyor ama sayılarını yanlış veriyor. Neden?
@@ -81,7 +81,7 @@ exercises:
     title: Şehri bilinmeyenler kaybolmasın
     language: sql
     instructions: |
-      İstanbul'da **olmayan** bütün müşterilerin adlarını (`name`) listele. Şehri bilinmeyen (`city` değeri
+      İstanbul'da **olmayan** bütün müşterilerin adlarını (`name`) listeleyin. Şehri bilinmeyen (`city` değeri
       `NULL`) müşteriler de İstanbul'da olmadıkları için listede olmalı.
     setup: *setup
     starter: |
@@ -104,7 +104,7 @@ exercises:
     language: sql
     instructions: |
       Teslim edilmiş (`status = 'delivered'`) siparişlerinin toplamı **500'den fazla** olan müşterileri,
-      toplamı en yüksek olandan başlayarak listele. Sütunlar: `name` ve `delivered_total`.
+      toplamı en yüksek olandan başlayarak listeleyin. Sütunlar: `name` ve `delivered_total`.
     setup: *setup
     starter: |
       SELECT c.name, SUM(o.total) AS delivered_total
@@ -135,7 +135,7 @@ exercises:
     language: sql
     instructions: |
       `customer_totals` CTE'si, iptal edilmemiş siparişlerin müşteri başına toplamını hesaplıyor. Sorguyu,
-      yalnızca toplamı **bütün müşterilerin ortalamasından yüksek** olanları döndürecek şekilde tamamla.
+      yalnızca toplamı **bütün müşterilerin ortalamasından yüksek** olanları döndürecek şekilde tamamlayın.
 
       Sonuç toplamı en yüksek olandan başlasın; sütunlar `name` ve `total`.
     setup: *setup
@@ -174,10 +174,10 @@ exercises:
     title: Her müşterinin en büyük siparişi
     language: sql
     instructions: |
-      Her müşterinin **en yüksek tutarlı** siparişini bul: sütunlar `name` ve `total`. Siparişi olmayan
+      Her müşterinin **en yüksek tutarlı** siparişini bulun: sütunlar `name` ve `total`. Siparişi olmayan
       müşteriler sonuçta yer almasın.
 
-      Bunu bir pencere fonksiyonuyla (`ROW_NUMBER`, `RANK` ya da `DENSE_RANK`) çöz.
+      Bunu bir pencere fonksiyonuyla (`ROW_NUMBER`, `RANK` ya da `DENSE_RANK`) çözün.
     setup: *setup
     starter: |
       SELECT c.name, o.total
@@ -199,4 +199,4 @@ exercises:
         pattern: \bOVER\s*\(
     hints:
       - "`PARTITION BY o.customer_id ORDER BY o.total DESC` her müşterinin siparişlerini büyükten küçüğe numaralar."
-      - Pencere fonksiyonları `WHERE`'den sonra hesaplanır; numarayı süzmek için sorguyu bir alt sorguya sar.
+      - Pencere fonksiyonları `WHERE`'den sonra hesaplanır; numarayı süzmek için sorguyu bir alt sorguya sarın.

@@ -4,7 +4,7 @@ exercises:
     title: Çok kurallı, maliyetli jeton kovası
     language: csharp
     instructions: |
-      Bir API anahtarı aynı anda birden çok kurala tabi: "saniyede 10 **ve** dakikada 300". Ayrıca pahalı istekler daha çok jeton harcar. `MultiRuleLimiter`'ı yaz. Saat `TimeProvider` ile okunur.
+      Bir API anahtarı aynı anda birden çok kurala tabi: "saniyede 10 **ve** dakikada 300". Ayrıca pahalı istekler daha çok jeton harcar. `MultiRuleLimiter`'ı yazın. Saat `TimeProvider` ile okunur.
 
       - Her `(anahtar, kural)` çifti için ayrı bir jeton kovası vardır. Kova **dolu** başlar (`Capacity` jeton) ve saniyede `RefillPerSecond` jetonla dolar, `Capacity`'yi aşmaz. Doldurma **tembel** hesaplanır: zamanlayıcı yok, her istekte geçen süreye bakılır.
       - `TryAcquire(key, cost = 1)`:
@@ -176,8 +176,8 @@ exercises:
       - name: Çıktı True True True False 1
         output: 'True True True False 1'
     hints:
-      - 'Anahtar başına, kural sırasıyla bir kova dizisi tut (`jeton`, `son güncelleme`). Her istekte önce bütün kovaları `Math.Min(kapasite, jeton + geçen_saniye × hız)` ile doldur, sonra hangilerinin yetmediğine bak.'
-      - 'Önce yalnızca **kontrol et**: yetmeyen her kova için bekleme süresini hesapla ve en büyüğünü tut. Bekleme sıfırsa ancak o zaman bütün kovalardan `cost` düş. Bütün gövdeyi tek bir `lock` içine al; dağıtık sürümde aynı işi bir Redis Lua betiği atomik yapar.'
+      - 'Anahtar başına, kural sırasıyla bir kova dizisi tutun (`jeton`, `son güncelleme`). Her istekte önce bütün kovaları `Math.Min(kapasite, jeton + geçen_saniye × hız)` ile doldurun, sonra hangilerinin yetmediğine bakın.'
+      - 'Önce yalnızca **kontrol edin**: yetmeyen her kova için bekleme süresini hesaplayın ve en büyüğünü tutun. Bekleme sıfırsa ancak o zaman bütün kovalardan `cost` kadar düşürün. Bütün gövdeyi tek bir `lock` içine alın; dağıtık sürümde aynı işi bir Redis Lua betiği atomik yapar.'
 
   - section: 5. Dağıtık tasarım
     type: choice

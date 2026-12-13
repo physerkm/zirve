@@ -12,7 +12,7 @@ exercises:
       - 'İkisi de Api''de; veritabanı erişimi sunum katmanının işidir.'
     answer: 2
     why: |
-      Bağımlılıklar içe doğru akar. Application dış dünyadan ne istediğini bir arayüzle söyler; Infrastructure bu arayüzü EF Core ile uygular. Böylece handler'lar veritabanı olmadan, sahte repository'lerle test edilebilir ve veritabanı değiştiğinde (bonus fazdaki PostgreSQL geçişi) yalnızca Infrastructure değişir. Application'a EF Core eklemek Faz 1'de yazacağın mimari testi kırar. Bazı projeler repository arayüzünü Domain'e koyar; bu projede port'ların hepsi Application'da toplanır.
+      Bağımlılıklar içe doğru akar. Application dış dünyadan ne istediğini bir arayüzle söyler; Infrastructure bu arayüzü EF Core ile uygular. Böylece handler'lar veritabanı olmadan, sahte repository'lerle test edilebilir ve veritabanı değiştiğinde (bonus fazdaki PostgreSQL geçişi) yalnızca Infrastructure değişir. Application'a EF Core eklemek Faz 1'de yazacağınız mimari testi kırar. Bazı projeler repository arayüzünü Domain'e koyar; bu projede port'ların hepsi Application'da toplanır.
 
   - section: 4.3 Temel tasarım kararları
     type: choice

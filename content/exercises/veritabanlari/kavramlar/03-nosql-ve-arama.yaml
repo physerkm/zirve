@@ -6,7 +6,7 @@ exercises:
     language: sql
     instructions: |
       Dersteki sipariş belgeleri PostgreSQL'de bir `jsonb` sütununda duruyor (`orders.doc`). Şu MongoDB
-      pipeline'ının yaptığını tek bir SQL sorgusuyla yap:
+      pipeline'ının yaptığını tek bir SQL sorgusuyla yapın:
 
       ```js
       db.orders.aggregate([
@@ -72,13 +72,13 @@ exercises:
         result: ordered
     hints:
       - '`jsonb_array_elements(doc->''lines'')` bir diziyi satırlara açar; `FROM orders CROSS JOIN LATERAL jsonb_array_elements(doc->''lines'') AS line` her kalem için bir satır üretir. Boş dizili sipariş hiç satır üretmez, tıpkı `$unwind` gibi.'
-      - '`->` jsonb döndürür, `->>` metin döndürür; hesaplamadan önce `(line->>''qty'')::numeric` gibi tipe çevir. `WHERE` koşulları açılmadan önce elemeyi yapar: `$match`''i başa koymanın SQL''deki karşılığı.'
+      - '`->` jsonb döndürür, `->>` metin döndürür; hesaplamadan önce `(line->>''qty'')::numeric` gibi tipe çevirin. `WHERE` koşulları açılmadan önce elemeyi yapar: `$match`''i başa koymanın SQL''deki karşılığı.'
 
   - section: SQL'den arama motoruna senkronizasyon
     title: Sırasız olaylara dayanıklı indeksleyici
     language: csharp
     instructions: |
-      Ürün her değiştiğinde outbox üzerinden `ProductChanged(Id, Version)` olayı geliyor. Teslim en az bir kezdir; olaylar **yinelenebilir ve sırasız** gelebilir. İndeksleyici olayı aldığında ürünün **güncel** halini veritabanından okur ve arama indeksine yazar. `ProductIndexer(loadFromDb)`'yi yaz; `loadFromDb(id)` ürün satırını ya da silinmişse `null` döndürür.
+      Ürün her değiştiğinde outbox üzerinden `ProductChanged(Id, Version)` olayı geliyor. Teslim en az bir kezdir; olaylar **yinelenebilir ve sırasız** gelebilir. İndeksleyici olayı aldığında ürünün **güncel** halini veritabanından okur ve arama indeksine yazar. `ProductIndexer(loadFromDb)`'yi yazın; `loadFromDb(id)` ürün satırını ya da silinmişse `null` döndürür.
 
       - `Handle(evt)`:
         - Satır varsa indekse yazılacak belge satırın kendisidir; sürümü **satırın** sürümüdür (olayınki değil: araya daha yeni bir değişiklik girmiş olabilir).
@@ -275,8 +275,8 @@ exercises:
       - name: Çıktı Mekanik klavye False 2
         output: 'Mekanik klavye False 2'
     hints:
-      - 'İndeksi `Dictionary<string, IndexedDoc>` olarak tut ve silinen ürünü sözlükten çıkarma: `Deleted = true` olan bir kayıt (mezar taşı) bırak. Aday belgeyi hazırla: satır varsa satırın sürümüyle, yoksa olayın sürümüyle mezar taşı.'
-      - 'Yazmadan önce `current.Version >= candidate.Version` ise dur. `Get` ve `Count` mezar taşlarını görmezden gelmeli. Elasticsearch''te bu karşılaştırmayı `version_type: external` yapar; silinen belgelerin sürümü de bir süre (`index.gc_deletes`, varsayılan 60 saniye) saklanır.'
+      - 'İndeksi `Dictionary<string, IndexedDoc>` olarak tutun ve silinen ürünü sözlükten çıkarmayın: `Deleted = true` olan bir kayıt (mezar taşı) bırakın. Aday belgeyi hazırlayın: satır varsa satırın sürümüyle, yoksa olayın sürümüyle mezar taşı.'
+      - 'Yazmadan önce `current.Version >= candidate.Version` ise durun. `Get` ve `Count` mezar taşlarını görmezden gelmeli. Elasticsearch''te bu karşılaştırmayı `version_type: external` yapar; silinen belgelerin sürümü de bir süre (`index.gc_deletes`, varsayılan 60 saniye) saklanır.'
 
   - section: MongoDB
     type: choice
@@ -299,7 +299,7 @@ exercises:
       Ürün listesi `from` ve `size` ile sayfalanıyor. Bir kullanıcı (aslında bir tarayıcı botu) sayfa 600'e (`from: 12000, size: 20`) gittiğinde `Result window is too large` hatası alınıyor. Ekip `index.max_result_window` değerini 1 000 000'a çıkarmak istiyor. Doğru yaklaşım hangisi?
     options:
       - Sınırı 1 000 000'a çıkarmak; donanım yeterli.
-      - '`from + size` her shard''ın o kadar sonucu toplayıp koordinatöre göndermesi demektir; maliyet derinlikle büyür, sınır bu yüzden vardır. Arayüzde sayfa sayısını makul bir değerle sınırla; derin ve ardışık gezinme için `search_after` kullan: sıralamaya benzersiz bir eşitlik bozucu (ör. `id`) ekle, son sonucun sıralama değerlerini bir sonraki isteğe ver ve tutarlı görüntü için bir point in time (PIT) aç. Toplu dışa aktarma da aynı yolla yapılır.'
+      - '`from + size` her shard''ın o kadar sonucu toplayıp koordinatöre göndermesi demektir; maliyet derinlikle büyür, sınır bu yüzden vardır. Arayüzde sayfa sayısını makul bir değerle sınırlayın; derin ve ardışık gezinme için `search_after` kullanın: sıralamaya benzersiz bir eşitlik bozucu (ör. `id`) ekleyin, son sonucun sıralama değerlerini bir sonraki isteğe verin ve tutarlı görüntü için bir point in time (PIT) açın. Toplu dışa aktarma da aynı yolla yapılır.'
       - Her istekte bütün sonuçları çekip sayfalamayı uygulamada yapmak.
       - '`size` değerini 10 000''e çıkarıp tek seferde göndermek.'
     answer: 2
@@ -310,11 +310,11 @@ exercises:
     type: choice
     title: Çalışan indekste analyzer değiştirmek
     question: |
-      `products` indeksindeki `name` alanı `standard` analyzer ile eşlenmiş; "klavyesi" araması "klavye" ürünlerini bulmuyor. `name` alanını `turkish` analyzer'a geçirmek ve bunu kesintisiz yapmak istiyorsun. Uygulama doğrudan `products` adını kullanıyor. Doğru yol hangisi?
+      `products` indeksindeki `name` alanı `standard` analyzer ile eşlenmiş; "klavyesi" araması "klavye" ürünlerini bulmuyor. `name` alanını `turkish` analyzer'a geçirmek ve bunu kesintisiz yapmak istiyorsunuz. Uygulama doğrudan `products` adını kullanıyor. Doğru yol hangisi?
     options:
       - '`PUT /products/_mapping` ile `name` alanının analyzer''ını değiştirmek; eski belgeler kendiliğinden yeniden analiz edilir.'
       - İndeksi silip yeni mapping'le yeniden oluşturmak ve veriyi baştan yüklemek.
-      - 'Var olan bir alanın analyzer''ı değiştirilemez; indekslenmiş terimler eski analyzer''la üretilmiştir. Yeni mapping''le `products_v2` oluştur, veriyi `_reindex` (ya da kaynaktan toplu yükleme) ile doldur, bu sırada gelen değişiklikleri iki indekse de uygula ya da kaynaktan yeniden oynat, sonra `products` alias''ını tek bir atomik `_aliases` çağrısıyla `products_v2`''ye çevir. Bundan sonra uygulama hep alias''ı kullanır; geri dönmek gerekirse alias eski indekse çevrilir.'
+      - 'Var olan bir alanın analyzer''ı değiştirilemez; indekslenmiş terimler eski analyzer''la üretilmiştir. Yeni mapping''le `products_v2` oluşturun, veriyi `_reindex` (ya da kaynaktan toplu yükleme) ile doldurun, bu sırada gelen değişiklikleri iki indekse de uygulayın ya da kaynaktan yeniden oynatın, sonra `products` alias''ını tek bir atomik `_aliases` çağrısıyla `products_v2`''ye çevirin. Bundan sonra uygulama hep alias''ı kullanır; geri dönmek gerekirse alias eski indekse çevrilir.'
       - 'Arama sorgusuna `fuzziness: AUTO` eklemek.'
     answer: 3
     why: |

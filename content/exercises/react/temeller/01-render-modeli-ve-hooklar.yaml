@@ -50,7 +50,7 @@ exercises:
       - **Değer** (`setCount(5)`): durumu doğrudan o değer yapar.
       - **Güncelleyici fonksiyon** (`setCount((n) => n + 1)`): bir önceki adımın sonucunu alır, yenisini döndürür.
 
-      `processQueue(base, queue)` başlangıç durumunu ve kuyruğu alıp render'da görülecek son durumu döndürsün. Sonra konsoldaki iki satıra bak: `setCount(count + 1)`'i üç kez çağırmanın neden yalnızca 1 artırdığı burada görünüyor.
+      `processQueue(base, queue)` başlangıç durumunu ve kuyruğu alıp render'da görülecek son durumu döndürsün. Sonra konsoldaki iki satıra bakın: `setCount(count + 1)`'i üç kez çağırmanın neden yalnızca 1 artırdığı burada görünüyor.
     starter: |
       type Update = number | ((previous: number) => number);
 
@@ -160,7 +160,7 @@ exercises:
     hints:
       - 'Ekleme: `[...todos, yeniÖğe]`. Kimlik: `Math.max(0, ...todos.map((todo) => todo.id)) + 1`.'
       - 'Tersine çevirme: `todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo))`. Eşleşmeyen öğe olduğu gibi döner.'
-      - 'Parametreleri `readonly Todo[]` yaparsan derleyici yerinde değişikliği (`push`, `splice`) kendisi yakalar.'
+      - 'Parametreleri `readonly Todo[]` yaparsanız derleyici yerinde değişikliği (`push`, `splice`) kendisi yakalar.'
 
   - section: useEffect
     title: Eskimiş yanıtı yok saymak
@@ -174,7 +174,7 @@ exercises:
 
       Kullanıcı hızla A'dan B'ye geçerse React önce A'nın effect'inin **temizliğini** çalıştırır, sonra B'nin effect'ini. Ama A'nın isteği hâlâ yoldadır; yanıtı B'ninkinden sonra gelirse ekranda yanlış kullanıcı kalır.
 
-      `userEffect`'i düzelt: temizlik fonksiyonu çağrıldıktan sonra gelen yanıt `setUser`'a **iletilmesin**. Bileşen ekrandan kalktığında da (temizlik çağrılır) aynı kural geçerli.
+      `userEffect`'i düzeltin: temizlik fonksiyonu çağrıldıktan sonra gelen yanıt `setUser`'a **iletilmesin**. Bileşen ekrandan kalktığında da (temizlik çağrılır) aynı kural geçerli.
     starter: |
       type User = { id: string; name: string };
 
@@ -224,8 +224,8 @@ exercises:
       - name: Bileşen kalktıktan sonra gelen yanıt yok sayılıyor
         test: "await (async () => { let release; const shown = []; const cleanup = userEffect('A', (id) => new Promise((resolve) => { release = () => resolve({ id, name: id }); }), (user) => shown.push(user.id)); cleanup(); release(); await new Promise((resolve) => setTimeout(resolve, 0)); return shown.length === 0; })()"
     hints:
-      - 'Effect''in içinde bir bayrak tut: `let ignore = false;`. Temizlik fonksiyonu onu `true` yapsın.'
-      - 'Yanıt geldiğinde bayrağa bak: `if (!ignore) setUser(user);`. Her effect çağrısının kendi bayrağı olduğu için A''nın temizliği B''yi etkilemez.'
+      - 'Effect''in içinde bir bayrak tutun: `let ignore = false;`. Temizlik fonksiyonu onu `true` yapsın.'
+      - 'Yanıt geldiğinde bayrağa bakın: `if (!ignore) setUser(user);`. Her effect çağrısının kendi bayrağı olduğu için A''nın temizliği B''yi etkilemez.'
 
   - section: useRef
     type: choice

@@ -4,7 +4,7 @@ exercises:
     title: Raft'ta oy verme ve lider seçimi
     language: csharp
     instructions: |
-      Raft makalesinin Şekil 2'sindeki seçim kurallarını tek bir düğüm için yaz: `RaftNode(id, clusterSize, log)`. Günlük indeksleri 1'den başlar; düğümün son girdisinin indeksi `log.Count`, dönemi son girdinin dönemidir (günlük boşsa ikisi de 0). Düğüm `Follower` olarak, `CurrentTerm = 0` ve `VotedFor = null` ile başlar.
+      Raft makalesinin Şekil 2'sindeki seçim kurallarını tek bir düğüm için yazın: `RaftNode(id, clusterSize, log)`. Günlük indeksleri 1'den başlar; düğümün son girdisinin indeksi `log.Count`, dönemi son girdinin dönemidir (günlük boşsa ikisi de 0). Düğüm `Follower` olarak, `CurrentTerm = 0` ve `VotedFor = null` ile başlar.
 
       **Dönem kuralı (her mesajda):** gelen mesajın dönemi `CurrentTerm`'den büyükse düğüm dönemini ona eşitler, `VotedFor`'u sıfırlar ve `Follower` olur.
 
@@ -187,14 +187,14 @@ exercises:
       - name: Çıktı True False False 3 s2
         output: 'True False False 3 s2'
     hints:
-      - 'Dönem kuralını tek bir yardımcıda topla (`ObserveTerm`): büyük dönem görülünce dönemi güncelle, `VotedFor = null`, `Follower`. `HandleRequestVote`''da önce eski dönemi reddet, sonra bu yardımcıyı çağır, ardından iki koşula bak: oy hakkı ve günlük güncelliği.'
-      - 'Oyları bir `HashSet<string>` içinde say ve `StartElection`''da temizleyip kendi kimliğini ekle. `ReceiveVote`''da yanıtın dönemi `CurrentTerm`''e eşit değilse oyu sayma: önceki bir seçimin geç kalan oyu yeni seçimde geçersizdir.'
+      - 'Dönem kuralını tek bir yardımcıda toplayın (`ObserveTerm`): büyük dönem görülünce dönemi güncelleyin, `VotedFor = null`, `Follower`. `HandleRequestVote`''da önce eski dönemi reddedin, sonra bu yardımcıyı çağırın, ardından iki koşula bakın: oy hakkı ve günlük güncelliği.'
+      - 'Oyları bir `HashSet<string>` içinde sayın ve `StartElection`''da temizleyip kendi kimliğini ekleyin. `ReceiveVote`''da yanıtın dönemi `CurrentTerm`''e eşit değilse oyu saymayın: önceki bir seçimin geç kalan oyu yeni seçimde geçersizdir.'
 
   - section: 'Aşama 2: günlük kopyalama'
     title: AppendEntries ve kesinleştirme kuralı
     language: csharp
     instructions: |
-      Günlük kopyalamanın iki ucunu yaz. Günlük indeksleri 1'den başlar. (Dönem denetimi düğüm katmanında yapılmış varsay; burada yalnızca günlük işlemleri var.)
+      Günlük kopyalamanın iki ucunu yazın. Günlük indeksleri 1'den başlar. (Dönem denetimi düğüm katmanında yapılmış varsayın; burada yalnızca günlük işlemleri var.)
 
       **Takipçi: `RaftLog(entries)`.** `Entries` ve `CommitIndex` (başta 0).
 
@@ -354,8 +354,8 @@ exercises:
       - name: Çıktı True a,b,d 3 1
         output: 'True a,b,d 3 1'
     hints:
-      - 'Yeni girdileri tek tek dolaş: indeks günlükte varsa ve dönem aynıysa `continue`; dönem farklıysa `RemoveRange(index - 1, entries.Count - (index - 1))` ile o noktadan sonrasını sil ve eklemeye devam et. Günlüğü baştan kesip yeniden eklemek, geç gelen eski bir istekte kesinleşmiş girdileri silebilir.'
-      - 'Liderde `N`''yi günlüğün sonundan `commitIndex + 1`''e kadar geriye doğru dene; dönemi `currentTerm` olmayanları atla. Kopya sayısı `1 + matchIndex.Count(m => m >= N)`; çoğunluk `> clusterSize / 2`. Çift sayılı kümede (4 düğüm) çoğunluk 3''tür.'
+      - 'Yeni girdileri tek tek dolaşın: indeks günlükte varsa ve dönem aynıysa `continue`; dönem farklıysa `RemoveRange(index - 1, entries.Count - (index - 1))` ile o noktadan sonrasını silin ve eklemeye devam edin. Günlüğü baştan kesip yeniden eklemek, geç gelen eski bir istekte kesinleşmiş girdileri silebilir.'
+      - 'Liderde `N`''yi günlüğün sonundan `commitIndex + 1`''e kadar geriye doğru deneyin; dönemi `currentTerm` olmayanları atlayın. Kopya sayısı `1 + matchIndex.Count(m => m >= N)`; çoğunluk `> clusterSize / 2`. Çift sayılı kümede (4 düğüm) çoğunluk 3''tür.'
 
   - section: 'Aşama 3: kalıcılık'
     type: choice

@@ -7,10 +7,10 @@ exercises:
     title: Hatası okunabilen giriş formu
     language: html
     instructions: |
-      Sunucu e-postayı geçersiz buldu ve form Bootstrap 5 sınıflarıyla kırmızı görünüyor; ama ekran okuyucu kullanıcısı alanın adını da hatayı da duymuyor. Bootstrap görünümü verir, erişilebilirlik işaretlemesi sizin işinizdir. Düzelt:
+      Sunucu e-postayı geçersiz buldu ve form Bootstrap 5 sınıflarıyla kırmızı görünüyor; ama ekran okuyucu kullanıcısı alanın adını da hatayı da duymuyor. Bootstrap görünümü verir, erişilebilirlik işaretlemesi sizin işinizdir. Düzeltin:
 
       1. İki alanın da görünür bir etiketi olsun: `for`'u alanın `id`'sine eşit, sınıfı `form-label` olan bir `<label>`. Placeholder etiket değildir; yazmaya başlayınca kaybolur.
-      2. E-posta alanı `is-invalid` sınıfını korusun, `aria-invalid="true"` alsın ve hata mesajını `aria-describedby` ile ansın: `.invalid-feedback` öğesine bir `id` ver. Bootstrap mesajı yalnızca alanın **ardından gelen kardeşi** ise gösterir; yerini değiştirme.
+      2. E-posta alanı `is-invalid` sınıfını korusun, `aria-invalid="true"` alsın ve hata mesajını `aria-describedby` ile ansın: `.invalid-feedback` öğesine bir `id` verin. Bootstrap mesajı yalnızca alanın **ardından gelen kardeşi** ise gösterir; yerini değiştirmeyin.
       3. Parola alanı da yardım metnini (`.form-text`) `aria-describedby` ile ansın.
       4. Yalnızca simgeden oluşan "parolayı göster" düğmesinin erişilebilir bir adı olsun (`aria-label` ya da `.visually-hidden` metin) ve simge `aria-hidden="true"` ile gizlensin.
       5. "Giriş yap" gerçek bir gönderim düğmesi olsun: `<button type="submit" class="btn btn-primary">`. `div.btn` klavyeyle odaklanamaz ve Enter ile formu göndermez.
@@ -86,22 +86,22 @@ exercises:
       - name: Gönderim gerçek bir düğme
         test: $$('div.btn, span.btn').length === 0 && $('form button[type="submit"].btn.btn-primary') !== null
     hints:
-      - '`aria-describedby` bir ya da birkaç `id` alır (boşlukla ayrılmış); ekran okuyucu alanın adından sonra o öğelerin metnini okur. Hata mesajına ve yardım metnine benzersiz birer `id` ver.'
-      - Simge yazı tipleri ya da SVG'ler ekran okuyucuya anlamsız karakterler okutabilir; simgeyi `aria-hidden="true"` ile gizleyip adı düğmenin kendisine ver.
+      - '`aria-describedby` bir ya da birkaç `id` alır (boşlukla ayrılmış); ekran okuyucu alanın adından sonra o öğelerin metnini okur. Hata mesajına ve yardım metnine benzersiz birer `id` verin.'
+      - Simge yazı tipleri ya da SVG'ler ekran okuyucuya anlamsız karakterler okutabilir; simgeyi `aria-hidden="true"` ile gizleyip adı düğmenin kendisine verin.
 
   - section: "4'ten 5'e geçiş kontrol listesi"
-    title: Bootstrap 4 işaretlemesini 5'e taşı
+    title: Bootstrap 4 işaretlemesini 5'e taşıyın
     language: html
     instructions: |
-      Paket Bootstrap 5'e yükseltildi, ama işaretleme hâlâ Bootstrap 4'e göre yazılmış: menü açılmıyor, uyarı kapanmıyor, form dağınık görünüyor. Geçiş kontrol listesine göre güncelle:
+      Paket Bootstrap 5'e yükseltildi, ama işaretleme hâlâ Bootstrap 4'e göre yazılmış: menü açılmıyor, uyarı kapanmıyor, form dağınık görünüyor. Geçiş kontrol listesine göre güncelleyin:
 
       - Data öznitelikleri: `data-toggle`, `data-target`, `data-dismiss` → `data-bs-*` (sayfada eski adla hiç öznitelik kalmasın).
       - Yön adları: `ml-auto` → `ms-auto`. Diğer adlar: `font-weight-bold` → `fw-bold`, `sr-only` → `visually-hidden`.
       - Kapatma düğmesi: `.close` → **boş** bir `.btn-close` (içinde `&times;` olmaz, simgeyi CSS çizer); `aria-label` kalsın.
       - Form: `.form-row` → `row` ve bir gutter sınıfı (`g-3` gibi), `.form-group` kaldırılıp boşluk sınıflarıyla, etiketlere `form-label`, `custom-select` → `form-select`, `custom-switch` → `form-check form-switch` (girdi `form-check-input`, etiket `form-check-label`). Sayfada `custom-` ile başlayan sınıf kalmasın.
-      - `.btn-block` kaldırıldı: tam genişlik düğme için onu `d-grid` sınıflı bir sarmalayıcıya koy.
+      - `.btn-block` kaldırıldı: tam genişlik düğme için onu `d-grid` sınıflı bir sarmalayıcıya koyun.
 
-      Metinleri, `id`'leri ve öğelerin sırasını değiştirme.
+      Metinleri, `id`'leri ve öğelerin sırasını değiştirmeyin.
     starter: |
       <nav class="navbar navbar-expand-lg bg-light">
         <div class="container">
@@ -214,7 +214,7 @@ exercises:
       - name: Tam genişlik düğme d-grid ile
         test: $$('.btn-block').length === 0 && $('.d-grid > button[type="submit"].btn.btn-primary') !== null
     hints:
-      - Önce eski adları arayıp bul (`data-toggle`, `ml-`, `form-group`, `custom-`, `sr-only`, `close`, `btn-block`); her birinin karşılığı dersteki tablodadır.
+      - Önce eski adları arayıp bulun (`data-toggle`, `ml-`, `form-group`, `custom-`, `sr-only`, `close`, `btn-block`); her birinin karşılığı dersteki tablodadır.
       - '`.form-row`''un gutter''ı satıra verilen `g-*` sınıfıyla, `.form-group`''un alt boşluğu `mb-3` gibi yardımcı sınıflarla sağlanır. Anahtar (switch) için `role="switch"` eklemek ekran okuyuculara onu onay kutusu yerine anahtar olarak tanıtır.'
 
   - section: Sass ile özelleştirme

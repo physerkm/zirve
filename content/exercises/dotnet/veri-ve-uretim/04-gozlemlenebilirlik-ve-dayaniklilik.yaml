@@ -5,7 +5,7 @@ exercises:
     title: Mesaj şablonu ve gizli alanlar
     language: csharp
     instructions: |
-      `ILogger`'ın mesaj şablonlarını nasıl işlediğini kendin kur. `LogTemplate.Format(template, args)` bir `LogEvent` döner: şablonun kendisi, okunur mesaj ve **adlandırılmış alanlar** (properties). Log sisteminde arama ve gruplama bu alanlarla yapılır.
+      `ILogger`'ın mesaj şablonlarını nasıl işlediğini kendiniz kurun. `LogTemplate.Format(template, args)` bir `LogEvent` döner: şablonun kendisi, okunur mesaj ve **adlandırılmış alanlar** (properties). Log sisteminde arama ve gruplama bu alanlarla yapılır.
 
       - `{Ad}` yer tutucuları argümanlarla **sırayla** eşleşir (adla değil). Her yer tutucu, adıyla birlikte değerini alanlara ekler.
       - `{{` ve `}}` düz `{` ve `}` olarak yazılır; yer tutucu sayılmaz.
@@ -135,8 +135,8 @@ exercises:
       - name: Çıktı Sipariş 8412 149.90 TL ile ödendi
         output: 'Sipariş 8412 149.90 TL ile ödendi'
     hints:
-      - 'Şablonu karakter karakter dolaş. `{{` ya da `}}` görürsen tek karakter yaz ve bir adım fazla ilerle. Tek `{` görürsen kapanan `}`''yi bul; aradaki metin alan adıdır ve sıradaki argümanı alır.'
-      - 'Değeri mesaja yazarken `IFormattable` ise `ToString(null, CultureInfo.InvariantCulture)` kullan; Türkçe kültürde `1234.5m` aksi halde `1234,5` olur. Gizli adları `StringComparer.OrdinalIgnoreCase` ile kurulmuş bir `HashSet` içinde tut.'
+      - 'Şablonu karakter karakter dolaşın. `{{` ya da `}}` görürseniz tek karakter yazın ve bir adım fazla ilerleyin. Tek `{` görürseniz kapanan `}`''yi bulun; aradaki metin alan adıdır ve sıradaki argümanı alır.'
+      - 'Değeri mesaja yazarken `IFormattable` ise `ToString(null, CultureInfo.InvariantCulture)` kullanın; Türkçe kültürde `1234.5m` aksi halde `1234,5` olur. Gizli adları `StringComparer.OrdinalIgnoreCase` ile kurulmuş bir `HashSet` içinde tutun.'
 
   - section: Korelasyon ve dağıtık iz
     type: choice
@@ -156,7 +156,7 @@ exercises:
     title: Üstel bekleme ve jitter ile yeniden deneme
     language: csharp
     instructions: |
-      `RetryPolicy.ExecuteAsync`'i kurallara uygun yaz. Bekleme ve rastgelelik dışarıdan verilir (`delay`, `random`) ki politika hızlı ve tekrarlanabilir test edilsin.
+      `RetryPolicy.ExecuteAsync`'i kurallara uygun yazın. Bekleme ve rastgelelik dışarıdan verilir (`delay`, `random`) ki politika hızlı ve tekrarlanabilir test edilsin.
 
       - En fazla `maxAttempts` deneme yapılır (ilk deneme dahil). Son denemenin istisnası olduğu gibi fırlatılır.
       - Yalnızca **geçici** hatalar yeniden denenir: `TransientException` ve `TimeoutException`. Diğer istisnalar hemen fırlatılır.
@@ -330,13 +330,13 @@ exercises:
         output: '3 deneme, bekleme: 50, 100 ms'
     hints:
       - '`catch (Exception e) when (attempt < maxAttempts && IsTransient(e))` filtresi iki işi birden görür: kalıcı hatalar ve son deneme yakalanmaz, istisna yığın izi bozulmadan yükselir.'
-      - 'Tavanı `baseDelay.Ticks * Math.Pow(2, retry - 1)` ile hesapla ve `maxDelay.Ticks` ile sınırla; sonra `TimeSpan * random()` ile çarp. `RetryAfter` doluysa onu dön: `exception is TransientException { RetryAfter: { } after }`.'
+      - 'Tavanı `baseDelay.Ticks * Math.Pow(2, retry - 1)` ile hesaplayın ve `maxDelay.Ticks` ile sınırlayın; sonra `TimeSpan * random()` ile çarpın. `RetryAfter` doluysa onu dönün: `exception is TransientException { RetryAfter: { } after }`.'
 
   - section: 'Dayanıklılık: geçici hataları yönetmek'
     title: Circuit breaker
     language: csharp
     instructions: |
-      Çöken bir bağımlılığa yüklenmeyi durduran `CircuitBreaker`'ı yaz. Saat `TimeProvider` ile okunur.
+      Çöken bir bağımlılığa yüklenmeyi durduran `CircuitBreaker`'ı yazın. Saat `TimeProvider` ile okunur.
 
       - **Closed:** çağrılar yapılır. Art arda `failureThreshold` hata olursa devre **Open** olur. Başarılı bir çağrı sayacı sıfırlar.
       - **Open:** `breakDuration` boyunca çağrılar **hiç yapılmaz**, hemen `BrokenCircuitException` fırlatılır.
@@ -557,5 +557,5 @@ exercises:
       - name: Çıktı Open
         output: 'Open'
     hints:
-      - 'Durumu saklamak yerine hesapla: `open` bayrağı ve açıldığı an (`openedAt`) yeter. Açıksa ve `şimdi - openedAt >= breakDuration` ise durum `HalfOpen`''dır.'
-      - 'Kararı (çağrı yapılsın mı, bu deneme mi) bir `lock` içinde ver, `action()`''ı kilidin **dışında** bekle, sonucu yine kilit içinde işle. Yarı açık durumda ilk çağıran `trialInProgress = true` yapar; sonuç ne olursa olsun bayrağı geri bırakmayı unutma.'
+      - 'Durumu saklamak yerine hesaplayın: `open` bayrağı ve açıldığı an (`openedAt`) yeter. Açıksa ve `şimdi - openedAt >= breakDuration` ise durum `HalfOpen`''dır.'
+      - 'Kararı (çağrı yapılsın mı, bu deneme mi) bir `lock` içinde verin, `action()`''ı kilidin **dışında** bekleyin, sonucu yine kilit içinde işleyin. Yarı açık durumda ilk çağıran `trialInProgress = true` yapar; sonuç ne olursa olsun bayrağı geri bırakmayı unutmayın.'

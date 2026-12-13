@@ -4,7 +4,7 @@ exercises:
     title: Hangi modül hangi parçaya girer?
     language: typescript
     instructions: |
-      Bir paketleyicinin kod bölme kararını basitleştirilmiş haliyle yaz: `buildChunks(graph, entry)`. `graph` her modülün statik `imports`'unu ve dinamik `import()` ettiği `dynamicImports`'u verir.
+      Bir paketleyicinin kod bölme kararını basitleştirilmiş haliyle yazın: `buildChunks(graph, entry)`. `graph` her modülün statik `imports`'unu ve dinamik `import()` ettiği `dynamicImports`'u verir.
 
       1. **main:** giriş modülünden statik importlarla ulaşılan bütün modüller (döngüler olabilir).
       2. **Async parçalar:** main'deki ya da başka bir async parçadaki bir modülün dinamik olarak içe aktardığı her hedef için **tek** bir parça; anahtarı hedef modülün adı, içeriği hedeften statik importlarla ulaşılan modüller **eksi main'dekiler** (onlar zaten yüklü). Hedef main'deyse parça oluşturulmaz. Aynı hedef birden fazla yerden içe aktarılsa da parça bir tanedir; async parçaların içindeki dinamik importlar da yeni parçalar doğurur.
@@ -139,14 +139,14 @@ exercises:
             return same(buildChunks(g, 'a.js'), { main: ['a.js', 'b.js'], async: { 'lazy.js': ['c.js', 'lazy.js'] }, shared: [] });
           })()
     hints:
-      - 'Önce yalnızca `imports`''u izleyen, ziyaret kümesi tutan bir `staticClosure(graph, start)` yaz; main ve her async parça bununla bulunur.'
-      - 'Taranacak modüller için bir kuyruk kullan: main''in modülleriyle başla, yeni bir parça oluşturdukça onun modüllerini kuyruğa ekle. En sonda her modülün kaç parçada geçtiğini say; 2 ve üstü `shared`''e gider.'
+      - 'Önce yalnızca `imports`''u izleyen, ziyaret kümesi tutan bir `staticClosure(graph, start)` yazın; main ve her async parça bununla bulunur.'
+      - 'Taranacak modüller için bir kuyruk kullanın: main''in modülleriyle başlayın, yeni bir parça oluşturdukça onun modüllerini kuyruğa ekleyin. En sonda her modülün kaç parçada geçtiğini sayın; 2 ve üstü `shared`''e gider.'
 
   - section: Tree shaking ve sideEffects
     title: Pakete ne girer?
     language: typescript
     instructions: |
-      Tree shaking'in ve `sideEffects` bildiriminin kararını basitleştirilmiş bir modelle yaz: `shake(modules, entry)`. Her modül için:
+      Tree shaking'in ve `sideEffects` bildiriminin kararını basitleştirilmiş bir modelle yazın: `shake(modules, entry)`. Her modül için:
 
       - `imports`: statik olarak içe aktardığı modüller (`import './x.css'` gibi yalnızca yan etki için yapılanlar dahil).
       - `exports`: dışa aktarım adı → o dışa aktarımın kullandığı başka dışa aktarımlar (`'dosya#ad'`).
@@ -298,7 +298,7 @@ exercises:
             return same(r.included, ['a.js', 'b.js', 'main.js']) && same(r.used['a.js'], ['isEven']) && same(r.used['b.js'], ['isOdd']);
           })()
     hints:
-      - 'İki işlem yaz: `include(modül)` (pakete al, `topLevel`''ı kullan, yan etkili ve CommonJS importları da al) ve `use(''dosya#ad'')` (modülü al, adı işaretle, onun kullandıklarını kullan). İkisi de "zaten yapıldıysa dön" diye başlarsa döngüler sorun olmaz.'
+      - 'İki işlem yazın: `include(modül)` (pakete alın, `topLevel`''ı kullanın, yan etkili ve CommonJS importları da alın) ve `use(''dosya#ad'')` (modülü alın, adı işaretleyin, onun kullandıklarını kullanın). İkisi de "zaten yapıldıysa dön" diye başlarsa döngüler sorun olmaz.'
       - 'Özyineleme yerine bir iş listesi (`work`) kullanmak derin bağımlılık zincirlerinde yığın taşmasını önler. Dışa aktarımı kullanılmayan ama yan etkisi olan bir modül pakete girer; `used` listesi boş kalır.'
 
   - section: Ortam değişkenleri

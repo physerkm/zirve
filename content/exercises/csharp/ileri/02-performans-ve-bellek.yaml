@@ -33,7 +33,7 @@ exercises:
     instructions: |
       `LineTotal`, `tarih;sipariş;adet;birim fiyat` biçimindeki bir satırdan satır toplamını (adet × birim fiyat) hesaplıyor. Saniyede binlerce satır işleyen bir yolda çalışıyor ve `Split` yüzünden her çağrıda dört dizgi ve bir dizi tahsis ediyor.
 
-      Aynı sonucu **hiç tahsis yapmadan** hesapla: satırı `ReadOnlySpan<char>` olarak dilimle ve sayıları doğrudan dilimden ayrıştır. Denetim, çağrı başına ayrılan baytı `GC.GetAllocatedBytesForCurrentThread()` ile ölçüyor; hedef 0.
+      Aynı sonucu **hiç tahsis yapmadan** hesaplayın: satırı `ReadOnlySpan<char>` olarak dilimleyin ve sayıları doğrudan dilimden ayrıştırın. Denetim, çağrı başına ayrılan baytı `GC.GetAllocatedBytesForCurrentThread()` ile ölçüyor; hedef 0.
     starter: |
       using System.Globalization;
 
@@ -87,7 +87,7 @@ exercises:
         output: 'True'
     hints:
       - |
-        `ReadOnlySpan<char> rest = line;` ile başla. Her alanı `rest = rest[(rest.IndexOf(';') + 1)..];` ile at; iki kez atınca geriye `adet;fiyat` kalır.
+        `ReadOnlySpan<char> rest = line;` ile başlayın. Her alanı `rest = rest[(rest.IndexOf(';') + 1)..];` ile atın; iki kez atınca geriye `adet;fiyat` kalır.
       - |
         `int.Parse` ve `decimal.Parse`'ın `ReadOnlySpan<char>` alan aşırı yüklemeleri var: `decimal.Parse(rest[(separator + 1)..], CultureInfo.InvariantCulture)`. Dilim yeni dizgi oluşturmaz, yalnızca bakar.
 
@@ -100,7 +100,7 @@ exercises:
       - `Rent` istenenden **büyük** ve **kirli** (önceki kullanıcının verisini taşıyan) bir dizi dönebilir. Kod okunan bayt sayısını değil, dizinin tamamını tarıyor.
       - Okuma sırasında istisna olursa dizi havuza hiç dönmüyor.
 
-      İkisini de düzelt. Denetimler, kasıtlı olarak büyük ve `\n` ile dolu diziler veren bir test havuzu (`DirtyPool`) kullanıyor.
+      İkisini de düzeltin. Denetimler, kasıtlı olarak büyük ve `\n` ile dolu diziler veren bir test havuzu (`DirtyPool`) kullanıyor.
     starter: |
       using System.Buffers;
       using System.IO;
@@ -217,9 +217,9 @@ exercises:
         output: '3'
     hints:
       - |
-        `Read`'in dönüş değerini sakla: `while ((read = stream.Read(buffer, 0, 4096)) > 0)`. Yalnızca `buffer.AsSpan(0, read)` geçerli veridir; gerisi çöptür.
+        `Read`'in dönüş değerini saklayın: `while ((read = stream.Read(buffer, 0, 4096)) > 0)`. Yalnızca `buffer.AsSpan(0, read)` geçerli veridir; gerisi çöptür.
       - |
-        Kiralama ile iadeyi `try`/`finally` ile eşle: `var buffer = pool.Rent(4096); try { ... } finally { pool.Return(buffer); }`. Satır sonlarını `span.Count((byte)'\n')` ile sayabilirsin.
+        Kiralama ile iadeyi `try`/`finally` ile eşleyin: `var buffer = pool.Rent(4096); try { ... } finally { pool.Return(buffer); }`. Satır sonlarını `span.Count((byte)'\n')` ile sayabilirsiniz.
 
   - section: Dizgiler
     title: Türkçe I tuzağı
@@ -227,7 +227,7 @@ exercises:
     instructions: |
       Sunucu Türkçe kültürle (`tr-TR`) çalışınca `ADMIN` rolü olan kullanıcı yönetici sayılmıyor ve program `False` yazıyor. Sebep: Türkçede büyük `I`'nın küçüğü `ı`'dır, yani `"ADMIN".ToLower()` sonucu `"admın"` olur.
 
-      `HasRole`'u, rol adlarını **kültürden bağımsız** ve büyük-küçük harf duyarsız karşılaştıracak biçimde düzelt. Dizgi kopyası (`ToLower`/`ToUpper`) oluşturma; doğrudan karşılaştır.
+      `HasRole`'u, rol adlarını **kültürden bağımsız** ve büyük-küçük harf duyarsız karşılaştıracak biçimde düzeltin. Dizgi kopyası (`ToLower`/`ToUpper`) oluşturmayın; doğrudan karşılaştırın.
     starter: |
       using System.Globalization;
 
@@ -309,7 +309,7 @@ exercises:
     instructions: |
       `GridPoint` bir sözlüğün anahtarı olarak kullanılıyor. Ama `IEquatable<GridPoint>` uygulamadığı için sözlük her aramada `GetHashCode` ve `Equals` çağrılarında yapıyı **kutuluyor** (heap'e kopyalıyor). Ayrıca alanları değişebilir.
 
-      `GridPoint`'i küçük, **değişmez** ve kutulamadan karşılaştırılabilen bir değer tipi yap:
+      `GridPoint`'i küçük, **değişmez** ve kutulamadan karşılaştırılabilen bir değer tipi yapın:
 
       - Hâlâ `struct` olmalı.
       - `readonly` olmalı.
@@ -394,7 +394,7 @@ exercises:
         output: '0,0'
     hints:
       - Sözlük anahtarı karşılaştırmak için `EqualityComparer<T>.Default` kullanır. Tip `IEquatable<T>` uygulamıyorsa `object.Equals(object)` ve `ValueType.GetHashCode` çağrılır; ikisi de yapıyı kutular.
-      - '`public readonly record struct GridPoint(int X, int Y);` tek satırda değişmez özellikler, `IEquatable<GridPoint>`, `Equals` ve `GetHashCode` üretir. Elle yazarsan `readonly struct GridPoint : IEquatable<GridPoint>` ve `HashCode.Combine(X, Y)` kullan.'
+      - '`public readonly record struct GridPoint(int X, int Y);` tek satırda değişmez özellikler, `IEquatable<GridPoint>`, `Equals` ve `GetHashCode` üretir. Elle yazarsanız `readonly struct GridPoint : IEquatable<GridPoint>` ve `HashCode.Combine(X, Y)` kullanın.'
 
   - section: Çöp toplayıcı
     type: choice

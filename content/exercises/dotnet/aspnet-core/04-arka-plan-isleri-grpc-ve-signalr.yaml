@@ -164,7 +164,7 @@ exercises:
         output: 'True True False'
     hints:
       - '`Channel.CreateBounded<EmailJob>(new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.Wait })` kapasiteyi sınırlar. Bu kipte `TryWrite` doluyken `false` döner, `WriteAsync` ise yer açılana kadar bekler (geri basınç).'
-      - 'Her işi kendi `try`/`catch` bloğuna al ve `OperationCanceledException` dışındakileri `onError`''a ver. Döngünün tamamını da `catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)` ile sar. `Complete()` sonrası `ReadAllAsync` kalanları verip kendiliğinden biter.'
+      - 'Her işi kendi `try`/`catch` bloğuna alın ve `OperationCanceledException` dışındakileri `onError`''a verin. Döngünün tamamını da `catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)` ile sarın. `Complete()` sonrası `ReadAllAsync` kalanları verip kendiliğinden biter.'
 
   - section: 'gRPC: servisler arası hızlı iletişim'
     type: choice
@@ -178,4 +178,4 @@ exercises:
       - gRPC sürüm uyuşmazlığını algılar ve bağlantıyı reddeder.
     answer: 2
     why: |
-      Protobuf'ta telde ad yoktur, yalnızca **alan numarası** ve tel tipi vardır. Ad yalnızca kodu üretirken kullanılır. Eski istemci 3 numaralı alana bir dizgi yazar; yeni sunucu 3 numarayı `int32` bekler ve veri ya atlanır ya da yanlış yorumlanır. Uyumluluk hatası sessizdir, derleyici ve gRPC bunu fark etmez. Kural: numaraları asla değiştirme ya da yeniden kullanma; silinen alanları `reserved` ile kilitle. Yeni alanlar yeni numara alır ve eski istemciler bilinmeyen alanları zararsızca yok sayar.
+      Protobuf'ta telde ad yoktur, yalnızca **alan numarası** ve tel tipi vardır. Ad yalnızca kodu üretirken kullanılır. Eski istemci 3 numaralı alana bir dizgi yazar; yeni sunucu 3 numarayı `int32` bekler ve veri ya atlanır ya da yanlış yorumlanır. Uyumluluk hatası sessizdir, derleyici ve gRPC bunu fark etmez. Kural: numaraları asla değiştirmeyin ya da yeniden kullanmayın; silinen alanları `reserved` ile kilitleyin. Yeni alanlar yeni numara alır ve eski istemciler bilinmeyen alanları zararsızca yok sayar.

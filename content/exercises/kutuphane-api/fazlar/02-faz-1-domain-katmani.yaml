@@ -17,9 +17,9 @@ exercises:
       }
       ```
 
-      `Result` ve `Result<TValue>`'yu tamamla:
+      `Result` ve `Result<TValue>`'yu tamamlayın:
 
-      - **Kurucu** `protected Result(bool isSuccess, Error error)`: tutarsız durumu engeller. Başarılı sonucun hatası `Error.None` olmalı, başarısızın hatası `None` olamaz; `null` hata da kabul edilmez. İhlal bir programcı hatasıdır: `ArgumentException` (ya da alt tipi) fırlat.
+      - **Kurucu** `protected Result(bool isSuccess, Error error)`: tutarsız durumu engeller. Başarılı sonucun hatası `Error.None` olmalı, başarısızın hatası `None` olamaz; `null` hata da kabul edilmez. İhlal bir programcı hatasıdır: `ArgumentException` (ya da alt tipi) fırlatın.
       - `IsSuccess`, `IsFailure`, `Error`; `Success()`, `Failure(error)` ve genel sürümleri `Success<TValue>(value)`, `Failure<TValue>(error)`.
       - `Result<TValue>.Value`: başarısız sonucun değerine erişmek `InvalidOperationException` fırlatır; sessizce `default` dönmez.
       - Örtük dönüşümler: bir değer başarılı, bir `Error` başarısız `Result<TValue>`'ya dönüşür. Handler'larda `return book.Id;` ya da `return BookErrors.NotFound(id);` yazılabilir.
@@ -169,13 +169,13 @@ exercises:
           && Result.Failure<int>(Sample.Missing).Match(value => $"ok {value}", error => error.Code) == "Books.NotFound"
     hints:
       - 'Tek koşul iki kuralı birden ifade eder: `isSuccess != (error == Error.None)` ise durum tutarsızdır. `null` için önce `ArgumentNullException.ThrowIfNull(error)`.'
-      - 'Değeri özel bir alanda tut, `Value` özelliği `IsSuccess ? _value : throw new InvalidOperationException(...)` döndürsün. Örtük dönüşümler `Success(value)` ve `Failure<TValue>(error)`''u çağırır.'
+      - 'Değeri özel bir alanda tutun, `Value` özelliği `IsSuccess ? _value : throw new InvalidOperationException(...)` döndürsün. Örtük dönüşümler `Success(value)` ve `Failure<TValue>(error)`''u çağırır.'
 
   - section: Görevler
     title: Kendini doğrulayan ISBN
     language: csharp
     instructions: |
-      `Isbn` bir value object: oluşturulduysa geçerlidir. BR-01'i uygula:
+      `Isbn` bir value object: oluşturulduysa geçerlidir. BR-01'i uygulayın:
 
       - Dışarıya kurucu açılmaz; tek yol `Isbn.Create(string)` ve `Result<Isbn>` döner.
       - Girdideki tire ve boşluklar temizlenir; başka bir ayırıcı (nokta, eğik çizgi) ya da harf geçersizdir. `null` ve boş girdi de hata döner, exception fırlatmaz.
@@ -314,14 +314,14 @@ exercises:
       - name: Kurucu dışarıya kapalı
         pattern: '^(?![\s\S]*(public\s+Isbn\s*\(|record\s+Isbn\s*\())'
     hints:
-      - 'Önce `string.IsNullOrWhiteSpace`, sonra `Replace("-", "")` ve `Replace(" ", "")`. Rakam denetiminde `char.IsDigit` değil `char.IsAsciiDigit` kullan: `IsDigit` başka alfabelerin rakamlarını da kabul eder.'
-      - 'Kontrol hanesinde `% 10`''u iki kez al: toplam 10''un katıysa `10 - 0 = 10` olur, doğru hane 0''dır. `record` gövdesinde kurucuyu `private` yazarsan yalnızca `Create` nesne üretebilir.'
+      - 'Önce `string.IsNullOrWhiteSpace`, sonra `Replace("-", "")` ve `Replace(" ", "")`. Rakam denetiminde `char.IsDigit` değil `char.IsAsciiDigit` kullanın: `IsDigit` başka alfabelerin rakamlarını da kabul eder.'
+      - 'Kontrol hanesinde `% 10`''u iki kez alın: toplam 10''un katıysa `10 - 0 = 10` olur, doğru hane 0''dır. `record` gövdesinde kurucuyu `private` yazarsanız yalnızca `Create` nesne üretebilir.'
 
   - section: Görevler
     title: Ödünç, uzatma ve gecikme cezası
     language: csharp
     instructions: |
-      `Loan` aggregate'ini yaz (BR-09, BR-10, BR-11, BR-12). Hazırlık kodunda: `Entity` (Id, `Raise`, `DomainEvents`), `Result`, `LoanErrors` ve kural sabitleri:
+      `Loan` aggregate'ini yazın (BR-09, BR-10, BR-11, BR-12). Hazırlık kodunda: `Entity` (Id, `Raise`, `DomainEvents`), `Result`, `LoanErrors` ve kural sabitleri:
 
       ```csharp
       public static class LendingPolicy
@@ -641,7 +641,7 @@ exercises:
     title: Kuralları sırayla denetleyen LendingService
     language: csharp
     instructions: |
-      Ödünç verme kuralı tek bir aggregate'e sığmıyor: üyeyi, kitabı ve üyenin ödünçlerini birlikte ilgilendiriyor. Durumsuz, sealed bir domain service yaz:
+      Ödünç verme kuralı tek bir aggregate'e sığmıyor: üyeyi, kitabı ve üyenin ödünçlerini birlikte ilgilendiriyor. Durumsuz, sealed bir domain service yazın:
 
       ```csharp
       public sealed class LendingService
@@ -650,7 +650,7 @@ exercises:
       }
       ```
 
-      Kuralları **bu sırayla** denetle; ilk başarısız kuralın hatası döner:
+      Kuralları **bu sırayla** denetleyin; ilk başarısız kuralın hatası döner:
 
       1. BR-08: pasif üye → `MemberErrors.Inactive`
       2. BR-07: gecikmiş ödüncü var (`loan.IsOverdue(now)`) → `MemberErrors.HasOverdueLoans`
@@ -658,7 +658,7 @@ exercises:
       4. BR-17: bu kitap zaten üyede → `MemberErrors.AlreadyBorrowedThisBook`
       5. BR-05: mevcut kopya yok → `BookErrors.NoCopiesAvailable`
 
-      Hepsi geçerse `book.Checkout()` ile stoğu düşür ve `Loan.Create(book.Id, member.Id, now)` döndür (oluşturma `LoanCreatedDomainEvent`'i kendisi yayınlar). Bir kural başarısızsa kitabın stoğu **değişmemeli**. `Member`, `Book`, `Loan`, hata sınıfları ve `Result` (örtük dönüşümleriyle) hazırlık kodunda.
+      Hepsi geçerse `book.Checkout()` ile stoğu düşürün ve `Loan.Create(book.Id, member.Id, now)` döndürün (oluşturma `LoanCreatedDomainEvent`'i kendisi yayınlar). Bir kural başarısızsa kitabın stoğu **değişmemeli**. `Member`, `Book`, `Loan`, hata sınıfları ve `Result` (örtük dönüşümleriyle) hazırlık kodunda.
     starter: |
       public sealed class LendingService
       {
@@ -980,7 +980,7 @@ exercises:
       - name: Limit LendingPolicy'den okunuyor
         pattern: 'LendingPolicy\.MaxActiveLoans'
     hints:
-      - 'Önce bütün denetimleri yap, `book.Checkout()`''u en sona bırak: domain service bir kural bozulduğunda nesnelerin durumuna dokunmamalı.'
+      - 'Önce bütün denetimleri yapın, `book.Checkout()`''u en sona bırakın: domain service bir kural bozulduğunda nesnelerin durumuna dokunmamalı.'
       - 'Gecikme ve aynı kitap için `activeLoansOfMember.Any(loan => loan.IsOverdue(now))` ve `Any(loan => loan.BookId == book.Id)`. `Result<Loan>`''a hem `Error` hem `Loan` doğrudan döndürülebilir.'
 
   - section: Görevler

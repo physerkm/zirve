@@ -7,7 +7,7 @@ exercises:
       Bir öğrenci birden çok kursa, bir kurs birden çok öğrenciye sahip olabilir. `students` ve `courses`
       tabloları hazır.
 
-      Kayıtları tutan `enrollments` tablosunu kur:
+      Kayıtları tutan `enrollments` tablosunu kurun:
 
       - `student_id` ve `course_id` zorunlu ve var olan bir öğrenciyi/kursu göstermeli.
       - Aynı öğrenci aynı kursa iki kez kaydolamamalı.
@@ -53,11 +53,11 @@ exercises:
       - "`REFERENCES students (id) ON DELETE CASCADE` öğrenci silinince ona bağlı satırları da siler."
 
   - section: "Kısıtlar: kuralları veritabanı korusun"
-    title: Kuralları tabloya yaz
+    title: Kuralları tabloya yazın
     language: sql
     instructions: |
       Ürün tablosundaki kurallar şimdilik yalnızca uygulama kodunda denetleniyor. Tabloyu kuralları kendisi
-      koruyacak şekilde yeniden yaz:
+      koruyacak şekilde yeniden yazın:
 
       - `sku` ve `name` zorunlu; `sku` benzersiz.
       - `price` zorunlu ve sıfırdan büyük.
@@ -107,8 +107,8 @@ exercises:
       Faturalardaki tutarlar `real` sütununda tutuluyor ve toplamlar kuruşu kuruşuna tutmuyor: 0,10 + 0,20
       toplamı 0,30 çıkmıyor.
 
-      `amount` sütununun tipini, tutarları **tam olarak** (iki ondalık basamakla) saklayacak şekilde değiştir.
-      Sonra tutarların toplamını `total` adıyla döndür.
+      `amount` sütununun tipini, tutarları **tam olarak** (iki ondalık basamakla) saklayacak şekilde değiştirin.
+      Sonra tutarların toplamını `total` adıyla döndürün.
     setup: |
       CREATE TABLE invoices (
           id     bigint PRIMARY KEY,

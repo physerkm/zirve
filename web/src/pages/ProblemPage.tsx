@@ -29,7 +29,7 @@ const messages = defineMessages({
       reset: 'Sıfırla',
       run: 'Çalıştır',
       submit: 'Gönder',
-      readingVersion: 'Okuma sürümü: kodu bu sürümde çalıştıramazsın. Problemi, ipuçlarını ve çözümü okuyabilirsin.',
+      readingVersion: 'Okuma sürümü: kodu bu sürümde çalıştıramazsınız. Problemi, ipuçlarını ve çözümü okuyabilirsiniz.',
       signInBefore: 'Kodunuzu çalıştırmak ve göndermek için ',
       signInLink: 'giriş yapın',
       signInAfter: '. Yazdığınız kod bu tarayıcıda saklanır.',

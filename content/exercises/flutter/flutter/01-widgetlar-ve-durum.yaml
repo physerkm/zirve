@@ -58,7 +58,7 @@ exercises:
       }
       ```
 
-      `Debouncer`'ı `dart:async`'teki `Timer` ile yaz:
+      `Debouncer`'ı `dart:async`'teki `Timer` ile yazın:
 
       - `call(action)`: bekleyen bir iş varsa iptal eder ve `action`'ı `delay` kadar sonra çalışacak biçimde planlar. Sınıfta `call` metodu olduğu için nesne fonksiyon gibi çağrılabilir: `_debouncer(() => ...)`.
       - `isPending`: planlanmış ama henüz çalışmamış bir iş var mı?
@@ -162,14 +162,14 @@ exercises:
             }
           })()
     hints:
-      - 'Bekleyen işi bir `Timer? _timer` alanında tut. `call` içinde önce `_timer?.cancel()`, sonra `_timer = Timer(delay, action)`. Tek seferlik bir `Timer` çalıştıktan sonra `isActive` false olur.'
-      - 'Kapatıldığını bir `bool _disposed` alanıyla izle; `dispose` hem zamanlayıcıyı iptal eder hem de bu alanı işaretler.'
+      - 'Bekleyen işi bir `Timer? _timer` alanında tutun. `call` içinde önce `_timer?.cancel()`, sonra `_timer = Timer(delay, action)`. Tek seferlik bir `Timer` çalıştıktan sonra `isActive` false olur.'
+      - 'Kapatıldığını bir `bool _disposed` alanıyla izleyin; `dispose` hem zamanlayıcıyı iptal eder hem de bu alanı işaretler.'
 
   - section: Key'ler
     title: Element eşleştirmesi ve key'ler
     language: dart
     instructions: |
-      Flutter yeni bir `build`'den sonra her yeni çocuk widget için eski element'lerden birini **yeniden kullanır** ya da yeni bir element kurar. State element'te yaşadığı için bu eşleştirme, durumun hangi satırda kalacağını belirler. Bu eşleştirmenin sadeleştirilmiş bir kopyasını yaz. Hazırlık kodundaki widget tarifi:
+      Flutter yeni bir `build`'den sonra her yeni çocuk widget için eski element'lerden birini **yeniden kullanır** ya da yeni bir element kurar. State element'te yaşadığı için bu eşleştirme, durumun hangi satırda kalacağını belirler. Bu eşleştirmenin sadeleştirilmiş bir kopyasını yazın. Hazırlık kodundaki widget tarifi:
 
       ```dart
       class Node {
@@ -263,14 +263,14 @@ exercises:
             [const Node('Header'), const Node('Todo', key: 'b'), const Node('Footer')],
           ).toString() == '[0, 2, 3]'
     hints:
-      - 'Önce eski çocuklardan iki tablo çıkar: key → sıra haritası ve key''siz çocukların sıraları listesi. `if (node.key case final key?)` deseni key null değilse onu `key` değişkenine bağlar.'
-      - 'Key''siz yeni çocuklar için bir sayaç tut (`nextUnkeyed`); her key''siz yeni çocuk listedeki bir sonraki key''siz eski çocuğa bakar. Bulunan aday her durumda `canUpdate` ile denetlenir.'
+      - 'Önce eski çocuklardan iki tablo çıkarın: key → sıra haritası ve key''siz çocukların sıraları listesi. `if (node.key case final key?)` deseni key null değilse onu `key` değişkenine bağlar.'
+      - 'Key''siz yeni çocuklar için bir sayaç tutun (`nextUnkeyed`); her key''siz yeni çocuk listedeki bir sonraki key''siz eski çocuğa bakar. Bulunan aday her durumda `canUpdate` ile denetlenir.'
 
   - section: Durum yönetimi
     title: ChangeNotifier ile sepet modeli
     language: dart
     instructions: |
-      Provider'la kullanılacak bir sepet modeli yaz. Hazırlık kodunda Flutter'daki `ChangeNotifier`'ın sade bir kopyası (`addListener`, `removeListener`, `notifyListeners`, `dispose`) ve ürünler var:
+      Provider'la kullanılacak bir sepet modeli yazın. Hazırlık kodunda Flutter'daki `ChangeNotifier`'ın sade bir kopyası (`addListener`, `removeListener`, `notifyListeners`, `dispose`) ve ürünler var:
 
       ```dart
       class Item {
@@ -465,8 +465,8 @@ exercises:
               && cart.quantityOf('pen') == 1 && cart.quantityOf('book') == 0;
           })()
     hints:
-      - 'Ürün başına tek bir satır tut: `final _lines = <String, ({Item item, int quantity})>{};`. Dart''ın `Map` literali ekleme sırasını korur ve var olan anahtara yeniden atama sırayı değiştirmez.'
-      - 'Değiştirilemez görünüm için `List.unmodifiable(...)`. Her metotta önce "durum gerçekten değişecek mi?" diye bak; değişmeyecekse `notifyListeners()` çağırmadan dön.'
+      - 'Ürün başına tek bir satır tutun: `final _lines = <String, ({Item item, int quantity})>{};`. Dart''ın `Map` literali ekleme sırasını korur ve var olan anahtara yeniden atama sırayı değiştirmez.'
+      - 'Değiştirilemez görünüm için `List.unmodifiable(...)`. Her metotta önce "durum gerçekten değişecek mi?" diye bakın; değişmeyecekse `notifyListeners()` çağırmadan dönün.'
 
   - section: Durum yönetimi
     type: choice
@@ -499,7 +499,7 @@ exercises:
     type: choice
     title: Hot reload sonrası sayaç
     question: |
-      Sayaç ekranı açık ve sayaç 7'de. State'teki iki satırı değiştirip **hot reload** yapıyorsun:
+      Sayaç ekranı açık ve sayaç 7'de. State'teki iki satırı değiştirip **hot reload** yapıyorsunuz:
 
       ```dart
       @override
@@ -513,7 +513,7 @@ exercises:
           Text('$_count', style: const TextStyle(color: Colors.red));   // önce: mavi
       ```
 
-      Ekranda ne görürsün?
+      Ekranda ne görürsünüz?
     options:
       - 'Kırmızı renkte 10.'
       - 'Kırmızı renkte 7: hot reload yeni kodu çalışan VM''e enjekte edip ağacı yeniden build eder ama State''i korur ve `initState`''i yeniden çalıştırmaz. Sayacın 10''dan başlaması için hot restart gerekir (State sıfırlanır, `main` ve `initState` yeniden çalışır).'

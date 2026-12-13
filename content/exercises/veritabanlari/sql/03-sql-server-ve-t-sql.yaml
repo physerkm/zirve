@@ -11,7 +11,7 @@ exercises:
       `WHERE YEAR(CreatedAt) = 2026` koşulunun PostgreSQL karşılığıyla yazılmış ve `created_at` üzerinde indeks
       olmasına rağmen plan `Seq Scan`: sütun bir fonksiyona sokulduğu için indeks aranamıyor (SARGable değil).
 
-      Görünümü, **aynı satırları** döndüren ve `created_at` indeksini kullanabilen bir koşulla yeniden yaz
+      Görünümü, **aynı satırları** döndüren ve `created_at` indeksini kullanabilen bir koşulla yeniden yazın
       (`CREATE OR REPLACE VIEW`). Yıl sınırındaki siparişler de doğru tarafta kalmalı: `created_at` saniyenin
       kesirlerini de tutar.
     setup: &setup |
@@ -96,7 +96,7 @@ exercises:
       PostgreSQL'de plan `Index Scan`, SQL Server'da bunun karşılığı **Key Lookup**. `orders` tablosu geniş
       (`note` sütunu) ve sorgu çok sık çalışıyor.
 
-      Sorgunun tablodaki satırlara hiç dönmeden **yalnızca indeksten** yanıtlanmasını sağla (plan:
+      Sorgunun tablodaki satırlara hiç dönmeden **yalnızca indeksten** yanıtlanmasını sağlayın (plan:
       `Index Only Scan`). Sıralamaya katılmayan sütunlar indeks anahtarını büyütmemeli.
     setup: *setup
     starter: |
@@ -126,13 +126,13 @@ exercises:
           )
     hints:
       - 'Bir sorgunun indeksle "kapsanması" için seçtiği, süzdüğü ve sıraladığı bütün sütunlar indekste bulunmalı. Arama ve sıralama için gereken sütunlar anahtara, yalnızca okunacak olanlar `INCLUDE`''a.'
-      - '`CREATE INDEX ... ON orders (customer_id, created_at DESC) INCLUDE (total, status);` Aynı yazım SQL Server''da `CREATE NONCLUSTERED INDEX ... INCLUDE (Total, Status)` olur. Önce eski indeksi silebilir (`DROP INDEX`) ya da yenisine farklı bir ad verebilirsin.'
+      - '`CREATE INDEX ... ON orders (customer_id, created_at DESC) INCLUDE (total, status);` Aynı yazım SQL Server''da `CREATE NONCLUSTERED INDEX ... INCLUDE (Total, Status)` olur. Önce eski indeksi silebilir (`DROP INDEX`) ya da yenisine farklı bir ad verebilirsiniz.'
 
   - section: 'Eşzamanlılık: kilitler ve satır sürümleme'
-    title: Deadlock kurbanını yeniden dene
+    title: Deadlock kurbanını yeniden deneyin
     language: csharp
     instructions: |
-      SQL Server bir deadlock'ta kurbanlardan birinin transaction'ını geri alır ve 1205 numaralı hatayı döndürür. Uygulama bu hatayı **yeniden denenebilir** saymalı ve **bütün iş birimini** (transaction'ın tamamını) baştan çalıştırmalıdır; yarıda kalan bir adımı tekrarlamak yetmez, çünkü transaction'ın tamamı geri alınmıştır. `SqlRetry`'ı yaz. Hata sağlanan `SqlError` istisnasıyla gelir (`Number`; gerçekte `SqlException.Number`).
+      SQL Server bir deadlock'ta kurbanlardan birinin transaction'ını geri alır ve 1205 numaralı hatayı döndürür. Uygulama bu hatayı **yeniden denenebilir** saymalı ve **bütün iş birimini** (transaction'ın tamamını) baştan çalıştırmalıdır; yarıda kalan bir adımı tekrarlamak yetmez, çünkü transaction'ın tamamı geri alınmıştır. `SqlRetry`'ı yazın. Hata sağlanan `SqlError` istisnasıyla gelir (`Number`; gerçekte `SqlException.Number`).
 
       - `IsTransient(number)`: yalnızca geçici hatalar için `true`: `1205` (deadlock), `-2` (zaman aşımı), `40501` ve `40613` (Azure SQL meşgul ya da geçici olarak erişilemez). `2627` (benzersizlik ihlali) ya da `547` (yabancı anahtar) gibi hatalar yeniden denemeyle düzelmez.
       - `DelayFor(attempt, policy, jitter)`: `attempt`. başarısız denemeden sonraki bekleme. Üstel büyür ve sınırlanır: `min(BaseDelay × 2^(attempt − 1), MaxDelay)`, sonra rastgelelik eklenir: bu değerin `0.5 + jitter / 2` katı (`jitter` 0 ile 1 arasında). Rastgelelik, aynı anda başarısız olan istemcilerin aynı anda yeniden denemesini önler.
@@ -320,8 +320,8 @@ exercises:
       - name: Çıktı ok 3 100,200
         output: 'ok 3 100,200'
     hints:
-      - 'Geçici hata numaralarını bir `HashSet<int>` içinde tut. Bekleme için önce `BaseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1)` hesapla, `MaxDelay` ile sınırla, en sonda `0.5 + jitter / 2` ile çarp.'
-      - 'Döngüde `catch (SqlError error) when (IsTransient(error.Number) && attempt < policy.MaxAttempts)` kullan: filtre tutmayan istisna hiç yakalanmadığı için olduğu gibi yukarı çıkar ve `throw` yazmana gerek kalmaz. EF Core''da aynı işi `EnableRetryOnFailure` yapar; transaction''ı kendin açıyorsan `CreateExecutionStrategy().ExecuteAsync(...)` ile bütün bloğu sarmalısın.'
+      - 'Geçici hata numaralarını bir `HashSet<int>` içinde tutun. Bekleme için önce `BaseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1)` hesaplayın, `MaxDelay` ile sınırlayın, en sonda `0.5 + jitter / 2` ile çarpın.'
+      - 'Döngüde `catch (SqlError error) when (IsTransient(error.Number) && attempt < policy.MaxAttempts)` kullanın: filtre tutmayan istisna hiç yakalanmadığı için olduğu gibi yukarı çıkar ve `throw` yazmanıza gerek kalmaz. EF Core''da aynı işi `EnableRetryOnFailure` yapar; transaction''ı kendiniz açıyorsanız `CreateExecutionStrategy().ExecuteAsync(...)` ile bütün bloğu sarmalısınız.'
 
   - section: Sözdizimi farkları
     type: choice

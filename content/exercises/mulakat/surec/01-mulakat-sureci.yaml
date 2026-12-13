@@ -21,7 +21,7 @@ exercises:
       Senior pozisyonuna başvurdunuz. Kodlama görüşmeleriniz güçlü geçti, sistem tasarımında ölçekleme ve ödünleşimleri derinlemesine tartışamadınız, davranışsal görüşmede örnekleriniz çoğunlukla kendi yazdığınız kod üzerineydi. Recruiter bir teklif olduğunu ama seviyenin bir alt seviye olduğunu söyledi. Bu sonucun en olası nedeni ve sağlıklı bir tepki hangisidir?
     options:
       - Teklif bir hatadır; recruiter'a kodlama puanlarınızı hatırlatıp seviyenin düzeltilmesini istemek yeterlidir.
-      - 'Seviye yükseldikçe sorular değil beklenti değişir: kıdemli seviyede sistem tasarımı ve "belirsiz bir problemi alıp ekibi yönlendirerek sonuca götürdüm" diyebileceğiniz kapsam belirleyicidir. Teklifi; seviye beklentilerini, yükselme sürecini ve ücret paketini birlikte değerlendirerek kabul etmek ya da yeni kanıtla (ör. liderlik ettiğiniz projeler) yeniden değerlendirme istemek makul seçeneklerdir.'
+      - 'Seviye yükseldikçe sorular değil beklenti değişir: kıdemli seviyede sistem tasarımı ve "belirsiz bir problemi alıp ekibi yönlendirerek sonuca götürdüm" diyebileceğiniz kapsam belirleyicidir. Teklifi; seviye beklentilerini, yükselme sürecini ve ücret paketini birlikte değerlendirerek kabul etmek ya da yeni kanıtlayın (ör. liderlik ettiğiniz projeler) yeniden değerlendirme istemek makul seçeneklerdir.'
       - Davranışsal görüşmenin bir önemi yoktur; tek neden tasarım görüşmesidir.
       - Komite tek bir zayıf görüşme yüzünden her zaman reddeder; teklif gelmesi şanstır.
     answer: 2

@@ -4,7 +4,7 @@ exercises:
     title: Süreli ayırtma ve idempotent ödeme
     language: csharp
     instructions: |
-      Önerilen B seçeneğini (durum + süre ile ayırtma) ve ödeme adımını kur. Saat `TimeProvider` ile okunur; ödeme sağlayıcısı (`PaymentGateway`) sağlanır. `TicketOffice(seatIds, holdDuration, payments, time)`:
+      Önerilen B seçeneğini (durum + süre ile ayırtma) ve ödeme adımını kurun. Saat `TimeProvider` ile okunur; ödeme sağlayıcısı (`PaymentGateway`) sağlanır. `TicketOffice(seatIds, holdDuration, payments, time)`:
 
       - `Reserve(userId, seatIds)`:
         - İstenen koltuklar boş olamaz, tekrar içeremez ve hepsi salonda olmalı; değilse `ArgumentException`.
@@ -257,8 +257,8 @@ exercises:
       - name: Çıktı 409 Success bilet-A1,bilet-A2 Available
         output: '409 Success bilet-A1,bilet-A2 Available'
     hints:
-      - 'Koltuk başına durum, ayırtma kimliği ve `reservedUntil` tut. "Boş mu?" tek bir yardımcıda olsun: `Available` ya da süresi dolmuş `Reserved`. `Reserve` önce bütün koltukları denetler, ancak hepsi boşsa yazar; bütün gövde tek bir `lock` altında (veritabanında bu, tek bir koşullu `UPDATE` ve etkilenen satır sayısı denetimidir).'
-      - '`Checkout`''ta sıra önemli: önce tamamlanmış sonuçlara bak (tekrar basma), sonra varlık ve süre denetimi, en son ödeme. Sonucu `reservationId` ile sakla ki aynı ayırtma ikinci kez ödenmesin; ödeme sağlayıcısına da idempotency anahtarını geçir.'
+      - 'Koltuk başına durum, ayırtma kimliği ve `reservedUntil` tutun. "Boş mu?" tek bir yardımcıda olsun: `Available` ya da süresi dolmuş `Reserved`. `Reserve` önce bütün koltukları denetler, ancak hepsi boşsa yazar; bütün gövde tek bir `lock` altında (veritabanında bu, tek bir koşullu `UPDATE` ve etkilenen satır sayısı denetimidir).'
+      - '`Checkout`''ta sıra önemli: önce tamamlanmış sonuçlara bakın (tekrar basma), sonra varlık ve süre denetimi, en son ödeme. Sonucu `reservationId` ile saklayın ki aynı ayırtma ikinci kez ödenmesin; ödeme sağlayıcısına da idempotency anahtarını geçirin.'
 
   - section: 5. Ödeme
     type: choice

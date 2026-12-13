@@ -4,7 +4,7 @@ exercises:
     title: Bu kimlik bu işlemi yapabilir mi?
     language: csharp
     instructions: |
-      "En az yetki" ilkesini uygulayabilmek için Azure RBAC'ın nasıl karar verdiğini bilmek gerekir. Kararı veren `Rbac.IsAllowed(principalId, action, scope)`'u yaz.
+      "En az yetki" ilkesini uygulayabilmek için Azure RBAC'ın nasıl karar verdiğini bilmek gerekir. Kararı veren `Rbac.IsAllowed(principalId, action, scope)`'u yazın.
 
       - **Kapsam hiyerarşisi:** kapsamlar `/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/docs` gibi yollardır. Bir atama, kendi kapsamında ve onun **altındaki** her kapsamda geçerlidir: hedef kapsam atamanın kapsamına eşitse ya da `atamaKapsamı + "/"` ile başlıyorsa. Karşılaştırma büyük/küçük harf duyarsızdır (`resourceGroups` ile `resourcegroups` aynıdır). `.../rg`'ye yapılan atama `.../rg-prod`'u kapsamaz.
       - **İşlem eşleme:** `Actions` ve `NotActions` desenlerinde `*` herhangi bir karakter dizisini (`/` dahil) eşler: `*`, `Microsoft.Storage/*`, `Microsoft.Authorization/*/Write`. Eşleme büyük/küçük harf duyarsızdır.
@@ -161,13 +161,13 @@ exercises:
         output: 'True'
     hints:
       - 'Kapsam için `hedef == kapsam` ya da `hedef.StartsWith(kapsam + "/")`, ikisi de `StringComparison.OrdinalIgnoreCase` ile. Sondaki `/` ile `rg-prod`''un `rg` tarafından kapsanması engellenir.'
-      - 'Joker eşleme için deseni `*`''lardan böl: ilk parça başta, son parça sonda olmalı, aradakiler sırayla bulunmalı. Ya da deseni `Regex.Escape` edip `\*`''ları `.*` ile değiştirerek `RegexOptions.IgnoreCase` ile eşle.'
+      - 'Joker eşleme için deseni `*`''lardan bölün: ilk parça başta, son parça sonda olmalı, aradakiler sırayla bulunmalı. Ya da deseni `Regex.Escape` edip `\*`''ları `.*` ile değiştirerek `RegexOptions.IgnoreCase` ile eşleyin.'
 
   - section: Dayanıklılık ve maliyet
     title: Bileşik erişilebilirlik
     language: csharp
     instructions: |
-      Bulut servislerinin SLA'ları tek tek yüksektir, ama bir isteğin geçtiği her bileşen hesaba katılınca toplam düşer. `Sla` sınıfını yaz:
+      Bulut servislerinin SLA'ları tek tek yüksektir, ama bir isteğin geçtiği her bileşen hesaba katılınca toplam düşer. `Sla` sınıfını yazın:
 
       - `Availability(component)`: `Service(Ad, Erişilebilirlik)` kendi değerini verir. `Serial(...)` isteğin **hepsinden** geçtiği zincirdir: değerlerin çarpımı. `Redundant(...)` birbirinin yerine geçebilen kopyalardır, biri ayakta olsa yeter: `1 − Π(1 − aᵢ)`. Bileşenler iç içe olabilir.
       - `AllowedDowntime(availability, period)`: erişilebilirliğe göre `period` içinde izin verilen kesinti, `(1 − availability) × period`.
@@ -266,8 +266,8 @@ exercises:
       - name: Çıktı 69 3
         output: "69 3"
     hints:
-      - '`switch` ifadesiyle bileşen türüne göre dallan ve iç bileşenler için `Availability`''yi özyinelemeli çağır. `Aggregate(1.0, ...)` çarpım için uygundur.'
-      - '`ReplicasNeeded` için `n = 1`''den başlayıp `1 − (1 − single)ⁿ` hedefe ulaşana kadar artır. Önce girdileri doğrula; yoksa `single = 0` sonsuz döngüye girer.'
+      - '`switch` ifadesiyle bileşen türüne göre dallan ve iç bileşenler için `Availability`''yi özyinelemeli çağırın. `Aggregate(1.0, ...)` çarpım için uygundur.'
+      - '`ReplicasNeeded` için `n = 1`''den başlayıp `1 − (1 − single)ⁿ` hedefe ulaşana kadar artırın. Önce girdileri doğrulayın; yoksa `single = 0` sonsuz döngüye girer.'
 
   - section: Altyapıyı kodla yönetmek (IaC)
     type: choice

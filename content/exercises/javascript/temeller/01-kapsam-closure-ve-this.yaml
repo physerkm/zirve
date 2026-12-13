@@ -4,7 +4,7 @@ exercises:
     title: var yerine let ve const
     instructions: |
       `cartTotal`, sepetteki ürünlerin toplam tutarını hesaplıyor ama her yerde `var` kullanıyor.
-      Davranışı değiştirmeden `var`'ları kaldır: yeniden atanan değişkenler için `let`, atanmayanlar için `const` kullan.
+      Davranışı değiştirmeden `var`'ları kaldırın: yeniden atanan değişkenler için `let`, atanmayanlar için `const` kullanın.
     starter: |
       function cartTotal(items) {
         var total = 0;
@@ -43,13 +43,13 @@ exercises:
   - section: Closure
     title: Sayaç fabrikası
     instructions: |
-      `createCounter(start)` fonksiyonunu yaz. Dönen nesnede şunlar olsun:
+      `createCounter(start)` fonksiyonunu yazın. Dönen nesnede şunlar olsun:
 
       - `increment()`: sayacı 1 artırır ve yeni değeri döndürür.
       - `decrement()`: sayacı 1 azaltır ve yeni değeri döndürür.
       - `value`: güncel değeri veren bir getter (`get value() { ... }`).
 
-      `start` verilmezse sayaç 0'dan başlar. Sayaç değişkeni dışarıdan okunamamalı ya da değiştirilememeli; closure ile gizle.
+      `start` verilmezse sayaç 0'dan başlar. Sayaç değişkeni dışarıdan okunamamalı ya da değiştirilememeli; closure ile gizleyin.
     starter: |
       function createCounter(start = 0) {
         // Sayacı closure içinde tut ve increment, decrement ile value'yu döndür.
@@ -87,14 +87,14 @@ exercises:
       - name: Sayaç dışarıdan değiştirilemiyor
         test: (() => { const c = createCounter(); try { c.value = 99; c.count = 99; } catch {} return c.value === 0; })()
     hints:
-      - '`createCounter` içinde `let count = start;` tanımla; döndürdüğün fonksiyonlar bu değişkeni yakalar.'
+      - '`createCounter` içinde `let count = start;` tanımlayın; döndürdüğünüz fonksiyonlar bu değişkeni yakalar.'
       - 'Getter sözdizimi: `get value() { return count; }`. Ok fonksiyonu getter olamaz.'
 
   - section: Closure
     title: Döngü ve setTimeout
     instructions: |
       Aşağıdaki kod `results` dizisini `[0, 1, 2]` yapmak istiyor ama `[3, 3, 3]` üretiyor.
-      Döngüye yalnızca küçük bir değişiklik yaparak düzelt. Neden düzeldiğini kendine bir cümleyle açıklamayı da dene.
+      Döngüye yalnızca küçük bir değişiklik yaparak düzeltin. Neden düzeldiğini kendinize bir cümleyle açıklamayı da deneyin.
     starter: |
       const results = [];
 
@@ -124,7 +124,7 @@ exercises:
     title: Metodundan kopan fonksiyon
     instructions: |
       `greet`, `user.greet` metodundan koparılmış. Çağrıldığında `this` artık `user` değil ve kod hata veriyor.
-      `greet` değişkenini, `this` değeri kalıcı olarak `user`'a bağlı bir fonksiyon olacak şekilde düzelt. `user` nesnesini değiştirme.
+      `greet` değişkenini, `this` değeri kalıcı olarak `user`'a bağlı bir fonksiyon olacak şekilde düzeltin. `user` nesnesini değiştirmeyin.
     starter: |
       const user = {
         name: 'Ada',
@@ -162,7 +162,7 @@ exercises:
     title: Metot prototipte dursun
     instructions: |
       Bu `Animal` sınıfı `speak` metodunu her örneğe ayrı ayrı kopyalıyor; bin hayvan bin ayrı fonksiyon demek.
-      `speak`'i sınıfın metodu olarak yaz ki `Animal.prototype` üzerinde bir kez dursun ve bütün örnekler onu paylaşsın.
+      `speak`'i sınıfın metodu olarak yazın ki `Animal.prototype` üzerinde bir kez dursun ve bütün örnekler onu paylaşsın.
     starter: |
       class Animal {
         constructor(name) {

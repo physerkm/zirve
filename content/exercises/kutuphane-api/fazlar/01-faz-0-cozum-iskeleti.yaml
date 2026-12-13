@@ -19,7 +19,7 @@ exercises:
       - 'Hatayı `<NoWarn>NU1008</NoWarn>` ile bastırmak.'
     answer: 2
     why: |
-      Merkezi paket yönetiminde sürümün tek kaynağı `Directory.Packages.props`'tur; csproj yalnızca "bu paketi kullanıyorum" der. Şablonlar sürümlü referans yazdığı için bu hata yeni projelerde sık görülür. `VersionOverride` tek bir projenin merkezi sürümden bilerek ayrılması içindir ve bu fazın kabul kriterini ("hiçbir csproj'da paket sürümü yazmıyor") bozar. Özelliği kapatmak ya da uyarıyı bastırmak, kurmaya çalıştığın disiplini ortadan kaldırır.
+      Merkezi paket yönetiminde sürümün tek kaynağı `Directory.Packages.props`'tur; csproj yalnızca "bu paketi kullanıyorum" der. Şablonlar sürümlü referans yazdığı için bu hata yeni projelerde sık görülür. `VersionOverride` tek bir projenin merkezi sürümden bilerek ayrılması içindir ve bu fazın kabul kriterini ("hiçbir csproj'da paket sürümü yazmıyor") bozar. Özelliği kapatmak ya da uyarıyı bastırmak, kurmaya çalıştığınız disiplini ortadan kaldırır.
 
   - section: Görevler
     type: choice

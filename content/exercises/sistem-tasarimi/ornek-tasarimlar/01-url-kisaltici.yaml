@@ -4,13 +4,13 @@ exercises:
     title: Aralık dağıtımlı, karıştırılmış base62 kodlar
     language: csharp
     instructions: |
-      Önerilen tasarımı kur: **aralık dağıtımlı sayaç + karıştırma + base62**.
+      Önerilen tasarımı kurun: **aralık dağıtımlı sayaç + karıştırma + base62**.
 
       **`ShortCode`** (alfabe `0-9a-zA-Z`, yani `0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ`; kod uzunluğu 7; uzay `Space = 62⁷`)
       - `Encode(value)`: 0 ≤ `value` < `Space` olmalı (değilse `ArgumentOutOfRangeException`); base62'ye çevrilip soldan `0` ile 7 karaktere tamamlanır.
       - `Decode(code)`: tam 7 karakter ve yalnızca alfabe karakterleri; değilse `FormatException`.
-      - `Scramble(id) = (id × 1 580 030 173 + 982 451 653) mod Space`. Çarpan `Space` ile aralarında asal olduğu için bu bir birebir eşlemedir: ardışık kimlikler birbirine benzemeyen kodlara dönüşür, ama çakışma olmaz. Çarpım `long`'a sığmaz; `UInt128` ya da `Math.BigMul` kullan.
-      - `Unscramble(value)`: `Scramble`'ın tersi. Çarpanın `Space`'e göre modüler tersini (genişletilmiş Öklid) bir kez hesapla.
+      - `Scramble(id) = (id × 1 580 030 173 + 982 451 653) mod Space`. Çarpan `Space` ile aralarında asal olduğu için bu bir birebir eşlemedir: ardışık kimlikler birbirine benzemeyen kodlara dönüşür, ama çakışma olmaz. Çarpım `long`'a sığmaz; `UInt128` ya da `Math.BigMul` kullanın.
+      - `Unscramble(value)`: `Scramble`'ın tersi. Çarpanın `Space`'e göre modüler tersini (genişletilmiş Öklid) bir kez hesaplayın.
 
       **`CodeGenerator(store, blockSize)`**
       - Paylaşılan `RangeStore` (sağlanır) `ReserveBlock(size)` ile her çağrıda ardışık, çakışmayan bir kimlik aralığının başlangıcını verir.
@@ -213,8 +213,8 @@ exercises:
       - name: Çıktı 0000010 62
         output: '0000010 62'
     hints:
-      - '`Encode`''da 7 elemanlı bir karakter dizisini sağdan sola doldur: her adımda `value % 62` karakteri, sonra `value /= 62`. `Decode`''da soldan sağa `value = value * 62 + basamak`; bilinmeyen karakterde `FormatException`.'
-      - 'Çarpımı `(UInt128)(ulong)id * Multiplier` ile yap. Ters için genişletilmiş Öklid algoritmasıyla `Multiplier · x ≡ 1 (mod Space)` denklemini çöz; `Unscramble(v) = ((v − Offset) mod Space) · x mod Space`. Üreteçte `next` ve `end` alanlarını bir `lock` içinde güncelle.'
+      - '`Encode`''da 7 elemanlı bir karakter dizisini sağdan sola doldurun: her adımda `value % 62` karakteri, sonra `value /= 62`. `Decode`''da soldan sağa `value = value * 62 + basamak`; bilinmeyen karakterde `FormatException`.'
+      - 'Çarpımı `(UInt128)(ulong)id * Multiplier` ile yapın. Ters için genişletilmiş Öklid algoritmasıyla `Multiplier · x ≡ 1 (mod Space)` denklemini çözün; `Unscramble(v) = ((v − Offset) mod Space) · x mod Space`. Üreteçte `next` ve `end` alanlarını bir `lock` içinde güncelleyin.'
 
   - section: 7. Derinleşme
     type: choice

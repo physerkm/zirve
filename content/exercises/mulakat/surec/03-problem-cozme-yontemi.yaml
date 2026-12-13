@@ -4,7 +4,7 @@ exercises:
     title: Girdi boyutu beklenen karmaşıklığı ele verir
     language: typescript
     instructions: |
-      Kısıtlarda "`n` ≤ 100 000" yazıyorsa O(n²) çözüm kabul edilmeyecektir. Bu çıkarımı bir fonksiyona dök: `maxComplexity(n, budget = 1e8)`. Saniyede kabaca `budget` basit işlem yapılabildiğini varsay ve işlem sayısı `budget`'ı **aşmayan en pahalı** karmaşıklık sınıfını döndür. Sınıflar pahalıdan ucuza:
+      Kısıtlarda "`n` ≤ 100 000" yazıyorsa O(n²) çözüm kabul edilmeyecektir. Bu çıkarımı bir fonksiyona dökün: `maxComplexity(n, budget = 1e8)`. Saniyede kabaca `budget` basit işlem yapılabildiğini varsayın ve işlem sayısı `budget`'ı **aşmayan en pahalı** karmaşıklık sınıfını döndürün. Sınıflar pahalıdan ucuza:
 
       | Sınıf | İşlem sayısı |
       | --- | --- |
@@ -16,8 +16,8 @@ exercises:
       | `O(n)` | `n` |
       | `O(log n)` | `log₂ n` |
 
-      - `n` 1 ya da daha büyük bir tam sayı değilse `RangeError` fırlat. `budget` pozitif değilse de `RangeError`.
-      - `n` bir milyar olabilir: `n!`'i sonuna kadar hesaplamaya çalışma; çarpım `budget`'ı geçtiği anda dur.
+      - `n` 1 ya da daha büyük bir tam sayı değilse `RangeError` fırlatın. `budget` pozitif değilse de `RangeError`.
+      - `n` bir milyar olabilir: `n!`'i sonuna kadar hesaplamaya çalışma; çarpım `budget`'ı geçtiği anda durun.
     starter: |
       // Ezberlenmiş eşikler: bütçeyi yok sayıyor, sınırlarda yanılıyor ve geçersiz girdiyi kabul ediyor.
       function maxComplexity(n: number, budget = 1e8): string {
@@ -89,14 +89,14 @@ exercises:
           [0, -5, 2.5, NaN, Infinity].every((n) => { try { maxComplexity(n); return false; } catch (e) { return e instanceof RangeError; } })
             && (() => { try { maxComplexity(10, 0); return false; } catch (e) { return e instanceof RangeError; } })()
     hints:
-      - 'Sınıfları pahalıdan ucuza bir dizide tut ve her biri için işlem sayısını hesaplayan bir fonksiyon ver; ilk `<= budget` olanı döndür. İşlemleri fonksiyon olarak tutmak, gereksiz hesaplamayı da önler.'
-      - '`n!` için döngüde çarpımı biriktir ve `budget`''ı geçtiği anda dur: on üçüncü adımda bütçe zaten aşılır. `Number.isInteger(n) && n >= 1` hem `NaN`''ı hem `Infinity`''yi hem de kesirli sayıları eler.'
+      - 'Sınıfları pahalıdan ucuza bir dizide tutun ve her biri için işlem sayısını hesaplayan bir fonksiyon verin; ilk `<= budget` olanı döndürün. İşlemleri fonksiyon olarak tutmak, gereksiz hesaplamayı da önler.'
+      - '`n!` için döngüde çarpımı biriktirin ve `budget`''ı geçtiği anda durun: on üçüncü adımda bütçe zaten aşılır. `Number.isInteger(n) && n >= 1` hem `NaN`''ı hem `Infinity`''yi hem de kesirli sayıları eler.'
 
   - section: 5. Test edin (5 dk)
     title: Ortak boş aralıklar
     language: typescript
     instructions: |
-      "Bu kişilerin hepsinin uygun olduğu, en az `minMinutes` dakikalık aralıkları bul." Görüşmeciye netleştirme soruları soruldu ve şu cevaplar alındı; bunları uygula ve kodu uç durumlarla kendin sına:
+      "Bu kişilerin hepsinin uygun olduğu, en az `minMinutes` dakikalık aralıkları bul." Görüşmeciye netleştirme soruları soruldu ve şu cevaplar alındı; bunları uygulayın ve kodu uç durumlarla kendiniz sınayın:
 
       - `calendars` her kişinin toplantı listesidir; her toplantı `['HH:MM', 'HH:MM']` (başlangıç dahil, bitiş hariç). Listeler **sıralı değildir**, toplantılar kişi içinde ve kişiler arasında **çakışabilir**, iç içe olabilir ve mesai saatlerinin dışına taşabilir.
       - `workday` mesai aralığıdır: `['09:00', '18:00']`. Sonuç bu aralığın içinde kalır.
@@ -104,7 +104,7 @@ exercises:
       - Saatler `00:00`–`23:59`, ayrıca bitiş olarak `24:00` olabilir. Biçimi bozuk bir saat, `bitiş <= başlangıç` olan bir toplantı ya da mesai aralığı, `minMinutes < 1` için `RangeError`.
       - Sonuç `['HH:MM', 'HH:MM']` çiftlerinin başlangıca göre sıralı listesidir.
 
-      Kaba kuvvet (her dakikayı dene) kabul edilebilir bir başlangıçtır; ama toplantıları dakikaya çevirip sıralamak ve birleştirmek O(m log m)'dir.
+      Kaba kuvvet (her dakikayı deneyin) kabul edilebilir bir başlangıçtır; ama toplantıları dakikaya çevirip sıralamak ve birleştirmek O(m log m)'dir.
     starter: |
       type Slot = [string, string];
 
@@ -210,8 +210,8 @@ exercises:
             return JSON.stringify(calendars) === copy;
           })()
     hints:
-      - 'Saatleri dakikaya çevir (`09:30` → 570) ve önce bütün toplantıları doğrula. Sonra her toplantıyı mesai aralığına kırp, boş kalanları at ve başlangıca göre sırala.'
-      - 'Birleştirmeyi bir imleçle yap: boşluk `başlangıç − imleç` kadardır, sonra `imleç = max(imleç, bitiş)`. `max` iç içe toplantıların imleci geri çekmesini engeller. Gün sonunu döngüden sonra ayrıca kontrol et.'
+      - 'Saatleri dakikaya çevirin (`09:30` → 570) ve önce bütün toplantıları doğrulayın. Sonra her toplantıyı mesai aralığına kırpın, boş kalanları atın ve başlangıca göre sıralayın.'
+      - 'Birleştirmeyi bir imleçle yapın: boşluk `başlangıç − imleç` kadardır, sonra `imleç = max(imleç, bitiş)`. `max` iç içe toplantıların imleci geri çekmesini engeller. Gün sonunu döngüden sonra ayrıca kontrol edin.'
 
   - section: 3. Yaklaşımı anlatın ve onay alın (5–8 dk)
     type: choice

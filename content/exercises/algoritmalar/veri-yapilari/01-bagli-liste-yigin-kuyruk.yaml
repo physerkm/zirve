@@ -7,7 +7,7 @@ exercises:
     instructions: |
       `removeAll(head, value)` listedeki bütün `value` düğümlerini silip yeni başı döndürmeli. Mevcut kod ortadaki düğümleri siliyor ama **baştaki** düğümleri atlıyor: `[7, 7, 1, 7]` listesinden `7`'leri silmek `[7, 7, 1]` bırakıyor.
 
-      Baş için ayrı bir dal yazmak yerine başa bir **kukla düğüm** koy: böylece her gerçek düğümün bir öncülü olur ve silme her yerde aynı biçimde yapılır. Sonunda `dummy.next` döndür.
+      Baş için ayrı bir dal yazmak yerine başa bir **kukla düğüm** koyun: böylece her gerçek düğümün bir öncülü olur ve silme her yerde aynı biçimde yapılır. Sonunda `dummy.next` döndürün.
 
       `ListNode` hazır tanımlı: `new ListNode(val, next)`, alanları `val` ve `next`.
     starter: |
@@ -62,9 +62,9 @@ exercises:
     title: Orta düğüm
     language: typescript
     instructions: |
-      `middleNode(head)` listenin orta düğümünü döndürmeli. Düğüm sayısı çiftse iki ortadan **ikincisini** döndür: `[1, 2, 3, 4]` için `3`.
+      `middleNode(head)` listenin orta düğümünü döndürmeli. Düğüm sayısı çiftse iki ortadan **ikincisini** döndürün: `[1, 2, 3, 4]` için `3`.
 
-      Uzunluğu önce sayıp sonra yarısına yürümek de çalışır, ama listeyi tek geçişte dolaş: `slow` bir, `fast` iki adım atsın. `fast` sona vardığında `slow` ortadadır.
+      Uzunluğu önce sayıp sonra yarısına yürümek de çalışır, ama listeyi tek geçişte dolaşın: `slow` bir, `fast` iki adım atsın. `fast` sona vardığında `slow` ortadadır.
     starter: |
       function middleNode(head: ListNode): ListNode {
         return head;
@@ -90,7 +90,7 @@ exercises:
         test: middleNode(__list([9])).val === 9
     hints:
       - '`while (fast !== null && fast.next !== null)` koşulu hem tek hem çift uzunluğu doğru durdurur.'
-      - '`slow.next` burada `null` olamaz; TypeScript''e bunu `slow.next!` ile söyleyebilirsin.'
+      - '`slow.next` burada `null` olamaz; TypeScript''e bunu `slow.next!` ile söyleyebilirsiniz.'
 
   - section: Yığın (stack)
     title: Hisse senedi açıklığı
@@ -100,7 +100,7 @@ exercises:
 
       `[100, 80, 60, 70, 60, 75, 85]` → `[1, 1, 1, 2, 1, 4, 6]`
 
-      Her gün için geriye yürümek artan fiyatlarda O(n²) olur. Bunun yerine **monoton yığın** kullan: yığında, fiyatları azalan sırada günlerin indekslerini tut; bugünün fiyatından küçük ya da eşit olanları çıkar. Kalan tepe, bugünden pahalı olan en yakın geçmiş gündür. Denetimler dizi okumalarını sayar.
+      Her gün için geriye yürümek artan fiyatlarda O(n²) olur. Bunun yerine **monoton yığın** kullanın: yığında, fiyatları azalan sırada günlerin indekslerini tutun; bugünün fiyatından küçük ya da eşit olanları çıkarın. Kalan tepe, bugünden pahalı olan en yakın geçmiş gündür. Denetimler dizi okumalarını sayar.
     starter: |
       function stockSpans(prices: number[]): number[] {
         const spans: number[] = [];
@@ -154,7 +154,7 @@ exercises:
             return spans[2999] === 3000 && tracked.counter.reads <= 3 * 3000 + 10;
           })()
     hints:
-      - Yığında fiyatları değil indeksleri tut; açıklık iki indeksin farkıdır.
+      - Yığında fiyatları değil indeksleri tutun; açıklık iki indeksin farkıdır.
       - '`while (stack.length > 0 && prices[tepe] <= price) stack.pop();` Ardından tepe yoksa açıklık `i + 1`, varsa `i - tepe`.'
 
   - section: Kuyruk (queue)

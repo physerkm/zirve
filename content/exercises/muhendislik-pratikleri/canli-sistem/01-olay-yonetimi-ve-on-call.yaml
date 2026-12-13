@@ -1,10 +1,10 @@
 # Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
 exercises:
   - section: 'Güvenilirliği ölçmek: SLI, SLO, SLA'
-    title: SLI'yi doğru olaylarla hesapla
+    title: SLI'yi doğru olaylarla hesaplayın
     language: csharp
     instructions: |
-      Bir SLI "iyi olay / geçerli olay" oranıdır; neyin geçerli ve neyin iyi sayıldığı, ölçümün kullanıcı deneyimini yansıtıp yansıtmadığını belirler. `Sli.Compute(requests, slo, latencyThreshold)`'u yaz:
+      Bir SLI "iyi olay / geçerli olay" oranıdır; neyin geçerli ve neyin iyi sayıldığı, ölçümün kullanıcı deneyimini yansıtıp yansıtmadığını belirler. `Sli.Compute(requests, slo, latencyThreshold)`'u yazın:
 
       - **Geçerli olaylar:** yolu `/health` ile başlayan istekler (yük dengeleyici ve izleme yoklamaları) sayılmaz. 4xx yanıtları da sayılmaz; kullanıcının hatasıdır, servisin değil. **İstisna:** `429`'u biz döndürüyoruz (kapasite yetmedi), bu yüzden geçerlidir.
       - **Erişilebilirlik SLI'si:** geçerli olaylar içinde durum kodu 500'den küçük ve `429` olmayanların oranı.
@@ -120,14 +120,14 @@ exercises:
       - name: Çıktı 50 100
         output: '50 100'
     hints:
-      - 'Önce geçerli olayları süz: `/health` ile başlayanları ve 4xx''leri at, ama 429''u tut. C#''ta `r.Status is < 400 or >= 500 or 429` bunu tek ifadede söyler.'
-      - 'Gecikme oranının paydası geçerli olayların hepsi değil, erişilebilir (iyi) olanlardır. Kalan bütçe `1 − kötü / ((1 − slo) × geçerli)`; boş listede bölmeden önce erken dön.'
+      - 'Önce geçerli olayları süzün: `/health` ile başlayanları ve 4xx''leri atın, ama 429''u tutun. C#''ta `r.Status is < 400 or >= 500 or 429` bunu tek ifadede söyler.'
+      - 'Gecikme oranının paydası geçerli olayların hepsi değil, erişilebilir (iyi) olanlardır. Kalan bütçe `1 − kötü / ((1 − slo) × geçerli)`; boş listede bölmeden önce erken dönün.'
 
   - section: Alarm tasarımı
     title: Çok pencereli burn-rate alarmı
     language: csharp
     instructions: |
-      Burn rate, hata bütçesinin ne hızla tükendiğidir: bir penceredeki hata oranının izin verilen orana (`1 − slo`) bölümü. Burn rate 1 ise bütçe 30 günlük dönemin sonunda tam biter; 14,4 ise 30 günlük bütçenin %2'si **bir saatte** gider. `BurnRate` sınıfını yaz:
+      Burn rate, hata bütçesinin ne hızla tükendiğidir: bir penceredeki hata oranının izin verilen orana (`1 − slo`) bölümü. Burn rate 1 ise bütçe 30 günlük dönemin sonunda tam biter; 14,4 ise 30 günlük bütçenin %2'si **bir saatte** gider. `BurnRate` sınıfını yazın:
 
       - `Rate(buckets, now, window, slo)`: başlangıcı `[now − window, now)` aralığında olan dakikalık kovaların toplam hata / toplam istek oranı, `(1 − slo)`'ya bölünmüş. Penceredeki istek sayısı 0 ise 0.
       - `Evaluate(buckets, now, slo)`: Google SRE çalışma kitabındaki kurallar. Bir kural, **uzun ve kısa pencerenin ikisinde de** burn rate eşiğe ulaştığında (`>=`) tetiklenir:
@@ -259,8 +259,8 @@ exercises:
       - name: Çıktı 20 Page
         output: '20 Page'
     hints:
-      - '`Rate` için pencere içindeki kovaların `Total` ve `Errors` toplamlarını al, sonra böl. Kova başına oranların ortalaması, düşük trafikli dakikaları yoğun olanlarla eşit ağırlıkta sayar.'
-      - 'Kuralları bir tabloda tut (`(önem, uzun, kısa, eşik)`) ve önce `Page`, sonra `Ticket` kurallarını dene. Bir kural ancak iki pencerede birden eşiği geçince tetiklenir.'
+      - '`Rate` için pencere içindeki kovaların `Total` ve `Errors` toplamlarını alın, sonra bölün. Kova başına oranların ortalaması, düşük trafikli dakikaları yoğun olanlarla eşit ağırlıkta sayar.'
+      - 'Kuralları bir tabloda tutun (`(önem, uzun, kısa, eşik)`) ve önce `Page`, sonra `Ticket` kurallarını deneyin. Bir kural ancak iki pencerede birden eşiği geçince tetiklenir.'
 
   - section: Alarm tasarımı
     type: choice

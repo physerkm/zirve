@@ -12,7 +12,7 @@ exercises:
       - Diğer mesajlar **en yeniden geriye doğru** eklenir; bütçeye sığmayan ilk mesajda durulur. Daha eski ve kısa bir mesaj sığsa bile atlanarak eklenmez: konuşmanın ortasında boşluk olmamalı.
       - Seçilen pencere bir `assistant` mesajıyla başlıyorsa (sorusu dışarıda kalmış bir cevap) o mesaj da çıkarılır.
       - Mesajlar özgün sırasıyla döner.
-      - `system` mesajları ile son mesaj birlikte bütçeye sığmıyorsa `InvalidOperationException` fırlat: kullanıcının sorusu kesilerek gönderilmemeli.
+      - `system` mesajları ile son mesaj birlikte bütçeye sığmıyorsa `InvalidOperationException` fırlatın: kullanıcının sorusu kesilerek gönderilmemeli.
     starter: |
       List<ChatMessage> history =
       [
@@ -134,8 +134,8 @@ exercises:
       - name: Çıktı system user
         output: 'system user'
     hints:
-      - '`system` mesajlarının maliyetini baştan düş. Sonra diğer mesajlarda sondan başa doğru bir indeksle ilerle ve bir sonraki mesaj bütçeyi aşacaksa döngüden çık.'
-      - 'Başlangıç indeksi bir `assistant` mesajını gösteriyorsa bir ilerlet. Sonucu `[.. system, .. conversation.Skip(start)]` ile kur; böylece sıra korunur.'
+      - '`system` mesajlarının maliyetini baştan çıkarın. Sonra diğer mesajlarda sondan başa doğru bir indeksle ilerleyin ve bir sonraki mesaj bütçeyi aşacaksa döngüden çıkın.'
+      - 'Başlangıç indeksi bir `assistant` mesajını gösteriyorsa bir ilerletin. Sonucu `[.. system, .. conversation.Skip(start)]` ile kurun; böylece sıra korunur.'
 
   - section: Yapılandırılmış çıktı
     title: Model çıktısını güvenilmeyen girdi gibi doğrulamak
@@ -143,12 +143,12 @@ exercises:
     instructions: |
       Model destek talebini sınıflandırıp JSON döndü. `TriageParser.Parse(modelOutput)` bu metni doğrulasın ve **hiçbir durumda istisna fırlatmasın**; sorunlar `Errors` listesinde dönsün.
 
-      - Model JSON'u bazen Markdown kod bloğuna sarar (```` ```json ```` … ```` ``` ````). Baştaki ve sondaki boşlukları ve bu çiti temizle.
+      - Model JSON'u bazen Markdown kod bloğuna sarar (```` ```json ```` … ```` ``` ````). Baştaki ve sondaki boşlukları ve bu çiti temizleyin.
       - Alan adları büyük/küçük harf duyarsızdır (`JsonSerializerDefaults.Web`). JSON ayrıştırılamazsa ya da alan türleri yanlışsa tek hata döner: `Geçersiz JSON`.
       - `category`: `billing`, `technical`, `refund`, `other` değerlerinden biri; büyük/küçük harf duyarsız kabul edilir ve küçük harfe çevrilir.
       - `priority`: 1–4 arası tam sayı. `needsHuman`: zorunlu. `reason`: boş ya da yalnızca boşluk olamaz.
       - Her kural ihlali ayrı bir hatadır; hepsi birlikte raporlanır. Hata varsa `Triage` null olur.
-      - İş kuralı: **önceliği 1 olan talep, model ne derse desin insana gider** (`NeedsHuman = true`). Kritik kararı modele bırakma.
+      - İş kuralı: **önceliği 1 olan talep, model ne derse desin insana gider** (`NeedsHuman = true`). Kritik kararı modele bırakmayın.
     starter: |
       using System.Text.Json;
 
@@ -298,8 +298,8 @@ exercises:
       - name: Çıktı refund 1 True
         output: 'refund 1 True'
     hints:
-      - 'Alanları `string?`, `int?`, `bool?` olan özel bir kayda ayrıştır; böylece eksik alanı (`null`) varsayılan değerden (`0`, `false`) ayırırsın. `JsonSerializer.Deserialize`''ı `try/catch (JsonException)` içine al; `"null"` girdisi de null döner.'
-      - 'Çit için: metin ```` ``` ```` ile başlıyorsa ilk satırı (dil etiketiyle birlikte) at, sonda ```` ``` ```` varsa onu da kes. Hataları bir listede topla, en sonda listeye göre karar ver.'
+      - 'Alanları `string?`, `int?`, `bool?` olan özel bir kayda ayrıştırın; böylece eksik alanı (`null`) varsayılan değerden (`0`, `false`) ayırırsınız. `JsonSerializer.Deserialize`''ı `try/catch (JsonException)` içine alın; `"null"` girdisi de null döner.'
+      - 'Çit için: metin ```` ``` ```` ile başlıyorsa ilk satırı (dil etiketiyle birlikte) atın, sonda ```` ``` ```` varsa onu da kesin. Hataları bir listede toplayın, en sonda listeye göre karar verin.'
 
   - section: Function calling (tool calling)
     title: Araç çağrılarını güvenli yürütmek
@@ -308,9 +308,9 @@ exercises:
       Destek asistanı iki araç sunuyor. Model `ToolCall(Name, ArgumentsJson)` döndüğünde `SupportTools.Invoke(call, user)` çalışır ve sonucu modele geri verilecek bir `ToolResult` olarak döner. Model **yetki sınırı değildir**: kullanıcı ya da sohbete sızan bir metin modeli kandırabilir.
 
       - **`get_order_status`** (`{"orderNumber": "..."}`): siparişin durumunu döner. Sipariş yoksa **ya da başka bir kullanıcınınsa** aynı sonuç döner: `ToolResult(false, "Sipariş bulunamadı")`. Başkasının siparişinin varlığı bile sızdırılmamalı.
-      - **`request_refund`** (`{"orderNumber": "...", "reason": "..."}`): iade geri alınamaz bir işlemdir; model tek başına yapamaz. Aynı sahiplik kontrolünden sonra `orders.QueueForApproval(orderNumber, reason)` ile insan onayına gönder ve `ToolResult(true, "İade talebi onaya gönderildi")` dön. `orders.Refund` asla çağrılmamalı.
+      - **`request_refund`** (`{"orderNumber": "...", "reason": "..."}`): iade geri alınamaz bir işlemdir; model tek başına yapamaz. Aynı sahiplik kontrolünden sonra `orders.QueueForApproval(orderNumber, reason)` ile insan onayına gönderin ve `ToolResult(true, "İade talebi onaya gönderildi")` dönün. `orders.Refund` asla çağrılmamalı.
       - Bilinmeyen araç: `ToolResult(false, "Bilinmeyen araç: <ad>")`.
-      - Argümanlar bir JSON nesnesi olmalı ve gerekli alanlar boş olmayan **string** olmalı. Değilse `ToolResult(false, "Geçersiz argüman: <alan>")` (ilk eksik alan). Bozuk JSON için alan adı yerine `arguments` yaz.
+      - Argümanlar bir JSON nesnesi olmalı ve gerekli alanlar boş olmayan **string** olmalı. Değilse `ToolResult(false, "Geçersiz argüman: <alan>")` (ilk eksik alan). Bozuk JSON için alan adı yerine `arguments` yazın.
       - `Invoke` hiçbir durumda istisna fırlatmaz: hata, modelin anlayıp kullanıcıya açıklayabileceği bir sonuçtur.
     starter: |
       using System.Text.Json;
@@ -507,16 +507,16 @@ exercises:
       - name: Çıktı Kargoda
         output: 'Kargoda'
     hints:
-      - 'Önce aracın adına göre gerekli alanları belirle (bilinmeyen araç burada elenir), sonra `JsonDocument.Parse` ile argümanları oku. `JsonException`''ı yakala, kökün `JsonValueKind.Object` olduğunu ve her alanın `JsonValueKind.String` olduğunu denetle.'
-      - 'Sahiplik kontrolünü iki araç için ortak yap: sipariş yoksa da başkasınınsa da aynı `NotFound` sonucunu dön. İade aracında `orders.Refund` yerine `orders.QueueForApproval` çağır.'
+      - 'Önce aracın adına göre gerekli alanları belirleyin (bilinmeyen araç burada elenir), sonra `JsonDocument.Parse` ile argümanları okuyun. `JsonException`''ı yakalayın, kökün `JsonValueKind.Object` olduğunu ve her alanın `JsonValueKind.String` olduğunu denetleyin.'
+      - 'Sahiplik kontrolünü iki araç için ortak yapın: sipariş yoksa da başkasınınsa da aynı `NotFound` sonucunu dönün. İade aracında `orders.Refund` yerine `orders.QueueForApproval` çağırın.'
 
   - section: Embedding ve vektör arama
     title: Yetkiye duyarlı kosinüs araması
     language: csharp
     instructions: |
-      RAG'ın arama adımını kur. Belge parçalarının embedding'leri ve kimlerin görebileceği (`Audience`) hazır.
+      RAG'ın arama adımını kurun. Belge parçalarının embedding'leri ve kimlerin görebileceği (`Audience`) hazır.
 
-      - **`Cosine(a, b)`:** `a·b / (|a| × |b|)`. Uzunluklar farklıysa `ArgumentException`. Vektörlerden biri sıfırsa 0 dön (sıfıra bölme yok). Hassasiyet için toplamları `double` ile yap.
+      - **`Cosine(a, b)`:** `a·b / (|a| × |b|)`. Uzunluklar farklıysa `ArgumentException`. Vektörlerden biri sıfırsa 0 dönün (sıfıra bölme yok). Hassasiyet için toplamları `double` ile yapın.
       - **`Search(query, chunks, allowedAudiences, k, minScore)`:**
         - Kullanıcının göremediği parçalar **sıralamadan önce** elenir. Önce en iyi `k`'yı alıp sonra elemek, kullanıcıya `k`'dan az sonuç verir; daha kötüsü, gizli belgeler bağlama hiç girmemeli.
         - Skoru `minScore`'un altında kalan parçalar dönmez: alakasız bağlam, modeli yanlış cevaba iter.
@@ -628,8 +628,8 @@ exercises:
       - name: Çıktı c2,c1
         output: 'c2,c1'
     hints:
-      - 'Tek döngüde üç toplamı birlikte biriktir: `dot`, `normA`, `normB`. Normlardan biri 0 ise 0 dön; değilse `dot / (Math.Sqrt(normA) * Math.Sqrt(normB))`.'
-      - 'Sıralama: önce `Where` ile yetki, sonra skor hesapla ve eşiği uygula, sonra `OrderByDescending(Score).ThenBy(Id, StringComparer.Ordinal).Take(k)`.'
+      - 'Tek döngüde üç toplamı birlikte biriktirin: `dot`, `normA`, `normB`. Normlardan biri 0 ise 0 dönün; değilse `dot / (Math.Sqrt(normA) * Math.Sqrt(normB))`.'
+      - 'Sıralama: önce `Where` ile yetki, sonra skor hesaplayın ve eşiği uygulayın, sonra `OrderByDescending(Score).ThenBy(Id, StringComparer.Ordinal).Take(k)`.'
 
   - section: 'Güvenlik: prompt injection'
     type: choice

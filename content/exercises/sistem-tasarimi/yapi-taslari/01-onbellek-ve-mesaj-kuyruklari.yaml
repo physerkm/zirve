@@ -18,7 +18,7 @@ exercises:
     title: O(1) LFU önbellek
     language: csharp
     instructions: |
-      Erişim sıklığı çarpık dağıldığında (birkaç ürün sürekli okunur, gerisi bir kez) LRU, tek seferlik bir taramayla popüler kayıtları atabilir. **LFU** en az sıklıkla kullanılan kaydı atar. `LfuCache`'i yaz:
+      Erişim sıklığı çarpık dağıldığında (birkaç ürün sürekli okunur, gerisi bir kez) LRU, tek seferlik bir taramayla popüler kayıtları atabilir. **LFU** en az sıklıkla kullanılan kaydı atar. `LfuCache`'i yazın:
 
       - Her kaydın bir **kullanım sayısı** vardır. `Set` ile yeni eklenen kayıt 1'den başlar; `TryGet` isabeti ve var olan anahtara `Set` sayıyı 1 artırır.
       - Kapasite dolu iken yeni bir anahtar eklenirse en **düşük** sayılı kayıt atılır; eşitlikte bunların arasından **en uzun süredir kullanılmayan** atılır. Atma, yeni kayıt eklenmeden önce yapılır (yeni kayıt atılamaz).
@@ -206,14 +206,14 @@ exercises:
       - name: Çıktı True False True
         output: 'True False True'
     hints:
-      - 'Üç yapı kullan: anahtardan düğüme bir sözlük, kullanım sayısından o sayıdaki kayıtların bağlı listesine bir sözlük ve en küçük kullanım sayısını tutan bir alan (`minUses`). Bir kayıt kullanılınca kendi listesinden çıkar, bir üst sayının listesinin başına eklenir.'
+      - 'Üç yapı kullanın: anahtardan düğüme bir sözlük, kullanım sayısından o sayıdaki kayıtların bağlı listesine bir sözlük ve en küçük kullanım sayısını tutan bir alan (`minUses`). Bir kayıt kullanılınca kendi listesinden çıkar, bir üst sayının listesinin başına eklenir.'
       - 'Atılacak kayıt `buckets[minUses].Last`''tır. Kullanım sonrası `minUses` listesi boşaldıysa `minUses` bir artar; yeni kayıt eklenince `minUses` her zaman 1 olur.'
 
   - section: Mesaj kuyrukları
     title: Görünmezlik süresi ve ölü mektup kuyruğu
     language: csharp
     instructions: |
-      SQS gibi kuyruklar mesajı teslim edince silmez; **görünmezlik süresi** boyunca gizler. İşçi işi bitirip onaylarsa (ack) mesaj silinir. İşçi ölürse süre dolar ve mesaj başka bir işçiye yeniden teslim edilir: en az bir kez teslim. `VisibilityQueue`'yu yaz. Saat `TimeProvider` ile okunur.
+      SQS gibi kuyruklar mesajı teslim edince silmez; **görünmezlik süresi** boyunca gizler. İşçi işi bitirip onaylarsa (ack) mesaj silinir. İşçi ölürse süre dolar ve mesaj başka bir işçiye yeniden teslim edilir: en az bir kez teslim. `VisibilityQueue`'yu yazın. Saat `TimeProvider` ile okunur.
 
       - `Send(message)`: mesaj kuyruğun sonuna eklenir.
       - `Receive()`: **görünür** mesajlardan en önce gönderilmiş olanı döner ve onu `visibilityTimeout` boyunca gizler. Teslimat, mesajı, o mesajın kaçıncı kez teslim edildiğini (`ReceiveCount`) ve bir **makbuz** (`ReceiptHandle`) taşır. Görünür mesaj yoksa `null`.
@@ -378,8 +378,8 @@ exercises:
       - name: Çıktı m1 m2 boş
         output: 'm1 m2 boş'
     hints:
-      - 'Mesajları gönderilme sırasıyla bir listede tut; her biri için teslim sayısını ve **görünür olacağı anı** sakla. `Receive`, görünür olma anı şimdiden büyük olmayan ilk mesajı seçer ve o anı `now + visibilityTimeout` yapar. Mesajı listeden ancak `Ack` siler.'
-      - 'Makbuzu mesaj kimliği ve teslim sayısından üret (`"m1#2"`). Yeniden teslimde sayı arttığı için eski makbuz artık hiçbir kayıtla eşleşmez. Sınıra ulaşmış mesajı `Receive` sırasında `DeadLetters`''a taşı ve döngüye devam et.'
+      - 'Mesajları gönderilme sırasıyla bir listede tutun; her biri için teslim sayısını ve **görünür olacağı anı** saklayın. `Receive`, görünür olma anı şimdiden büyük olmayan ilk mesajı seçer ve o anı `now + visibilityTimeout` yapar. Mesajı listeden ancak `Ack` siler.'
+      - 'Makbuzu mesaj kimliği ve teslim sayısından üretin (`"m1#2"`). Yeniden teslimde sayı arttığı için eski makbuz artık hiçbir kayıtla eşleşmez. Sınıra ulaşmış mesajı `Receive` sırasında `DeadLetters`''a taşıyın ve döngüye devam edin.'
 
   - section: Mesaj kuyrukları
     type: choice

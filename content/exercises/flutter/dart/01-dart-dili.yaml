@@ -24,7 +24,7 @@ exercises:
       `final` yalnızca **değişkeni** kilitler: `a` başka bir listeye bağlanamaz (3 derleme hatasıdır) ama gösterdiği liste değişebilir. `const` ise değerin kendisini derleme zamanında dondurur; `[1, 2]` sabit bir listedir ve `add` çağrısı derlenir (tipi yine `List<int>`), çalışırken `UnsupportedError` fırlatır. Aynı değerli `const` nesneler tek bir örnek olarak paylaşıldığı için bu değişmezlik şarttır: biri değiştirseydi her yerdeki "sabit" değişirdi.
 
   - section: Tipler ve sound null safety
-    title: Profil adını null güvenli kur
+    title: Profil adını null güvenli kurun
     language: dart
     instructions: |
       Bir profil ekranı kullanıcının adını gösteriyor. `Profile` sınıfının alanları null olabilir (hazırlık kodunda tanımlı, değiştirme):
@@ -38,12 +38,12 @@ exercises:
       }
       ```
 
-      İki fonksiyon yaz:
+      İki fonksiyon yazın:
 
       - `displayName(p, {fallback = '?'})`: kırpılmış takma ad boş değilse onu döndürür. Değilse kırpılmış ad ve soyadından boş olmayanları tek boşlukla birleştirir. Hiçbiri yoksa `fallback`'i döndürür.
       - `initials(p)`: kırpılmış ad ve soyadının (boş olmayanların) ilk harfleri, büyük harfle (`'ada'`, `'lovelace'` → `'AL'`). Hiç yoksa `'?'`.
 
-      `!` operatörünü **kullanma**: her `!` olası bir çalışma zamanı hatasıdır. Bunun yerine `?.`, `??` ve tip daraltma kullan. Dikkat: `p.nickname` bir sınıf alanı olduğu için `if (p.nickname != null)` sonrasında daralmaz; değeri önce yerel bir değişkene al.
+      `!` operatörünü **kullanma**: her `!` olası bir çalışma zamanı hatasıdır. Bunun yerine `?.`, `??` ve tip daraltma kullanın. Dikkat: `p.nickname` bir sınıf alanı olduğu için `if (p.nickname != null)` sonrasında daralmaz; değeri önce yerel bir değişkene alın.
     starter: |
       void main() {
         print(displayName(const Profile(firstName: 'Ada', lastName: 'Lovelace')));
@@ -108,22 +108,22 @@ exercises:
         pattern: '^(?![\s\S]*[\w)\]]![^=])'
     hints:
       - '`final nickname = p.nickname?.trim();` yerel bir değişkendir; `if (nickname != null && nickname.isNotEmpty)` sonrasında derleyici onu `String` sayar.'
-      - 'Ad ve soyadı tek bir listede topla: `[p.firstName, p.lastName].map((part) => part?.trim() ?? '''').where((part) => part.isNotEmpty)`. Hem `displayName` hem `initials` bu diziyi kullanabilir.'
+      - 'Ad ve soyadı tek bir listede toplayın: `[p.firstName, p.lastName].map((part) => part?.trim() ?? '''').where((part) => part.isNotEmpty)`. Hem `displayName` hem `initials` bu diziyi kullanabilir.'
 
   - section: Koleksiyonlar
-    title: Menüyü collection if ve for ile kur
+    title: Menüyü collection if ve for ile kurun
     language: dart
     instructions: |
-      Flutter'da `children` listeleri çoğunlukla koşullu ve döngüyle kurulur. İki fonksiyon yaz:
+      Flutter'da `children` listeleri çoğunlukla koşullu ve döngüyle kurulur. İki fonksiyon yazın:
 
       `buildMenu({required isAdmin, required tags, pinned})` rota listesi döndürür, bu sırayla:
 
       1. `'/'`
-      2. `pinned` listesindeki rotalar (null olabilir; null-aware spread `...?` kullan)
+      2. `pinned` listesindeki rotalar (null olabilir; null-aware spread `...?` kullanın)
       3. `isAdmin` ise `'/admin'`
       4. etiketlerin her biri için `'/tags/<etiket>'`, etiketler alfabetik sırayla
 
-      Liste **tek bir liste literali** olmalı: `add` çağrıları yerine collection `if` ve collection `for` kullan.
+      Liste **tek bir liste literali** olmalı: `add` çağrıları yerine collection `if` ve collection `for` kullanın.
 
       `groupByInitial(words)`: kelimeleri kırpılmış hallerinin büyük harfe çevrilmiş ilk harfine göre gruplar. Boş kelimeler atlanır; bir grupta aynı kelime iki kez yer almaz. Gruplar ilk göründükleri sırada, kelimeler grup içinde geliş sırasındadır (Dart'ın `Map` ve `[]` literalleri ekleme sırasını korur).
     starter: |
@@ -185,7 +185,7 @@ exercises:
     title: Sürüm sınıfı
     language: dart
     instructions: |
-      Uygulamanın "güncelleme gerekli mi?" denetimi için anlamsal sürüm (`1.12.0`) sınıfı yaz. `Version`:
+      Uygulamanın "güncelleme gerekli mi?" denetimi için anlamsal sürüm (`1.12.0`) sınıfı yazın. `Version`:
 
       - `const Version(major, minor, patch)` yapıcısı ve `const Version.initial()`: `0.1.0`'a yönlendiren isimli yapıcı.
       - `factory Version.parse(text)`: kırpılmış metin, isteğe bağlı `v` önekiyle, tam olarak `sayı.sayı.sayı` olmalı (`^v?(\d+)\.(\d+)\.(\d+)$`). Değilse `FormatException`.
@@ -298,11 +298,11 @@ exercises:
       - name: Çıktı 1.12.0
         output: '1.12.0'
     hints:
-      - '`RegExp(r''^v?(\d+)\.(\d+)\.(\d+)$'').firstMatch(text.trim())` eşleşmezse null döner; eşleşirse `match[1]!` ilk grubun metnidir. Regex''i `static final` alanda bir kez oluştur.'
-      - 'Karşılaştırmada ilk farklı alan kazanır: `major.compareTo(other.major)` sıfır değilse onu döndür, sıfırsa minor''a, sonra patch''e geç. `hashCode` için `Object.hash(major, minor, patch)`.'
+      - '`RegExp(r''^v?(\d+)\.(\d+)\.(\d+)$'').firstMatch(text.trim())` eşleşmezse null döner; eşleşirse `match[1]!` ilk grubun metnidir. Regex''i `static final` alanda bir kez oluşturun.'
+      - 'Karşılaştırmada ilk farklı alan kazanır: `major.compareTo(other.major)` sıfır değilse onu döndürün, sıfırsa minor''a, sonra patch''e geçin. `hashCode` için `Object.hash(major, minor, patch)`.'
 
   - section: Records, patterns ve sealed sınıflar
-    title: Ödeme sonuçlarını desenlerle işle
+    title: Ödeme sonuçlarını desenlerle işleyin
     language: dart
     instructions: |
       Ödeme servisinin sonucu kapalı bir küme: başarılı, reddedildi ya da hata. Hazırlık kodunda tanımlı (değiştirme):
@@ -314,7 +314,7 @@ exercises:
       final class Failed extends Payment { Failed({required this.retryable}); final bool retryable; }
       ```
 
-      Üç fonksiyon yaz:
+      Üç fonksiyon yazın:
 
       - `describe(payment)`: **switch ifadesiyle** (default kolu olmadan, eksiksizliği derleyici denetlesin):
         - 100 000 kuruş ve üstü ödeme → `'review'`; diğer ödemeler → `'paid 12.34'` (kuruşu iki haneli lira biçiminde: 1234 → `12.34`, 5 → `0.05`).
@@ -432,14 +432,14 @@ exercises:
       - name: describe bir switch ifadesi kullanıyor
         pattern: '\bswitch\s*\(\s*\w+\s*\)\s*\{\s*(?!case\b)\w+\('
     hints:
-      - 'Desenler sırayla denenir: `Paid(amountCents: >= 100000) => ''review''` kolunu genel `Paid(:final amountCents)` kolundan önce yaz. `Declined(reason: ''insufficient_funds'')` sabit desenle eşleşir.'
-      - 'Map deseni yalnızca yazdığın anahtarlara bakar ve tipleri denetler: `{''status'': ''paid'', ''amountCents'': int amount} when amount >= 0`. Uymayan her şey için son kol `_ => null`.'
+      - 'Desenler sırayla denenir: `Paid(amountCents: >= 100000) => ''review''` kolunu genel `Paid(:final amountCents)` kolundan önce yazın. `Declined(reason: ''insufficient_funds'')` sabit desenle eşleşir.'
+      - 'Map deseni yalnızca yazdığınız anahtarlara bakar ve tipleri denetler: `{''status'': ''paid'', ''amountCents'': int amount} when amount >= 0`. Uymayan her şey için son kol `_ => null`.'
 
   - section: 'Asenkron programlama: Future'
     title: Yeniden deneme ve eşzamanlı yükleme
     language: dart
     instructions: |
-      Mobil ağlar kararsızdır; geçici hatalarda isteği tekrar denemek gerekir. İki fonksiyon yaz:
+      Mobil ağlar kararsızdır; geçici hatalarda isteği tekrar denemek gerekir. İki fonksiyon yazın:
 
       `retry(action, {attempts = 3, delay = Duration.zero})`:
 
@@ -567,14 +567,14 @@ exercises:
             return peak == 3 && result.toString() == '{3: u3, 1: u1, 2: u2}';
           })()
     hints:
-      - 'Döngünün içinde `try { return await action(); } on Exception { if (attempt >= attempts) rethrow; }`. `await` yazmazsan Future''ın hatası `try` bloğunun dışında çıkar ve yakalanmaz. `on Exception` `Error`''ları yakalamaz; onlar kendiliğinden yukarı çıkar.'
+      - 'Döngünün içinde `try { return await action(); } on Exception { if (attempt >= attempts) rethrow; }`. `await` yazmazsanız Future''ın hatası `try` bloğunun dışında çıkar ve yakalanmaz. `on Exception` `Error`''ları yakalamaz; onlar kendiliğinden yukarı çıkar.'
       - '`Future.wait(ids.map(fetch))` bütün Future''ları önce oluşturur (istekler başlar), sonra hepsini birlikte bekler; sonuç listesi `ids` ile aynı sıradadır.'
 
   - section: Stream
-    title: Akışları dönüştür ve aboneliği bırak
+    title: Akışları dönüştürün ve aboneliği bırakın
     language: dart
     instructions: |
-      Üç akış yardımcısı yaz:
+      Üç akış yardımcısı yazın:
 
       - `runningTotal(source)`: `async*` ile, gelen her sayı için o ana kadarki toplamı yayar (`1, 2, 3` → `1, 3, 6`).
       - `chunked(source, size)`: öğeleri `size`'lık listeler halinde yayar; sondaki eksik grup da yayılır (`1..5`, 2 → `[1, 2]`, `[3, 4]`, `[5]`). `size < 1` ise `ArgumentError`.
@@ -672,7 +672,7 @@ exercises:
         output: '[1, 3, 6]'
     hints:
       - '`async*` fonksiyonunda `await for (final value in source) { ...; yield total; }`. Durum (toplam, o anki grup) döngünün dışındaki yerel değişkenlerde tutulur.'
-      - '`chunked`''de grup dolunca `yield chunk;` ve ardından **yeni** bir liste oluştur (`chunk = <T>[]`); aynı listeyi temizlersen dinleyicinin elindeki liste de boşalır.'
+      - '`chunked`''de grup dolunca `yield chunk;` ve ardından **yeni** bir liste oluşturun (`chunk = <T>[]`); aynı listeyi temizlerseniz dinleyicinin elindeki liste de boşalır.'
 
   - section: Event loop ve mikro görevler
     type: choice
@@ -722,4 +722,4 @@ exercises:
       - 'Hayır, ama `Future.microtask` içine almak sorunu çözer.'
     answer: 3
     why: |
-      Dart'ta `async` işi başka bir thread'e taşımaz; yalnızca asenkronluk sağlar: fonksiyonun gövdesi ilk `await`'e kadar çağıranla aynı akışta, senkron çalışır ve burada hiç `await` yok. G/Ç (ağ, dosya) event loop'u bloklamaz, ama `jsonDecode` ve döngü saf işlemci işidir; event loop'u meşgul ettiği sürece kare çizilemez. Mikro görev de aynı event loop'ta çalışır. Çözüm, kendi belleği ve event loop'u olan ayrı bir isolate: `Isolate.run` sonucu mesajla geri gönderir. Web'de isolate olmadığını unutma; orada ağır işi sunucuya taşımak ya da yanıtı sayfalamak gerekir.
+      Dart'ta `async` işi başka bir thread'e taşımaz; yalnızca asenkronluk sağlar: fonksiyonun gövdesi ilk `await`'e kadar çağıranla aynı akışta, senkron çalışır ve burada hiç `await` yok. G/Ç (ağ, dosya) event loop'u bloklamaz, ama `jsonDecode` ve döngü saf işlemci işidir; event loop'u meşgul ettiği sürece kare çizilemez. Mikro görev de aynı event loop'ta çalışır. Çözüm, kendi belleği ve event loop'u olan ayrı bir isolate: `Isolate.run` sonucu mesajla geri gönderir. Web'de isolate olmadığını unutmayın; orada ağır işi sunucuya taşımak ya da yanıtı sayfalamak gerekir.

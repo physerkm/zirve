@@ -34,7 +34,7 @@ exercises:
     instructions: |
       `countInRange(sorted, low, high)`, artan sıralı bir **tam sayı** dizisinde `low ≤ x ≤ high` olan eleman sayısını döndürmeli.
 
-      Diziyi gezmek O(n). Bunun yerine `lowerBound(nums, target)` (`nums[i] >= target` olan ilk indeks) yaz ve iki kez çağır: aralığın başlangıcı `lowerBound(low)`, sonunun bir sonrası `lowerBound(high + 1)`. O(log n). Denetimler 100.000 elemanlı bir dizide okumaları sayar.
+      Diziyi gezmek O(n). Bunun yerine `lowerBound(nums, target)` (`nums[i] >= target` olan ilk indeks) yazın ve iki kez çağırın: aralığın başlangıcı `lowerBound(low)`, sonunun bir sonrası `lowerBound(high + 1)`. O(log n). Denetimler 100.000 elemanlı bir dizide okumaları sayar.
     starter: |
       function countInRange(sorted: number[], low: number, high: number): number {
         return sorted.filter((x) => low <= x && x <= high).length;
@@ -94,7 +94,7 @@ exercises:
     instructions: |
       Paketler `weights` sırasıyla gönderilecek. Her gün, sıradaki paketlerden kapasiteyi aşmayacak kadarı gemiye yüklenir; paketlerin sırası değişmez ve bölünmez. `minCapacity(weights, days)`, hepsini en fazla `days` günde göndermeyi sağlayan **en küçük kapasiteyi** döndürmeli.
 
-      Mevcut kod doğru: `canShip` yardımcısı belirli bir kapasitenin yetip yetmediğini O(n)'de söylüyor ve kapasite birer birer artırılıyor. Ama koşul **monoton**: bir kapasite yetiyorsa daha büyüğü de yeter. Kapasiteyi `max(weights)` ile `sum(weights)` arasında **ikili aramayla** bul: O(n · log(toplam)).
+      Mevcut kod doğru: `canShip` yardımcısı belirli bir kapasitenin yetip yetmediğini O(n)'de söylüyor ve kapasite birer birer artırılıyor. Ama koşul **monoton**: bir kapasite yetiyorsa daha büyüğü de yeter. Kapasiteyi `max(weights)` ile `sum(weights)` arasında **ikili aramayla** bulun: O(n · log(toplam)).
     starter: |
       function canShip(weights: number[], days: number, capacity: number): boolean {
         let usedDays = 1;

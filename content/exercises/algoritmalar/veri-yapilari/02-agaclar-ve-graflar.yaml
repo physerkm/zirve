@@ -7,7 +7,7 @@ exercises:
     instructions: |
       `minDepth(root)` kökten **en yakın yaprağa** kadar olan yoldaki düğüm sayısını döndürmeli (boş ağaç için `0`). Yaprak, hiç çocuğu olmayan düğümdür.
 
-      Mevcut kod `maxDepth`'i `Math.min` ile çevirmiş ve bir tuzağa düşüyor: yalnızca sol çocuğu olan bir kökte boş sağ alt ağaç `0` döndürür ve kök yaprak sanılır. Tek çocuklu düğümü ayrıca ele al.
+      Mevcut kod `maxDepth`'i `Math.min` ile çevirmiş ve bir tuzağa düşüyor: yalnızca sol çocuğu olan bir kökte boş sağ alt ağaç `0` döndürür ve kök yaprak sanılır. Tek çocuklu düğümü ayrıca ele alın.
 
       `TreeNode` hazır tanımlı: `new TreeNode(val, left, right)`.
     starter: |
@@ -67,7 +67,7 @@ exercises:
         test: minDepth(null) === 0 && minDepth(__tree([5])) === 1
     hints:
       - Sol çocuk yoksa yanıt `1 + minDepth(root.right)`; sağ çocuk yoksa simetriği.
-      - Alternatif olarak BFS kullanabilirsin; karşılaştığın ilk yaprağın seviyesi yanıttır ve ağacın geri kalanını gezmen gerekmez.
+      - Alternatif olarak BFS kullanabilirsiniz; karşılaştığınız ilk yaprağın seviyesi yanıttır ve ağacın geri kalanını gezmen gerekmez.
 
   - section: İkili arama ağacı (BST)
     title: Aralıktaki değerlerin toplamı
@@ -75,7 +75,7 @@ exercises:
     instructions: |
       `rangeSum(root, low, high)`, bir ikili arama ağacında `low ≤ val ≤ high` olan değerlerin toplamını döndürmeli.
 
-      Mevcut kod doğru ama bütün ağacı geziyor. BST özelliğinden yararlan: `val < low` ise sol alt ağaçtaki her değer de küçüktür, oraya inme; `val > high` ise sağa inme. Denetimler 1023 düğümlü bir ağaçta ziyaret edilen düğümleri sayar.
+      Mevcut kod doğru ama bütün ağacı geziyor. BST özelliğinden yararlanın: `val < low` ise sol alt ağaçtaki her değer de küçüktür, oraya inme; `val > high` ise sağa inme. Denetimler 1023 düğümlü bir ağaçta ziyaret edilen düğümleri sayar.
     starter: |
       function rangeSum(root: TreeNode | null, low: number, high: number): number {
         if (root === null) return 0;
@@ -127,7 +127,7 @@ exercises:
     instructions: |
       `shortestPath(n, edges, start, end)` düğümleri `0..n-1` olan **yönsüz** ve ağırlıksız bir grafta `start`'tan `end`'e giden en kısa yolun **kenar sayısını** döndürmeli; ulaşılamıyorsa `-1`.
 
-      Önce komşuluk listesini kur, sonra BFS yap. BFS bir düğüme ilk ulaştığında en kısa yoldan ulaşmıştır. Grafta döngü olabilir: düğümleri kuyruğa **eklerken** ziyaret edildi diye işaretle. Kuyrukta `shift()` yerine bir baş indeksi kullan.
+      Önce komşuluk listesini kurun, sonra BFS yapın. BFS bir düğüme ilk ulaştığında en kısa yoldan ulaşmıştır. Grafta döngü olabilir: düğümleri kuyruğa **eklerken** ziyaret edildi diye işaretleyin. Kuyrukta `shift()` yerine bir baş indeksi kullanın.
     starter: |
       function shortestPath(n: number, edges: [number, number][], start: number, end: number): number {
         return -1;
@@ -169,7 +169,7 @@ exercises:
       - name: Başlangıç ve hedef aynıysa 0
         test: shortestPath(3, [[0, 1]], 2, 2) === 0
     hints:
-      - '`const graph: number[][] = Array.from({ length: n }, () => []);` ve her kenarı iki yöne ekle.'
+      - '`const graph: number[][] = Array.from({ length: n }, () => []);` ve her kenarı iki yöne ekleyin.'
       - '`distance` dizisi hem ziyaret işareti (`-1` değilse ziyaret edildi) hem de uzaklık olarak kullanılabilir.'
 
   - section: DFS mi, BFS mi?

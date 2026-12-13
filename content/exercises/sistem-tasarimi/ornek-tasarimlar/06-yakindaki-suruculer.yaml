@@ -4,7 +4,7 @@ exercises:
     title: Süreli tekliflerle sürücü eşleştirme
     language: csharp
     instructions: |
-      Eşleştirme servisinin çekirdeğini yaz: bir sürücüye aynı anda yalnızca bir teklif gider, teklif süreyle düşer ve süreç sıradaki adaya geçer. Saat `TimeProvider` ile okunur. `Dispatcher(offerTimeout, time)`:
+      Eşleştirme servisinin çekirdeğini yazın: bir sürücüye aynı anda yalnızca bir teklif gider, teklif süreyle düşer ve süreç sıradaki adaya geçer. Saat `TimeProvider` ile okunur. `Dispatcher(offerTimeout, time)`:
 
       - Sürücü durumları: **boşta**, **teklif bekliyor**, **yolculukta**. `SetAvailable(driverId)` sürücüyü boşta yapar; hiç bildirilmemiş sürücü boşta sayılmaz.
       - `Request(rideId, candidates)`: adaylar `(DriverId, Eta)` çiftleridir. Mesafeye değil **tahmini varış süresine** göre artan sırada (eşitlikte sürücü kimliğine göre ordinal) denenir. Yolculuk `Matching` durumunda başlar ve ilk **boştaki** adaya teklif yapılır; sürücü "teklif bekliyor" olur, teklif `şimdi + offerTimeout` anında düşer. Teklif ya da (aday kalmadıysa) `null` döner. Aynı `rideId` ikinci kez istenirse `ArgumentException`.
@@ -255,8 +255,8 @@ exercises:
       - name: Çıktı d2 d1 True Assigned
         output: 'd2 d1 True Assigned'
     hints:
-      - 'Sürücü durumlarını bir sözlükte, yolculukları da `(aday kuyruğu, durum, güncel teklif)` olarak tut. Adayları varış süresine göre sıralayıp bir `Queue<string>`''e koy; "sıradakine geç" tek bir yardımcı yöntem olsun: kuyruktan boşta olan ilk sürücüyü bulur, onu "teklif bekliyor" yapar ve teklifi yazar; kimse kalmadıysa `NoDriver`.'
-      - '`Accept` ve `Decline` önce teklifin **güncel** olduğunu doğrulamalı: yolculuk `Matching`, teklif bu sürücüye ve (kabul için) `şimdi < ExpiresAt`. Bütün durum değişikliklerini tek bir `lock` altında yap; gerçek sistemde bu, `SET ... NX PX` ya da bölge başına tek sahibin sıralı işlemesidir.'
+      - 'Sürücü durumlarını bir sözlükte, yolculukları da `(aday kuyruğu, durum, güncel teklif)` olarak tutun. Adayları varış süresine göre sıralayıp bir `Queue<string>`''e koyun; "sıradakine geç" tek bir yardımcı yöntem olsun: kuyruktan boşta olan ilk sürücüyü bulur, onu "teklif bekliyor" yapar ve teklifi yazar; kimse kalmadıysa `NoDriver`.'
+      - '`Accept` ve `Decline` önce teklifin **güncel** olduğunu doğrulamalı: yolculuk `Matching`, teklif bu sürücüye ve (kabul için) `şimdi < ExpiresAt`. Bütün durum değişikliklerini tek bir `lock` altında yapın; gerçek sistemde bu, `SET ... NX PX` ya da bölge başına tek sahibin sıralı işlemesidir.'
 
   - section: 5. Konum güncellemeleri ve yakındaki sürücüler
     type: choice

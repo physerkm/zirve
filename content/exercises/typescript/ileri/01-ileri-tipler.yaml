@@ -29,10 +29,10 @@ exercises:
     instructions: |
       Sipariş durumları hem çalışma zamanında (bir açılır liste için) hem de tip olarak gerekiyor. İkisini ayrı ayrı yazmak, birine yeni bir durum eklenip ötekinin unutulmasına yol açar.
 
-      - `STATUSES` dizisini `as const` ile sabitle ve `OrderStatus` tipini bu diziden türet.
-      - `isOrderStatus(value)` dışarıdan gelen bir metnin geçerli durum olup olmadığını söylesin. Dönüş tipini **tip yüklemi** (`value is OrderStatus`) yap: `true` döndüğünde TypeScript `value`'yu daraltsın.
+      - `STATUSES` dizisini `as const` ile sabitleyin ve `OrderStatus` tipini bu diziden türetin.
+      - `isOrderStatus(value)` dışarıdan gelen bir metnin geçerli durum olup olmadığını söylesin. Dönüş tipini **tip yüklemi** (`value is OrderStatus`) yapın: `true` döndüğünde TypeScript `value`'yu daraltsın.
 
-      Alttaki tip testlerini değiştirme.
+      Alttaki tip testlerini değiştirmeyin.
     starter: |
       const STATUSES = ['draft', 'paid', 'shipped', 'cancelled'];
 
@@ -84,7 +84,7 @@ exercises:
         pattern: "Expect<Equal<OrderStatus, 'draft' \\| 'paid' \\| 'shipped' \\| 'cancelled'>>"
     hints:
       - '`(typeof STATUSES)[number]` dizinin eleman tiplerinin birleşimini verir; bunun için dizinin `as const` olması gerekir.'
-      - '`STATUSES.includes(value)` hata verir: dizi yalnızca dört literal kabul eder, `value` ise `string`. Aramayı `(STATUSES as readonly string[]).includes(value)` ile yap.'
+      - '`STATUSES.includes(value)` hata verir: dizi yalnızca dört literal kabul eder, `value` ise `string`. Aramayı `(STATUSES as readonly string[]).includes(value)` ile yapın.'
 
   - section: as const ve satisfies
     title: satisfies ile rota tablosu
@@ -92,10 +92,10 @@ exercises:
     instructions: |
       `routes` nesnesine `Record<string, Route>` tip açıklaması verilmiş. Bu, her rotanın biçimini denetliyor ama **anahtarları kaybettiriyor**: `RouteName` artık `string` ve `routes.settings` gibi olmayan bir rota derleyiciden geçiyor.
 
-      - Tip açıklamasını kaldır, aynı denetimi `satisfies Record<string, Route>` ile yap.
+      - Tip açıklamasını kaldırın, aynı denetimi `satisfies Record<string, Route>` ile yapın.
       - `protectedPaths()` oturum gerektiren (`auth: true`) rotaların yollarını tanım sırasıyla döndürsün.
 
-      Alttaki tip testlerini değiştirme.
+      Alttaki tip testlerini değiştirmeyin.
     starter: |
       type Route = { path: string; auth: boolean };
 
@@ -154,19 +154,19 @@ exercises:
         pattern: "Expect<Equal<RouteName, 'home' \\| 'orders' \\| 'profile'>>[\\s\\S]*@ts-expect-error[^\\n]*\\n\\s*const missingRoute = \\(\\) => routes\\.settings"
     hints:
       - '`const routes = { ... } satisfies Record<string, Route>;` biçimi denetler ama nesnenin çıkarılan dar tipini (ve anahtarlarını) korur.'
-      - '`Object.values(routes)` rotaları verir; `filter` ve `map` ile yolları topla.'
+      - '`Object.values(routes)` rotaları verir; `filter` ve `map` ile yolları toplayın.'
 
   - section: Koşullu tipler
     title: infer ile parça yakalamak
     language: typescript
     instructions: |
-      Üç yardımcı tipi `infer` kullanarak yaz:
+      Üç yardımcı tipi `infer` kullanarak yazın:
 
       - `ElementOf<T>`: bir dizinin (salt okunur demetler dahil) eleman tipi; dizi değilse `never`.
       - `Unwrap<T>`: iç içe `Promise`'leri sonuna kadar açar; `Promise` değilse `T`'nin kendisi.
-      - `ResolvedReturn<F>`: bir fonksiyonun dönüş tipi, `Promise` ise açılmış hâliyle. `Unwrap`'ı yeniden kullan.
+      - `ResolvedReturn<F>`: bir fonksiyonun dönüş tipi, `Promise` ise açılmış hâliyle. `Unwrap`'ı yeniden kullanın.
 
-      Bu alıştırmayı derleyici sınar: tip testlerinin hepsi hatasız derlenmeli. Tip testlerini değiştirme.
+      Bu alıştırmayı derleyici sınar: tip testlerinin hepsi hatasız derlenmeli. Tip testlerini değiştirmeyin.
     starter: |
       type ElementOf<T> = unknown;
       type Unwrap<T> = unknown;
@@ -231,11 +231,11 @@ exercises:
     title: Değer tipine göre alan seçmek
     language: typescript
     instructions: |
-      `PickByType<T, V>` yalnızca değeri `V`'ye atanabilen alanları tutmalı. Eşlenmiş tipte anahtarı `as` ile yeniden eşle; tutulmayacak anahtarı `never`'a eşlemek onu filtreler.
+      `PickByType<T, V>` yalnızca değeri `V`'ye atanabilen alanları tutmalı. Eşlenmiş tipte anahtarı `as` ile yeniden eşleyin; tutulmayacak anahtarı `never`'a eşlemek onu filtreler.
 
-      Ardından `numericFields(obj)` fonksiyonunu yaz: nesnenin yalnızca sayı olan alanlarını içeren **yeni** bir nesne döndürsün ve dönüş tipi `PickByType<T, number>` olsun.
+      Ardından `numericFields(obj)` fonksiyonunu yazın: nesnenin yalnızca sayı olan alanlarını içeren **yeni** bir nesne döndürsün ve dönüş tipi `PickByType<T, number>` olsun.
 
-      Tip testlerini değiştirme.
+      Tip testlerini değiştirmeyin.
     starter: |
       type PickByType<T, V> = T;
 
@@ -287,7 +287,7 @@ exercises:
     hints:
       - 'İskelet: `{ [K in keyof T as Koşul ? K : never]: T[K] }`.'
       - 'Koşul `T[K] extends V`: alanın tipi `V`''ye atanabiliyorsa anahtar kalır.'
-      - 'Çalışma zamanında: `Object.entries` ile süz, `Object.fromEntries` ile yeni nesne kur; sonucu `as PickByType<T, number>` ile tiple.'
+      - 'Çalışma zamanında: `Object.entries` ile süzün, `Object.fromEntries` ile yeni nesne kurun; sonucu `as PickByType<T, number>` ile tipleyin.'
 
   - section: Şablon literal tipler
     title: Tip güvenli yol oluşturucu
@@ -300,7 +300,7 @@ exercises:
       - `Params<P>` şablon literal tip ve `infer` ile adları ayrıştırsın; parametre yoksa `never` olsun.
       - `buildPath` her `:ad` parçasını kodlanmış değerle değiştirsin.
 
-      Tip testlerini değiştirme.
+      Tip testlerini değiştirmeyin.
     starter: |
       type Params<P extends string> = string;
 
@@ -354,7 +354,7 @@ exercises:
       - name: Tip testleri yerinde
         pattern: "Expect<Equal<Params<'/users/:userId/orders/:orderId'>, 'userId' \\| 'orderId'>>[\\s\\S]*@ts-expect-error[^\\n]*\\n\\s*const missingParam = "
     hints:
-      - '`` P extends `${string}:${infer Name}/${infer Rest}` `` ilk parametreyi ve ondan sonrasını yakalar; kalan kısım için `Params`''ı yeniden çağır.'
+      - '`` P extends `${string}:${infer Name}/${infer Rest}` `` ilk parametreyi ve ondan sonrasını yakalar; kalan kısım için `Params`''ı yeniden çağırın.'
       - 'Ardından `/` gelmeyen son parametre için ikinci bir dal gerekir: `` P extends `${string}:${infer Name}` ``.'
       - 'Çalışma zamanında `pattern.replace(/:(\w+)/g, (_, name) => ...)` her parçayı tek tek değiştirir.'
 
@@ -364,10 +364,10 @@ exercises:
     instructions: |
       `sendWelcome` yalnızca **doğrulanmış** bir e-posta adresi almalı. Şu an `Email` sıradan bir `string` olduğu için doğrulamadan geçmemiş her metin de kabul ediliyor.
 
-      - `Email`'i markalı bir tip yap: `string & { readonly __brand: 'Email' }`.
+      - `Email`'i markalı bir tip yapın: `string & { readonly __brand: 'Email' }`.
       - `parseEmail(input)` baştaki ve sondaki boşlukları atsın, küçük harfe çevirsin ve biçimi denetlesin (`ad@alan.uzanti`; boşluk yok, tek `@`). Geçersizse `TypeError` fırlatsın, geçerliyse değeri `Email` olarak döndürsün.
 
-      Tip testini değiştirme: doğrulanmamış bir metin `sendWelcome`'a verildiğinde derleyici hata vermeli.
+      Tip testini değiştirmeyin: doğrulanmamış bir metin `sendWelcome`'a verildiğinde derleyici hata vermeli.
     starter: |
       type Email = string;
 
@@ -414,7 +414,7 @@ exercises:
       - name: Tip testi yerinde
         pattern: "@ts-expect-error[^\\n]*\\n\\s*const unchecked = \\(\\) => sendWelcome\\('ada@example\\.com'\\)"
     hints:
-      - 'Marka yalnızca tip düzeyinde vardır; çalışma zamanında değer yine sıradan bir metindir. Bu yüzden markayı tek bir yerde, doğrulamadan sonra `value as Email` ile verirsin.'
+      - 'Marka yalnızca tip düzeyinde vardır; çalışma zamanında değer yine sıradan bir metindir. Bu yüzden markayı tek bir yerde, doğrulamadan sonra `value as Email` ile verirsiniz.'
       - 'Basit bir biçim denetimi: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.'
 
   - section: Fonksiyon aşırı yükleme ve generic kısıtlar
@@ -423,9 +423,9 @@ exercises:
     instructions: |
       `pluck(items, key)` her öğeden `key` alanını toplayıp dizi olarak döndürüyor. Çalışıyor ama `any` yüzünden derleyici iki şeyi kaçırıyor: `pluck(orders, 'total')` sonucunun `number[]` olduğunu bilmiyor ve `'totl'` gibi bir yazım hatasını yakalamıyor.
 
-      `pluck`'ı generic yap: anahtar tipini `K extends keyof T` ile öğe tipine bağla ve dönüş tipini `T[K][]` olarak yaz. Koddaki `any`'lerin hepsini kaldır.
+      `pluck`'ı generic yapın: anahtar tipini `K extends keyof T` ile öğe tipine bağlayın ve dönüş tipini `T[K][]` olarak yazın. Koddaki `any`'lerin hepsini kaldırın.
 
-      Tip testlerini değiştirme.
+      Tip testlerini değiştirmeyin.
     starter: |
       function pluck(items: any[], key: string): any[] {
         return items.map((item) => item[key]);
