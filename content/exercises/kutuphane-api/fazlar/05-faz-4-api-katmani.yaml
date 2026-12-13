@@ -141,7 +141,7 @@ exercises:
       - 'Status ile RFC bölümünü birlikte seçen bir switch ifadesi yazın: `var (status, section) = error.Type switch { ErrorType.Validation => (400, "15.5.1"), ..., _ => (500, "15.6.1") };`.'
       - 'Alan bazlı hatalar için `error is ValidationError validation` deseni, sonra `validation.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray())`.'
 
-  - section: Kendin test et
+  - section: Kendiniz test edin
     type: choice
     title: GET /books/abc neden 404?
     question: |

@@ -1,19 +1,19 @@
 ---
 title: Faz 0 — Çözüm iskeleti
-summary: Kuralları baştan sıkı tutulan, sıfır uyarıyla derlenen boş çözümü ve test projelerini kur.
+summary: Kuralları baştan sıkı tutulan, sıfır uyarıyla derlenen boş çözümü ve test projelerini kurun.
 level: beginner
 ---
 | Faz özeti |  |
 | --- | --- |
 | **Amaç** | Kuralları baştan sıkı tutulan, derlenen, boş bir çözüm kurmak. |
-| **Öğreneceklerin** | dotnet CLI, .slnx çözüm formatı, proje referansları, Directory.Build.props, Central Package Management, .NET analyzer'ları, global.json. |
-| **Faz sonunda elinde olacak** | 4 kaynak ve 4 test projesi içeren, sıfır uyarıyla derlenen ve git'e commit'lenmiş bir çözüm. |
+| **Öğrenecekleriniz** | dotnet CLI, .slnx çözüm formatı, proje referansları, Directory.Build.props, Central Package Management, .NET analyzer'ları, global.json. |
+| **Faz sonunda elinizde olacak** | 4 kaynak ve 4 test projesi içeren, sıfır uyarıyla derlenen ve git'e commit'lenmiş bir çözüm. |
 
 ## Görevler
 
 ### 0.1 Klasör, git ve çözüm dosyaları
 
-VS Code'da bir PowerShell terminali aç ve sırayla çalıştır:
+VS Code'da bir PowerShell terminali açın ve sırayla çalıştırın:
 
 ```bash
 mkdir C:\Pratik; cd C:\Pratik
@@ -39,7 +39,7 @@ dotnet sln add src/Library.Domain src/Library.Application src/Library.Infrastruc
 
 ### 0.3 Proje referansları
 
-Komutu sen bul (ipucu: `dotnet add <proje> reference <hedef>`). Kurman gereken referanslar:
+Komutu siz bulun (ipucu: `dotnet add <proje> reference <hedef>`). Kurmanız gereken referanslar:
 
 - Application → Domain
 - Infrastructure → Application
@@ -47,15 +47,15 @@ Komutu sen bul (ipucu: `dotnet add <proje> reference <hedef>`). Kurman gereken r
 
 > **Neden?** Infrastructure'ın Domain'e doğrudan referansı yok; Application üzerinden geçişli olarak erişir. Domain'den dışarıya hiçbir ok yok.
 
-### 0.4 Şablon artıklarını temizle
+### 0.4 Şablon artıklarını temizleyin
 
-- Class library'lerdeki `Class1.cs` dosyalarını sil.
-- Api'deki WeatherForecast örnek endpoint'ini ve kaydını sil. `Program.cs` neredeyse boş kalsın.
-- Api'deki `.http` dosyasının adını `Library.Api.http` olarak bırak; içeriğini Faz 4'te dolduracaksın.
+- Class library'lerdeki `Class1.cs` dosyalarını silin.
+- Api'deki WeatherForecast örnek endpoint'ini ve kaydını silin. `Program.cs` neredeyse boş kalsın.
+- Api'deki `.http` dosyasının adını `Library.Api.http` olarak bırakın; içeriğini Faz 4'te dolduracaksınız.
 
 ### 0.5 Directory.Build.props (ortak derleme ayarları)
 
-Kök klasörde `dotnet new buildprops` ile oluştur. Tüm projelerde ortak olacak şu ayarları buraya taşı ve csproj'lardan sil:
+Kök klasörde `dotnet new buildprops` ile oluşturun. Tüm projelerde ortak olacak şu ayarları buraya taşıyın ve csproj'lardan silin:
 
 - `TargetFramework`: net10.0
 - `Nullable`: enable
@@ -66,16 +66,16 @@ Kök klasörde `dotnet new buildprops` ile oluştur. Tüm projelerde ortak olaca
 
 ### 0.6 Directory.Packages.props (merkezi paket yönetimi)
 
-Kök klasörde `dotnet new packagesprops` ile oluştur, `ManagePackageVersionsCentrally` özelliğinin true olduğundan emin ol. Api şablonunun eklediği `Microsoft.AspNetCore.OpenApi` sürümünü buraya taşı.
+Kök klasörde `dotnet new packagesprops` ile oluşturun, `ManagePackageVersionsCentrally` özelliğinin true olduğundan emin olun. Api şablonunun eklediği `Microsoft.AspNetCore.OpenApi` sürümünü buraya taşıyın.
 
 ### 0.7 .editorconfig ayarları
 
-Oluşan dosyayı oku; özellikle şunları kontrol et ya da ekle:
+Oluşan dosyayı okuyun; özellikle şunları kontrol edin ya da ekleyin:
 
 - Dosya kapsamlı namespace tercihi (file-scoped namespace), uyarı seviyesinde.
 - Kullanılmayan `using`'lerin uyarı vermesi (IDE0005).
-- Migration dosyaları için ayrı bir bölüm açıp bu dosyaları üretilmiş kod (generated code) olarak işaretle. Aksi halde EF'in ürettiği kod analizör uyarısı verip build'i kırabilir.
-- Test projelerinde test metodu adlarındaki alt çizgiye izin ver (CA1707). Bunun için `tests/` klasörüne ikinci bir `.editorconfig` koyabilirsin.
+- Migration dosyaları için ayrı bir bölüm açıp bu dosyaları üretilmiş kod (generated code) olarak işaretleyin. Aksi halde EF'in ürettiği kod analizör uyarısı verip build'i kırabilir.
+- Test projelerinde test metodu adlarındaki alt çizgiye izin verin (CA1707). Bunun için `tests/` klasörüne ikinci bir `.editorconfig` koyabilirsiniz.
 
 ### 0.8 Test projeleri
 
@@ -87,11 +87,11 @@ dotnet new xunit3 -n Library.Api.IntegrationTests -o tests/Library.Api.Integrati
 dotnet new xunit3 -n Library.ArchitectureTests -o tests/Library.ArchitectureTests
 ```
 
-Bunları çözüme ekle, şablonun yazdığı paket sürümlerini `Directory.Packages.props`'a taşı ve şu referansları kur: Domain.UnitTests → Domain; Application.UnitTests → Application; IntegrationTests → Api; ArchitectureTests → dört kaynak projenin hepsi.
+Bunları çözüme ekleyin, şablonun yazdığı paket sürümlerini `Directory.Packages.props`'a taşıyın ve şu referansları kurun: Domain.UnitTests → Domain; Application.UnitTests → Application; IntegrationTests → Api; ArchitectureTests → dört kaynak projenin hepsi.
 
 ### 0.9 İlk commit
 
-`dotnet build` ve `dotnet test` çalıştır, ardından ilk commit'i at. VS Code'da açmak için kök klasörde `code .` yazabilirsin.
+`dotnet build` ve `dotnet test` çalıştırın, ardından ilk commit'i atın. VS Code'da açmak için kök klasörde `code .` yazabilirsiniz.
 
 ## Kabul kriterleri
 

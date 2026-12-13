@@ -14,11 +14,11 @@ Clean Architecture'ın tek temel kuralı şudur: **bağımlılıklar her zaman i
 | Infrastructure | Library.Infrastructure | EF Core, repository ve okuma servisleri, şifre hash'leme, JWT üretimi, interceptor'lar | Application |
 | Presentation | Library.Api | Minimal API endpoint'leri, middleware, hata eşleme, kimlik doğrulama ayarları; uygulamanın kompozisyon kökü (composition root) | Application, Infrastructure |
 
-> **Dikkat:** Api'nin Infrastructure'a referansı yalnızca `Program.cs` içinde Infrastructure'ın servis kayıt metodunu çağırmak içindir. Endpoint'ler Infrastructure tiplerini (DbContext, repository sınıfları) asla doğrudan kullanmaz. Bunu Faz 1'de yazacağın mimari testlerle otomatik olarak doğrulayacaksın.
+> **Dikkat:** Api'nin Infrastructure'a referansı yalnızca `Program.cs` içinde Infrastructure'ın servis kayıt metodunu çağırmak içindir. Endpoint'ler Infrastructure tiplerini (DbContext, repository sınıfları) asla doğrudan kullanmaz. Bunu Faz 1'de yazacağınız mimari testlerle otomatik olarak doğrulayacaksınız.
 
 ## 4.2 Klasör yapısı
 
-Kodu teknik türe göre (Services, Models, Controllers) değil, **iş özelliğine göre** gruplayacaksın (feature folders). Bir use case'in command'ı, handler'ı ve validator'ı aynı klasörde durur.
+Kodu teknik türe göre (Services, Models, Controllers) değil, **iş özelliğine göre** gruplayacaksınız (feature folders). Bir use case'in command'ı, handler'ı ve validator'ı aynı klasörde durur.
 
 ```text
 LibraryApi/
@@ -63,14 +63,14 @@ LibraryApi/
 | Konu | Seçim | Neden? |
 | --- | --- | --- |
 | API stili | Minimal API + route group'lar + TypedResults | Az tören, yüksek performans; .NET'in yeni projeler için önerdiği yaklaşım |
-| Use case yapısı | CQRS: command ve query ayrımı, kendi küçük arayüzlerimizle | MediatR 2025'te ticari lisansa geçti. Ayrıca ihtiyacın olan yalnızca birkaç arayüz; kendin yazman öğretici |
+| Use case yapısı | CQRS: command ve query ayrımı, kendi küçük arayüzlerimizle | MediatR 2025'te ticari lisansa geçti. Ayrıca ihtiyacınız olan yalnızca birkaç arayüz; kendiniz yazmanız öğretici |
 | Okuma ve yazma | Yazma: repository + Unit of Work + domain. Okuma: doğrudan DTO döndüren okuma servisleri | Yazmada iş kuralları korunur; okumada gereksiz entity yüklemeden hızlı projeksiyon yapılır |
 | Hata yönetimi | Beklenen hatalar için Result pattern, beklenmeyenler için global exception handler | Exception'lar akış kontrolü için değildir; iş hataları tipli ve öngörülebilir olur |
 | Validasyon | FluentValidation + handler decorator'ı | Kurallar tek yerde ve test edilebilir; her handler'da tekrar yok |
 | Mapping | Elle eşleme (statik metot ya da extension) | AutoMapper da ticari oldu; elle eşleme açık ve derleme zamanında güvenli |
 | Veritabanı | EF Core 10 + SQL Server LocalDB | Kurulumu hafif, Docker gerektirmez |
 | Kimlikler | `Guid.CreateVersion7()` | Zamana göre sıralı ve tahmin edilemez GUID. Not: SQL Server `uniqueidentifier` değerlerini son baytlardan başlayarak sıraladığı için bu sıra orada korunmaz; clustered index parçalanmasını azaltmak istiyorsanız EF Core'un SQL Server için ürettiği sıralı GUID'leri kullanın |
-| Zaman | Yerleşik `TimeProvider` | Doğrudan `DateTime.UtcNow` test edilemez. Gecikme senaryolarını sahte saatle test edeceksin |
+| Zaman | Yerleşik `TimeProvider` | Doğrudan `DateTime.UtcNow` test edilemez. Gecikme senaryolarını sahte saatle test edeceksiniz |
 | Kimlik doğrulama | JWT Bearer + rol tabanlı policy'ler | Stateless API'lerde standart yaklaşım |
 | Dokümantasyon | Yerleşik OpenAPI + Scalar arayüzü | .NET 9'dan itibaren şablonlarda Swashbuckle yerine yerleşik OpenAPI desteği var |
 | Loglama | Serilog ile yapısal loglama | Loglar alan bazında sorgulanabilir olur |
@@ -79,7 +79,7 @@ LibraryApi/
 
 ## 4.4 Bir isteğin yolculuğu
 
-Örnek: bir üye `POST /api/v1/loans` ile kitap ödünç alıyor. Bu akışı kafanda net tutarsan her şeyin yerini bilirsin:
+Örnek: bir üye `POST /api/v1/loans` ile kitap ödünç alıyor. Bu akışı kafanızda net tutarsanız her şeyin yerini bilirsiniz:
 
 1. **Api:** JWT doğrulanır, `Member` policy'si kontrol edilir. Endpoint gövdeden `bookId`'yi okur ve `BorrowBookCommand` oluşturur.
 2. **Application (decorator'lar):** Log decorator'ı isteği loglar; validasyon decorator'ı command'ı doğrular. Hata varsa handler hiç çalışmaz.
