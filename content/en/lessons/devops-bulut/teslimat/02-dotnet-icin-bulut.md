@@ -3,7 +3,7 @@ title: Cloud for .NET Developers (Azure and AWS)
 summary: The difference between IaaS, PaaS, and serverless, application hosting options, data and messaging services, identity and secret management, monitoring, a table of equivalent Azure and AWS services, managing infrastructure as code, and cost.
 ---
 
-9 of the 18 job postings ask for cloud experience, and in the .NET world that usually means **Azure**. All of Microsoft's postings ask for Azure, and most postings in Europe say "Azure is a plus." Postings in Turkey count Azure or AWS as a plus. This lesson covers the services a .NET backend developer should know and when to choose each one. What matters is the concepts and the trade-offs, not console clicks.
+9 of the 18 job postings we reviewed ask for cloud experience, and in the .NET world that usually means **Azure**. According to ITJobsWatch, about 35% of .NET postings in the UK mention Azure. Some postings ask for AWS too, so this lesson covers the equivalents in both clouds. This lesson covers the services a .NET backend developer should know and when to choose each one. What matters is the concepts and the trade-offs, not console clicks.
 
 ## Shared responsibility
 
@@ -20,11 +20,13 @@ The further up the table you go (toward IaaS), the more control you have, and th
 
 | Need | Azure | AWS |
 | --- | --- | --- |
-| Publish a web API the easiest way | App Service | Elastic Beanstalk, App Runner |
-| Containers, without knowing Kubernetes | **Container Apps** | ECS + Fargate, App Runner |
+| Publish a web API the easiest way | App Service | Elastic Beanstalk, ECS Express Mode |
+| Containers, without knowing Kubernetes | **Container Apps** | ECS + Fargate (including Express Mode) |
 | Full Kubernetes | AKS | EKS |
 | Event-triggered, short-lived jobs | Functions | Lambda |
 | Virtual machine | Virtual Machines | EC2 |
+
+AWS App Runner has not accepted new customers since April 30, 2026. AWS recommends ECS Express Mode instead.
 
 **When serverless?** Irregular, bursty load (nightly batch jobs, webhooks) and event-triggered work (a message arrived on a queue, a file was uploaded). **When not?** Sustained high traffic (an always-on instance is cheaper), long-running jobs, and APIs that are sensitive to cold start latency.
 
@@ -102,7 +104,7 @@ Creating resources by clicking around the portal is neither repeatable nor audit
 | **Bicep** | Azure-specific, a readable form of ARM templates |
 | **AWS CloudFormation / CDK** | AWS-specific. With CDK you write infrastructure in real languages, including C# |
 | **Pulumi** | Multi-cloud with real languages (including C#) |
-| **.NET Aspire + azd** | Defines the local development setup and generates the infrastructure for deploying to Azure |
+| **Aspire + azd** (called .NET Aspire until November 2025) | Defines the local development setup and generates the infrastructure for deploying to Azure |
 
 ```hcl
 resource "azurerm_container_app" "orders" {
@@ -145,3 +147,18 @@ resource "azurerm_container_app" "orders" {
 - Being able to map the Azure and AWS equivalents of data, messaging, identity, and monitoring services is enough depth for an interview.
 - Passwordless identity (Managed Identity, IAM Role) and least privilege are core security principles.
 - Infrastructure is managed as code. Cost, RTO, and RPO are inputs to the design.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting counts come from a sample of 18 postings read in full in November 2026.
+
+- [Choose an Azure compute service](https://learn.microsoft.com/azure/architecture/guide/technology-choices/compute-decision-tree) (Microsoft Learn)
+- [Azure Container Apps overview](https://learn.microsoft.com/azure/container-apps/overview) (Microsoft Learn)
+- [Azure for AWS professionals](https://learn.microsoft.com/azure/architecture/aws-professional/) (Microsoft Learn)
+- [Managed identities for Azure resources](https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview) (Microsoft Learn)
+- [Authenticate .NET apps to Azure services](https://learn.microsoft.com/dotnet/azure/sdk/authentication/) (Microsoft Learn)
+- [Consistency levels in Azure Cosmos DB](https://learn.microsoft.com/azure/cosmos-db/consistency-levels) (Microsoft Learn)
+- [Enable Azure Monitor OpenTelemetry](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable) (Microsoft Learn)
+- [AWS App Runner availability change](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html) (AWS)
+- [Aspire](https://aspire.dev/) (Microsoft)
+- [Azure Well-Architected Framework](https://learn.microsoft.com/azure/well-architected/) (Microsoft Learn)

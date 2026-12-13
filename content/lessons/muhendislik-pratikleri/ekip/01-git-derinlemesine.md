@@ -93,7 +93,7 @@ Zorunlu olarak push etmek gerekirse (`rebase` sonrası kendi dalında) `git push
 
 ## reflog: hiçbir şey gerçekten kaybolmaz
 
-`reset --hard` ile commit'leri sildin, ya da rebase her şeyi bozdu. Git, HEAD'in gittiği her yeri yerel olarak kaydeder:
+`reset --hard` ile commit'leri sildiniz ya da rebase her şeyi bozdu. Git, HEAD'in gittiği her yeri yerel olarak kaydeder:
 
 ```bash
 git reflog

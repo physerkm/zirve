@@ -340,7 +340,7 @@ exercises:
     why: |
       CPU limiti aşan konteyner öldürülmez, yavaşlatılır; bu yüzden yeniden başlama görülmez. Ortalama kullanım saniyeler üzerinden hesaplanır, kota ise 100 ms'lik pencerelerde uygulanır; kısa patlamalar ortalamada görünmez ama isteği bekletir. Bellek limiti burada ilgisizdir (aşılsa OOMKilled olurdu). Pod sayısını azaltmak yükü artırır; probe ayarı gecikmenin nedenini değiştirmez.
 
-  - section: Servisini Kubernetes'e hazırlamak
+  - section: Servisi Kubernetes'e hazırlamak
     type: choice
     title: Açılışta migration
     question: |

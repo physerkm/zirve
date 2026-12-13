@@ -10,7 +10,7 @@ Bu projeyi tamamlayan biri; etcd, Consul, CockroachDB, TiKV, Kafka KRaft ve Mong
 
 ## Hazırlık
 
-1. [Raft makalesinin genişletilmiş sürümünü](https://raft.github.io/raft.pdf) okuyun, özellikle **Şekil 2**'yi. Şekil 2, Raft'ın neredeyse tam bir tanımıdır; kodunu yazarken her kuralı birebir uygulayın. "Bu kural gereksiz görünüyor" dediğiniz her yer, ileride bulacağın bir hatadır.
+1. [Raft makalesinin genişletilmiş sürümünü](https://raft.github.io/raft.pdf) okuyun, özellikle **Şekil 2**'yi. Şekil 2, Raft'ın neredeyse tam bir tanımıdır; kodunu yazarken her kuralı birebir uygulayın. "Bu kural gereksiz görünüyor" dediğiniz her yer, ileride bulacağınız bir hatadır.
 2. [Raft görselleştirmesi](https://raft.github.io/) ve [The Secret Lives of Data](https://thesecretlivesofdata.com/raft/) ile algoritmayı izleyin.
 3. [Tutarlılık, Uzlaşma ve Dağıtık İşlemler](/tracks/sistem-tasarimi/tutarlilik-uzlasma-ve-dagitik-islemler) dersini tekrar edin.
 

@@ -67,7 +67,7 @@ exercises:
         test: minDepth(null) === 0 && minDepth(__tree([5])) === 1
     hints:
       - Sol çocuk yoksa yanıt `1 + minDepth(root.right)`; sağ çocuk yoksa simetriği.
-      - Alternatif olarak BFS kullanabilirsiniz; karşılaştığınız ilk yaprağın seviyesi yanıttır ve ağacın geri kalanını gezmen gerekmez.
+      - Alternatif olarak BFS kullanabilirsiniz; karşılaştığınız ilk yaprağın seviyesi yanıttır ve ağacın geri kalanını gezmeniz gerekmez.
 
   - section: İkili arama ağacı (BST)
     title: Aralıktaki değerlerin toplamı

@@ -76,6 +76,7 @@ Description=Orders API
 After=network.target
 
 [Service]
+Type=notify
 User=app
 WorkingDirectory=/opt/orders
 ExecStart=/usr/bin/dotnet /opt/orders/Orders.Api.dll
@@ -96,7 +97,7 @@ journalctl -u orders -f                # the service's logs, live
 journalctl -u orders --since "10 min ago"
 ```
 
-In the application, `builder.Host.UseSystemd()` (the Microsoft.Extensions.Hosting.Systemd package) sends systemd a "ready" notification and converts logs to the right format. A reverse proxy (nginx) in front of it usually terminates TLS.
+In the application, `builder.Services.AddSystemd()` (the Microsoft.Extensions.Hosting.Systemd package; the older form is `builder.Host.UseSystemd()`) sends systemd a "ready" notification and converts logs to the right format. For systemd to act on that notification, the unit file needs `Type=notify`. A reverse proxy (nginx) in front of it usually terminates TLS.
 
 ## Reading logs
 
@@ -148,9 +149,9 @@ lsof -p <pid> | wc -l    # how many files and sockets the process has open (file
 ulimit -n                # open file limit
 ```
 
-Read the load average together with the number of CPU cores: on a 4-core machine, `4.0` means full utilization, and `12.0` means a serious queue.
+Read the load average together with the number of CPU cores: on a 4-core machine, `4.0` means full utilization, and `12.0` means a serious queue. On Linux this number also counts processes waiting on disk or network file systems. If the load is high while the CPU looks idle, check I/O wait with `iostat`.
 
-.NET-specific tools: `dotnet-counters` (GC, thread pool, request count, live), `dotnet-trace` (performance traces), `dotnet-dump` (capturing and analyzing memory dumps). They work inside containers too.
+.NET-specific tools: `dotnet-counters` (GC, thread pool, request count, live), `dotnet-trace` (performance traces), `dotnet-dump` (capturing and analyzing memory dumps). They aren't installed in small images such as chiseled ones. To diagnose a container, use dotnet-monitor or a separate debug container that can reach the same processes (for example `kubectl debug`).
 
 ## Diagnosing an incident: an example flow
 
@@ -177,3 +178,15 @@ An "API is slow" alert comes in:
 - SIGTERM first, SIGKILL as a last resort. Exit code 137 usually means running out of memory.
 - systemd and journalctl are the foundation of service management on servers without containers.
 - `grep`, `awk`, `sort`, `uniq`, `jq`, plus `curl`, `dig`, and `ss` are the everyday diagnostic tools. For .NET there are `dotnet-counters` and `dotnet-trace`.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting counts come from a sample of 18 postings read in full in November 2026.
+
+- [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) (freedesktop.org)
+- [Host ASP.NET Core on Linux with Nginx](https://learn.microsoft.com/aspnet/core/host-and-deploy/linux-nginx) (Microsoft Learn)
+- [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html) (Linux man-pages)
+- [proc(5)](https://man7.org/linux/man-pages/man5/proc.5.html) (Linux man-pages)
+- [Linux Load Averages: Solving the Mystery](https://www.brendangregg.com/blog/2017-08-08/linux-load-averages.html) (Brendan Gregg)
+- [dotnet-counters](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters) (Microsoft Learn)
+- [dotnet-monitor](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-monitor) (Microsoft Learn)

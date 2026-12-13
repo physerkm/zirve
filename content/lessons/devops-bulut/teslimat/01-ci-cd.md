@@ -4,7 +4,7 @@ summary: Sürekli entegrasyon, teslim ve dağıtım farkı, GitHub Actions ile .
 level: intermediate
 ---
 
-18 ilanın 9'u CI/CD ister: GitHub Actions, GitLab CI, Azure DevOps ya da Jenkins. Hangi araç olduğu ikincildir. Kavramlar ve iyi uygulamalar aynıdır. Zirve deposunun `.github/workflows` klasöründe gerçek bir örnek de var.
+İncelenen 18 ilanın 9'u CI/CD ister: GitHub Actions, GitLab CI, Azure DevOps ya da Jenkins. Hangi araç olduğu ikincildir. Kavramlar ve iyi uygulamalar aynıdır. Zirve deposunun `.github/workflows` klasöründe gerçek bir örnek de var.
 
 ## Üç kavram
 
@@ -41,11 +41,11 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
@@ -67,13 +67,13 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           push: true
           tags: ghcr.io/acme/orders-api:${{ github.sha }}
@@ -85,6 +85,7 @@ Dikkat edilecekler:
 - **İzinler en dar tutulur** (`permissions:`). Hat token'ı ele geçirilirse etkisi sınırlı kalır.
 - **Gizli değerler** depo ya da ortam secret'larında durur, loglarda maskelenir. Bulut erişimi için uzun ömürlü anahtar yerine **OIDC federasyonu** tercih edilir: hat, her çalışmada kısa ömürlü bir kimlik alır.
 - **Üçüncü taraf action'lar** bir tedarik zinciri riskidir. Güvenilir yayıncılar seçilir, kritik olanlar commit SHA'sına sabitlenir.
+- **Action sürümleri eskir.** Örnekteki ana sürümler Aralık 2026'nın güncel sürümleridir. Dependabot'un `github-actions` güncellemeleri bunları kendiliğinden takip eder.
 
 Azure DevOps Pipelines ve GitLab CI'da sözdizimi farklı, kavramlar aynıdır: tetikleyici, aşama (stage), iş (job), adım (step), artefakt, ortam ve onay.
 
@@ -128,7 +129,7 @@ Tipik zincir: **dev → test/staging → üretim**. Staging üretime ne kadar be
 
 - Her dağıtım **geri alınabilir** olmalı. Geri alma provası yapılmamış bir hat, gerçek bir olayda işe yaramaz.
 - Dağıtım sonrası otomatik kontroller: hata oranı, gecikme, iş metrikleri. Eşik aşılırsa canary otomatik durdurulur.
-- **DORA metrikleri** ekibin teslim performansını ölçer: dağıtım sıklığı, değişiklik için geçen süre (commit'ten üretime), değişiklik hata oranı ve hizmeti geri getirme süresi. Yüksek performanslı ekipler hem daha sık dağıtır hem de daha az hata üretir. Sık ve küçük dağıtım, seyrek ve büyük dağıtımdan daha güvenlidir.
+- **DORA metrikleri** ekibin teslim performansını ölçer: dağıtım sıklığı, değişiklik için geçen süre (commit'ten üretime), değişiklik hata oranı ve başarısız dağıtımdan toparlanma süresi (eski adıyla hizmeti geri getirme süresi). DORA 2024'te beşinci metrik olarak yeniden çalışma oranını (olay yüzünden yapılan plansız dağıtımların oranı) ekledi. Yüksek performanslı ekipler hem daha sık dağıtır hem de daha az hata üretir. Sık ve küçük dağıtım, seyrek ve büyük dağıtımdan daha güvenlidir.
 
 ## Mülakatta sorulur
 
@@ -145,3 +146,14 @@ Tipik zincir: **dev → test/staging → üretim**. Staging üretime ne kadar be
 - Kalite kapıları: derleme, biçim, test, statik analiz, güvenlik taramaları ve review.
 - Rolling, blue-green, canary ve feature flag farklı risk ve maliyet dengeleridir. Hepsi geriye uyumluluk ister.
 - Geri alma prova edilir. DORA metrikleri teslim performansını ölçer.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı sayıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Continuous Integration](https://martinfowler.com/articles/continuousIntegration.html) (Martin Fowler)
+- [Workflow syntax for GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (GitHub)
+- [Secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) (GitHub)
+- [OpenID Connect in GitHub Actions](https://docs.github.com/en/actions/concepts/security/openid-connect) (GitHub)
+- [DORA's software delivery performance metrics](https://dora.dev/guides/dora-metrics/) (DORA)
+- [Feature management overview](https://learn.microsoft.com/azure/azure-app-configuration/feature-management-overview) (Microsoft Learn)
