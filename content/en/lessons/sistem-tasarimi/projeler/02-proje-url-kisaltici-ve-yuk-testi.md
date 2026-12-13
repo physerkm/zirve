@@ -14,7 +14,7 @@ In this project you'll build the design from the [URL Shortener](/tracks/sistem-
 | Cache | Redis (StackExchange.Redis) |
 | Load balancer | nginx |
 | Load testing | [k6](https://grafana.com/docs/k6/latest/) |
-| Observability | OpenTelemetry + the .NET Aspire dashboard, or Prometheus + Grafana |
+| Observability | OpenTelemetry + the Aspire dashboard, or Prometheus + Grafana |
 | Environment | Docker Compose |
 
 ## Stage 0: design document

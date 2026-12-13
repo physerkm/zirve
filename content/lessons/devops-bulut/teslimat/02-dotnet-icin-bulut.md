@@ -4,7 +4,7 @@ summary: IaaS, PaaS ve serverless farkı, uygulama barındırma seçenekleri, ve
 level: intermediate
 ---
 
-18 ilanın 9'unda bulut deneyimi istenir ve .NET dünyasında bu çoğunlukla **Azure**'dur. Microsoft'un bütün ilanları Azure ister, Avrupa'daki ilanların çoğu "Azure tercih sebebi" der. Türkiye'deki ilanlar Azure ya da AWS'yi artı sayar. Bu ders bir .NET backend geliştiricisinin bilmesi gereken servisleri ve hangisinin ne zaman seçileceğini anlatır. Konsol tıklamaları değil, kavramlar ve ödünleşimler önemlidir.
+İncelenen 18 ilanın 9'unda bulut deneyimi istenir ve .NET dünyasında bu çoğunlukla **Azure**'dur. ITJobsWatch verilerine göre İngiltere'deki .NET ilanlarının yaklaşık %35'inde Azure geçer. AWS isteyen ilanlar da vardır, bu yüzden ders iki bulutun karşılıklarını birlikte verir. Bu ders bir .NET backend geliştiricisinin bilmesi gereken servisleri ve hangisinin ne zaman seçileceğini anlatır. Konsol tıklamaları değil, kavramlar ve ödünleşimler önemlidir.
 
 ## Sorumluluk paylaşımı
 
@@ -21,11 +21,13 @@ Tabloda yukarı çıktıkça (IaaS'a doğru) kontrol artar, operasyon yükü de 
 
 | İhtiyaç | Azure | AWS |
 | --- | --- | --- |
-| Web API'yi en kolay yoldan yayınlamak | App Service | Elastic Beanstalk, App Runner |
-| Konteyner, Kubernetes bilmeden | **Container Apps** | ECS + Fargate, App Runner |
+| Web API'yi en kolay yoldan yayınlamak | App Service | Elastic Beanstalk, ECS Express Mode |
+| Konteyner, Kubernetes bilmeden | **Container Apps** | ECS + Fargate (Express Mode dahil) |
 | Tam Kubernetes | AKS | EKS |
 | Olay tetiklemeli, kısa süreli işler | Functions | Lambda |
 | Sanal makine | Virtual Machines | EC2 |
+
+AWS App Runner 30 Nisan 2026'dan beri yeni müşteri kabul etmiyor. AWS, yerine ECS Express Mode'u öneriyor.
 
 **Serverless ne zaman?** Düzensiz ve patlamalı yük (gece toplu iş, webhook), olay tetiklemeli işler (kuyruğa mesaj geldi, dosya yüklendi). **Ne zaman değil?** Sürekli yüksek trafik (kalıcı örnek daha ucuzdur), uzun süren işler, soğuk başlangıç gecikmesine (cold start) hassas API'ler.
 
@@ -103,7 +105,7 @@ Kaynakları portalda tıklayarak oluşturmak tekrarlanamaz ve denetlenemez. IaC 
 | **Bicep** | Azure'a özel, ARM şablonlarının okunur hali |
 | **AWS CloudFormation / CDK** | AWS'ye özel. CDK ile C# dahil gerçek dillerde altyapı yazılır |
 | **Pulumi** | Gerçek dillerle (C# dahil) çoklu bulut |
-| **.NET Aspire + azd** | Yerel geliştirme düzenini tanımlar ve Azure'a dağıtım için altyapıyı üretir |
+| **Aspire + azd** (Kasım 2025'e kadarki adı .NET Aspire) | Yerel geliştirme düzenini tanımlar ve Azure'a dağıtım için altyapıyı üretir |
 
 ```hcl
 resource "azurerm_container_app" "orders" {
@@ -146,3 +148,18 @@ resource "azurerm_container_app" "orders" {
 - Veri, mesajlaşma, kimlik ve izleme servislerinin Azure ve AWS karşılıklarını eşleştirebilmek mülakatta yeterli derinliktir.
 - Parolasız kimlik (Managed Identity, IAM Role) ve en az yetki temel güvenlik ilkesidir.
 - Altyapı kodla yönetilir. Maliyet, RTO ve RPO tasarımın girdileridir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı sayıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Choose an Azure compute service](https://learn.microsoft.com/azure/architecture/guide/technology-choices/compute-decision-tree) (Microsoft Learn)
+- [Azure Container Apps overview](https://learn.microsoft.com/azure/container-apps/overview) (Microsoft Learn)
+- [Azure for AWS professionals](https://learn.microsoft.com/azure/architecture/aws-professional/) (Microsoft Learn)
+- [Managed identities for Azure resources](https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview) (Microsoft Learn)
+- [Authenticate .NET apps to Azure services](https://learn.microsoft.com/dotnet/azure/sdk/authentication/) (Microsoft Learn)
+- [Consistency levels in Azure Cosmos DB](https://learn.microsoft.com/azure/cosmos-db/consistency-levels) (Microsoft Learn)
+- [Enable Azure Monitor OpenTelemetry](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable) (Microsoft Learn)
+- [AWS App Runner availability change](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html) (AWS)
+- [Aspire](https://aspire.dev/) (Microsoft)
+- [Azure Well-Architected Framework](https://learn.microsoft.com/azure/well-architected/) (Microsoft Learn)

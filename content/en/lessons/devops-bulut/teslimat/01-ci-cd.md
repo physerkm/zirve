@@ -3,7 +3,7 @@ title: CI/CD Pipelines
 summary: The difference between continuous integration, delivery, and deployment, a .NET pipeline with GitHub Actions, quality gates, static analysis and security scans, artifact and environment management, safe deployment with blue-green, canary, and feature flags, and rollback.
 ---
 
-9 of the 18 job postings ask for CI/CD: GitHub Actions, GitLab CI, Azure DevOps, or Jenkins. Which tool it is matters less. The concepts and good practices are the same. There's also a real example in the `.github/workflows` folder of the Zirve repository.
+9 of the 18 job postings we reviewed ask for CI/CD: GitHub Actions, GitLab CI, Azure DevOps, or Jenkins. Which tool it is matters less. The concepts and good practices are the same. There's also a real example in the `.github/workflows` folder of the Zirve repository.
 
 ## Three concepts
 
@@ -40,11 +40,11 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
@@ -66,13 +66,13 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           push: true
           tags: ghcr.io/acme/orders-api:${{ github.sha }}
@@ -84,6 +84,7 @@ Things to watch:
 - **Permissions are kept as narrow as possible** (`permissions:`). If the pipeline token is compromised, the damage stays limited.
 - **Secret values** live in repository or environment secrets and are masked in logs. For cloud access, **OIDC federation** is preferred over long-lived keys: the pipeline gets a short-lived identity on every run.
 - **Third-party actions** are a supply chain risk. Choose trusted publishers, and pin critical ones to a commit SHA.
+- **Action versions go stale.** The major versions in the example are current as of December 2026. Dependabot's `github-actions` updates keep track of them for you.
 
 In Azure DevOps Pipelines and GitLab CI the syntax differs, but the concepts are the same: trigger, stage, job, step, artifact, environment, and approval.
 
@@ -127,7 +128,7 @@ In every strategy where two versions run side by side, **backward compatibility*
 
 - Every deployment must be **reversible**. A pipeline whose rollback has never been rehearsed won't help during a real incident.
 - Automated checks after deployment: error rate, latency, business metrics. If a threshold is exceeded, the canary is stopped automatically.
-- **DORA metrics** measure a team's delivery performance: deployment frequency, lead time for changes (from commit to production), change failure rate, and time to restore service. High-performing teams both deploy more often and produce fewer failures. Frequent, small deployments are safer than rare, large ones.
+- **DORA metrics** measure a team's delivery performance: deployment frequency, lead time for changes (from commit to production), change failure rate, and failed deployment recovery time (formerly time to restore service). In 2024 DORA added a fifth metric, deployment rework rate (the share of unplanned deployments made because of an incident). High-performing teams both deploy more often and produce fewer failures. Frequent, small deployments are safer than rare, large ones.
 
 ## Asked in interviews
 
@@ -144,3 +145,14 @@ In every strategy where two versions run side by side, **backward compatibility*
 - Quality gates: build, formatting, tests, static analysis, security scans, and review.
 - Rolling, blue-green, canary, and feature flags strike different balances of risk and cost. All of them require backward compatibility.
 - Rollback is rehearsed. DORA metrics measure delivery performance.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting counts come from a sample of 18 postings read in full in November 2026.
+
+- [Continuous Integration](https://martinfowler.com/articles/continuousIntegration.html) (Martin Fowler)
+- [Workflow syntax for GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (GitHub)
+- [Secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) (GitHub)
+- [OpenID Connect in GitHub Actions](https://docs.github.com/en/actions/concepts/security/openid-connect) (GitHub)
+- [DORA's software delivery performance metrics](https://dora.dev/guides/dora-metrics/) (DORA)
+- [Feature management overview](https://learn.microsoft.com/azure/azure-app-configuration/feature-management-overview) (Microsoft Learn)

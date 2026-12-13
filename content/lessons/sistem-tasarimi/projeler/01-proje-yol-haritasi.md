@@ -6,7 +6,7 @@ level: intermediate
 
 Sistem tasarımı mülakatında "önbellek eklerim" demek kolaydır. Önbelleğin p99 gecikmeyi gerçekten ne kadar düşürdüğünü **ölçmüş**, bir Raft liderinin ağ bölünmesinde nasıl davrandığını **hata ayıklamış**, iki eşzamanlı isteğin aynı koltuğu nasıl çift sattığını **kendi gözünüzle görmüş** olmak ise bambaşka bir güven verir. Görüşmeciler bu farkı hemen anlar: ezberlenmiş cümle ile yaşanmış deneyim farklı ses verir.
 
-Bu modül iki şey sunar: Zirve'de adım adım yapacağın beş proje ve dünyanın en iyi açık pratik kaynaklarından seçilmiş bir yol haritası.
+Bu modül iki şey sunar: Zirve'de adım adım yapacağınız beş proje ve dünyanın en iyi açık pratik kaynaklarından seçilmiş bir yol haritası.
 
 ## Bu modüldeki projeler
 

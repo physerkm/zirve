@@ -4,7 +4,7 @@ summary: Konteyner ile sanal makine farkı, imaj ve katmanlar, .NET için çok a
 level: beginner
 ---
 
-18 ilanın 7'si Docker'ı açıkça ister. Geri kalanların çoğu "konteyner tabanlı dağıtım" ya da Kubernetes der ki bu da Docker bilgisini varsayar. Zirve'nin kendisi de `docker-compose.yml` ve Dockerfile'larla dağıtılır. Bu ders bir .NET servisini doğru paketlemeyi ve mülakattaki temel soruları anlatır.
+İncelenen 18 ilanın 7'si Docker'ı açıkça ister. Kubernetes isteyen ilanlar da (18 ilanın 6'sı) Docker bilgisini varsayar. Zirve'nin kendisi de `docker-compose.yml` ve Dockerfile'larla dağıtılır. Bu ders bir .NET servisini doğru paketlemeyi ve mülakattaki temel soruları anlatır.
 
 ## Konteyner nedir?
 
@@ -45,7 +45,7 @@ RUN dotnet restore src/Orders.Api/Orders.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/Orders.Api/Orders.Api.csproj -c Release -o /app --no-restore
 
-# 2) Çalışma aşaması: yalnızca çalışma zamanı (~100 MB'ın altında)
+# 2) Çalışma aşaması: yalnızca çalışma zamanı (~110 MB, sıkıştırılmış ~50 MB)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app
 COPY --from=build /app .
@@ -58,7 +58,7 @@ Bu dosyadaki her karar bir mülakat sorusudur:
 
 - **Çok aşamalı derleme (multi-stage):** SDK, kaynak kod ve ara dosyalar son imaja girmez. İmaj küçülür ve saldırı yüzeyi azalır.
 - **Katman sırası:** sık değişen şey (kaynak kod) en sona. `COPY . .` ile başlayıp sonra `restore` etmek, her kod değişikliğinde bütün paketleri yeniden indirtir.
-- **Chiseled imaj:** Ubuntu tabanlı, kabuk (shell) ve paket yöneticisi olmayan minimal imaj. Güvenlik taramalarında daha az açık çıkar. Ödünleşim: konteynerin içine girip `bash` ile hata ayıklayamazsınız.
+- **Chiseled imaj:** Ubuntu tabanlı, kabuk (shell) ve paket yöneticisi olmayan minimal imaj. Güvenlik taramalarında daha az açık çıkar. Ödünleşim: konteynerin içine girip `bash` ile hata ayıklayamazsınız. Chiseled imajda ICU ve saat dilimi verisi (tzdata) de yoktur. Kültüre duyarlı biçimlendirme ya da saat dilimi dönüşümü gerekiyorsa `-extra` etiketli imaj (`10.0-noble-chiseled-extra`) kullanılır.
 - **Root olmayan kullanıcı:** .NET 8'den beri resmi imajlarda `app` kullanıcısı hazırdır (`$APP_UID`). Konteyner ele geçirilirse saldırgan root olmaz.
 - **Port 8080:** .NET 8'den beri ASP.NET Core imajları varsayılan olarak 80 değil **8080**'i dinler, çünkü root olmayan kullanıcı 1024 altındaki portları açamaz.
 
@@ -144,3 +144,15 @@ volumes:
 - .NET için çok aşamalı derleme, küçük (chiseled) çalışma imajı, root olmayan kullanıcı ve 8080 portu.
 - Compose'da servisler adla konuşur. Hazır olmayı health check ile bekleyin.
 - Gizli bilgi imaja girmez, imajlar taranır, loglar stdout'a yazılır ve sinyaller doğru işlenir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı sayıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/) (Docker)
+- [Docker build cache](https://docs.docker.com/build/cache/) (Docker)
+- [Building best practices](https://docs.docker.com/build/building/best-practices/) (Docker)
+- [Control startup order in Compose](https://docs.docker.com/compose/how-tos/startup-order/) (Docker)
+- [.NET container images](https://learn.microsoft.com/dotnet/core/docker/container-images) (Microsoft Learn)
+- [Containerize a .NET app with dotnet publish](https://learn.microsoft.com/dotnet/core/containers/sdk-publish) (Microsoft Learn)
+- [Sample image size report](https://github.com/dotnet/dotnet-docker/blob/main/documentation/sample-image-size-report.md) (dotnet-docker)

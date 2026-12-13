@@ -3,7 +3,7 @@ title: Kubernetes Fundamentals
 summary: The problem Kubernetes solves, cluster architecture, Pod, Deployment, Service, Ingress, ConfigMap and Secret, probes, resource requests and limits, HPA, rolling updates, Helm, and preparing .NET services for Kubernetes.
 ---
 
-6 of the 18 job postings ask for Kubernetes directly (often as AKS on Azure). A backend developer isn't expected to be a cluster administrator. What's expected is this: understanding how your service runs on Kubernetes, being able to read and write its manifests, and designing your service to fit that environment.
+6 of the 18 job postings we reviewed ask for Kubernetes directly (AKS on Azure included). A backend developer isn't expected to be a cluster administrator. What's expected is this: understanding how your service runs on Kubernetes, being able to read and write its manifests, and designing your service to fit that environment.
 
 ## The problem it solves
 
@@ -52,12 +52,14 @@ In managed services (AKS, EKS, GKE), the cloud provider operates the control pla
 | **Pod** | The smallest unit. One (sometimes several) containers with a shared IP and storage. Ephemeral |
 | **Deployment** | Manages the desired number of pods and their updates (a ReplicaSet under the hood) |
 | **Service** | A stable DNS name and virtual IP in front of changing pods, plus load balancing |
-| **Ingress** / **Gateway API** | Routes incoming HTTP traffic from outside to services by host and path |
+| **Ingress** / **Gateway API** | Routes incoming HTTP traffic from outside to services by host and path. The Kubernetes project recommends Gateway API for new setups |
 | **ConfigMap** | Non-secret configuration |
 | **Secret** | Secret configuration (by default only base64, not encrypted) |
 | **Namespace** | Logically separates resources (team, environment) |
 | **StatefulSet** | Applications that need a stable identity and persistent disk (databases) |
 | **Job / CronJob** | Run-to-completion or scheduled work |
+
+The Ingress object still works, but its most common controller, the community ingress-nginx project, was retired in March 2026 and no longer gets security patches. Existing setups should move to Gateway API or to another controller that is still maintained.
 
 ## A manifest for a .NET service
 
@@ -196,3 +198,18 @@ Common pod states: `ImagePullBackOff` (wrong image name or registry permissions)
 - Startup, readiness, and liveness probes answer different questions. Liveness doesn't check dependencies.
 - Exceeding the memory limit kills the container; exceeding the CPU limit slows it down.
 - HPA and KEDA scale, rolling updates deploy without downtime, and Helm and GitOps simplify management.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting counts come from a sample of 18 postings read in full in November 2026.
+
+- [Kubernetes components](https://kubernetes.io/docs/concepts/overview/components/) (Kubernetes)
+- [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) (Kubernetes)
+- [Service](https://kubernetes.io/docs/concepts/services-networking/service/) (Kubernetes)
+- [Configure liveness, readiness and startup probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) (Kubernetes)
+- [Resource management for pods and containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) (Kubernetes)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) (Kubernetes)
+- [Gateway API](https://kubernetes.io/docs/concepts/services-networking/gateway/) (Kubernetes)
+- [Ingress NGINX retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) (Kubernetes)
+- [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/) (Kubernetes)
+- [KEDA](https://keda.sh/) (CNCF)

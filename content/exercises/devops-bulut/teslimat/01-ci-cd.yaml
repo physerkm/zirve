@@ -156,7 +156,7 @@ exercises:
     title: DORA metriklerini doğru hesaplayın
     language: csharp
     instructions: |
-      Ekibin teslim performansını ölçen dört DORA metriğini, `[from, to)` aralığında yapılan dağıtımlardan hesaplayın: `Dora.Report(deployments, from, to)`. Aralık dışındaki dağıtımlar yok sayılır.
+      Ekibin teslim performansını ölçen dört klasik DORA metriğini, `[from, to)` aralığında yapılan dağıtımlardan hesaplayın: `Dora.Report(deployments, from, to)`. Aralık dışındaki dağıtımlar yok sayılır.
 
       - `DeploymentsPerWeek`: dağıtım sayısı / (aralığın gün sayısı / 7).
       - `LeadTimeMedian`: **değişiklik** için geçen süre; dağıtıma giren **her commit** için `DeployedAt − commit zamanı`, bütün commit'ler üzerinden **medyan** (çift sayıda değerde ortadaki ikisinin ortalaması). Dağıtım başına ilk commit'e bakmak büyük dağıtımları gizler; ortalama ise tek bir eski dalla bozulur. Hiç commit yoksa `null`.

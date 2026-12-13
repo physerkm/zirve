@@ -3,7 +3,7 @@ title: Containers with Docker
 summary: The difference between a container and a virtual machine, images and layers, a multi-stage Dockerfile for .NET, the layer cache, small and secure images, a non-root user, a local environment with docker compose, and common mistakes.
 ---
 
-7 of the 18 job postings explicitly ask for Docker. Most of the rest mention "container-based deployment" or Kubernetes, which also assumes Docker knowledge. Zirve itself is deployed with `docker-compose.yml` and Dockerfiles. This lesson shows how to package a .NET service correctly and covers the core interview questions.
+7 of the 18 job postings we reviewed explicitly ask for Docker. Postings that ask for Kubernetes (6 of the 18) assume Docker knowledge too. Zirve itself is deployed with `docker-compose.yml` and Dockerfiles. This lesson shows how to package a .NET service correctly and covers the core interview questions.
 
 ## What is a container?
 
@@ -44,7 +44,7 @@ RUN dotnet restore src/Orders.Api/Orders.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/Orders.Api/Orders.Api.csproj -c Release -o /app --no-restore
 
-# 2) Runtime stage: only the runtime (under ~100 MB)
+# 2) Runtime stage: only the runtime (~110 MB, ~50 MB compressed)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app
 COPY --from=build /app .
@@ -57,7 +57,7 @@ Every decision in this file is an interview question:
 
 - **Multi-stage build:** the SDK, the source code, and intermediate files don't end up in the final image. The image gets smaller and the attack surface shrinks.
 - **Layer order:** what changes often (the source code) goes last. Starting with `COPY . .` and then running `restore` makes every code change download all the packages again.
-- **Chiseled image:** a minimal Ubuntu-based image with no shell and no package manager. Fewer vulnerabilities show up in security scans. The trade-off: you can't get inside the container and debug with `bash`.
+- **Chiseled image:** a minimal Ubuntu-based image with no shell and no package manager. Fewer vulnerabilities show up in security scans. The trade-off: you can't get inside the container and debug with `bash`. Chiseled images also leave out ICU and time zone data (tzdata). If you need culture-aware formatting or time zone conversion, use the `-extra` tag (`10.0-noble-chiseled-extra`).
 - **Non-root user:** since .NET 8, the official images come with an `app` user ready to use (`$APP_UID`). If the container is compromised, the attacker doesn't get root.
 - **Port 8080:** since .NET 8, ASP.NET Core images listen on **8080** by default, not 80, because a non-root user can't open ports below 1024.
 
@@ -143,3 +143,15 @@ volumes:
 - For .NET: a multi-stage build, a small (chiseled) runtime image, a non-root user, and port 8080.
 - In Compose, services talk to each other by name. Wait for readiness with a health check.
 - Secrets stay out of the image, images get scanned, logs go to stdout, and signals are handled correctly.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting counts come from a sample of 18 postings read in full in November 2026.
+
+- [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/) (Docker)
+- [Docker build cache](https://docs.docker.com/build/cache/) (Docker)
+- [Building best practices](https://docs.docker.com/build/building/best-practices/) (Docker)
+- [Control startup order in Compose](https://docs.docker.com/compose/how-tos/startup-order/) (Docker)
+- [.NET container images](https://learn.microsoft.com/dotnet/core/docker/container-images) (Microsoft Learn)
+- [Containerize a .NET app with dotnet publish](https://learn.microsoft.com/dotnet/core/containers/sdk-publish) (Microsoft Learn)
+- [Sample image size report](https://github.com/dotnet/dotnet-docker/blob/main/documentation/sample-image-size-report.md) (dotnet-docker)

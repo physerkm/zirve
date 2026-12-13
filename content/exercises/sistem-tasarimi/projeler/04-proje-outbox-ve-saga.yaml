@@ -248,7 +248,7 @@ exercises:
     type: choice
     title: İptal olayı oluşturma olayından önce geldi
     question: |
-      Yükü karşılamak için outbox yayıncısını 4 örneğe çıkardın; satırları `FOR UPDATE SKIP LOCKED` ile paylaşıyorlar. Kısa süre sonra stok servisi bazen aynı sipariş için `OrderCancelled` olayını `OrderCreated`'dan **önce** almaya başladı. Sebep ve doğru düzeltme hangisi?
+      Yükü karşılamak için outbox yayıncısını 4 örneğe çıkardınız; satırları `FOR UPDATE SKIP LOCKED` ile paylaşıyorlar. Kısa süre sonra stok servisi bazen aynı sipariş için `OrderCancelled` olayını `OrderCreated`'dan **önce** almaya başladı. Sebep ve doğru düzeltme hangisi?
     options:
       - '`SKIP LOCKED` hatalı çalışıyor; `NOWAIT` kullanılmalı.'
       - 'Yayıncılar birbirinden bağımsız ilerlediği için aynı siparişin olayları farklı yayıncılara düşüp farklı hızlarda gönderilebiliyor; `SKIP LOCKED` yalnızca çift gönderimi önler, sırayı korumaz. Sıra aynı **sipariş (aggregate) içinde** korunmalı: olaylar `aggregate_id`''ye göre bölümlenip her bölümü tek bir yayıncı işlemeli ve aracıda da aynı anahtarla aynı bölüme yazılmalı (Kafka''da mesaj anahtarı). Tüketici de sürüm numarasıyla eski olayı tanıyabilmeli.'

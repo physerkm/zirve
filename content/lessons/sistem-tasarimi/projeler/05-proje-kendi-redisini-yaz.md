@@ -46,7 +46,7 @@ Dikkat: uzunluk öneki **bayt** cinsindendir, karakter değil ("Ayşe" 4 karakte
 Binlerce istemci aynı anda bağlanacak. İki seçenek:
 
 1. **Kilitli paylaşılan sözlük:** her bağlantı kendi görevinde, veri `ConcurrentDictionary` ya da kilitle korunur.
-2. **Redis'in yolu: tek iş parçacıklı olay döngüsü.** Ağ G/Ç'si eşzamansız; komutlar ise tek bir iş parçacığında sırayla yürütülür (ör. bir `Channel<Command>` kuyruğundan). Kilit yoktur ve her komut kendiliğinden **atomiktir**; `INCR` için yarış durumu düşünmen gerekmez.
+2. **Redis'in yolu: tek iş parçacıklı olay döngüsü.** Ağ G/Ç'si eşzamansız; komutlar ise tek bir iş parçacığında sırayla yürütülür (ör. bir `Channel<Command>` kuyruğundan). Kilit yoktur ve her komut kendiliğinden **atomiktir**; `INCR` için yarış durumu düşünmeniz gerekmez.
 
 İkisini de deneyin ve `redis-benchmark -p 6380 -t set,get -n 1000000 -c 50 -P 16` ile karşılaştırın. Neden tek iş parçacıklı model çoğu zaman yeterince hızlı? (İpucu: darboğaz CPU değil, ağ ve bellek erişimidir; komutlar mikrosaniyeler sürer.) Boru hattı (`-P 16`) iş hacmini ne kadar artırdı? Bu, ağ gidiş dönüşünün maliyetini gösterir.
 
@@ -82,7 +82,7 @@ Asıl soru, diske **ne zaman** zorla yazılacağıdır (`fsync`):
 
 Üçünü uygulayın, `redis-benchmark` ile yazma hızını ölçün ve süreci `kill -9` ile öldürerek kaç komut kaybettiğini sayın. Bu tablo, "dayanıklılık ile gecikme arasındaki ödünleşim" cümlesinin somut halidir.
 
-**Bonus: yeniden yazma.** AOF sonsuza kadar büyür (aynı anahtara 1 milyon `INCR`). Arka planda mevcut durumu en kısa komut dizisiyle yeni bir dosyaya yazın ve eskisiyle değiştirin. Yeniden yazma sırasında gelen komutları kaybetmemek için ne yapman gerekiyor?
+**Bonus: yeniden yazma.** AOF sonsuza kadar büyür (aynı anahtara 1 milyon `INCR`). Arka planda mevcut durumu en kısa komut dizisiyle yeni bir dosyaya yazın ve eskisiyle değiştirin. Yeniden yazma sırasında gelen komutları kaybetmemek için ne yapmanız gerekiyor?
 
 ## Aşama 6: lider–takipçi kopyalama
 

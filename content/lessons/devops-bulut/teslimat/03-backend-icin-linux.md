@@ -77,6 +77,7 @@ Description=Orders API
 After=network.target
 
 [Service]
+Type=notify
 User=app
 WorkingDirectory=/opt/orders
 ExecStart=/usr/bin/dotnet /opt/orders/Orders.Api.dll
@@ -97,7 +98,7 @@ journalctl -u orders -f                # servisin logları, canlı
 journalctl -u orders --since "10 min ago"
 ```
 
-Uygulamada `builder.Host.UseSystemd()` (Microsoft.Extensions.Hosting.Systemd paketi) systemd'ye "hazırım" bildirimi gönderir ve logları uygun biçime çevirir. Önünde genellikle bir ters vekil (nginx) TLS'i sonlandırır.
+Uygulamada `builder.Services.AddSystemd()` (Microsoft.Extensions.Hosting.Systemd paketi; eski biçimi `builder.Host.UseSystemd()`) systemd'ye "hazırım" bildirimi gönderir ve logları uygun biçime çevirir. Bildirimin dikkate alınması için birim dosyasında `Type=notify` gerekir. Önünde genellikle bir ters vekil (nginx) TLS'i sonlandırır.
 
 ## Log okumak
 
@@ -149,9 +150,9 @@ lsof -p <pid> | wc -l    # süreç kaç dosya ve soket açmış (dosya tanımlay
 ulimit -n                # açık dosya sınırı
 ```
 
-Yük ortalaması CPU çekirdek sayısıyla birlikte okunur: 4 çekirdekli makinede `4.0` tam kullanım demektir, `12.0` ciddi kuyruk demektir.
+Yük ortalaması CPU çekirdek sayısıyla birlikte okunur: 4 çekirdekli makinede `4.0` tam kullanım demektir, `12.0` ciddi kuyruk demektir. Linux'ta bu sayı disk ya da ağ dosya sistemini bekleyen süreçleri de içerir. CPU boşta görünürken yük yüksekse `iostat` ile G/Ç beklemesine bakın.
 
-.NET'e özgü araçlar: `dotnet-counters` (GC, thread havuzu, istek sayısı canlı), `dotnet-trace` (performans izi), `dotnet-dump` (bellek dökümü alıp analiz etmek). Konteyner içinde de çalışırlar.
+.NET'e özgü araçlar: `dotnet-counters` (GC, thread havuzu, istek sayısı canlı), `dotnet-trace` (performans izi), `dotnet-dump` (bellek dökümü alıp analiz etmek). Chiseled gibi küçük imajlarda kurulu değildirler. Konteynerde tanılama için dotnet-monitor ya da aynı süreçlere erişen ayrı bir hata ayıklama konteyneri (ör. `kubectl debug`) kullanılır.
 
 ## Bir olayın teşhisi: örnek akış
 
@@ -178,3 +179,15 @@ Yük ortalaması CPU çekirdek sayısıyla birlikte okunur: 4 çekirdekli makine
 - Önce SIGTERM, son çare SIGKILL. 137 çıkış kodu genellikle bellek aşımıdır.
 - systemd ve journalctl, konteynersiz sunucularda servis yönetiminin temelidir.
 - `grep`, `awk`, `sort`, `uniq`, `jq` ve `curl`, `dig`, `ss` teşhisin günlük araçlarıdır. .NET için `dotnet-counters` ve `dotnet-trace` vardır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı sayıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) (freedesktop.org)
+- [Host ASP.NET Core on Linux with Nginx](https://learn.microsoft.com/aspnet/core/host-and-deploy/linux-nginx) (Microsoft Learn)
+- [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html) (Linux man-pages)
+- [proc(5)](https://man7.org/linux/man-pages/man5/proc.5.html) (Linux man-pages)
+- [Linux Load Averages: Solving the Mystery](https://www.brendangregg.com/blog/2017-08-08/linux-load-averages.html) (Brendan Gregg)
+- [dotnet-counters](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-counters) (Microsoft Learn)
+- [dotnet-monitor](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-monitor) (Microsoft Learn)

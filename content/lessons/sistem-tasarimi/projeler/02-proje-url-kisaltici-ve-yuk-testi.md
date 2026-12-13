@@ -15,7 +15,7 @@ Bu projede [URL Kısaltıcı](/tracks/sistem-tasarimi/url-kisaltici) dersindeki 
 | Önbellek | Redis (StackExchange.Redis) |
 | Yük dengeleyici | nginx |
 | Yük testi | [k6](https://grafana.com/docs/k6/latest/) |
-| Gözlemlenebilirlik | OpenTelemetry + .NET Aspire panosu ya da Prometheus + Grafana |
+| Gözlemlenebilirlik | OpenTelemetry + Aspire panosu ya da Prometheus + Grafana |
 | Ortam | Docker Compose |
 
 ## Aşama 0: tasarım belgesi
@@ -187,7 +187,7 @@ Tüketiciyi durdurun: yönlendirme çalışmaya devam ediyor mu? Tüketiciyi yen
 ## Aşama 7: kaos ve gözlemlenebilirlik
 
 - OpenTelemetry ile istek izlerini toplayın; bir yönlendirmenin Redis ve PostgreSQL'de ne kadar zaman harcadığını izde görün.
-- `docker compose stop redis`: servis yavaşlıyor ama çalışıyor mu (açık başarısızlık)? Redis çağrılarına kısa zaman aşımı koydun mu?
+- `docker compose stop redis`: servis yavaşlıyor ama çalışıyor mu (açık başarısızlık)? Redis çağrılarına kısa zaman aşımı koydunuz mu?
 - `docker compose pause postgres`: istekler ne kadar bekliyor? Zaman aşımı ve devre kesici ekleyin (`Microsoft.Extensions.Http.Resilience` ya da Polly).
 - Bir API örneğini öldürün: nginx sağlık denetimiyle trafiği diğerlerine kaydırıyor mu?
 

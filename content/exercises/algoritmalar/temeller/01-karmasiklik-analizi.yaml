@@ -20,7 +20,7 @@ exercises:
     instructions: |
       `commonCount(a, b)`, `a`'daki elemanlardan kaçının `b`'de de bulunduğunu sayar (`a`'daki tekrarlar ayrı ayrı sayılır). Kod doğru, ama tek satırlık bir çağrı yüzünden **O(a · b)**: `b.includes` her seferinde `b`'yi baştan sona tarar.
 
-      Fonksiyonu **O(a + b)** yapın: `b`'yi bir kez gezin, sonra her aramayı sabit zamanda yapın. Denetimler dizilere yapılan okumaları sayar; her diziyi en fazla bir kez gezmen gerekiyor.
+      Fonksiyonu **O(a + b)** yapın: `b`'yi bir kez gezin, sonra her aramayı sabit zamanda yapın. Denetimler dizilere yapılan okumaları sayar; her diziyi en fazla bir kez gezmeniz gerekiyor.
     starter: |
       function commonCount(a: number[], b: number[]): number {
         let count = 0;

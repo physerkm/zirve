@@ -124,7 +124,7 @@ public sealed class OrderService(IOrderRepository orders, ILogger<OrderService> 
 }
 ```
 
-DI ile alınan bağımlılıklar için alan tanımlama ve atama törenini kaldırır. Bilmen gerekenler:
+DI ile alınan bağımlılıklar için alan tanımlama ve atama törenini kaldırır. Bilmeniz gerekenler:
 
 - Parametreler **alan değildir**, sınıf boyunca yakalanan parametrelerdir ve `readonly` **değildir**: sınıf içinde yeniden atanabilirler. Bunu engellemek isteyen ekipler `private readonly IOrderRepository _orders = orders;` yazar ya da analizör kuralı kullanır.
 - Record'lardaki konumsal parametrelerden farklı olarak sınıflarda **genel özellik üretmez**.

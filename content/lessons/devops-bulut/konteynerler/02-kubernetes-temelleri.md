@@ -4,7 +4,7 @@ summary: Kubernetes'in çözdüğü sorun, küme mimarisi, Pod, Deployment, Serv
 level: intermediate
 ---
 
-18 ilanın 6'sı Kubernetes'i doğrudan ister (çoğu zaman Azure'da AKS olarak). Backend geliştiricisinden küme yöneticisi olması beklenmez. Beklenen şudur: servisinin Kubernetes'te nasıl çalıştığını anlaması, manifest'lerini okuyup yazabilmesi ve servisini bu ortama uygun tasarlaması.
+İncelenen 18 ilanın 6'sı Kubernetes'i doğrudan ister (Azure'daki AKS dahil). Backend geliştiricisinden küme yöneticisi olması beklenmez. Beklenen şudur: servisinin Kubernetes'te nasıl çalıştığını anlaması, manifest'lerini okuyup yazabilmesi ve servisini bu ortama uygun tasarlaması.
 
 ## Çözdüğü sorun
 
@@ -53,12 +53,14 @@ Yönetilen servislerde (AKS, EKS, GKE) kontrol düzlemini bulut sağlayıcı iş
 | **Pod** | En küçük birim. Bir (bazen birkaç) konteyner, ortak IP ve depolama. Geçicidir |
 | **Deployment** | İstenen sayıda pod'u ve güncellemelerini yönetir (arka planda ReplicaSet) |
 | **Service** | Değişen pod'ların önünde sabit bir DNS adı ve sanal IP, yük dengeleme |
-| **Ingress** / **Gateway API** | Dışarıdan gelen HTTP trafiğini host ve yola göre servislere yönlendirir |
+| **Ingress** / **Gateway API** | Dışarıdan gelen HTTP trafiğini host ve yola göre servislere yönlendirir. Kubernetes projesi yeni kurulumlar için Gateway API'yi önerir |
 | **ConfigMap** | Gizli olmayan yapılandırma |
 | **Secret** | Gizli yapılandırma (varsayılan olarak yalnızca base64, şifreli değil) |
 | **Namespace** | Kaynakları mantıksal olarak ayırır (takım, ortam) |
 | **StatefulSet** | Sabit kimlik ve kalıcı disk gerektiren uygulamalar (veritabanları) |
 | **Job / CronJob** | Tamamlanıp biten ya da zamanlanmış işler |
+
+Ingress nesnesi çalışmaya devam eder, ama en yaygın denetleyicisi olan topluluk projesi ingress-nginx Mart 2026'da emekliye ayrıldı ve artık güvenlik yaması almıyor. Mevcut kurulumlar Gateway API'ye ya da bakımı süren başka bir denetleyiciye taşınmalıdır.
 
 ## Bir .NET servisinin manifest'i
 
@@ -173,12 +175,12 @@ Sık görülen pod durumları: `ImagePullBackOff` (imaj adı ya da registry yetk
 - **Kustomize:** şablonsuz, katmanlı yamalarla ortam farklarını yönetir (`kubectl` içinde yerleşik).
 - **GitOps (Argo CD, Flux):** kümenin istenen durumu bir Git deposunda tutulur. Araç kümeyi depoyla sürekli eşitler. Dağıtım bir PR birleştirmesidir ve her değişiklik denetlenebilir.
 
-## Servisini Kubernetes'e hazırlamak
+## Servisi Kubernetes'e hazırlamak
 
 - Durumsuz olun: oturum ve dosyalar pod'da tutulmaz (Redis, blob depolama).
 - Yapılandırmayı ortam değişkenlerinden ve dosyalardan okuyun (12-factor).
 - Liveness ve readiness uç noktalarını ayrı yazın.
-- `SIGTERM`'de düzgün kapan.
+- `SIGTERM`'de düzgün kapanın.
 - Logları stdout'a yazın, izleri OpenTelemetry ile gönderin.
 - Migration'ı pod açılışında değil, ayrı bir Job ya da dağıtım hattı adımı olarak çalıştırın.
 
@@ -197,3 +199,18 @@ Sık görülen pod durumları: `ImagePullBackOff` (imaj adı ya da registry yetk
 - Startup, readiness ve liveness probe'ları farklı soruların cevabıdır. Liveness bağımlılıkları kontrol etmez.
 - Bellek limiti aşılınca konteyner ölür, CPU limiti aşılınca yavaşlar.
 - HPA ve KEDA ölçekler, rolling update kesintisiz dağıtır, Helm ve GitOps yönetimi sadeleştirir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı sayıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Kubernetes components](https://kubernetes.io/docs/concepts/overview/components/) (Kubernetes)
+- [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) (Kubernetes)
+- [Service](https://kubernetes.io/docs/concepts/services-networking/service/) (Kubernetes)
+- [Configure liveness, readiness and startup probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) (Kubernetes)
+- [Resource management for pods and containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) (Kubernetes)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) (Kubernetes)
+- [Gateway API](https://kubernetes.io/docs/concepts/services-networking/gateway/) (Kubernetes)
+- [Ingress NGINX retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) (Kubernetes)
+- [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/) (Kubernetes)
+- [KEDA](https://keda.sh/) (CNCF)

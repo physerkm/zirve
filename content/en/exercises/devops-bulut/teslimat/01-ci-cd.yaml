@@ -24,7 +24,7 @@ exercises:
 
   - title: Calculate the DORA metrics correctly
     instructions: |
-      Calculate the four DORA metrics that measure a team's delivery performance from the deployments made in the `[from, to)` range: `Dora.Report(deployments, from, to)`. Deployments outside the range are ignored.
+      Calculate the four classic DORA metrics that measure a team's delivery performance from the deployments made in the `[from, to)` range: `Dora.Report(deployments, from, to)`. Deployments outside the range are ignored.
 
       - `DeploymentsPerWeek`: deployment count / (number of days in the range / 7).
       - `LeadTimeMedian`: the time a **change** takes; for **every commit** included in a deployment, `DeployedAt − commit time`, the **median** over all commits (for an even count, the average of the two middle values). Looking only at the first commit per deployment hides big deployments; an average gets skewed by a single old branch. `null` if there are no commits.
