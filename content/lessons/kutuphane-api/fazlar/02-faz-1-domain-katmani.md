@@ -6,8 +6,8 @@ level: intermediate
 | Faz özeti |  |
 | --- | --- |
 | **Amaç** | Framework'ten bağımsız, kendini geçersiz duruma düşürmeyen (always-valid) zengin bir domain modeli kurmak. |
-| **Öğreneceklerin** | Entity ve value object farkı, aggregate, kapsülleme (encapsulation), factory method, Result pattern, domain event, domain service, unit test ve mimari test yazımı. |
-| **Faz sonunda elinde olacak** | Tüm iş kurallarını (BR-01…BR-17'nin domain'e ait olanları) uygulayan ve testlerle kanıtlanmış bir Domain projesi. |
+| **Öğrenecekleriniz** | Entity ve value object farkı, aggregate, kapsülleme (encapsulation), factory method, Result pattern, domain event, domain service, unit test ve mimari test yazımı. |
+| **Faz sonunda elinizde olacak** | Tüm iş kurallarını (BR-01…BR-17'nin domain'e ait olanları) uygulayan ve testlerle kanıtlanmış bir Domain projesi. |
 
 ## Görevler
 
@@ -23,18 +23,18 @@ level: intermediate
 | `Error` (record) | `Code`, `Description`, `Type` özellikleri. Her tür için statik fabrika metotları (ör. `Error.NotFound(kod, açıklama)`) ve “hata yok” anlamına gelen statik bir `None` değeri. `ValidationError` bundan türeyeceği için sealed olmayacak |
 | `ValidationError` (sealed record) | Birden fazla validasyon hatasını taşıyan `Error` alt tipi. İçinde hata dizisi bulunur; her elemanın `Code`'u alan adı, `Description`'ı mesajdır |
 | `Result` | `IsSuccess`, `IsFailure`, `Error`. Statik `Success()` ve `Failure(error)` metotları. Kurucu metot tutarsız durumu engellemeli: başarılıysa Error `None` olmalı, başarısızsa `None` olamaz; ihlal edilirse exception fırlatılır (bu bir programcı hatasıdır) |
-| `Result<TValue>` | `Result`'tan türer ve `Value` özelliği ekler. Başarısız bir sonucun `Value`'suna erişmeye çalışmak `InvalidOperationException` fırlatmalı. Bonus: değerden ve `Error`'dan örtük (implicit) dönüşüm operatörleri yaz; handler'lar çok daha okunaklı olur |
+| `Result<TValue>` | `Result`'tan türer ve `Value` özelliği ekler. Başarısız bir sonucun `Value`'suna erişmeye çalışmak `InvalidOperationException` fırlatmalı. Bonus: değerden ve `Error`'dan örtük (implicit) dönüşüm operatörleri yazın; handler'lar çok daha okunaklı olur |
 
-> **Neden?** Result pattern ile bir metodun başarısız olabileceği imzasından anlaşılır ve çağıran taraf hatayı ele almaya zorlanır. Exception'lar ise görünmezdir ve pahalıdır; onları yalnızca gerçekten beklenmeyen durumlar için sakla.
+> **Neden?** Result pattern ile bir metodun başarısız olabileceği imzasından anlaşılır ve çağıran taraf hatayı ele almaya zorlanır. Exception'lar ise görünmezdir ve pahalıdır; onları yalnızca gerçekten beklenmeyen durumlar için saklayın.
 
 ### 1.2 Value object'ler
 
 | Tip | Kurallar |
 | --- | --- |
-| `Isbn` | Private kurucu; dışarıya yalnızca `Create(string)` açık ve `Result<Isbn>` döner. Tire ve boşlukları temizler, 13 rakam ister, ISBN-13 kontrol hanesini doğrular (BR-01). Araştır: “ISBN-13 check digit” (1 ve 3 ağırlıklı toplama) |
+| `Isbn` | Private kurucu; dışarıya yalnızca `Create(string)` açık ve `Result<Isbn>` döner. Tire ve boşlukları temizler, 13 rakam ister, ISBN-13 kontrol hanesini doğrular (BR-01). Araştırın: “ISBN-13 check digit” (1 ve 3 ağırlıklı toplama) |
 | `Email` | `Create(string)` → `Result<Email>`. Kırpar, küçük harfe çevirir (BR-16), basit format ve en fazla 256 karakter kontrolü yapar |
 
-> **İpucu:** Value object'leri record olarak tanımlamak değere göre eşitliği (value equality) bedavaya getirir. Kendine sor: iki `Isbn` aynı metne sahipse eşit sayılmalı mı?
+> **İpucu:** Value object'leri record olarak tanımlamak değere göre eşitliği (value equality) bedavaya getirir. Kendinize sorun: iki `Isbn` aynı metne sahipse eşit sayılmalı mı?
 
 ### 1.3 Entity'ler
 
@@ -59,12 +59,12 @@ Tüm entity'ler için ortak kurallar:
 
 - Durumsuz (stateless), sealed bir sınıf.
 - `Borrow(member, book, activeLoansOfMember, now)` → `Result<Loan>`.
-- Kuralları şu sırayla kontrol et: BR-08 (pasif üye), BR-07 (gecikmiş ödünç var), BR-06 (limit), BR-17 (aynı kitap zaten üyede), BR-05 (stok yok).
+- Kuralları şu sırayla kontrol edin: BR-08 (pasif üye), BR-07 (gecikmiş ödünç var), BR-06 (limit), BR-17 (aynı kitap zaten üyede), BR-05 (stok yok).
 - Hepsi geçerse `book.Checkout()` çağırır, yeni `Loan` oluşturur ve `LoanCreatedDomainEvent` yayınlar.
 
 ### 1.5 Hata tanımları
 
-Her özellik için statik bir hata sınıfı yaz: `AuthorErrors`, `BookErrors`, `MemberErrors`, `LoanErrors`. Hata kodları `Özellik.Durum` biçiminde olsun. Beklenen hatalardan bazıları:
+Her özellik için statik bir hata sınıfı yazın: `AuthorErrors`, `BookErrors`, `MemberErrors`, `LoanErrors`. Hata kodları `Özellik.Durum` biçiminde olsun. Beklenen hatalardan bazıları:
 
 | Sınıf | Hatalar |
 | --- | --- |
@@ -75,11 +75,11 @@ Her özellik için statik bir hata sınıfı yaz: `AuthorErrors`, `BookErrors`, 
 
 ### 1.6 Rol
 
-`Role` adında bir enum (Member, Librarian). JWT claim'lerinde ve yetkilendirme policy'lerinde aynı isimleri kullanacağız; string değerleri tek bir yerde tanımla.
+`Role` adında bir enum (Member, Librarian). JWT claim'lerinde ve yetkilendirme policy'lerinde aynı isimleri kullanacağız; string değerleri tek bir yerde tanımlayın.
 
 ### 1.7 Unit testler (Library.Domain.UnitTests)
 
-Test isimlendirmesi: `Metot_Senaryo_BeklenenSonuc` (ör. `Extend_WhenAlreadyExtended_ReturnsAlreadyExtendedError`). Her test Arrange / Act / Assert bölümlerinden oluşsun ve tek bir davranışı doğrulasın. En az şu senaryoları test et:
+Test isimlendirmesi: `Metot_Senaryo_BeklenenSonuc` (ör. `Extend_WhenAlreadyExtended_ReturnsAlreadyExtendedError`). Her test Arrange / Act / Assert bölümlerinden oluşsun ve tek bir davranışı doğrulasın. En az şu senaryoları test edin:
 
 | Konu | Senaryolar |
 | --- | --- |
@@ -89,11 +89,11 @@ Test isimlendirmesi: `Metot_Senaryo_BeklenenSonuc` (ör. `Extend_WhenAlreadyExte
 | Loan | DueAt 14 gün sonra; Extend 7 gün ekliyor; ikinci Extend hata; gecikmişken Extend hata; zamanında iadede ceza 0; 3 gün gecikmede ceza 15,00; iki kez iade hata; iade olay yayınlıyor |
 | LendingService | Her kural için bir başarısızlık testi (BR-05, 06, 07, 08, 17) ve olay yayınlayan bir başarı testi |
 
-> **İpucu:** Zaman gerektiren testlerde sabit bir tarih kullan (ör. 1 Ocak 2026, UTC). Testlerin bugünün tarihine bağlı olmasın; aksi halde bir gün kendiliğinden kırılırlar.
+> **İpucu:** Zaman gerektiren testlerde sabit bir tarih kullanın (ör. 1 Ocak 2026, UTC). Testlerin bugünün tarihine bağlı olmasın; aksi halde bir gün kendiliğinden kırılırlar.
 
 ### 1.8 Mimari testler (Library.ArchitectureTests)
 
-NetArchTest ile şu kuralları test et:
+NetArchTest ile şu kuralları test edin:
 
 - Domain; Application, Infrastructure, Api ve `Microsoft.EntityFrameworkCore` ile `Microsoft.AspNetCore` namespace'lerine bağımlı değil.
 - Application; Infrastructure ve Api'ye bağımlı değil.

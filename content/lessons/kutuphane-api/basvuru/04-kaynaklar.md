@@ -1,9 +1,9 @@
 ---
 title: Kaynaklar
-summary: Takıldığında bakacağın resmi dokümanlar.
+summary: Takıldığınızda bakacağınız resmi dokümanlar.
 level: beginner
 ---
-Takıldığında önce bu resmi kaynaklara bak:
+Takıldığınızda önce bu resmi kaynaklara bakın:
 
 | Konu | Kaynak |
 | --- | --- |
@@ -28,4 +28,4 @@ Takıldığında önce bu resmi kaynaklara bak:
 | xUnit v3 | [xunit.net/docs/getting-started/v3/getting-started](https://xunit.net/docs/getting-started/v3/getting-started) |
 | Scalar | [github.com/scalar/scalar](https://github.com/scalar/scalar) (ASP.NET Core entegrasyonu) |
 
-Kolay gelsin. İlk adım: Faz 0'ı tamamla ve bana “Faz 0 bitti, kontrol et” yaz.
+Kolay gelsin. İlk adım: Faz 0'ı tamamlayın ve bana “Faz 0 bitti, kontrol et” yazın.

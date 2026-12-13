@@ -6,8 +6,8 @@ level: intermediate
 | Faz özeti |  |
 | --- | --- |
 | **Amaç** | Tüm use case'leri yazmak ve dış dünyayı (veritabanı, saat, kimlik) arayüzlerin arkasına saklamak. |
-| **Öğreneceklerin** | CQRS, dependency inversion, port & adapter yaklaşımı, decorator pattern, DTO tasarımı, FluentValidation, Scrutor ile DI taraması, NSubstitute ile mock'lama. |
-| **Faz sonunda elinde olacak** | [Bölüm 3.3](/tracks/kutuphane-api/proje-tanimi)'teki her endpoint'in arkasındaki handler, validator'lar ve handler unit testleri. Henüz veritabanı yok; her şey arayüzlerle test ediliyor. |
+| **Öğrenecekleriniz** | CQRS, dependency inversion, port & adapter yaklaşımı, decorator pattern, DTO tasarımı, FluentValidation, Scrutor ile DI taraması, NSubstitute ile mock'lama. |
+| **Faz sonunda elinizde olacak** | [Bölüm 3.3](/tracks/kutuphane-api/proje-tanimi)'teki her endpoint'in arkasındaki handler, validator'lar ve handler unit testleri. Henüz veritabanı yok; her şey arayüzlerle test ediliyor. |
 
 ## Görevler
 
@@ -22,7 +22,7 @@ level: intermediate
 | `IQueryHandler<TQuery, TResponse>` | `HandleAsync(…)` → `Task<Result<TResponse>>` |
 | `IDomainEventHandler<TEvent>` | Domain event'lere tepki veren sınıflar için: `HandleAsync(domainEvent, cancellationToken)` |
 
-> **İpucu:** Generic kısıtlarla (ör. TCommand'ın `ICommand<TResponse>` olması zorunluluğu) yanlış command ile yanlış handler'ın eşleşmesini derleme zamanında engelle.
+> **İpucu:** Generic kısıtlarla (ör. TCommand'ın `ICommand<TResponse>` olması zorunluluğu) yanlış command ile yanlış handler'ın eşleşmesini derleme zamanında engelleyin.
 
 ### 2.2 Port arayüzleri
 
@@ -50,12 +50,12 @@ level: intermediate
 - `IPasswordHasher`: Hash ve Verify.
 - `ITokenProvider`: bir üye için token ve bitiş zamanını döndürür.
 - `IUserContext`: giriş yapmış kullanıcının `MemberId`'si.
-- Saat için arayüz yazma; .NET'in yerleşik `TimeProvider` soyut sınıfını enjekte et.
+- Saat için arayüz yazmayın; .NET'in yerleşik `TimeProvider` soyut sınıfını enjekte edin.
 - `ConcurrencyException`: eşzamanlılık çakışmasını Application seviyesinde temsil eden exception. Infrastructure EF'in exception'ını bununla değiştirecek, Api bunu 409'a çevirecek.
 
 ### 2.3 Sayfalama
 
-`PagedList<T>` adında bir record: Items, Page, PageSize, TotalCount ve bunlardan hesaplanan TotalPages, HasNextPage, HasPreviousPage. Sayfa parametreleri için de ortak bir tip tanımla; varsayılan değerleri orada dursun.
+`PagedList<T>` adında bir record: Items, Page, PageSize, TotalCount ve bunlardan hesaplanan TotalPages, HasNextPage, HasPreviousPage. Sayfa parametreleri için de ortak bir tip tanımlayın; varsayılan değerleri orada dursun.
 
 ### 2.4 Use case listesi
 
@@ -83,55 +83,55 @@ level: intermediate
 |  | GetMyLoansQuery | IReadOnlyList\<LoanResponse\> |  |
 |  | ListOverdueLoansQuery | PagedList\<OverdueLoanResponse\> | Şimdiki zaman `TimeProvider`'dan |
 
-> **Neden?** Login'de “böyle bir e-posta yok” ile “şifre yanlış” arasında fark gösterirsen, saldırgan hangi e-postaların kayıtlı olduğunu öğrenebilir (user enumeration). İkisi de aynı `InvalidCredentials` hatasını dönmeli.
+> **Neden?** Login'de “böyle bir e-posta yok” ile “şifre yanlış” arasında fark gösterirseniz, saldırgan hangi e-postaların kayıtlı olduğunu öğrenebilir (user enumeration). İkisi de aynı `InvalidCredentials` hatasını dönmeli.
 
-> **Bilgi:** Başka bir üyenin ödüncünü uzatmaya çalışan biri için iki seçenek var: 403 Forbidden ya da 404 Not Found. 404, kaynağın varlığını bile sızdırmaz. Hangisini seçtiğini ve nedenini handler'da bir yorumla belirt; review'da konuşalım.
+> **Bilgi:** Başka bir üyenin ödüncünü uzatmaya çalışan biri için iki seçenek var: 403 Forbidden ya da 404 Not Found. 404, kaynağın varlığını bile sızdırmaz. Hangisini seçtiğinizi ve nedenini handler'da bir yorumla belirtin; review'da konuşalım.
 
 ### 2.5 Command handler'ın tipik akışı
 
-1. Gerekli aggregate'leri repository'lerden yükle; bulunamazsa NotFound dön.
-2. Gerekli ön kontrolleri yap (ör. benzersizlik).
-3. İş mantığını domain'e devret: entity metodu ya da domain service.
-4. Domain'den başarısız bir `Result` gelirse aynen yukarı ilet.
-5. Yeni entity'leri repository'ye ekle.
-6. `IUnitOfWork.SaveChangesAsync` ile hepsini tek seferde kaydet.
-7. Sonucu (id ya da DTO) döndür.
+1. Gerekli aggregate'leri repository'lerden yükleyin; bulunamazsa NotFound dönün.
+2. Gerekli ön kontrolleri yapın (ör. benzersizlik).
+3. İş mantığını domain'e devredin: entity metodu ya da domain service.
+4. Domain'den başarısız bir `Result` gelirse aynen yukarı iletin.
+5. Yeni entity'leri repository'ye ekleyin.
+6. `IUnitOfWork.SaveChangesAsync` ile hepsini tek seferde kaydedin.
+7. Sonucu (id ya da DTO) döndürün.
 
-> **Dikkat:** Handler'ın içinde `if` ile bir iş kuralı yazmaya başladıysan dur ve düşün: bu kural büyük ihtimalle Domain'e aittir. Handler'lar orkestra şefidir; kuralı kendileri çalmazlar.
+> **Dikkat:** Handler'ın içinde `if` ile bir iş kuralı yazmaya başladıysanız durun ve düşünün: bu kural büyük ihtimalle Domain'e aittir. Handler'lar orkestra şefidir; kuralı kendileri çalmazlar.
 
 ### 2.6 Validasyon ve decorator'lar
 
-- Her command (ve parametre alan her query) için bir `AbstractValidator` yaz. Örnek kurallar: Title zorunlu ve en fazla 200 karakter; ISBN zorunlu; TotalCopies 1–1000; PageSize 1–100; SortBy izin verilen değerlerden biri; şifre en az 8 karakter ve büyük harf, küçük harf ve rakam içeriyor.
+- Her command (ve parametre alan her query) için bir `AbstractValidator` yazın. Örnek kurallar: Title zorunlu ve en fazla 200 karakter; ISBN zorunlu; TotalCopies 1–1000; PageSize 1–100; SortBy izin verilen değerlerden biri; şifre en az 8 karakter ve büyük harf, küçük harf ve rakam içeriyor.
 - **ValidationDecorator:** handler arayüzünü uygulayan ve gerçek handler'ı saran bir sınıf. Command için kayıtlı tüm validator'ları çalıştırır; hata varsa handler'ı hiç çağırmadan `ValidationError` döner.
 - **LoggingDecorator:** isteğin adını ve süresini loglar; başarısız `Result` dönerse hata kodunu Warning seviyesinde loglar.
 
-> **Neden?** Validasyon iki yerde yapılır ve ikisi de gereklidir. Application'daki validator **girdiyi** kontrol eder: hızlıdır, tüm hataları tek seferde toplar ve 400 döner. Domain ise **değişmezleri (invariant)** korur; son savunma hattıdır. ISBN kontrol hanesi gibi karmaşık bir kuralı iki yerde yazma; validator'da sadece “boş olmasın” de, gerisini domain'e bırak.
+> **Neden?** Validasyon iki yerde yapılır ve ikisi de gereklidir. Application'daki validator **girdiyi** kontrol eder: hızlıdır, tüm hataları tek seferde toplar ve 400 döner. Domain ise **değişmezleri (invariant)** korur; son savunma hattıdır. ISBN kontrol hanesi gibi karmaşık bir kuralı iki yerde yazmayın; validator'da sadece “boş olmasın” deyin, gerisini domain'e bırakın.
 
 ### 2.7 DTO'lar ve mapping
 
 - Response tipleri sealed record'dur ve yalnızca veri taşır.
 - Entity'ler katmanın dışına asla çıkmaz; Api'ye her zaman DTO gider.
-- Entity'den DTO'ya dönüşümü elle yaz (statik bir fabrika metodu ya da extension method).
+- Entity'den DTO'ya dönüşümü elle yazın (statik bir fabrika metodu ya da extension method).
 
 ### 2.8 Bağımlılık kaydı (DependencyInjection.cs)
 
-- `IServiceCollection` için bir `AddApplication` extension metodu yaz.
-- Handler'ları Scrutor ile assembly'yi tarayarak Scoped olarak kaydet. Ardından decorator'ları ekle. Kayıt sırasına dikkat: en dıştaki decorator hangisi olmalı?
-- Validator'ları FluentValidation'ın assembly tarama metoduyla kaydet.
-- Domain event handler'larını da taramayla kaydet.
+- `IServiceCollection` için bir `AddApplication` extension metodu yazın.
+- Handler'ları Scrutor ile assembly'yi tarayarak Scoped olarak kaydedin. Ardından decorator'ları ekleyin. Kayıt sırasına dikkat: en dıştaki decorator hangisi olmalı?
+- Validator'ları FluentValidation'ın assembly tarama metoduyla kaydedin.
+- Domain event handler'larını da taramayla kaydedin.
 - `LendingService` durumsuz olduğu için Singleton olabilir.
 
-> **İpucu:** Scrutor'a geçmeden önce bir iki handler'ı elle kaydetmeyi dene. Neyi otomatikleştirdiğini görmek, taramanın nasıl çalıştığını anlamanı sağlar.
+> **İpucu:** Scrutor'a geçmeden önce bir iki handler'ı elle kaydetmeyi deneyin. Neyi otomatikleştirdiğini görmek, taramanın nasıl çalıştığını anlamanızı sağlar.
 
 ### 2.9 Unit testler (Library.Application.UnitTests)
 
-Repository'leri ve diğer port'ları NSubstitute ile taklit et, zaman için `FakeTimeProvider` kullan. En az şu senaryolar:
+Repository'leri ve diğer port'ları NSubstitute ile taklit edin, zaman için `FakeTimeProvider` kullanın. En az şu senaryolar:
 
 | Handler | Senaryolar |
 | --- | --- |
 | CreateBook | Yazar yok → NotFound; ISBN mevcut → Conflict; başarılı → `Add` ve `SaveChangesAsync` tam olarak birer kez çağrıldı |
 | BorrowBook | Kitap yok → NotFound; üye pasif → hata; limit dolu → hata; başarılı → kitabın stoğu düştü, kayıt yapıldı |
-| ReturnLoan | Saati 17 gün ileri al → ceza 15,00; zaten iade edilmiş → Conflict |
+| ReturnLoan | Saat 17 gün ileri alınınca → ceza 15,00; zaten iade edilmiş → Conflict |
 | Login | Yanlış şifre ve olmayan e-posta → ikisi de aynı hata kodu; doğru bilgi → token döner |
 | ValidationDecorator | Geçersiz command'da iç handler hiç çağrılmıyor |
 | Validator'lar | FluentValidation'ın test yardımcılarıyla (`TestValidate`) her kural için en az bir test |

@@ -3,7 +3,7 @@ title: Paketler
 summary: Hangi NuGet paketi hangi projeye, hangi fazda ve ne amaçla eklenecek.
 level: beginner
 ---
-Aşağıdaki paketleri ilgili fazda ekleyeceksin. Sürüm numarası vermiyorum: NuGet.org'dan ya da `dotnet package search <paket-adı>` komutuyla .NET 10 ile uyumlu **en güncel kararlı** sürümü seç. Bu da öğrenmenin bir parçası.
+Aşağıdaki paketleri ilgili fazda ekleyeceksiniz. Sürüm numarası vermiyorum: NuGet.org'dan ya da `dotnet package search <paket-adı>` komutuyla .NET 10 ile uyumlu **en güncel kararlı** sürümü seçin. Bu da öğrenmenin bir parçası.
 
 | Proje | Paket | Amaç | Faz |
 | --- | --- | --- | --- |
@@ -27,4 +27,4 @@ Aşağıdaki paketleri ilgili fazda ekleyeceksin. Sürüm numarası vermiyorum: 
 | IntegrationTests | Microsoft.AspNetCore.Mvc.Testing | `WebApplicationFactory` ile API'yi bellekte ayağa kaldırmak | 7 |
 | ArchitectureTests | NetArchTest.Rules | Katman bağımlılıklarını test etmek | 1 |
 
-> **İpucu:** Central Package Management açıkken `dotnet add package` sürümü `Directory.Packages.props`'a, referansı ise csproj'a sürümsüz yazar. Bir şablon csproj'a sürümlü referans eklemişse NU1008 hatası alırsın; sürümü props dosyasına taşıyıp csproj'dan silmen gerekir.
+> **İpucu:** Central Package Management açıkken `dotnet add package` sürümü `Directory.Packages.props`'a, referansı ise csproj'a sürümsüz yazar. Bir şablon csproj'a sürümlü referans eklemişse NU1008 hatası alırsınız; sürümü props dosyasına taşıyıp csproj'dan silmeniz gerekir.

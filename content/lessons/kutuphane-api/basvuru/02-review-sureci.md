@@ -1,6 +1,6 @@
 ---
 title: Review süreci
-summary: Kontrol isterken ne yazacağın ve kontrol sırasında nelere bakıldığı.
+summary: Kontrol isterken ne yazacağınız ve kontrol sırasında nelere bakıldığı.
 level: beginner
 ---
 ## 16.1 Benden kontrol isterken
@@ -21,4 +21,4 @@ Aşağıdaki gibi kısa mesajlar yeterli:
 4. İş kurallarını (BR-xx) koda karşı doğrulamak.
 5. Bulguları seviyelerine göre sıralayıp yazmak: dosya:satır, sorun, neden önemli, ipucu.
 
-> **Bilgi:** Senin açıkça istemen dışında kodunu değiştirmem, dosya oluşturmam veya düzeltilmiş kod göstermem. Bir kavramı açıklarken genel bir örneğe ihtiyaç duyarsan, bu projeyle ilgisi olmayan bir alandan örnek isteyebilirsin.
+> **Bilgi:** Siz açıkça istemedikçe kodunuzu değiştirmem, dosya oluşturmam veya düzeltilmiş kod göstermem. Bir kavramı açıklarken genel bir örneğe ihtiyaç duyarsanız, bu projeyle ilgisi olmayan bir alandan örnek isteyebilirsiniz.
