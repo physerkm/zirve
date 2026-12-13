@@ -4,7 +4,7 @@ summary: Monolit, modüler monolit ve mikroservis arasındaki ödünleşimler, s
 level: advanced
 ---
 
-"Mikroservis mimarisi deneyimi" Türkiye'deki .NET ilanlarının en sık maddelerinden biridir. Logvance'in ilanı daha da nettir: "modüler monolit ve mikroservis ile üretim deneyimi". GlobalPBX ise "eski sistemleri refactor etme ve modernleştirme" ister. Bu ders üç soruya cevap verir: Ne zaman bölmeli? Nereden bölmeli? Bölünen parçalar nasıl konuşmalı?
+"Mikroservis mimarisi deneyimi" Türkiye'deki .NET ilanlarının en sık maddelerinden biridir. Logvance'in ilanı daha da nettir: "Modüler monolit ve microservice mimarilerini yalnızca teorik düzeyde değil, production ortamında deneyimlemiş" birini arar. GlobalPBX ise "Legacy sistemlerde refactoring ve modernizasyon" yürütebilecek birini ister. Bu ders üç soruya cevap verir: Ne zaman bölmeli? Nereden bölmeli? Bölünen parçalar nasıl konuşmalı?
 
 ## Üç seçenek
 
@@ -134,3 +134,13 @@ Yeni sistemin eski sistemin modeliyle kirlenmemesi için aradaki çeviriyi bir *
 - Senkron çağrı zamansal bağlılık, asenkron mesaj nihai tutarlılık getirir.
 - Servis başına veritabanı: JOIN yerine API ya da yerel kopya, dağıtık transaction yerine saga ve outbox.
 - Eski sistemler strangler fig ve anti-corruption layer ile parça parça değiştirilir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Microservices](https://martinfowler.com/articles/microservices.html) (Martin Fowler, James Lewis)
+- [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html) (Martin Fowler)
+- [Pattern: Saga](https://microservices.io/patterns/data/saga.html) (microservices.io)
+- [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) (microservices.io)
+- [YARP overview](https://learn.microsoft.com/aspnet/core/fundamentals/servers/yarp/yarp-overview) (Microsoft Learn)

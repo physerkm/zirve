@@ -3,7 +3,7 @@ title: EF Core in Depth
 summary: DbContext's role as a unit of work, change tracking, IQueryable vs. IEnumerable, the N+1 problem, projection, AsNoTracking, split queries, bulk updates, optimistic concurrency, migration strategies, and choosing between EF Core and Dapper.
 ---
 
-EF Core is named in the vast majority of .NET job postings. In an interview, saying "I've used EF Core" isn't enough. The interviewer measures this: can you predict the SQL it generates, and can you find and fix a performance problem?
+EF Core is often named in .NET job postings (8 of the 18 postings we reviewed, with a strong signal in searches too). In an interview, saying "I've used EF Core" isn't enough. The interviewer measures this: can you predict the SQL it generates, and can you find and fix a performance problem?
 
 ## DbContext: the unit of work
 
@@ -196,3 +196,13 @@ A common and defensible approach is to use both: writes and business rules with 
 - Solve N+1 with `Include` or projection, and cartesian explosion with split queries. Use `AsNoTracking` for reads.
 - Use `ExecuteUpdate`/`ExecuteDelete` for bulk operations and rowversion for concurrency.
 - Run migrations in the deployment pipeline. Make breaking schema changes with expand/contract.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [EF Core performance](https://learn.microsoft.com/ef/core/performance/) (Microsoft Learn)
+- [Single vs. split queries](https://learn.microsoft.com/ef/core/querying/single-split-queries) (Microsoft Learn)
+- [ExecuteUpdate and ExecuteDelete](https://learn.microsoft.com/ef/core/saving/execute-insert-update-delete) (Microsoft Learn)
+- [Handling concurrency conflicts](https://learn.microsoft.com/ef/core/saving/concurrency) (Microsoft Learn)
+- [Applying migrations](https://learn.microsoft.com/ef/core/managing-schemas/migrations/applying) (Microsoft Learn)

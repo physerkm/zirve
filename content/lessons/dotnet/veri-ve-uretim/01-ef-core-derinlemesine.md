@@ -4,7 +4,7 @@ summary: DbContext'in iş birimi rolü, change tracking, IQueryable ile IEnumera
 level: intermediate
 ---
 
-EF Core, .NET ilanlarının büyük çoğunluğunda adıyla geçer. Mülakatta "EF Core kullandım" demek yetmez. Görüşmeci şunu ölçer: ürettiği SQL'i tahmin edebiliyor musun ve performans sorununu bulup düzeltebiliyor musun?
+EF Core, .NET ilanlarında sık geçer (incelenen 18 ilanın 8'inde, aramalarda da sık çıkıyor). Mülakatta "EF Core kullandım" demek yetmez. Görüşmeci şunu ölçer: ürettiği SQL'i tahmin edebiliyor musun ve performans sorununu bulup düzeltebiliyor musun?
 
 ## DbContext: iş birimi
 
@@ -197,3 +197,13 @@ Yaygın ve savunulabilir yaklaşım ikisini birlikte kullanmaktır: yazma ve iş
 - N+1'i `Include` ya da projeksiyonla, kartezyen patlamayı split query ile çözün. Okumada `AsNoTracking` kullanın.
 - Toplu işler için `ExecuteUpdate`/`ExecuteDelete`, eşzamanlılık için rowversion kullanın.
 - Migration'ı dağıtım hattında çalıştırın. Kıran şema değişikliklerini genişlet-daralt ile yapın.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [EF Core performance](https://learn.microsoft.com/ef/core/performance/) (Microsoft Learn)
+- [Single vs. split queries](https://learn.microsoft.com/ef/core/querying/single-split-queries) (Microsoft Learn)
+- [ExecuteUpdate and ExecuteDelete](https://learn.microsoft.com/ef/core/saving/execute-insert-update-delete) (Microsoft Learn)
+- [Handling concurrency conflicts](https://learn.microsoft.com/ef/core/saving/concurrency) (Microsoft Learn)
+- [Applying migrations](https://learn.microsoft.com/ef/core/managing-schemas/migrations/applying) (Microsoft Learn)

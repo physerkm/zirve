@@ -62,7 +62,7 @@ questions:
       - "Authorization Code + PKCE"
       - "Client Credentials"
     why: |
-      The Implicit and Resource Owner Password flows are no longer recommended because of security problems, and OAuth 2.1 removes them. Client Credentials is for service-to-service calls with no user involved. For any client where a user signs in (web, SPA, mobile), the right flow is Authorization Code + PKCE. PKCE ensures that a stolen authorization code is useless without the `code_verifier`.
+      The Implicit and Resource Owner Password flows are no longer recommended because of security problems (RFC 9700). OAuth 2.1, still a draft, drops both. Client Credentials is for service-to-service calls with no user involved. For any client where a user signs in (web, SPA, mobile), the right flow is Authorization Code + PKCE. PKCE ensures that a stolen authorization code is useless without the `code_verifier`.
 
   - q: "By changing the number in the request `GET /api/orders/123`, a user can see other users' orders. The endpoint is protected with `RequireAuthorization()`. What is the problem?"
     options:

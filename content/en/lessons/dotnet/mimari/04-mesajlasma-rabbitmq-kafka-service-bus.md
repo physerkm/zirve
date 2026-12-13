@@ -3,7 +3,7 @@ title: "Messaging in .NET: RabbitMQ, Kafka and Azure Service Bus"
 summary: Delivery guarantees; exchanges, queues, acks, prefetch and dead-lettering in RabbitMQ; topics, partitions, consumer groups and offsets in Kafka; peek-lock and sessions in Azure Service Bus; MassTransit, the idempotent consumer and the outbox.
 ---
 
-Message queues are the most frequently requested piece of infrastructure in job postings: 9 out of 18 postings name RabbitMQ, Kafka or Azure Service Bus. Logvance's posting spells out the interview question directly: "handling message loss, retries and dead-letter queues". In System Design we saw why queues are used. This lesson explains how the three products work and how to use them correctly in .NET.
+Message queues are among the most frequently requested pieces of infrastructure in job postings: 9 of the 18 postings we reviewed name RabbitMQ, Kafka or Azure Service Bus. Logvance's posting spells out the interview question directly: a solid grasp of "message loss, retry mechanisms and dead letter queues". In System Design we saw why queues are used. This lesson explains how the three products work and how to use them correctly in .NET.
 
 ## Delivery guarantees
 
@@ -246,3 +246,15 @@ If we write them in the reverse order, this time the event exists and the order 
 - Azure Service Bus: peek-lock, a built-in DLQ, FIFO with sessions, and duplicate detection.
 - Libraries like MassTransit provide retries, outbox and sagas out of the box. Check their licenses.
 - Make database writes and message publishing consistent with an outbox.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Reliability guide](https://www.rabbitmq.com/docs/reliability) (RabbitMQ)
+- [Dead letter exchanges](https://www.rabbitmq.com/docs/dlx) (RabbitMQ)
+- [Quorum queues](https://www.rabbitmq.com/docs/quorum-queues) (RabbitMQ)
+- [Apache Kafka documentation](https://kafka.apache.org/documentation/) (Apache)
+- [What is Azure Service Bus?](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-messaging-overview) (Microsoft Learn)
+- [MassTransit documentation](https://masstransit.massient.com/) (Massient)
+- [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) (microservices.io)

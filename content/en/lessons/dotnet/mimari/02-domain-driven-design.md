@@ -198,3 +198,12 @@ DDD is expensive. It pays for itself where the complexity lies in the business d
 - An aggregate is a consistency boundary: accessed through its root, kept small, and referencing others by identity.
 - Domain events separate side effects and are the foundation of integration between services.
 - DDD pays for itself in complex business domains. It is overkill for simple CRUD.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Domain-Driven Design Reference](https://www.domainlanguage.com/ddd/reference/) (Eric Evans)
+- [Bounded Context](https://martinfowler.com/bliki/BoundedContext.html) (Martin Fowler)
+- [Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html) (Martin Fowler)
+- [Complex types (EF Core)](https://learn.microsoft.com/ef/core/modeling/complex-types) (Microsoft Learn)

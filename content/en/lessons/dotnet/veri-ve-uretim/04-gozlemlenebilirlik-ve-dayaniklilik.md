@@ -3,7 +3,7 @@ title: Observability and Resilience
 summary: Structured logging with ILogger, log levels, Serilog, traces and metrics with OpenTelemetry, correlation, health checks, IHttpClientFactory, and retry, timeout and circuit breaker with Microsoft.Extensions.Resilience.
 ---
 
-Microsoft's job postings are full of words like "live site", "telemetry", and "monitoring and alerting". Postings in Europe ask for Elasticsearch/Kibana, Grafana, and Prometheus. They all share one question: **When something goes wrong in production, do you notice it, or does the customer?** We covered the concepts in the System Design track. This lesson is their counterpart in .NET.
+Microsoft's job postings ask you to improve "live-site reliability through better monitoring, observability". Postings in Europe ask for Elasticsearch/Kibana, Grafana, and Prometheus. They all share one question: **When something goes wrong in production, do you notice it, or does the customer?** We covered the concepts in the System Design track. This lesson is their counterpart in .NET.
 
 ## Three signals
 
@@ -57,7 +57,7 @@ Rules:
 
 A user request goes from the API gateway to the order service, from there to the payment service, and onto a queue. If the error occurs in the payment service, how do you find out which user request it belongs to?
 
-The answer is the **W3C Trace Context** standard: each request gets a `trace-id`, which is carried to every service in the `traceparent` HTTP header. In .NET, `Activity` handles this, and `HttpClient`, ASP.NET Core, EF Core, and most messaging libraries propagate it automatically. Once `TraceId` is added to your logs, a single query finds every log for a request.
+The answer is the **W3C Trace Context** standard: each request gets a `trace-id`, which is carried to every service in the `traceparent` HTTP header. In .NET, `Activity` handles this. ASP.NET Core reads the incoming header and `HttpClient` adds it to outgoing requests. Most messaging libraries carry the context in message headers too. Database calls (EF Core, Npgsql) don't propagate it; they only show up as separate spans in the trace. Once `TraceId` is added to your logs, a single query finds every log for a request.
 
 ## OpenTelemetry
 
@@ -177,3 +177,15 @@ Before retrying non-idempotent calls such as payments, make sure the server supp
 - Measure latency with percentiles. Avoid high cardinality in metric tags.
 - Liveness governs the process; readiness governs traffic.
 - Every external call should have a timeout. Use retries only on idempotent operations and together with a circuit breaker.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Logging in .NET](https://learn.microsoft.com/dotnet/core/extensions/logging/overview) (Microsoft Learn)
+- [Compile-time logging source generation](https://learn.microsoft.com/dotnet/core/extensions/logging/source-generation) (Microsoft Learn)
+- [.NET observability with OpenTelemetry](https://learn.microsoft.com/dotnet/core/diagnostics/observability-with-otel) (Microsoft Learn)
+- [OpenTelemetry .NET](https://opentelemetry.io/docs/languages/dotnet/) (OpenTelemetry)
+- [Trace Context](https://www.w3.org/TR/trace-context/) (W3C)
+- [Health checks in ASP.NET Core](https://learn.microsoft.com/aspnet/core/host-and-deploy/health-checks) (Microsoft Learn)
+- [Build resilient HTTP apps](https://learn.microsoft.com/dotnet/core/resilience/http-resilience) (Microsoft Learn)

@@ -78,7 +78,7 @@ questions:
     answer: 3
     difficulty: medium
     why: |
-      Implicit ve Resource Owner Password akışları güvenlik sorunları nedeniyle artık önerilmez ve OAuth 2.1 bunları kaldırır. Client Credentials kullanıcı olmadan servisten servise çağrı içindir. Kullanıcının oturum açtığı her istemci (web, SPA, mobil) için doğru akış Authorization Code + PKCE'dir. PKCE, çalınan yetki kodunun `code_verifier` olmadan işe yaramamasını sağlar.
+      Implicit ve Resource Owner Password akışları güvenlik sorunları nedeniyle artık önerilmez (RFC 9700). Hâlâ taslak olan OAuth 2.1 ikisini de çıkarır. Client Credentials kullanıcı olmadan servisten servise çağrı içindir. Kullanıcının oturum açtığı her istemci (web, SPA, mobil) için doğru akış Authorization Code + PKCE'dir. PKCE, çalınan yetki kodunun `code_verifier` olmadan işe yaramamasını sağlar.
 
   - q: "Kullanıcı `GET /api/orders/123` isteğindeki numarayı değiştirerek başka kullanıcıların siparişlerini görebiliyor. Uç nokta `RequireAuthorization()` ile korunuyor. Sorun nedir?"
     options:

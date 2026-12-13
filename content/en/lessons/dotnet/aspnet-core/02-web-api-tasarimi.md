@@ -3,7 +3,7 @@ title: Web API Design with ASP.NET Core
 summary: Choosing between Minimal APIs and controllers, resource-oriented URLs, correct status codes, validation, ProblemDetails, pagination, versioning, idempotency and rate limiting. What the "RESTful API design" line in job postings actually means.
 ---
 
-Almost every job posting includes a line like "RESTful API design and development". In interviews this usually comes up in one of two ways: "Design an API for this resource" or "What is wrong with this endpoint?". This lesson builds the habits that let you answer both.
+Most job postings include a line like "RESTful API design and development" (10 of the 18 postings we reviewed). In interviews this usually comes up in one of two ways: "Design an API for this resource" or "What is wrong with this endpoint?". This lesson builds the habits that let you answer both.
 
 ## Minimal API or controllers?
 
@@ -114,7 +114,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddValidation();   // .NET 10: validates Minimal API parameters
 
 public sealed record CreateOrderRequest(
-    [property: Required] Guid ProductId,
+    [property: Required, StringLength(32)] string Sku,
     [property: Range(1, 100)] int Quantity);
 ```
 
@@ -227,3 +227,15 @@ The document gets richer with `TypedResults` return types and metadata such as `
 - Lists are always paginated. For large data, use cursor pagination.
 - Retryable `POST`s are protected with an idempotency key, concurrent updates with ETags.
 - Versioning is only for breaking changes. Rate limiting is built in for a single instance and must be distributed for multiple instances.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [APIs overview (Minimal APIs and controllers)](https://learn.microsoft.com/aspnet/core/fundamentals/apis) (Microsoft Learn)
+- [OpenAPI support in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/openapi/overview) (Microsoft Learn)
+- [Rate limiting middleware in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/rate-limit) (Microsoft Learn)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) (IETF)
+- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) (IETF)
+- [ASP.NET API Versioning](https://github.com/dotnet/aspnet-api-versioning) (GitHub)
+- [Idempotent requests](https://docs.stripe.com/api/idempotent_requests) (Stripe)

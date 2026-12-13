@@ -4,7 +4,7 @@ summary: ILogger ile yapılandırılmış loglama, log seviyeleri, Serilog, Open
 level: intermediate
 ---
 
-Microsoft'un ilanları "live site", "telemetry", "monitoring and alerting" gibi kelimelerle doludur. Avrupa'daki ilanlar Elasticsearch/Kibana, Grafana ve Prometheus ister. Hepsinin ortak sorusu şudur: **Üretimde bir şey ters gittiğinde bunu siz mi fark edersiniz, müşteri mi?** Sistem Tasarımı yolunda kavramları gördük. Bu ders bunların .NET'teki karşılığıdır.
+Microsoft'un ilanları canlı sistemin güvenilirliğini izleme ve gözlemlenebilirlikle artırmayı ister ("live-site reliability through better monitoring, observability"). Avrupa'daki ilanlar Elasticsearch/Kibana, Grafana ve Prometheus ister. Hepsinin ortak sorusu şudur: **Üretimde bir şey ters gittiğinde bunu siz mi fark edersiniz, müşteri mi?** Sistem Tasarımı yolunda kavramları gördük. Bu ders bunların .NET'teki karşılığıdır.
 
 ## Üç sinyal
 
@@ -58,7 +58,7 @@ Kurallar:
 
 Bir kullanıcı isteği API ağ geçidinden sipariş servisine, oradan ödeme servisine ve kuyruğa gider. Hata ödeme servisinde çıkarsa, o hatanın hangi kullanıcı isteğine ait olduğunu nasıl bulursunuz?
 
-Cevap **W3C Trace Context** standardıdır: her isteğe bir `trace-id` verilir ve `traceparent` HTTP başlığıyla bütün servislere taşınır. .NET'te bunu `Activity` yapar ve `HttpClient`, ASP.NET Core, EF Core ve çoğu mesajlaşma kütüphanesi bunu otomatik yayar. Loglara `TraceId` eklenince bir isteğin bütün logları tek sorguyla bulunur.
+Cevap **W3C Trace Context** standardıdır: her isteğe bir `trace-id` verilir ve `traceparent` HTTP başlığıyla bütün servislere taşınır. .NET'te bunu `Activity` yapar. ASP.NET Core gelen başlığı okur, `HttpClient` giden isteğe ekler. Çoğu mesajlaşma kütüphanesi de bağlamı mesaj başlıklarında taşır. Veritabanı çağrıları ise (EF Core, Npgsql) bağlamı yaymaz, yalnızca izde ayrı bir aralık (span) olarak görünür. Loglara `TraceId` eklenince bir isteğin bütün logları tek sorguyla bulunur.
 
 ## OpenTelemetry
 
@@ -178,3 +178,15 @@ builder.Services.AddHttpClient<PaymentClient>(c =>
 - Gecikmeyi yüzdeliklerle ölçün. Metrik etiketlerinde yüksek kardinaliteden kaçının.
 - Liveness süreci, readiness trafiği yönetir.
 - Her dış çağrının zaman aşımı olsun. Retry yalnızca idempotent işlemde ve circuit breaker ile birlikte kullanılır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Logging in .NET](https://learn.microsoft.com/dotnet/core/extensions/logging/overview) (Microsoft Learn)
+- [Compile-time logging source generation](https://learn.microsoft.com/dotnet/core/extensions/logging/source-generation) (Microsoft Learn)
+- [.NET observability with OpenTelemetry](https://learn.microsoft.com/dotnet/core/diagnostics/observability-with-otel) (Microsoft Learn)
+- [OpenTelemetry .NET](https://opentelemetry.io/docs/languages/dotnet/) (OpenTelemetry)
+- [Trace Context](https://www.w3.org/TR/trace-context/) (W3C)
+- [Health checks in ASP.NET Core](https://learn.microsoft.com/aspnet/core/host-and-deploy/health-checks) (Microsoft Learn)
+- [Build resilient HTTP apps](https://learn.microsoft.com/dotnet/core/resilience/http-resilience) (Microsoft Learn)

@@ -4,7 +4,7 @@ summary: Katmanlı mimariden Clean Architecture'a, bağımlılık kuralı, Verti
 level: intermediate
 ---
 
-Türkiye'deki .NET ilanlarının büyük kısmı "Clean Architecture", "katmanlı mimari", "CQRS/MediatR" ister. Avrupa ilanları buna "Vertical Slices" ekler. Kütüphane API projesinde Clean Architecture'ı adım adım uyguladın. Bu ders kavramları bir araya getirir ve mülakatta "neden bu yapıyı seçtin?" sorusuna cevap vermeni sağlar.
+Türkiye'deki .NET ilanlarında "Clean Architecture", "katmanlı mimari" ve "CQRS/MediatR" sık geçer; Avrupa ilanlarında bunlara "Vertical Slices" de eklenir. Kütüphane API projesinde Clean Architecture'ı adım adım uyguladınız. Bu ders kavramları bir araya getirir ve mülakatta "neden bu yapıyı seçtin?" sorusuna cevap vermenizi sağlar.
 
 ## Klasik katmanlı mimari
 
@@ -142,11 +142,11 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
 
 Doğrulama, loglama, transaction ve performans ölçümü bu şekilde tek yerde tanımlanır.
 
-**Eleştiriler ve bilmen gerekenler:**
+**Eleştiriler ve bilmeniz gerekenler:**
 
-- MediatR ek bir dolaylılık katmanıdır: "Bu uç nokta hangi kodu çalıştırıyor?" sorusunun cevabı bir dosya uzaktadır. IDE'de "tanıma git" çalışmaz.
+- MediatR ek bir dolaylılık katmanıdır: "Bu uç nokta hangi kodu çalıştırıyor?" sorusunun cevabı bir dosya uzaktadır. IDE'de "tanıma git" sizi işleyiciye değil, istek tipine götürür.
 - Aynı kesişen kaygılar ASP.NET Core endpoint filter'ları ya da basit dekoratörlerle de yapılabilir.
-- MediatR, 2025'te sürüm 13 ile ticari lisans modeline geçti (küçük şirketler için ücretsiz topluluk lisansı var). AutoMapper da aynı yolu izledi. Bu yüzden bazı ekipler kendi küçük mediator'larını yazıyor ya da doğrudan işleyici sınıflarını enjekte ediyor.
+- MediatR, 2025'te sürüm 13 ile ticari lisans modeline geçti (yıllık geliri 5 milyon doların altındaki şirketler, kâr amacı gütmeyen kuruluşlar ve eğitim için ücretsiz topluluk lisansı var; önceki sürümler eski lisanslarıyla kalır). AutoMapper da aynı yolu izledi. Bu yüzden bazı ekipler kendi küçük mediator'larını yazıyor ya da doğrudan işleyici sınıflarını enjekte ediyor.
 
 Mülakatta "MediatR kullanır mısın?" sorusunun iyi cevabı ödünleşimi anlatır: pipeline davranışlarının getirisini ve dolaylılık ile lisans maliyetini.
 
@@ -176,3 +176,12 @@ En kötü seçim, ihtiyaç duymadan en karmaşık yapıyı kurmaktır. Mimari, b
 - Vertical Slice kodu özelliğe göre düzenler. Değişiklikler tek yerde kalır.
 - CQRS'in basit hali (ayrı okuma ve yazma modelleri) ucuz ve yaygındır. Tam hali nihai tutarlılık getirir.
 - MediatR pipeline davranışları güçlüdür ama dolaylılık ve lisans maliyeti vardır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Common web application architectures](https://learn.microsoft.com/dotnet/architecture/modern-web-apps-azure/common-web-application-architectures) (Microsoft Learn)
+- [Vertical Slice Architecture](https://www.jimmybogard.com/vertical-slice-architecture/) (Jimmy Bogard)
+- [CQRS](https://martinfowler.com/bliki/CQRS.html) (Martin Fowler)
+- [MediatR](https://mediatr.io/) (Lucky Penny Software)

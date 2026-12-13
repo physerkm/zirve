@@ -4,7 +4,7 @@ summary: Test piramidi, iyi bir birim testinin özellikleri, xUnit, test çiftle
 level: intermediate
 ---
 
-"Unit ve entegrasyon testi deneyimi" iş ilanlarında en sık geçen maddelerden biridir. Trendyol'un ilanı açıkça "testable design, CI as a quality gate" der. Mülakatta genellikle ya bir sınıfın testini yazmanız ya da "bunu nasıl test ederdin?" sorusuna cevap vermeniz istenir.
+"Unit ve entegrasyon testi deneyimi" iş ilanlarında sık geçen bir maddedir. Trendyol'un ilanı test edilebilir tasarımı ve kaliteyi CI ile güvenceye almayı açıkça ister: "designs for testability, and uses CI to enforce quality". Mülakatta genellikle ya bir sınıfın testini yazmanız ya da "bunu nasıl test ederdin?" sorusuna cevap vermeniz istenir.
 
 ## Test piramidi
 
@@ -99,7 +99,7 @@ public async Task Placing_an_order_sends_confirmation()
 
 Kural: **sahibi olmadığınız tipleri mock'lamayın.** `DbContext`'i ya da `HttpClient`'ı mock'lamak, gerçekte nasıl davrandıklarını taklit etmeye çalışan kırılgan testler üretir. Bunun yerine kendi soyutlamanızı (`IOrderRepository`) mock'layın ya da entegrasyon testi yazın. EF Core'un InMemory sağlayıcısı da gerçek veritabanı gibi davranmaz (transaction, kısıt ve SQL çevirisi yok). Microsoft da onu test için önermez.
 
-Moq kütüphanesi de yaygındır. 2023'te bir sürümüne eklenen ve derleme sırasında geliştiricinin Git e-posta adresinin hash'ini okuyan SponsorLink bileşeni tartışma yarattı ve birçok ekip NSubstitute'a geçti. Mülakatta ikisinin de sözdizimini tanımak yeterlidir.
+Moq kütüphanesi de yaygındır. 2023'te bir sürümüne eklenen ve derleme sırasında geliştiricinin Git e-posta adresinin hash'ini okuyan SponsorLink bileşeni tartışma yarattı. Bileşen kısa süre sonra kaldırıldı, ama bazı ekipler NSubstitute'a geçti. Mülakatta ikisinin de sözdizimini tanımak yeterlidir.
 
 ## Test edilebilir tasarım
 
@@ -196,3 +196,14 @@ Test Driven Development döngüsü: **kırmızı** (önce başarısız bir test 
 - Sahibi olmadığınız tipleri mock'lamayın. Zamanı, rastgeleliği ve dış servisleri enjekte edin.
 - WebApplicationFactory + Testcontainers gerçekçi ve hızlı entegrasyon testi verir.
 - CI'da testler kalite kapısıdır. Kapsam göstergedir, hedef değildir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Unit testing best practices for .NET](https://learn.microsoft.com/dotnet/core/testing/unit-testing-best-practices) (Microsoft Learn)
+- [Integration tests in ASP.NET Core](https://learn.microsoft.com/aspnet/core/test/integration-tests) (Microsoft Learn)
+- [Testing EF Core applications](https://learn.microsoft.com/ef/core/testing/) (Microsoft Learn)
+- [xUnit.net v3](https://xunit.net/docs/getting-started/v3/getting-started) (xUnit.net)
+- [NSubstitute](https://nsubstitute.github.io/) (NSubstitute)
+- [Testcontainers for .NET](https://dotnet.testcontainers.org/) (Testcontainers)

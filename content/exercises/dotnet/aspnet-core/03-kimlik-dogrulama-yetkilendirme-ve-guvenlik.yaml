@@ -405,7 +405,7 @@ exercises:
       - Kimlik doğrulama "kimsin?" sorusunu yanıtlar; **bu** kaynağa erişip erişemeyeceğiniz ayrı bir sorudur. Siparişi bulduktan sonra sahibini `user.Id` ile karşılaştırın.
       - Başkasının siparişinde 403 dönmek, "böyle bir sipariş var ama senin değil" bilgisini sızdırır. Olmayan siparişle aynı 404 yanıtını dönün. Listede en güvenlisi sorguyu baştan kullanıcıya göre filtrelemektir.
 
-  - section: OWASP Top 10 ve .NET karşılıkları
+  - section: 'OWASP Top 10:2025 ve .NET karşılıkları'
     type: choice
     title: FromSqlRaw ve FromSql
     question: |

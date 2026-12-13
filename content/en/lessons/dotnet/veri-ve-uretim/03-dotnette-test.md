@@ -3,7 +3,7 @@ title: Testing in .NET
 summary: The test pyramid, the qualities of a good unit test, xUnit, test doubles (stub, mock, fake), NSubstitute, testable design, integration testing with WebApplicationFactory, Testcontainers, TDD, and testing in CI.
 ---
 
-"Experience with unit and integration testing" is one of the most common lines in job postings. Trendyol's posting explicitly says "testable design, CI as a quality gate". In an interview, you are usually asked either to write a test for a class or to answer "how would you test this?"
+"Experience with unit and integration testing" is a common line in job postings. Trendyol's posting explicitly asks for testable design and quality enforced by CI: "designs for testability, and uses CI to enforce quality". In an interview, you are usually asked either to write a test for a class or to answer "how would you test this?"
 
 ## The test pyramid
 
@@ -98,7 +98,7 @@ public async Task Placing_an_order_sends_confirmation()
 
 Rule: **don't mock types you don't own.** Mocking `DbContext` or `HttpClient` produces brittle tests that try to imitate how those types really behave. Instead, mock your own abstraction (`IOrderRepository`) or write an integration test. EF Core's InMemory provider doesn't behave like a real database either (no transactions, constraints, or SQL translation), and Microsoft doesn't recommend it for testing.
 
-The Moq library is also widely used. The SponsorLink component, added to one of its versions in 2023, read a hash of the developer's Git email address during the build. It caused controversy, and many teams switched to NSubstitute. In an interview, it's enough to recognize the syntax of both.
+The Moq library is also widely used. The SponsorLink component, added to one of its versions in 2023, read a hash of the developer's Git email address during the build. It caused controversy. The component was soon removed, but some teams switched to NSubstitute. In an interview, it's enough to recognize the syntax of both.
 
 ## Testable design
 
@@ -195,3 +195,14 @@ The Test Driven Development cycle: **red** (first write a failing test), **green
 - Don't mock types you don't own. Inject time, randomness, and external services.
 - WebApplicationFactory + Testcontainers give you realistic, fast integration tests.
 - In CI, tests are a quality gate. Coverage is an indicator, not a target.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Unit testing best practices for .NET](https://learn.microsoft.com/dotnet/core/testing/unit-testing-best-practices) (Microsoft Learn)
+- [Integration tests in ASP.NET Core](https://learn.microsoft.com/aspnet/core/test/integration-tests) (Microsoft Learn)
+- [Testing EF Core applications](https://learn.microsoft.com/ef/core/testing/) (Microsoft Learn)
+- [xUnit.net v3](https://xunit.net/docs/getting-started/v3/getting-started) (xUnit.net)
+- [NSubstitute](https://nsubstitute.github.io/) (NSubstitute)
+- [Testcontainers for .NET](https://dotnet.testcontainers.org/) (Testcontainers)

@@ -15,7 +15,7 @@ Redis is one of the infrastructure components that shows up most often in .NET j
 | What it stores | Any object | `byte[]` (you handle serialization) | Objects (serialization built in) |
 | Stampede protection | No | No | **Yes** |
 
-`HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) arrived with .NET 9 and should be the default choice in new code. It manages both tiers, collapses concurrent requests for the same key into a single call to the data source, and supports bulk removal by tag.
+`HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) was announced alongside .NET 9, reached its stable release (9.3.0) in March 2025, and should be the default choice in new code. It manages both tiers, collapses concurrent requests for the same key into a single call to the data source, and supports bulk removal by tag.
 
 ```csharp
 builder.Services.AddStackExchangeRedisCache(o => o.Configuration = builder.Configuration.GetConnectionString("Redis"));
@@ -64,7 +64,7 @@ Order matters: **database first, then cache.** In the reverse order, a read that
 
 ## TTL and invalidation
 
-"There are only two hard things in computer science: cache invalidation and naming things." Practical rules:
+"There are only two hard things in computer science: cache invalidation and naming things." (Phil Karlton) Practical rules:
 
 - **Give every entry a TTL.** Even if your removal code has a bug, stale data won't stay forever.
 - **Choose the TTL based on how stale the data is allowed to be.** Product description: hours. Stock count: seconds, or no cache at all. Price: whatever the business accepts.
@@ -149,3 +149,13 @@ If you use Redis as a cache, losing it must not be a disaster: the application s
 - Give every entry a TTL. Add jitter to the TTL. Use tags or a version key for bulk removal.
 - Redis offers rich data structures. The connection is a singleton, and `KEYS` is off-limits.
 - If the cache goes down, the system should slow down, not crash.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [HybridCache library in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/caching/hybrid) (Microsoft Learn)
+- [Distributed caching in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/caching/distributed) (Microsoft Learn)
+- [Redis data types](https://redis.io/docs/latest/develop/data-types/) (Redis)
+- [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) (Redis)
+- [StackExchange.Redis](https://github.com/StackExchange/StackExchange.Redis) (GitHub)

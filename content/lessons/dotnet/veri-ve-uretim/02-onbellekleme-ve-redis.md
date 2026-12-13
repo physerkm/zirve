@@ -16,7 +16,7 @@ Redis, Türkiye ve yurt dışındaki .NET ilanlarında en sık geçen altyapı b
 | Ne saklar | Herhangi bir nesne | `byte[]` (serileştirme sizde) | Nesne (serileştirme yerleşik) |
 | Stampede koruması | Yok | Yok | **Var** |
 
-`HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) .NET 9 ile geldi ve yeni kodda varsayılan tercih olmalıdır. İki katmanı yönetir, aynı anahtar için gelen eşzamanlı istekleri tek bir veri kaynağı çağrısında birleştirir ve etiketle toplu silmeyi destekler.
+`HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) .NET 9 döneminde duyuruldu, Mart 2025'te kararlı sürüme (9.3.0) ulaştı ve yeni kodda varsayılan tercih olmalıdır. İki katmanı yönetir, aynı anahtar için gelen eşzamanlı istekleri tek bir veri kaynağı çağrısında birleştirir ve etiketle toplu silmeyi destekler.
 
 ```csharp
 builder.Services.AddStackExchangeRedisCache(o => o.Configuration = builder.Configuration.GetConnectionString("Redis"));
@@ -65,7 +65,7 @@ Sıra önemlidir: **önce veritabanı, sonra önbellek.** Ters sırada, silme il
 
 ## TTL ve invalidation
 
-"Bilgisayar biliminde iki zor şey vardır: önbelleği geçersiz kılmak ve isimlendirme." Pratik kurallar:
+"Bilgisayar biliminde yalnızca iki zor şey vardır: önbelleği geçersiz kılmak ve isimlendirme." (Phil Karlton) Pratik kurallar:
 
 - **Her girdinin bir TTL'i olsun.** Silme kodunda bir hata olsa bile bayat veri sonsuza dek kalmaz.
 - **TTL, verinin ne kadar bayat olabileceğine göre seçilir.** Ürün açıklaması: saatler. Stok adedi: saniyeler ya da hiç önbellek yok. Fiyat: iş biriminin kabul ettiği süre.
@@ -150,3 +150,13 @@ Redis önbellek olarak kullanılıyorsa kaybolması felaket olmamalıdır: uygul
 - Her girdinin TTL'i olsun. TTL'e jitter ekleyin. Toplu silme için etiket ya da sürüm anahtarı kullanın.
 - Redis zengin veri yapıları sunar. Bağlantı singleton olur, `KEYS` kullanılmaz.
 - Önbellek düşerse sistem yavaşlamalı ama çökmemelidir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [HybridCache library in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/caching/hybrid) (Microsoft Learn)
+- [Distributed caching in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/caching/distributed) (Microsoft Learn)
+- [Redis data types](https://redis.io/docs/latest/develop/data-types/) (Redis)
+- [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) (Redis)
+- [StackExchange.Redis](https://github.com/StackExchange/StackExchange.Redis) (GitHub)
