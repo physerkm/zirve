@@ -4,7 +4,7 @@ summary: Sıralı veride O(log n) arama. Sınır hatası yapmadan yazmanın şab
 level: intermediate
 ---
 
-İkili arama fikir olarak basittir: sıralı bir aralığın ortasına bak, hedef hangi yarıdaysa oraya devam et. Yine de mülakatlarda en çok **sınır hatası** yapılan konudur. Bu derste hatasız yazmanın yolunu ve fikrin yalnızca "dizide eleman aramak"tan ibaret olmadığını göreceksiniz.
+İkili arama fikir olarak basittir: sıralı bir aralığın ortasına bakın, hedef hangi yarıdaysa oraya devam edin. Yine de mülakatlarda en çok **sınır hatası** yapılan konudur. Bu derste hatasız yazmanın yolunu ve fikrin yalnızca "dizide eleman aramak"tan ibaret olmadığını göreceksiniz.
 
 ## Temel şablon
 

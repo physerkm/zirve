@@ -10,12 +10,12 @@ Trendyol'un ilanı "AI kodlama araçlarıyla (Cursor, Codex, LLM'ler) deneyim ya
 
 | Tür | Ne yapar | Örnek kullanım |
 | --- | --- | --- |
-| **Satır içi tamamlama** | Yazdığın kodun devamını önerir | Tekrarlayan kod, test verisi |
+| **Satır içi tamamlama** | Yazdığınız kodun devamını önerir | Tekrarlayan kod, test verisi |
 | **Sohbet asistanı** | Soru cevaplar, kod açıklar, parça üretir | "Bu LINQ sorgusu hangi SQL'i üretir?" |
 | **Kodlama ajanı** | Depoyu okur, birden fazla dosyayı değiştirir, komut çalıştırır, testleri koşar | "Bu uç noktaya sayfalama ekle ve testlerini yaz" |
 | **Review asistanı** | PR'daki değişiklikleri inceler, olası hataları işaretler | İkinci göz |
 
-Ajanlar en güçlü ama en dikkat isteyen türdür, çünkü senin yerine **eylem** yaparlar.
+Ajanlar en güçlü ama en dikkat isteyen türdür, çünkü sizin yerine **eylem** yaparlar.
 
 ## Bağlam her şeydir
 
@@ -25,7 +25,7 @@ Bir asistan yalnızca kendisine verilen bağlamı bilir. Kötü sonuçların ço
 
 **Güçlü istek:**
 
-> `Features/Orders` altına sipariş iptali ekle. Mevcut `PlaceOrder.cs` dikey dilim yapısını örnek al. Kural: yalnızca `Submitted` ve `Paid` durumundaki siparişler iptal edilebilir. `Paid` ise `RefundRequested` domain olayı üretilmeli. Uç nokta `POST /api/orders/{id}/cancellation`, başarıda 204, kural ihlalinde ProblemDetails ile 409 dönmeli. `OrderTests.cs`'deki stille birim testleri ve `OrderApiTests.cs`'deki stille bir entegrasyon testi yaz. Yeni paket ekleme.
+> `Features/Orders` altına sipariş iptali ekle. Mevcut `PlaceOrder.cs` dikey dilim yapısını örnek al. Kural: yalnızca `Submitted` ve `Paid` durumundaki siparişler iptal edilebilir. `Paid` ise `RefundRequested` domain olayı üretilmeli. Uç nokta `POST /api/orders/{id}/cancellation`, başarıda 204, kural ihlalinde ProblemDetails ile 409 dönmeli. `OrderTests.cs`'deki stille birim testleri ve `OrderApiTests.cs`'deki stille bir entegrasyon testi yazın. Yeni paket ekleme.
 
 İyi bir istekte şunlar vardır: **ne** (hedef), **nerede** (dosyalar, örnek alınacak kod), **kurallar** (iş kuralları, kısıtlar), **bitti tanımı** (testler, durum kodları) ve **yapılmayacaklar**.
 
@@ -33,12 +33,12 @@ Ekip düzeyinde bağlam: Birçok araç depodaki bir talimat dosyasını (ör. `C
 
 ## Verimli çalışma alışkanlıkları
 
-- **Önce plan, sonra kod.** Büyük işlerde önce ajandan bir plan iste ve gözden geçir. Yanlış yöne giden bir planı düzeltmek, yanlış yazılmış yirmi dosyayı düzeltmekten ucuzdur.
-- **Küçük adımlar.** Bir seferde tek bir anlamlı değişiklik. Her adımdan sonra derle, testleri çalıştır, commit et. Geri dönmek kolaylaşır.
-- **Testleri doğrulayıcı olarak kullan.** "Testler geçene kadar düzelt" ajanlara iyi bir hedef verir. Ama testleri de ajan yazdıysa, testlerin doğru davranışı doğruladığını sen kontrol et. Ajan, testi kodu geçecek şekilde değiştirebilir.
-- **Keşif için kullan.** Yeni bir kod tabanında "kimlik doğrulama akışı nerede, hangi dosyalardan geçiyor?" sorusu dakikalar kazandırır.
+- **Önce plan, sonra kod.** Büyük işlerde önce ajandan bir plan isteyin ve gözden geçirin. Yanlış yöne giden bir planı düzeltmek, yanlış yazılmış yirmi dosyayı düzeltmekten ucuzdur.
+- **Küçük adımlar.** Bir seferde tek bir anlamlı değişiklik. Her adımdan sonra derleyin, testleri çalıştırın, commit edin. Geri dönmek kolaylaşır.
+- **Testleri doğrulayıcı olarak kullanın.** "Testler geçene kadar düzelt" ajanlara iyi bir hedef verir. Ama testleri de ajan yazdıysa, testlerin doğru davranışı doğruladığını siz kontrol edin. Ajan, testi kodu geçecek şekilde değiştirebilir.
+- **Keşif için kullanın.** Yeni bir kod tabanında "kimlik doğrulama akışı nerede, hangi dosyalardan geçiyor?" sorusu dakikalar kazandırır.
 - **Sıkıcı işleri devret:** test verisi, eşleme kodu, migration taslağı, belge, toplu yeniden adlandırma.
-- **Düşünmeyi devretme.** Mimari karar, güvenlik modeli ve iş kuralı yorumlaması senin sorumluluğundadır.
+- **Düşünmeyi devretme.** Mimari karar, güvenlik modeli ve iş kuralı yorumlaması sizin sorumluluğundadır.
 
 ## Üretilen kodu review etmek
 
@@ -54,14 +54,14 @@ AI'ın yazdığı kod, bir stajyerin yazdığı kod gibi incelenir: hızlı ve �
 | **Kapsam taşması** | İstenmeyen dosyaların da değiştirilmesi |
 | **Bağımlılık riski** | Önerilen paketin gerçekten var olduğu, bakımlı ve güvenilir olduğu. Var olmayan paket adlarını kötü niyetli kişilerin kaydetmesi bilinen bir saldırı türüdür (slopsquatting) |
 
-Kural: **anlamadığın kodu birleştirme.** "AI yazdı" bir PR açıklaması değildir. Kodun sorumluluğu commit edene aittir.
+Kural: **anlamadığınız kodu birleştirmeyin.** "AI yazdı" bir PR açıklaması değildir. Kodun sorumluluğu commit edene aittir.
 
 ## Güvenlik ve gizlilik
 
-- **Gizli bilgileri asistanla paylaşma:** bağlantı dizgisi, müşteri verisi, üretim logları. Şirketin hangi araçlara ve hangi verilere izin verdiğini öğren. Kurumsal sürümlerin veri saklama politikaları farklıdır.
-- **Ajan izinlerini sınırla:** komut çalıştıran bir ajanın üretim ortamına, gizli anahtarlara ya da `git push --force` yetkisine erişmesi gerekmez. Mümkünse izole bir ortamda (konteyner, geçici dal) çalıştır.
-- **Depodaki talimatlara dikkat:** ajanlar okudukları dosyalardaki ve web sayfalarındaki metinleri talimat gibi yorumlayabilir (prompt injection). Güvenilmeyen içerikle çalışırken ajanın yetkilerini daralt.
-- **Lisans:** üretilen kodun açık kaynak bir projeden birebir kopyalanmış olma ihtimaline karşı şirket politikasını bil.
+- **Gizli bilgileri asistanla paylaşma:** bağlantı dizgisi, müşteri verisi, üretim logları. Şirketin hangi araçlara ve hangi verilere izin verdiğini öğrenin. Kurumsal sürümlerin veri saklama politikaları farklıdır.
+- **Ajan izinlerini sınırla:** komut çalıştıran bir ajanın üretim ortamına, gizli anahtarlara ya da `git push --force` yetkisine erişmesi gerekmez. Mümkünse izole bir ortamda (konteyner, geçici dal) çalıştırın.
+- **Depodaki talimatlara dikkat:** ajanlar okudukları dosyalardaki ve web sayfalarındaki metinleri talimat gibi yorumlayabilir (prompt injection). Güvenilmeyen içerikle çalışırken ajanın yetkilerini daraltın.
+- **Lisans:** üretilen kodun açık kaynak bir projeden birebir kopyalanmış olma ihtimaline karşı şirket politikasını bilin.
 
 ## Ölçmek
 
@@ -79,6 +79,6 @@ Kaçınılacaklar: "Her şeyi AI'a yazdırıyorum" (sorumsuz görünür) ve "Hi�
 
 - Şirketler AI araçlarını kullanan ama çıktısını sorgulayan mühendis istiyor.
 - İyi istek: hedef, yer, kurallar, bitti tanımı ve yapılmayacaklar. Ekip bağlamı depodaki talimat dosyasında durur.
-- Önce plan, küçük adımlar, testle doğrulama. Düşünme ve karar senin sorumluluğunda kalır.
-- Üretilen kodu uydurma API, eski kalıp, güvenlik açığı, kapsam taşması ve sahte paket için incele.
-- Gizli veriyi paylaşma, ajan yetkilerini sınırla, kazancı ölç. Mülakatta somut ve dengeli bir örnek anlat.
+- Önce plan, küçük adımlar, testle doğrulama. Düşünme ve karar sizin sorumluluğunda kalır.
+- Üretilen kodu uydurma API, eski kalıp, güvenlik açığı, kapsam taşması ve sahte paket için inceleyin.
+- Gizli veriyi paylaşmayın, ajan yetkilerini sınırlayın, kazancı ölçün. Mülakatta somut ve dengeli bir örnek anlatın.

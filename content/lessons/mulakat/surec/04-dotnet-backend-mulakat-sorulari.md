@@ -107,7 +107,7 @@ Liste için bir, her eleman için bir sorgu daha. `Include` ya da projeksiyonla 
 Güncellenmeyecek okuma sorgularında.
 
 **İyimser ve kötümser eşzamanlılık?**
-İyimser: sürüm kolonu (rowversion) ile yazarken çakışmayı tespit et. Kötümser: okurken kilitle (`SELECT ... FOR UPDATE`, `UPDLOCK`). Çakışma seyrekse iyimser.
+İyimser: sürüm kolonu (rowversion) ile yazarken çakışmayı tespit edin. Kötümser: okurken kilitleyin (`SELECT ... FOR UPDATE`, `UPDLOCK`). Çakışma seyrekse iyimser.
 
 **Transaction izolasyon seviyeleri ve anomaliler?**
 Read uncommitted, read committed, repeatable read, serializable. Kirli okuma, tekrarlanamayan okuma, hayalet okuma. → *Veritabanları › Transaction'lar ve İzolasyon*
@@ -130,7 +130,7 @@ Erişim desenine ve tutarlılık ihtiyacına göre. → *Veritabanları › NoSQ
 ## Mimari ve dağıtık sistemler
 
 **SOLID'i bir örnekle anlat.**
-Her ilkeyi kendi projenden bir örnekle anlatabilmelisin. En çok sorulanlar: tek sorumluluk ve bağımlılığın tersine çevrilmesi. → *Bilgisayar Bilimi Temelleri › SOLID İlkeleri*
+Her ilkeyi kendi projenizden bir örnekle anlatabilmelisiniz. En çok sorulanlar: tek sorumluluk ve bağımlılığın tersine çevrilmesi. → *Bilgisayar Bilimi Temelleri › SOLID İlkeleri*
 
 **Clean Architecture'da bağımlılık kuralı?**
 Bağımlılıklar içe doğru akar. Domain hiçbir şeye bağımlı değildir. → *.NET › Clean Architecture, Vertical Slice ve CQRS*
@@ -198,11 +198,11 @@ Değerlendirmede fark yaratanlar:
 
 ## Canlı kodlama turu
 
-- Problem çözme yöntemini uygulayın: soruyu netleştir, örnekle düşün, yaklaşımı anlat, kodla, test et. → *Mülakat › Kodlama Mülakatında Problem Çözme Yöntemi*
+- Problem çözme yöntemini uygulayın: soruyu netleştirin, örnekle düşünün, yaklaşımı anlatın, kodlayın, test edin. → *Mülakat › Kodlama Mülakatında Problem Çözme Yöntemi*
 - .NET'e özgü canlı kodlamada sık gelenler: LINQ ile veri dönüştürme, basit bir LRU önbellek, eşzamanlı güvenli sayaç, hız sınırlayıcı, bir JSON'u ayrıştırıp doğrulama, mevcut bir kodu refactor etme ya da hatasını bulma.
 - Yüksek sesle düşünün. Sessiz kalan aday değerlendirilemez.
 
-## Senin soruların
+## Sizin sorularınız
 
 Mülakatın sonunda "Sorunuz var mı?" sorusu bir değerlendirme fırsatıdır. İyi sorular:
 

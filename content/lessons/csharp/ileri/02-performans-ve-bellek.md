@@ -6,7 +6,7 @@ level: advanced
 
 90 000 işlem/gün işleyen bir servisin performansı genellikle algoritmadan çok **gereksiz bellek tahsisinden** ve ona bağlı çöp toplama (GC) baskısından etkilenir. Senior rol tanımları "GC tuning, LOH tahsisinden kaçınma, pooling, value type yerleşimi" ister. Microsoft ilanları "performans ayarlama" der. `Değer ve Referans Tipleri` dersinde yığın ve heap'i gördük. Bu ders o temelin üzerine pratik performans araçlarını koyar.
 
-## Kural bir: önce ölç
+## Kural bir: önce ölçün
 
 Sezgi performans konusunda sık yanılır. Sıra şöyledir:
 
@@ -187,7 +187,7 @@ Teşhis: `dotnet-counters` ile heap büyümesini izleyin, `dotnet-dump` ile dök
 
 ## Özet
 
-- Önce ölç: profil, sonra BenchmarkDotNet ve `[MemoryDiagnoser]`.
+- Önce ölçün: profil, sonra BenchmarkDotNet ve `[MemoryDiagnoser]`.
 - Sıcak yollarda gereksiz tahsis GC baskısı ve p99 gecikmesi demektir.
 - `Span<T>` kopyasız görünüm, `Memory<T>` async dostu kardeşi. Küçük tamponlar için `stackalloc`, büyükler için `ArrayPool`.
 - Struct'lar küçük ve değişmez olsun. Generic'ler kutulamayı önler.

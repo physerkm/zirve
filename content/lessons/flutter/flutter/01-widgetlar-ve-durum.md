@@ -279,7 +279,7 @@ Widget testleri gerçek cihaz olmadan, hızlı çalışır. Saf mantık için bi
 
 - Flutter her pikseli kendi motoruyla çizer; widget tarif, element kalıcı yer, render object düzen ve boyamadır.
 - Tür ve key aynıysa element yeniden kullanılır; listelerde kararlı kimliği `ValueKey` yapın.
-- `initState`'te kur, `dispose`'ta kapat; async işten sonra `mounted` denetleyin.
+- `initState`'te kurun, `dispose`'ta kapatın; async işten sonra `mounted` denetleyin.
 - `build` saf ve hızlı olmalı; `const` ve küçük widget'lar gereksiz rebuild'i önler.
 - InheritedWidget, Context'in karşılığıdır; Provider ve Bloc onun üzerine kuruludur, Riverpod ise `BuildContext`'ten bağımsız çalışır.
 - Hot reload State'i korur, hot restart sıfırlar; yerel kod değişikliği tam derleme ister.

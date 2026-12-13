@@ -135,7 +135,7 @@ Eşikler kullanıcıların %75'inde (75. yüzdelik) sağlanmalıdır. INP, Mart 
 Sayfa zamanla yavaşlıyor ve sekmenin belleği büyüyorsa sızıntı vardır. Önce Command Menu'den "Show Performance monitor" ile JS heap boyutunu ve DOM düğümü sayısını canlı izleyin. Sürekli artıyorsa:
 
 1. **Memory** panelinde **Heap snapshot** alın.
-2. Şüpheli işlemi birkaç kez tekrarlayın (modalı aç-kapat, sayfalar arasında gidip gel).
+2. Şüpheli işlemi birkaç kez tekrarlayın (modalı açıp kapatın, sayfalar arasında gidip gelin).
 3. İkinci snapshot'ı alın, görünümü **Comparison**'a çevirin: hangi nesneler arttı?
 4. Sınıf filtresine `Detached` yazın: DOM'dan çıkarılmış ama JavaScript'te hâlâ referansı tutulan **detached DOM** düğümleri listelenir.
 5. Bir nesneyi seçip **Retainers** bölümünde onu kimin tuttuğunu izleyin: genellikle kaldırılmamış bir olay dinleyicisi, temizlenmemiş `setInterval`, global bir önbellek ya da temizleme fonksiyonu olmayan bir `useEffect`.
@@ -169,7 +169,7 @@ Tarayıcı eklentisi DevTools'a iki sekme ekler. **Components** bileşen ağacı
 
 Hata: "Siparişi kaydet düğmesine basınca bazen hiçbir şey olmuyor."
 
-1. **Yeniden üret ve gözle.** Console açık, Preserve log işaretli. Kırmızı bir hata var mı? Yığın izinden source map ile orijinal satıra gidin.
+1. **Yeniden üretin ve gözleyin.** Console açık, Preserve log işaretli. Kırmızı bir hata var mı? Yığın izinden source map ile orijinal satıra gidin.
 2. **İstek gidiyor mu?** Network'te Fetch/XHR filtresi. İstek yoksa sorun istemcide; varsa durum koduna, Payload'a ve Response'a bakın.
 3. **İstek yoksa:** Elements'te düğmeyi seçip **Event Listeners** sekmesinden ya da "Event Listener Breakpoints > Mouse > click" ile işleyiciyi bulun. Kesme noktası koyun, adım adım ilerleyin, Scope'ta değerleri okuyun. "Bazen" diyorsa koşullu kesme noktası ya da logpoint kullanın.
 4. **İstek 4xx/5xx dönüyorsa:** "Copy as cURL" ile tekrarlayın, gönderilen veriyi ve başlıkları kontrol edin, aynı zaman damgasıyla sunucu günlüklerine bakın.
@@ -189,9 +189,9 @@ Ana fikir: tahmin ederek kod değiştirmek yerine, **gözlemle sorunun yerini da
 
 ## Özet
 
-- Elements: DOM ve CSS'i canlı düzenle, Computed ve kutu modeliyle nihai değeri gör, `:hov` ile durumları zorla.
+- Elements: DOM ve CSS'i canlı düzenleyin, Computed ve kutu modeliyle nihai değeri görün, `:hov` ile durumları zorlayın.
 - Console bir JavaScript ortamıdır: `console.table`, `time`, `$0`, canlı ifadeler.
 - Sources: satır, koşullu, logpoint, DOM, fetch ve olay kesme noktaları; Call Stack, Scope, Watch; source map ile orijinal kod.
-- Network: filtrele, ayrıntıyı oku, yavaşlat, cURL olarak kopyala; CORS'u tarayıcı uygular, sunucu düzeltir.
+- Network: filtreleyin, ayrıntıyı okuyun, yavaşlatın, cURL olarak kopyalayın; CORS'u tarayıcı uygular, sunucu düzeltir.
 - Performance ve Lighthouse uzun görevleri ve LCP, INP, CLS'yi; Memory sızıntıları; Application depolamayı gösterir.
-- Tahminle değil, gözlemle daralt: istemci mi sunucu mu, hangi olay, hangi satır, hangi değer.
+- Tahminle değil, gözlemle daraltın: istemci mi sunucu mu, hangi olay, hangi satır, hangi değer.

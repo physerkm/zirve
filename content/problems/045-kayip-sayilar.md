@@ -46,8 +46,8 @@ Değerler `1..n` aralığında, dizinin indeksleri ise `0..n-1`. Öyleyse her `x
 
 Kutudaki asıl değeri kaybetmemek için işaretlemeyi **eksi işaretiyle** yaparız: `x` görüldüğünde `nums[x - 1]` negatif yapılır. Değerin büyüklüğü aynı kalır; yalnızca işareti bilgi taşır.
 
-1. **İşaretle:** Her eleman için kutusunu bul ve negatif yap. Elemanın kendisi daha önceki bir işaretleme yüzünden negatif olabilir; bu yüzden kutuyu hesaplarken mutlak değeri alınır. Kutu zaten negatifse dokunulmaz (aynı sayı ikinci kez görülmüştür).
-2. **Topla:** Diziyi bir kez daha gez. Pozitif kalan her kutu, hiç görülmemiş bir sayıya aittir: `i` indeksi pozitifse `i + 1` kayıptır.
+1. **İşaretle:** Her eleman için kutusunu bulun ve negatif yapın. Elemanın kendisi daha önceki bir işaretleme yüzünden negatif olabilir; bu yüzden kutuyu hesaplarken mutlak değeri alınır. Kutu zaten negatifse dokunulmaz (aynı sayı ikinci kez görülmüştür).
+2. **Topla:** Diziyi bir kez daha gezin. Pozitif kalan her kutu, hiç görülmemiş bir sayıya aittir: `i` indeksi pozitifse `i + 1` kayıptır.
 
 İkinci geçişte negatif kutular yeniden pozitife çevrilir; böylece fonksiyonu çağıran kod dizisini değişmemiş olarak geri alır.
 

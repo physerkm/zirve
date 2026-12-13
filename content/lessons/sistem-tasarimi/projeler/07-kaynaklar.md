@@ -76,7 +76,7 @@ Her biri bugün kullandığımız bir sistem ailesinin atasıdır. Mülakatta ad
 
 Okumak yetmez; tasarımı **sesli anlatmayı** pratik etmek gerekir.
 
-1. **Kendi kendine:** bu yoldaki örnek tasarımlardan birini seç, 45 dakikalık zamanlayıcı kur, Excalidraw'da çiz ve kendini kaydet. Sonra derstekiyle karşılaştır: hangi gereksinimi sormadın, hangi ödünleşimi söylemedin?
+1. **Kendi kendine:** bu yoldaki örnek tasarımlardan birini seçin, 45 dakikalık zamanlayıcı kurun, Excalidraw'da çizin ve kendinizi kaydedin. Sonra derstekiyle karşılaştırın: hangi gereksinimi sormadınız, hangi ödünleşimi söylemediniz?
 2. **Bir arkadaşla:** biri görüşmeci, biri aday; görüşmeci derinleşme sorularını bu yoldaki derslerden seçer.
 3. **Profesyonel deneme mülakatı:** Hello Interview, interviewing.io ve Exponent, büyük şirketlerde mülakat yapan mühendislerle ücretli deneme mülakatı sunar. Gerçek mülakattan 1–2 hafta önce bir tane yapmak, geri bildirimin en hızlı yoludur.
 

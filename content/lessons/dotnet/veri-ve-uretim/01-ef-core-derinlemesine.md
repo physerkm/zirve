@@ -174,7 +174,7 @@ dotnet ef migrations bundle                               # tek dosyalık çalı
 
 | | EF Core | Dapper |
 | --- | --- | --- |
-| Ne yazarsın | LINQ | SQL |
+| Ne yazarsınız | LINQ | SQL |
 | Change tracking, migration | Var | Yok |
 | Kontrol | SQL'i EF üretir | SQL tamamen sizde |
 | Hız | Çok yakın, projeksiyon ve no-tracking ile | Ham ADO.NET'e en yakın |
@@ -188,7 +188,7 @@ Yaygın ve savunulabilir yaklaşım ikisini birlikte kullanmaktır: yazma ve iş
 - **"AsNoTracking ne zaman?"** Güncellenmeyecek, yalnızca okunacak veride.
 - **"İki kullanıcı aynı stoğu düşüyor. Nasıl korursun?"** Eşzamanlılık belirteci (rowversion/xmin) ve `DbUpdateConcurrencyException`. Ya da atomik `UPDATE ... SET Stock = Stock - 1 WHERE Stock >= 1`.
 - **"Repository deseni EF Core ile gerekli mi?"** DbSet ve DbContext zaten repository ve unit of work. Ek katman ancak bir fayda sağlıyorsa yazılır.
-- **"Kolon adını kesintisiz nasıl değiştirirsin?"** Genişlet-daralt. Önce ekle ve iki yere yaz, sonra taşı, en son eskiyi sil.
+- **"Kolon adını kesintisiz nasıl değiştirirsin?"** Genişlet-daralt. Önce ekleyin ve iki yere yazın, sonra taşıyın, en son eskiyi silin.
 
 ## Özet
 

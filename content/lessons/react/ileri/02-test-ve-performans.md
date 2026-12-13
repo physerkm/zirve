@@ -103,7 +103,7 @@ Playwright Chromium, Firefox ve WebKit'i destekler, öğelerin hazır olmasını
 
 E2E testleri yavaş ve pahalıdır. **Kritik kullanıcı akışlarıyla** sınırlayın: giriş, ödeme, kayıt. Kenar durumlarını bileşen ve birim testlerine bırakın. Kararsızlığı azaltmak için her test kendi verisini hazırlamalı ve sabit beklemeler yerine durum bazlı beklemeler kullanmalıdır.
 
-## Performans: önce ölç
+## Performans: önce ölçün
 
 React genellikle yeterince hızlıdır. Yavaşlık şikâyeti geldiğinde:
 

@@ -15,10 +15,10 @@ JavaScript **tek thread'lidir**: aynı anda yalnızca bir iş yapar. Yine de ağ
 
 Event loop şu döngüyü sürdürür:
 
-1. Çağrı yığını boşalana kadar eşzamanlı kodu çalıştır.
-2. **Bütün** mikro görevleri çalıştır (çalışırken eklenenler dahil).
-3. Gerekirse ekranı boya (tarayıcıda).
-4. Kuyruktan **bir** makro görev al ve 1. adıma dön.
+1. Çağrı yığını boşalana kadar eşzamanlı kodu çalıştırır.
+2. **Bütün** mikro görevleri çalıştırır (çalışırken eklenenler dahil).
+3. Gerekirse ekranı boyar (tarayıcıda).
+4. Kuyruktan **bir** makro görev alır ve 1. adıma döner.
 
 Sonuç: **mikro görevler makro görevlerden önce çalışır.**
 

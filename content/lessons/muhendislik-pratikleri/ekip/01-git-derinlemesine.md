@@ -24,7 +24,7 @@ flowchart RL
 ```
 
 - **Dal (branch):** bir commit'e işaret eden hareketli bir **etikettir**. Dal oluşturmak 41 baytlık bir dosya yazmaktır. Bu yüzden Git'te dallar ucuzdur.
-- **HEAD:** şu an üzerinde çalıştığın yer. Genellikle bir dala işaret eder. Doğrudan bir commit'e işaret ediyorsa "detached HEAD" durumundasın demektir.
+- **HEAD:** şu an üzerinde çalıştığınız yer. Genellikle bir dala işaret eder. Doğrudan bir commit'e işaret ediyorsa "detached HEAD" durumundasın demektir.
 - **Üç alan:** çalışma dizini (dosyaların), hazırlık alanı (index, `git add` ile), depo (commit'ler).
 
 ## Merge ve rebase
@@ -68,8 +68,8 @@ PR'ları birleştirmenin üç yolu: **merge commit** (geçmiş korunur), **squas
 >>>>>>> feature/pagination
 ```
 
-1. Her iki tarafın **niyetini** anla. Biri üst sınırı 100 yapmış, diğeri alt sınır eklemiş ve üst sınırı 50 yapmış. Doğru sonuç çoğu zaman ikisinin birleşimidir, birini seçmek değil.
-2. İşaretleri kaldır, dosyayı derle, **testleri çalıştır**.
+1. Her iki tarafın **niyetini** anlayın. Biri üst sınırı 100 yapmış, diğeri alt sınır eklemiş ve üst sınırı 50 yapmış. Doğru sonuç çoğu zaman ikisinin birleşimidir, birini seçmek değil.
+2. İşaretleri kaldırın, dosyayı derleyin, **testleri çalıştır**.
 3. `git add` ve `git merge --continue` (ya da `git rebase --continue`).
 4. İşler karıştıysa `git merge --abort` / `git rebase --abort` başlangıca döndürür.
 
@@ -89,7 +89,7 @@ PR'ları birleştirmenin üç yolu: **merge commit** (geçmiş korunur), **squas
 
 Paylaşılan bir dalda yapılmış hatalı bir commit'i geri almanın doğru yolu `revert`'tür: geçmiş yeniden yazılmaz, geri alma da kayıt altındadır.
 
-Zorunlu olarak push etmek gerekirse (`rebase` sonrası kendi dalında) `git push --force-with-lease` kullan. `--force`'tan farkı: uzaktaki dal senin bildiğin halinden farklıysa (başkası push etmişse) reddeder ve onun işini ezmezsin.
+Zorunlu olarak push etmek gerekirse (`rebase` sonrası kendi dalında) `git push --force-with-lease` kullanın. `--force`'tan farkı: uzaktaki dal sizin bildiğiniz halinden farklıysa (başkası push etmişse) reddeder ve onun işini ezmezsiniz.
 
 ## reflog: hiçbir şey gerçekten kaybolmaz
 
@@ -103,7 +103,7 @@ git reflog
 git reset --hard a17e5d0       # ya da: git branch kurtarma a17e5d0
 ```
 
-Commit edilmiş her şey reflog kaydı silinene kadar geri getirilebilir. Hiçbir dalın ulaşamadığı commit'ler için bu süre varsayılan olarak 30 gündür. Commit edilmemiş değişiklikler ise `reset --hard` ile gerçekten kaybolur. Bu yüzden şüphedeysen önce commit et ya da `git stash`.
+Commit edilmiş her şey reflog kaydı silinene kadar geri getirilebilir. Hiçbir dalın ulaşamadığı commit'ler için bu süre varsayılan olarak 30 gündür. Commit edilmemiş değişiklikler ise `reset --hard` ile gerçekten kaybolur. Bu yüzden şüphedeyseniz önce commit edin ya da `git stash`.
 
 ## Kullanışlı araçlar
 
@@ -169,10 +169,10 @@ Refs: ORD-412
 
 **PR:**
 
-- **Küçük tut.** 200 satırlık PR dikkatle incelenir, 2000 satırlık PR "LGTM" ile geçer.
+- **Küçük tutun.** 200 satırlık PR dikkatle incelenir, 2000 satırlık PR "LGTM" ile geçer.
 - Açıklamada: ne değişti, neden, nasıl test edildi, ekran görüntüsü (arayüzse), riskler ve geri alma planı.
-- Refactor ile davranış değişikliğini ayrı PR'lara böl.
-- Review yorumlarına cevap ver, çözülenleri işaretle. Tartışma uzarsa sesli konuş.
+- Refactor ile davranış değişikliğini ayrı PR'lara bölün.
+- Review yorumlarına cevap verin, çözülenleri işaretleyin. Tartışma uzarsa sesli konuşun.
 
 `.gitignore` ile derleme çıktıları (`bin/`, `obj/`), IDE dosyaları ve **gizli bilgiler** (`.env`, `appsettings.*.local.json`) depoya girmez. Yanlışlıkla commit edilen bir gizli bilgi geçmişten silinse bile ele geçmiş sayılır ve değiştirilir.
 

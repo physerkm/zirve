@@ -45,19 +45,19 @@ Kötü:
 
 İlkeler:
 
-- **Kodu yorumla, kişiyi değil.** "Sen yanlış yapmışsın" değil, "bu satır şu durumda hata verir".
-- **Nedenini söyle.** Gerekçesiz yorum ya körü körüne uygulanır ya da tartışma başlatır.
-- **Önem derecesini belirt.** Ekipler ön ekler kullanır: `blocker:` (birleştirmeden önce mutlaka), `suggestion:` (değerlendir), `nit:` (küçük, isteğe bağlı), `question:` (anlamak için soruyorum).
-- **Soru sor.** "Burada X'i düşündün mü?" çoğu zaman "X yap"tan daha iyi sonuç verir. Belki yazar düşünmüş ve sebebi vardır.
-- **İyi olanı da söyle.** "Bu test çok açıklayıcı olmuş" bir zaman kaybı değildir.
+- **Kodu yorumlayın, kişiyi değil.** "Sen yanlış yapmışsın" değil, "bu satır şu durumda hata verir".
+- **Nedenini söyleyin.** Gerekçesiz yorum ya körü körüne uygulanır ya da tartışma başlatır.
+- **Önem derecesini belirtin.** Ekipler ön ekler kullanır: `blocker:` (birleştirmeden önce mutlaka), `suggestion:` (değerlendirin), `nit:` (küçük, isteğe bağlı), `question:` (anlamak için soruyorum).
+- **Soru sorun.** "Burada X'i düşündün mü?" çoğu zaman "X yap"tan daha iyi sonuç verir. Belki yazar düşünmüş ve sebebi vardır.
+- **İyi olanı da söyleyin.** "Bu test çok açıklayıcı olmuş" bir zaman kaybı değildir.
 - **Uzun tartışmayı yazıda sürdürmeyin.** Üçüncü tur yorumdan sonra kısa bir görüşme yapın, kararı PR'a yazın.
 
 ## Yorum almak
 
 - Yorum kodla ilgilidir, seninle değil. Savunmaya geçme.
-- Her yoruma cevap ver: düzelttim, düzeltmeyeceğim (çünkü...), ayrı bir iş açtım.
-- Katılmıyorsan gerekçeni anlat. Senior bir review eden de yanılabilir.
-- Aynı yorumu sık alıyorsan, bir sonraki PR'dan önce kendi kontrol listene ekle.
+- Her yoruma cevap verin: düzelttim, düzeltmeyeceğim (çünkü...), ayrı bir iş açtım.
+- Katılmıyorsanız gerekçenizi anlatın. Senior bir review eden de yanılabilir.
+- Aynı yorumu sık alıyorsanız, bir sonraki PR'dan önce kendi kontrol listenize ekleyin.
 
 ## Review'ı hızlı tutmak
 
@@ -136,7 +136,7 @@ Bu konular STAR yöntemiyle anlatılan sorularla ölçülür:
 - "Bir junior geliştiricinin gelişmesine yardım ettiğin bir örnek ver."
 - "Verdiğin bir mimari kararın yanlış çıktığı bir durumu anlat. Ne öğrendin?"
 
-İyi cevabın özellikleri: somut bir durum, **senin** ne yaptığın ("biz" değil), ölçülebilir bir sonuç ve öğrenilen ders. Hata hikâyeleri, sahiplik ve öğrenme gösterdiği için değerlidir.
+İyi cevabın özellikleri: somut bir durum, **sizin** ne yaptığınız ("biz" değil), ölçülebilir bir sonuç ve öğrenilen ders. Hata hikâyeleri, sahiplik ve öğrenme gösterdiği için değerlidir.
 
 ## Mülakatta sorulur
 

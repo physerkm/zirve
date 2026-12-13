@@ -4,7 +4,7 @@ summary: ILogger ile yapılandırılmış loglama, log seviyeleri, Serilog, Open
 level: intermediate
 ---
 
-Microsoft'un ilanları "live site", "telemetry", "monitoring and alerting" gibi kelimelerle doludur. Avrupa'daki ilanlar Elasticsearch/Kibana, Grafana ve Prometheus ister. Hepsinin ortak sorusu şudur: **Üretimde bir şey ters gittiğinde bunu sen mi fark edersin, müşteri mi?** Sistem Tasarımı yolunda kavramları gördük. Bu ders bunların .NET'teki karşılığıdır.
+Microsoft'un ilanları "live site", "telemetry", "monitoring and alerting" gibi kelimelerle doludur. Avrupa'daki ilanlar Elasticsearch/Kibana, Grafana ve Prometheus ister. Hepsinin ortak sorusu şudur: **Üretimde bir şey ters gittiğinde bunu siz mi fark edersiniz, müşteri mi?** Sistem Tasarımı yolunda kavramları gördük. Bu ders bunların .NET'teki karşılığıdır.
 
 ## Üç sinyal
 

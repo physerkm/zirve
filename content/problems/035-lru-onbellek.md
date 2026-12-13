@@ -51,8 +51,8 @@ Açıklama:
 
 İkisini birleştiririz: liste, elemanları en yeni kullanılandan en eskiye doğru tutar; hash tablosu her anahtarı listedeki **düğümüne** eşler. Düğüme doğrudan eriştiğimiz için onu listeden koparıp başa taşımak sabit zamanlıdır.
 
-- `get`: düğümü bul, başa taşı, değeri döndür.
-- `put`: anahtar varsa değeri güncelle ve başa taşı. Yoksa başa yeni düğüm ekle; kapasite aşıldıysa listenin **sonundaki** düğümü hem listeden hem tablodan çıkar.
+- `get`: düğümü bulun, başa taşıyın, değeri döndürün.
+- `put`: anahtar varsa değeri güncelleyin ve başa taşıyın. Yoksa başa yeni düğüm ekleyin; kapasite aşıldıysa listenin **sonundaki** düğümü hem listeden hem tablodan çıkarın.
 
 C# çözümü hazır `LinkedList<T>` sınıfını kullanır. TypeScript çözümü, `Map`'in **ekleme sırasını koruma** özelliğinden yararlanır: bir anahtarı silip yeniden eklemek onu sıranın sonuna (en yeni) taşır; `keys().next()` ise en eski anahtarı verir.
 

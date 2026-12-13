@@ -47,9 +47,9 @@ public sealed class ProductQueries(HybridCache cache, AppDbContext db)
 
 En yaygın desendir ve yukarıdaki `GetOrCreateAsync` bunu uygular:
 
-1. Önbelleğe bak. Varsa dön.
-2. Yoksa veritabanından oku.
-3. Sonucu önbelleğe yaz ve dön.
+1. Önbelleğe bakın. Varsa dönün.
+2. Yoksa veritabanından okuyun.
+3. Sonucu önbelleğe yazın ve dönün.
 
 Yazma tarafında iki seçenek vardır:
 
@@ -79,7 +79,7 @@ Popüler bir anahtarın süresi dolduğunda, o anda gelen yüzlerce istek önbel
 Çözümler:
 
 - **İstek birleştirme (request coalescing):** aynı anahtar için tek bir yükleme çalışır, diğerleri onun sonucunu bekler. `HybridCache` bunu kendiliğinden yapar. `IMemoryCache.GetOrCreateAsync` **yapmaz**.
-- **Erken yenileme:** süre dolmadan arka planda yenile.
+- **Erken yenileme:** süre dolmadan arka planda yenileyin.
 - **Dağıtık kilit:** birden fazla sunucu arasında tek yüklemeyi garanti eder. Maliyeti yüksektir.
 
 ## Redis'i tanımak
@@ -146,7 +146,7 @@ Redis önbellek olarak kullanılıyorsa kaybolması felaket olmamalıdır: uygul
 ## Özet
 
 - Yeni kodda `HybridCache`: iki katman, yerleşik serileştirme ve stampede koruması.
-- Cache-aside: oku, yoksa yükle ve yaz. Güncellemede önce veritabanı, sonra önbelleği sil.
+- Cache-aside: okuyun, yoksa yükleyin ve yazın. Güncellemede önce veritabanı, sonra önbelleği silin.
 - Her girdinin TTL'i olsun. TTL'e jitter ekleyin. Toplu silme için etiket ya da sürüm anahtarı kullanın.
 - Redis zengin veri yapıları sunar. Bağlantı singleton olur, `KEYS` kullanılmaz.
 - Önbellek düşerse sistem yavaşlamalı ama çökmemelidir.

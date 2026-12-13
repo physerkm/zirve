@@ -8,8 +8,8 @@ DDD, Türkiye'de lojistik ve e-ticaret ilanlarında (Sürat Kargo, Logvance), Av
 
 DDD'nin iki yüzü vardır:
 
-- **Stratejik tasarım:** sistemi nereden bölersin, ekipler ve modeller nasıl ilişkilenir? (bounded context, context map)
-- **Taktik tasarım:** bir modelin içinde kodu nasıl yazarsın? (entity, value object, aggregate, domain event)
+- **Stratejik tasarım:** sistemi nereden bölersiniz, ekipler ve modeller nasıl ilişkilenir? (bounded context, context map)
+- **Taktik tasarım:** bir modelin içinde kodu nasıl yazarsınız? (entity, value object, aggregate, domain event)
 
 Çoğu ekip yalnızca taktik desenleri uygular ve asıl değeri, yani stratejik tasarımı kaçırır.
 

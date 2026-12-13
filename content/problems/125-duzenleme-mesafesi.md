@@ -62,9 +62,9 @@ Temel durumlar:
 Her `(i, j)` hücresi için son karakterlere (`word1[i - 1]` ve `word2[j - 1]`) bakarız:
 1. **Karakterler aynıysa (`word1[i - 1] == word2[j - 1]`):** Son harfler için işlem gerekmez; `dp[i, j] = dp[i - 1, j - 1]`.
 2. **Karakterler farklıysa:** Üç işlemden en az maliyetli olanı seçip `1` ekleriz:
-   - **Değiştirme:** `word1[i - 1]`'i `word2[j - 1]` yap (`dp[i - 1, j - 1] + 1`)
-   - **Silme:** `word1[i - 1]`'i sil (`dp[i - 1, j] + 1`)
-   - **Ekleme:** `word2[j - 1]`'i sona ekle (`dp[i, j - 1] + 1`)
+   - **Değiştirme:** `word1[i - 1]`'i `word2[j - 1]` yapın (`dp[i - 1, j - 1] + 1`)
+   - **Silme:** `word1[i - 1]`'i silin (`dp[i - 1, j] + 1`)
+   - **Ekleme:** `word2[j - 1]`'i sona ekleyin (`dp[i, j - 1] + 1`)
 
 Tablonun sağ alt köşesindeki `dp[m, n]` değeri aradığımız en az düzenleme mesafesini verir.
 

@@ -228,7 +228,7 @@ await db.SaveChangesAsync(ct);
 await bus.Publish(new OrderCreated(order.Id));   // burada çökersek: sipariş var, olay yok
 ```
 
-Ters sırada yazarsak bu kez olay var, sipariş yok. **Transactional outbox** çözümü: olay, siparişle **aynı transaction'da** `outbox` tablosuna yazılır. Ayrı bir arka plan süreci tabloyu okuyup mesajları broker'a gönderir ve gönderilenleri işaretler. Gönderim en az bir kezdir, bu yüzden tüketici yine idempotent olmalıdır. MassTransit ve Wolverine outbox'ı hazır sunar. Mantığını Sistem Tasarımı › Proje 3'te kendin kurabilirsin.
+Ters sırada yazarsak bu kez olay var, sipariş yok. **Transactional outbox** çözümü: olay, siparişle **aynı transaction'da** `outbox` tablosuna yazılır. Ayrı bir arka plan süreci tabloyu okuyup mesajları broker'a gönderir ve gönderilenleri işaretler. Gönderim en az bir kezdir, bu yüzden tüketici yine idempotent olmalıdır. MassTransit ve Wolverine outbox'ı hazır sunar. Mantığını Sistem Tasarımı › Proje 3'te kendiniz kurabilirsiniz.
 
 ## Mülakatta sorulur
 

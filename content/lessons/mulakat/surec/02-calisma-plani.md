@@ -79,7 +79,7 @@ Son hafta yeni konu öğrenmeye çalışmayın. Çözdüğünüz problemleri ve 
 
 ## Özet
 
-- Üç aşama: temel (kalıpları tanı) → derinleşme (sürede çöz) → mülakat koşulları (konuşarak çöz).
+- Üç aşama: temel (kalıpları tanıyın) → derinleşme (sürede çözün) → mülakat koşulları (konuşarak çözün).
 - Zamanı seviyenize göre bölün; kıdem arttıkça tasarım ve davranışsal hazırlık ağırlık kazanır.
 - Sayıyı değil, yardımsız çözme oranını ve yinelenen hatalarınızı izleyin.
 - Prova mülakatları isteğe bağlı değildir.
