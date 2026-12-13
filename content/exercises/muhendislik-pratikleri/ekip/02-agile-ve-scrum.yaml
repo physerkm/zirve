@@ -4,7 +4,7 @@ exercises:
     title: Akış metrikleri ve yaşlanan işler
     language: csharp
     instructions: |
-      Kanban panosundaki kartların durum geçişlerinden akış metriklerini hesapla: `Flow.Report(items, from, to)`. Her `WorkItem`'ın oluşturulma zamanı ve sıralı olmayabilecek `Transition(At, To)` listesi vardır. Durumlar: `To Do`, `In Progress`, `Code Review`, `QA`, `Done`; ortadaki üçü **aktif** durumlardır.
+      Kanban panosundaki kartların durum geçişlerinden akış metriklerini hesaplayın: `Flow.Report(items, from, to)`. Her `WorkItem`'ın oluşturulma zamanı ve sıralı olmayabilecek `Transition(At, To)` listesi vardır. Durumlar: `To Do`, `In Progress`, `Code Review`, `QA`, `Done`; ortadaki üçü **aktif** durumlardır.
 
       - Rapor `to` anındaki görünüme göre hazırlanır: `At < to` olan geçişler hesaba katılır, sonrakiler yok sayılır. Kartın durumu, bu geçişlerden en sonuncusudur.
       - **Bitiş zamanı:** son geçiş `Done` ise onun zamanı. Yeniden açılıp tekrar kapanan bir iş bir kez sayılır ve son kapanışı esas alınır.
@@ -150,14 +150,14 @@ exercises:
       - name: Çıktı 6 8 3 ORD-10
         output: '6 8 3 ORD-10'
     hints:
-      - 'Her iş için önce `At < to` olan geçişleri zamana göre sırala. Son geçiş durumu, ilk aktif geçiş başlangıcı verir. Son geçiş `Done` ise iş bitmiştir; değilse ve aktifse WIP''tir.'
-      - 'P85 için çevrim sürelerini sırala ve `(int)Math.Ceiling(0.85 * n) - 1` indeksini al. Yaşlanan işler `to − başlangıç > P85` olanlardır; `OrderByDescending(yaş).ThenBy(anahtar, StringComparer.Ordinal)`.'
+      - 'Her iş için önce `At < to` olan geçişleri zamana göre sıralayın. Son geçiş durumu, ilk aktif geçiş başlangıcı verir. Son geçiş `Done` ise iş bitmiştir; değilse ve aktifse WIP''tir.'
+      - 'P85 için çevrim sürelerini sıralayın ve `(int)Math.Ceiling(0.85 * n) - 1` indeksini alın. Yaşlanan işler `to − başlangıç > P85` olanlardır; `OrderByDescending(yaş).ThenBy(anahtar, StringComparer.Ordinal)`.'
 
   - section: Tahminleme
     title: Monte Carlo ile "ne zaman biter?"
     language: csharp
     instructions: |
-      Tek bir sayı ("4 haftada biter") belirsizliği gizler. Ekibin geçmiş haftalık throughput'unu (biten iş sayısı) yeniden örnekleyerek olasılıklı tahmin üret: `Forecast` sınıfı.
+      Tek bir sayı ("4 haftada biter") belirsizliği gizler. Ekibin geçmiş haftalık throughput'unu (biten iş sayısı) yeniden örnekleyerek olasılıklı tahmin üretin: `Forecast` sınıfı.
 
       - `WeeksToFinish(remaining, weeklyThroughput, trials, rng)`: `trials` deneme yapılır. Her denemede, toplam `remaining`'e ulaşana kadar her hafta için geçmişten rastgele bir değer seçilir (`weeklyThroughput[rng.Next(weeklyThroughput.Count)]`) ve hafta sayılır. Sonuç, deneme sonuçlarının 50., 85. ve 95. yüzdelikleri: `ForecastResult(P50, P85, P95)`. "%85 olasılıkla en geç P85 haftada biter" diye okunur. `remaining <= 0` ise `(0, 0, 0)`.
       - `ItemsByWeeks(weeks, weeklyThroughput, trials, rng)`: "`weeks` haftada **%85 güvenle en az** kaç iş biter?" Her denemede `weeks` hafta için rastgele değerler toplanır. Cevap, toplamların **15.** yüzdeliğidir: denemelerin %85'i bu değere ulaşır ya da onu geçer. Ortanca ya da ortalama vermek, sözün yarı yarıya tutmaması demektir.
@@ -276,8 +276,8 @@ exercises:
       - name: Çıktı 4 4 4 15
         output: '4 4 4 15'
     hints:
-      - 'Her deneme için bir döngü: `while (done < remaining) { done += history[rng.Next(history.Count)]; weeks++; }`. Sonuçları bir diziye koy, `Array.Sort` ile sırala ve yüzdelikleri oku.'
-      - '"En az kaç iş" sorusunda yüksek güven düşük değer demektir: toplamları sıralayıp `⌈0,15 × n⌉`''inci elemanı al. Sonsuz döngüyü önlemek için doğrulamayı denemelerden önce yap.'
+      - 'Her deneme için bir döngü: `while (done < remaining) { done += history[rng.Next(history.Count)]; weeks++; }`. Sonuçları bir diziye koyun, `Array.Sort` ile sıralayın ve yüzdelikleri okuyun.'
+      - '"En az kaç iş" sorusunda yüksek güven düşük değer demektir: toplamları sıralayıp `⌈0,15 × n⌉`''inci elemanı alın. Sonsuz döngüyü önlemek için doğrulamayı denemelerden önce yapın.'
 
   - section: Scrum
     type: choice

@@ -5,7 +5,7 @@ exercises:
     instructions: |
       Etkin sayfanın bağlantısı (`.active`) kırmızı (`#dc2626`) görünmeli ama gri kalıyor.
 
-      Nedenini bul ve düzelt; `!important` **kullanmadan** ve HTML'i değiştirmeden. Diğer bağlantılar gri
+      Nedenini bulun ve düzeltin; `!important` **kullanmadan** ve HTML'i değiştirmeden. Diğer bağlantılar gri
       kalmalı.
     starter: |
       <style>
@@ -38,7 +38,7 @@ exercises:
         test: $$('style').every((sheet) => !sheet.textContent.includes('!important')) && !doc.body.innerHTML.includes('!important')
     hints:
       - "Özgüllük (specificity) sırasıyla id, sınıf, öğe sayılarıyla karşılaştırılır: `#menu a` (1, 0, 1), `.active` ise (0, 1, 0)."
-      - Etkin bağlantının seçicisine id'yi de ekle; böylece özgüllüğü diğer kuralı geçer.
+      - Etkin bağlantının seçicisine id'yi de ekleyin; böylece özgüllüğü diğer kuralı geçer.
 
   - section: Kutu modeli
     title: Kart taşıyor
@@ -48,7 +48,7 @@ exercises:
       görünüyor.
 
       Kartın toplam genişliği, dolgu ve kenarlık dahil tam 300px olsun. `width`, `padding` ve `border`
-      değerlerini değiştirme.
+      değerlerini değiştirmeyin.
     starter: |
       <style>
         .card {
@@ -83,7 +83,7 @@ exercises:
     title: Ortaya hizala
     language: html
     instructions: |
-      `.box` kutusunu `.hero` alanının tam ortasına (hem yatayda hem dikeyde) yerleştir. Kenar boşluklarını
+      `.box` kutusunu `.hero` alanının tam ortasına (hem yatayda hem dikeyde) yerleştirin. Kenar boşluklarını
       (`margin`) elle hesaplamadan, Flexbox ile.
     starter: |
       <style>
@@ -135,8 +135,8 @@ exercises:
     title: Üç sütunlu kart ızgarası
     language: html
     instructions: |
-      Altı kartı **eşit genişlikte üç sütuna** diz; kartlar arasında yatayda ve dikeyde **16px** boşluk olsun.
-      Kartlara genişlik ya da kenar boşluğu verme: düzeni kapsayıcı (`.grid`) belirlesin.
+      Altı kartı **eşit genişlikte üç sütuna** yerleştirin; kartlar arasında yatayda ve dikeyde **16px** boşluk olsun.
+      Kartlara genişlik ya da kenar boşluğu vermeyin: düzeni kapsayıcı (`.grid`) belirlesin.
     starter: |
       <style>
         .grid {

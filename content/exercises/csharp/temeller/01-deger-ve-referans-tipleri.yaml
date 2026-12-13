@@ -7,7 +7,7 @@ exercises:
     instructions: |
       `Counter` bir sınıf olduğu için `var copy = original;` satırı yalnızca **referansı** kopyalıyor; iki değişken aynı nesneyi gösteriyor ve `copy.Increment()` özgün sayacı da artırıyor.
 
-      `Counter`'ı, atamada verinin kendisi kopyalanacak şekilde değiştir. Program `original: 0, copy: 1` yazmalı.
+      `Counter`'ı, atamada verinin kendisi kopyalanacak şekilde değiştirin. Program `original: 0, copy: 1` yazmalı.
     starter: |
       var original = new Counter();
       var copy = original;
@@ -40,7 +40,7 @@ exercises:
       - name: Counter bir değer tipi
         test: typeof(Counter).IsValueType
     hints:
-      - Hangi tiplerde atama verinin kendisini kopyalar? Dersteki tablonun ilk sütununa bak.
+      - Hangi tiplerde atama verinin kendisini kopyalar? Dersteki tablonun ilk sütununa bakın.
       - '`class` sözcüğünü `struct` yapmak yeterli.'
 
   - section: Parametre geçirme
@@ -49,7 +49,7 @@ exercises:
     instructions: |
       `Swap`, aldığı değerlerin **kopyalarını** değiştiriyor; çağıranın `x` ve `y` değişkenleri olduğu gibi kalıyor.
 
-      `Swap`'ı çağıranın değişkenlerini değiştirecek şekilde düzelt ve çağrıyı da buna göre güncelle. Program `x = 2, y = 1` yazmalı.
+      `Swap`'ı çağıranın değişkenlerini değiştirecek şekilde düzeltin ve çağrıyı da buna göre güncelleyin. Program `x = 2, y = 1` yazmalı.
     starter: |
       int x = 1, y = 2;
       Swap(x, y);
@@ -87,8 +87,8 @@ exercises:
     instructions: |
       `Money` bir değer nesnesi: aynı tutar ve para birimine sahip iki `Money` eşit sayılmalı. Şu an sınıf olduğu için `==` kimliği karşılaştırıyor ve program `False` yazıyor. `WithAmount` da elle yazılmış bir kopyalama metodu.
 
-      - `Money`'yi `Amount` ve `Currency` özellikleri olan konumsal bir `record` yap.
-      - `WithAmount`'u sil; indirimli fiyatı `with` ifadesiyle üret.
+      - `Money`'yi `Amount` ve `Currency` özellikleri olan konumsal bir `record` yapın.
+      - `WithAmount`'u silin; indirimli fiyatı `with` ifadesiyle üretin.
 
       Program önce `True`, sonra `10 → 8` yazmalı.
     starter: |

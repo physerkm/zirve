@@ -4,7 +4,7 @@ exercises:
     title: Sipariş saga'sının orkestratörü
     language: csharp
     instructions: |
-      Sipariş servisindeki orkestratörün çekirdeğini yaz: `SagaOrchestrator(time, paymentTimeout)`. Gönderilecek komutlar doğrudan aracıya değil `Outbox` listesine eklenir (gerçekte durum değişikliğiyle aynı transaction'da). Saat `TimeProvider` ile okunur.
+      Sipariş servisindeki orkestratörün çekirdeğini yazın: `SagaOrchestrator(time, paymentTimeout)`. Gönderilecek komutlar doğrudan aracıya değil `Outbox` listesine eklenir (gerçekte durum değişikliğiyle aynı transaction'da). Saat `TimeProvider` ile okunur.
 
       - `Start(orderId)`: sipariş `StokBekleniyor` durumunda başlar, outbox'a `ReserveStock` eklenir. Aynı sipariş ikinci kez başlatılırsa `ArgumentException`.
       - `Handle(message)`: gelen olayı işler; durum değiştiyse ya da komut üretildiyse `true`, yok sayıldıysa `false`. Geçişler **koşulludur**; yalnızca aşağıdaki durumlarda geçerlidir:
@@ -241,8 +241,8 @@ exercises:
       - name: Çıktı ReserveStock,ChargePayment Onaylandi
         output: 'ReserveStock,ChargePayment Onaylandi'
     hints:
-      - 'Sipariş başına durum ve ödeme son tarihi tut; işlenen mesaj kimlikleri için bir `HashSet<Guid>` (inbox). `(message.Type, saga.Status)` üzerinde bir `switch` ifadesi tablodaki satırları birebir yazmanı sağlar; `_ => false` dalı beklenmeyen her şeyi yok sayar.'
-      - 'Geçişi ve komut eklemeyi tek bir yardımcıda topla (`Move`); `OdemeBekleniyor`''a geçerken son tarihi orada yaz. Mesaj kimliğini yalnızca işlendiğinde kaydet. `Tick` içinde önce süresi dolanları bir listeye al, sonra dolaş: sözlüğü dolaşırken değiştirme.'
+      - 'Sipariş başına durum ve ödeme son tarihi tutun; işlenen mesaj kimlikleri için bir `HashSet<Guid>` (inbox). `(message.Type, saga.Status)` üzerinde bir `switch` ifadesi tablodaki satırları birebir yazmanı sağlar; `_ => false` dalı beklenmeyen her şeyi yok sayar.'
+      - 'Geçişi ve komut eklemeyi tek bir yardımcıda toplayın (`Move`); `OdemeBekleniyor`''a geçerken son tarihi orada yazın. Mesaj kimliğini yalnızca işlendiğinde kaydetin. `Tick` içinde önce süresi dolanları bir listeye alın, sonra dolaşın: sözlüğü dolaşırken değiştirmeyin.'
 
   - section: 'Aşama 2: transactional outbox'
     type: choice

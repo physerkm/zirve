@@ -6,7 +6,7 @@ exercises:
     instructions: |
       `sortedSquares(sorted)` artan sıralı bir dizi alır (negatif sayılar olabilir) ve elemanların **karelerini artan sırayla** döndürür.
 
-      Mevcut kod doğru ama `sort` yüzünden O(n log n). Girdinin zaten sıralı olmasından yararlan: en büyük kare her zaman **iki uçtan birindedir**. İki işaretçiyi uçlara koy, büyük olan kareyi sonuç dizisinin **sonundan başlayarak** yaz: O(n).
+      Mevcut kod doğru ama `sort` yüzünden O(n log n). Girdinin zaten sıralı olmasından yararlanın: en büyük kare her zaman **iki uçtan birindedir**. İki işaretçiyi uçlara koyun, büyük olan kareyi sonuç dizisinin **sonundan başlayarak** yazın: O(n).
     starter: |
       function sortedSquares(sorted: number[]): number[] {
         return sorted.map((x) => x * x).sort((a, b) => a - b);
@@ -44,16 +44,16 @@ exercises:
       - name: sort kullanılmıyor
         pattern: '^(?![\s\S]*\.sort\s*\()'
     hints:
-      - '`left = 0`, `right = n - 1`. Her adımda iki uçtaki karelerden büyük olanı al.'
-      - Büyük kareler önce bulunduğu için sonuç dizisini sondan başa doldur.
+      - '`left = 0`, `right = n - 1`. Her adımda iki uçtaki karelerden büyük olanı alın.'
+      - Büyük kareler önce bulunduğu için sonuç dizisini sondan başa doldurun.
 
   - section: 'İki işaretçi: aynı yönde (hızlı ve yavaş)'
-    title: Değeri yerinde sil
+    title: Değeri yerinde silin
     language: typescript
     instructions: |
       `removeValue(nums, value)`, dizideki bütün `value` elemanlarını **yerinde** silmeli ve kalan eleman sayısı `k`'yı döndürmeli. Dizinin ilk `k` elemanı, kalan elemanlar **özgün sıralarıyla** olmalı; sonrası önemli değil.
 
-      Yeni dizi oluşturma: `fast` okuma, `slow` yazma konumunu göstersin.
+      Yeni dizi oluşturmayın: `fast` okuma, `slow` yazma konumunu göstersin.
     starter: |
       function removeValue(nums: number[], value: number): number {
         return nums.filter((x) => x !== value).length;
@@ -95,7 +95,7 @@ exercises:
         test: removeValue([5, 5, 5], 5) === 0 && removeValue([], 1) === 0
     hints:
       - '`slow` bir sonraki saklanacak elemanın yazılacağı yerdir; yalnızca bir eleman yazıldığında ilerler.'
-      - '`nums[fast] !== value` ise `nums[slow] = nums[fast]; slow++;`. Sonunda `slow` döndür.'
+      - '`nums[fast] !== value` ise `nums[slow] = nums[fast]; slow++;`. Sonunda `slow` döndürün.'
 
   - section: Kayan pencere
     title: Hedefe ulaşan en kısa pencere
@@ -103,7 +103,7 @@ exercises:
     instructions: |
       `shortestWindow(nums, target)` **pozitif** sayılardan oluşan bir dizide, toplamı **en az** `target` olan en kısa **ardışık** alt dizinin uzunluğunu döndürmeli; yoksa `0`.
 
-      Bu bir "en kısa" sorusu: pencereyi `right` ile büyüt; pencere **geçerliyken** (toplam ≥ target) yanıtı güncelle ve `left` ile daralt. Her eleman pencereye bir kez girer, bir kez çıkar: O(n). Denetimler dizi okumalarını sayar.
+      Bu bir "en kısa" sorusu: pencereyi `right` ile büyütün; pencere **geçerliyken** (toplam ≥ target) yanıtı güncelleyin ve `left` ile daraltın. Her eleman pencereye bir kez girer, bir kez çıkar: O(n). Denetimler dizi okumalarını sayar.
     starter: |
       function shortestWindow(nums: number[], target: number): number {
         return 0;
@@ -157,8 +157,8 @@ exercises:
           })()
     hints:
       - '`right` her adımda bir ilerler ve `nums[right]` toplama eklenir.'
-      - '`while (sum >= target)` içinde önce `best`''i güncelle, sonra `nums[left]`''i çıkar ve `left++`.'
-      - Hiç geçerli pencere bulunmadıysa `best` hâlâ `Infinity`'dir; o durumda `0` döndür.
+      - '`while (sum >= target)` içinde önce `best`''i güncelleyin, sonra `nums[left]`''i çıkarın ve `left++`.'
+      - Hiç geçerli pencere bulunmadıysa `best` hâlâ `Infinity`'dir; o durumda `0` döndürün.
 
   - section: Hangi kalıp ne zaman
     type: choice
@@ -166,7 +166,7 @@ exercises:
     question: |
       Bir dizide **toplamı tam olarak `k`** olan ardışık alt dizilerin sayısı soruluyor. Dizide **negatif** sayılar da var. Hangi yaklaşım doğru ve verimlidir?
     options:
-      - Kayan pencere; toplam `k`'yı geçince soldan daralt
+      - Kayan pencere; toplam `k`'yı geçince soldan daraltın
       - Diziyi sıralayıp karşıdan yaklaşan iki işaretçi
       - Ön ek toplamı ve hash tablosu
       - İkili arama

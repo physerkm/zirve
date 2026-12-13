@@ -3,7 +3,7 @@ exercises:
   - section: 'Güvenlik: `.html()` ve XSS'
     title: Güvenli HTML şablonu
     instructions: |
-      Ekip `$('#list').html(...)` çağrılarını kaldıramıyor, ama içine giden dizgileri güvenli hale getirmek istiyor. İki yardımcı yaz.
+      Ekip `$('#list').html(...)` çağrılarını kaldıramıyor, ama içine giden dizgileri güvenli hale getirmek istiyor. İki yardımcı yazın.
 
       **`` html`...` `` etiketli şablonu**, bir `SafeHtml` nesnesi döndürür (`String(...)` ya da `.toString()` ile HTML metni alınır). Şablon metninin kendisi olduğu gibi kalır; araya giren **değerler** şöyle işlenir:
       - Metin, sayı ve diğerleri: `String(değer)` alınıp `&`, `<`, `>`, `"`, `'` sırasıyla `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;` olur. Böylece değer öznitelik tırnağından da kaçamaz.
@@ -94,8 +94,8 @@ exercises:
             '\u0001javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:msgbox(1)']
             .every((url) => safeUrl(url) === 'about:blank')
     hints:
-      - 'Etiketli şablon fonksiyonu `strings` (sabit parçalar, değerlerden bir fazla) ve `values` alır: `strings[0] + değer0 + strings[1] + değer1 + ...`. Kaçışlamayı yalnızca değerlere uygula; `&`''i ilk değiştirmek gerekmez, çünkü tek geçişli `replace` her karakteri bir kez işler.'
-      - '`safeUrl`''de izin listesi kullan, yasak listesi değil: yeni bir tehlikeli şema (`data:`, `vbscript:`) listede unutulmuş olabilir. Karşılaştırmadan önce adresi tarayıcının okuyacağı biçime getir, ama döndürürken özgün adresi döndür.'
+      - 'Etiketli şablon fonksiyonu `strings` (sabit parçalar, değerlerden bir fazla) ve `values` alır: `strings[0] + değer0 + strings[1] + değer1 + ...`. Kaçışlamayı yalnızca değerlere uygulayın; `&`''i ilk değiştirmek gerekmez, çünkü tek geçişli `replace` her karakteri bir kez işler.'
+      - '`safeUrl`''de izin listesi kullanın, yasak listesi değil: yeni bir tehlikeli şema (`data:`, `vbscript:`) listede unutulmuş olabilir. Karşılaştırmadan önce adresi tarayıcının okuyacağı biçime getirin, ama döndürürken özgün adresi döndürün.'
 
   - section: jQuery'den çıkış stratejisi
     title: $.ajax'tan fetch'e geçerken sorgu dizgisi
@@ -187,7 +187,7 @@ exercises:
             && withQuery('/kurslar?x=1#liste', { tag: 'js' }) === '/kurslar?x=1&tag=js#liste'
             && withQuery('/api/orders', { tags: [] }) === '/api/orders'
     hints:
-      - 'Özyinelemeli bir `build(prefix, value)` yaz: diziyse ve nesneyse önek büyür (`prefix[i]`, `prefix[]`, `prefix[alan]`), düz bir değere gelince `add(prefix, value)` bir çift ekler.'
+      - 'Özyinelemeli bir `build(prefix, value)` yazın: diziyse ve nesneyse önek büyür (`prefix[i]`, `prefix[]`, `prefix[alan]`), düz bir değere gelince `add(prefix, value)` bir çift ekler.'
       - 'Dizi öğesi için kural: öğe nesne/diziyse indeksli (`[0]`), değilse boş köşeli parantez (`[]`). `encodeURIComponent` köşeli parantezleri de kodlar: `%5B` ve `%5D`.'
 
   - section: React ile birlikte kullanmak

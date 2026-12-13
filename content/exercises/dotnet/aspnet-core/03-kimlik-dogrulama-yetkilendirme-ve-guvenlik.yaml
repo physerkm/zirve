@@ -5,7 +5,7 @@ exercises:
     title: Token'ın içeriğini doğrulamak
     language: csharp
     instructions: |
-      Gelen JWT'nin imzası başka bir katmanda doğrulandı. Senin işin, **içeriğini** (payload) doğrulamak: `IsAcceptable(jwt, issuer, audience, now)`.
+      Gelen JWT'nin imzası başka bir katmanda doğrulandı. Sizin işin, **içeriğini** (payload) doğrulamak: `IsAcceptable(jwt, issuer, audience, now)`.
 
       - JWT `header.payload.signature` biçimindedir; payload **Base64Url** kodlu bir JSON'dur. Base64Url'de `+` yerine `-`, `/` yerine `_` kullanılır ve sondaki `=` dolgusu atılır.
       - `iss`, beklenen issuer'a eşit olmalı.
@@ -130,19 +130,19 @@ exercises:
       - name: Çıktı True
         output: 'True'
     hints:
-      - 'Base64Url''i standart Base64''e çevir: `-` → `+`, `_` → `/`, sonra uzunluk 4''ün katı olana kadar `=` ekle. Payload''daki `~` ve `?` gibi karakterler Base64''te `+` ve `/` üretir; denetimlerden biri bunu sınıyor.'
-      - '`aud` için `ValueKind`''e bak: `String` ise eşitlik, `Array` ise `EnumerateArray().Any(...)`. Süre için `now - skew >= DateTimeOffset.FromUnixTimeSeconds(exp)` ise süresi dolmuştur.'
+      - 'Base64Url''i standart Base64''e çevirin: `-` → `+`, `_` → `/`, sonra uzunluk 4''ün katı olana kadar `=` ekleyin. Payload''daki `~` ve `?` gibi karakterler Base64''te `+` ve `/` üretir; denetimlerden biri bunu sınıyor.'
+      - '`aud` için `ValueKind`''e bakın: `String` ise eşitlik, `Array` ise `EnumerateArray().Any(...)`. Süre için `now - skew >= DateTimeOffset.FromUnixTimeSeconds(exp)` ise süresi dolmuştur.'
 
   - section: Çerez mi, JWT mi?
     title: Çalınan refresh token'ı yakalamak
     language: csharp
     instructions: |
-      Refresh token'ları yöneten `RefreshTokenStore`'u rotasyonlu yap. Her oturum bir **aile**dir: oturum açılınca ilk token verilir, her yenilemede yenisi verilir.
+      Refresh token'ları yöneten `RefreshTokenStore`'u rotasyonlu yapın. Her oturum bir **aile**dir: oturum açılınca ilk token verilir, her yenilemede yenisi verilir.
 
       - `Issue(userId)`: yeni bir aile başlatır ve ilk token'ı döner.
       - `Rotate(token)`: token geçerliyse onu **kullanılmış** sayar ve aynı aileden yeni bir token döner.
       - Bilinmeyen ya da süresi dolmuş (verilişinden 14 gün sonra) token için `null`.
-      - **Kullanılmış bir token tekrar gelirse** token çalınmış demektir: `null` dön ve o ailenin **bütün** token'larını iptal et. Böylece saldırgan da gerçek kullanıcı da yeniden oturum açmak zorunda kalır.
+      - **Kullanılmış bir token tekrar gelirse** token çalınmış demektir: `null` dönün ve o ailenin **bütün** token'larını iptal edin. Böylece saldırgan da gerçek kullanıcı da yeniden oturum açmak zorunda kalır.
       - Diğer ailelerin token'ları etkilenmez.
 
       Token değerleri yapıcıdan gelen `newToken` fonksiyonuyla üretilir (üretimde `RandomNumberGenerator` kullanılır).
@@ -308,8 +308,8 @@ exercises:
       - name: Çıktı rt_2 reddedildi
         output: 'rt_2 reddedildi'
     hints:
-      - 'Token başına üç şey sakla: hangi aileye ait olduğu, ne zaman verildiği ve kullanılıp kullanılmadığı. Aileyi paylaşılan küçük bir nesne yap; `Revoked = true` demek, o ailenin bütün token''larını tek hamlede geçersiz kılar.'
-      - 'Sıra önemli: önce bilinmeyen ya da iptal edilmiş aile, sonra **yeniden kullanım** (aileyi iptal et), sonra süre. Geçerliyse `Used = true` yap ve aynı aileye yeni token ekle.'
+      - 'Token başına üç şey saklayın: hangi aileye ait olduğu, ne zaman verildiği ve kullanılıp kullanılmadığı. Aileyi paylaşılan küçük bir nesne yapın; `Revoked = true` demek, o ailenin bütün token''larını tek hamlede geçersiz kılar.'
+      - 'Sıra önemli: önce bilinmeyen ya da iptal edilmiş aile, sonra **yeniden kullanım** (aileyi iptal edin), sonra süre. Geçerliyse `Used = true` yapın ve aynı aileye yeni token ekleyin.'
 
   - section: Yetkilendirme
     title: Başkasının siparişi
@@ -318,7 +318,7 @@ exercises:
       Uç nokta kimlik doğrulaması istiyor, ama `GetOrder` siparişin isteyene ait olup olmadığına bakmıyor: URL'deki numarayı değiştiren herkes başkasının siparişini görüyor (IDOR).
 
       - `GetOrder(user, orderId)`: sipariş kullanıcıya aitse ya da kullanıcının `Support` rolü varsa `200` ve sipariş.
-      - Sipariş başkasına aitse `404` dön (403 değil): yanıt, siparişin hiç olmadığı durumla **ayırt edilemez** olmalı, böylece varlığı da sızmaz.
+      - Sipariş başkasına aitse `404` dönün (403 değil): yanıt, siparişin hiç olmadığı durumla **ayırt edilemez** olmalı, böylece varlığı da sızmaz.
       - `ListOrders(user)`: yalnızca kullanıcının kendi siparişleri; `Support` rolü bile listede başkalarınınkini görmez.
     starter: |
       var orders = new OrderQueries([
@@ -402,8 +402,8 @@ exercises:
       - name: Çıktı 200 404
         output: '200 404'
     hints:
-      - Kimlik doğrulama "kimsin?" sorusunu yanıtlar; **bu** kaynağa erişip erişemeyeceğin ayrı bir sorudur. Siparişi bulduktan sonra sahibini `user.Id` ile karşılaştır.
-      - Başkasının siparişinde 403 dönmek, "böyle bir sipariş var ama senin değil" bilgisini sızdırır. Olmayan siparişle aynı 404 yanıtını dön. Listede en güvenlisi sorguyu baştan kullanıcıya göre filtrelemektir.
+      - Kimlik doğrulama "kimsin?" sorusunu yanıtlar; **bu** kaynağa erişip erişemeyeceğiniz ayrı bir sorudur. Siparişi bulduktan sonra sahibini `user.Id` ile karşılaştırın.
+      - Başkasının siparişinde 403 dönmek, "böyle bir sipariş var ama senin değil" bilgisini sızdırır. Olmayan siparişle aynı 404 yanıtını dönün. Listede en güvenlisi sorguyu baştan kullanıcıya göre filtrelemektir.
 
   - section: OWASP Top 10 ve .NET karşılıkları
     type: choice

@@ -6,7 +6,7 @@ exercises:
     instructions: |
       `distinctPoints(points)` kaç **farklı** nokta olduğunu döndürmeli. Mevcut kod her noktayı sayıyor: `Set` dizileri içeriğe göre değil **kimliğe** göre karşılaştırır, bu yüzden `[1, 2]` ile başka bir `[1, 2]` iki ayrı anahtardır.
 
-      Noktayı dizgiye çevirip anahtar olarak kullan. Ayraç seçimine dikkat: `(1, 23)` ile `(12, 3)` aynı anahtara düşmemeli.
+      Noktayı dizgiye çevirip anahtar olarak kullanın. Ayraç seçimine dikkat: `(1, 23)` ile `(12, 3)` aynı anahtara düşmemeli.
     starter: |
       function distinctPoints(points: [number, number][]): number {
         const seen = new Set<[number, number]>();
@@ -34,8 +34,8 @@ exercises:
       - name: Boş girdi
         test: distinctPoints([]) === 0
     hints:
-      - 'Şablon dizgi kullan: `` `${x},${y}` ``.'
-      - Ayraçsız `` `${x}${y}` `` yazarsan `(1, 23)` ve `(12, 3)` ikisi de `"123"` olur.
+      - 'Şablon dizgi kullanın: `` `${x},${y}` ``.'
+      - Ayraçsız `` `${x}${y}` `` yazarsanız `(1, 23)` ve `(12, 3)` ikisi de `"123"` olur.
 
   - section: Hash tablosunun çözdüğü üç soru
     title: İlk tekrarsız karakter
@@ -43,7 +43,7 @@ exercises:
     instructions: |
       `firstUnique(s)`, dizgide **yalnızca bir kez** geçen ilk karakterin indeksini döndürmeli; yoksa `-1`.
 
-      Her karakter için dizginin geri kalanını taramak O(n²) olur. Bunun yerine iki geçiş yap: önce bir **frekans tablosu** kur, sonra dizgiyi baştan gezip sayısı 1 olan ilk karakteri bul.
+      Her karakter için dizginin geri kalanını taramak O(n²) olur. Bunun yerine iki geçiş yapın: önce bir **frekans tablosu** kurun, sonra dizgiyi baştan gezip sayısı 1 olan ilk karakteri bulun.
     starter: |
       function firstUnique(s: string): number {
         return -1;
@@ -70,16 +70,16 @@ exercises:
       - name: Tekrarsız karakter yoksa -1
         test: firstUnique('aabb') === -1 && firstUnique('') === -1
     hints:
-      - '`counts.set(ch, (counts.get(ch) ?? 0) + 1)` ile say.'
-      - İkinci geçişte sırayı korumak için Map'i değil dizgiyi gez.
+      - '`counts.set(ch, (counts.get(ch) ?? 0) + 1)` ile sayın.'
+      - İkinci geçişte sırayı korumak için Map'i değil dizgiyi gezin.
 
   - section: Hash tablosunun çözdüğü üç soru
-    title: Toplamı hedefe eşit çiftleri say
+    title: Toplamı hedefe eşit çiftleri sayın
     language: typescript
     instructions: |
       `countPairs(nums, target)`, `i < j` ve `nums[i] + nums[j] === target` olan **indeks çiftlerinin** sayısını döndürmeli. Aynı değer birden çok kez geçebilir: `[3, 3, 3]` ve `6` için yanıt 3'tür.
 
-      Mevcut kod doğru ama bütün çiftleri deniyor: O(n²). Diziyi **tek geçişte** çöz: her eleman için tamamlayıcısının (`target - x`) şimdiye kadar **kaç kez** görüldüğünü bir tabloda tut. Denetimler dizi okumalarını sayar.
+      Mevcut kod doğru ama bütün çiftleri deniyor: O(n²). Diziyi **tek geçişte** çözün: her eleman için tamamlayıcısının (`target - x`) şimdiye kadar **kaç kez** görüldüğünü bir tabloda tutun. Denetimler dizi okumalarını sayar.
     starter: |
       function countPairs(nums: number[], target: number): number {
         let count = 0;
@@ -132,7 +132,7 @@ exercises:
           })()
     hints:
       - '`x` için aranan değer `target - x`. O değer şimdiye kadar `k` kez görüldüyse `x`, `k` yeni çift oluşturur.'
-      - Önce sayacı artır (`count += ...`), sonra `x`'i tabloya ekle; tersini yaparsan `x` kendisiyle eşleşir.
+      - Önce sayacı artırın (`count += ...`), sonra `x`'i tabloya ekleyin; tersini yaparsanız `x` kendisiyle eşleşir.
 
   - section: Hash tablosu ne zaman yetmez
     type: choice

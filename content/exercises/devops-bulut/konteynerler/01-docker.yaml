@@ -4,7 +4,7 @@ exercises:
     title: .dockerignore hangi dosyaları dışarıda bırakır?
     language: csharp
     instructions: |
-      `.dockerignore`, derleme bağlamına (build context) hangi dosyaların **gönderilmeyeceğini** söyler: `bin/`, `obj/`, `.git/` ve gizli dosyalar imaja da, önbellek anahtarına da girmez. Docker'ın eşleştirme kurallarını yaz: `DockerIgnore(lines)` ve `IsExcluded(path)`. `path` bağlam köküne göre, `/` ile ayrılmış göreli bir yoldur (`src/Api/bin/Debug/a.dll`).
+      `.dockerignore`, derleme bağlamına (build context) hangi dosyaların **gönderilmeyeceğini** söyler: `bin/`, `obj/`, `.git/` ve gizli dosyalar imaja da, önbellek anahtarına da girmez. Docker'ın eşleştirme kurallarını yazın: `DockerIgnore(lines)` ve `IsExcluded(path)`. `path` bağlam köküne göre, `/` ile ayrılmış göreli bir yoldur (`src/Api/bin/Debug/a.dll`).
 
       - Satırlar kırpılır; boş satırlar ve `#` ile başlayanlar yok sayılır. `!` ile başlayan satır bir **istisnadır** (dosyayı yeniden dahil eder).
       - Desenin başındaki ve sonundaki `/` atılır. Desenler **bağlam köküne sabittir**: `.gitignore`'dan farklı olarak `bin` yalnızca kökteki `bin`'i eşler; her derinlik için `**/bin` yazılır.
@@ -12,7 +12,7 @@ exercises:
       - Bir desen yolun kendisini **ya da üst klasörlerinden birini** eşlerse yol eşleşmiş sayılır: `bin` deseni `bin/Debug/a.dll`'i de kapsar.
       - Kurallar sırayla değerlendirilir, **son eşleşen** karar verir; hiçbiri eşleşmezse yol dahildir.
 
-      `System.Text.RegularExpressions` kullanabilirsin (dosyanın başına `using` ekle).
+      `System.Text.RegularExpressions` kullanabilirsiniz (dosyanın başına `using` ekleyin).
     starter: |
       var ignore = new DockerIgnore(["bin", "**/obj", "*.md", "!README.md"]);
       Console.WriteLine($"{ignore.IsExcluded("bin/Debug/a.dll")} {ignore.IsExcluded("src/Api/obj/x.json")} {ignore.IsExcluded("README.md")}");
@@ -143,16 +143,16 @@ exercises:
       - name: Çıktı True True False
         output: 'True True False'
     hints:
-      - 'Her deseni bir kez düzenli ifadeye çevir: `*` → `[^/]*`, `?` → `[^/]`, `**/` → `(?:.*/)?`, kalan `**` → `.*`, diğer karakterler `Regex.Escape` ile. Başa `^`, sona `$` koy ki desen köke sabit olsun.'
-      - 'Yolu ve üst klasörlerini (`a`, `a/b`, `a/b/c`) aday olarak dene. Kuralları sırayla gez, eşleşen her kuralda sonucu güncelle: istisnaysa dahil, değilse hariç.'
+      - 'Her deseni bir kez düzenli ifadeye çevirin: `*` → `[^/]*`, `?` → `[^/]`, `**/` → `(?:.*/)?`, kalan `**` → `.*`, diğer karakterler `Regex.Escape` ile. Başa `^`, sona `$` koyun ki desen köke sabit olsun.'
+      - 'Yolu ve üst klasörlerini (`a`, `a/b`, `a/b/c`) aday olarak deneyin. Kuralları sırayla gezin, eşleşen her kuralda sonucu güncelleyin: istisnaysa dahil, değilse hariç.'
 
   - section: Güvenlik ve iyi uygulamalar
     title: Silinen gizli dosya imajda kalır mı?
     language: csharp
     instructions: |
-      Bir imaj katmanlardan oluşur; her katman yeni dosyalar ekler ya da **whiteout** kaydıyla alt katmanlardaki bir dosyayı/klasörü siler. Silme yalnızca son görünümden kaldırır: imajı çeken herkes katman arşivlerini tek tek açabilir. `ImageInspector`'ı yaz:
+      Bir imaj katmanlardan oluşur; her katman yeni dosyalar ekler ya da **whiteout** kaydıyla alt katmanlardaki bir dosyayı/klasörü siler. Silme yalnızca son görünümden kaldırır: imajı çeken herkes katman arşivlerini tek tek açabilir. `ImageInspector`'ı yazın:
 
-      - `Flatten(layers)`: konteynerin göreceği son dosya sistemi (`yol → içerik`). Katmanlar sırayla uygulanır. Bir katmanda önce whiteout'lar **alt katmanlara** uygulanır (yolun kendisi ve `yol/` ile başlayan her şey silinir), sonra katmanın kendi dosyaları eklenir (aynı yol varsa üzerine yazılır). Girdiyi değiştirme.
+      - `Flatten(layers)`: konteynerin göreceği son dosya sistemi (`yol → içerik`). Katmanlar sırayla uygulanır. Bir katmanda önce whiteout'lar **alt katmanlara** uygulanır (yolun kendisi ve `yol/` ile başlayan her şey silinir), sonra katmanın kendi dosyaları eklenir (aynı yol varsa üzerine yazılır). Girdiyi değiştirmeyin.
       - `FindSecrets(layers)`: herhangi bir katmanın **eklediği** dosyalardan `SecretRules.LooksSecret(yol, içerik)` doğru olanlar için birer `SecretFinding(LayerIndex, Path, VisibleInFinalImage)`. `VisibleInFinalImage`, son dosya sisteminde aynı yolun **aynı içerikle** bulunup bulunmadığıdır. Sonuç önce katman sırasına, sonra yola (ordinal) göre sıralı.
 
       Sonuç bulgularda `VisibleInFinalImage == false` olanlar, "sonradan sildim" diye güvende sanılan sırlardır. Doğru çözüm sırrı hiç katmana koymamak: çok aşamalı derlemede yalnızca son aşamanın katmanları gönderilir, derleme anı sırları için `RUN --mount=type=secret` kullanılır.
@@ -305,8 +305,8 @@ exercises:
       - name: Çıktı 1 1 False
         output: '1 1 False'
     hints:
-      - 'Whiteout için `files.Keys`''in bir kopyası üzerinde dön (`ToList()`): sözlüğü gezerken silmek hata verir. `cfg` silinirken `cfg-backup` kalmalı; bu yüzden önek `cfg/` olmalı.'
-      - '`FindSecrets` son görünüme değil, her katmanın `Files`''ına bakar. Görünürlük için bir kez `Flatten` çağırıp aynı yolun aynı içerikle orada olup olmadığına bak.'
+      - 'Whiteout için `files.Keys`''in bir kopyası üzerinde dönün (`ToList()`): sözlüğü gezerken silmek hata verir. `cfg` silinirken `cfg-backup` kalmalı; bu yüzden önek `cfg/` olmalı.'
+      - '`FindSecrets` son görünüme değil, her katmanın `Files`''ına bakar. Görünürlük için bir kez `Flatten` çağırıp aynı yolun aynı içerikle orada olup olmadığına bakın.'
 
   - section: Güvenlik ve iyi uygulamalar
     type: choice

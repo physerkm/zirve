@@ -18,7 +18,7 @@ exercises:
     title: Vektör saatiyle çakışma tespiti
     language: csharp
     instructions: |
-      Dynamo tarzı bir depoda aynı anahtar farklı kopyalarda eşzamanlı güncellenebilir. Duvar saatiyle "son yazan kazanır" demek veri kaybettirir; **vektör saati** iki sürümün sebep–sonuç ilişkisinde mi yoksa çakışan mı olduğunu söyler. Değişmez (immutable) bir `VectorClock` ve kardeş sürümleri ayıklayan `Siblings.Reconcile`'ı yaz:
+      Dynamo tarzı bir depoda aynı anahtar farklı kopyalarda eşzamanlı güncellenebilir. Duvar saatiyle "son yazan kazanır" demek veri kaybettirir; **vektör saati** iki sürümün sebep–sonuç ilişkisinde mi yoksa çakışan mı olduğunu söyler. Değişmez (immutable) bir `VectorClock` ve kardeş sürümleri ayıklayan `Siblings.Reconcile`'ı yazın:
 
       - `Increment(node)`: o düğümün sayacı 1 artmış **yeni** bir saat döner.
       - `Merge(other)`: her düğüm için iki sayacın büyüğünü alan yeni bir saat.
@@ -188,21 +188,21 @@ exercises:
       - name: Çıktı Concurrent
         output: 'Concurrent'
     hints:
-      - 'İki saatin düğümlerinin birleşimini dolaş ve iki bayrak tut: bende küçük olan bir sayaç var mı, bende büyük olan bir sayaç var mı? İkisi de yoksa `Equal`, yalnız küçük `Before`, yalnız büyük `After`, ikisi birden `Concurrent`.'
-      - 'Değişmezlik için her işlemde yeni bir sözlük oluştur: `new Dictionary<string, int>(counters) { [node] = this[node] + 1 }`. `Reconcile`''da bir sürüm, listedeki herhangi bir sürümle karşılaştırıldığında `Before` çıkıyorsa atılır.'
+      - 'İki saatin düğümlerinin birleşimini dolaşın ve iki bayrak tutun: bende küçük olan bir sayaç var mı, bende büyük olan bir sayaç var mı? İkisi de yoksa `Equal`, yalnız küçük `Before`, yalnız büyük `After`, ikisi birden `Concurrent`.'
+      - 'Değişmezlik için her işlemde yeni bir sözlük oluşturun: `new Dictionary<string, int>(counters) { [node] = this[node] + 1 }`. `Reconcile`''da bir sürüm, listedeki herhangi bir sürümle karşılaştırıldığında `Before` çıkıyorsa atılır.'
 
   - section: Dağıtık kilitler ve fencing token
     title: Süreli kilit ve fencing token
     language: csharp
     instructions: |
-      Kilidi alan bir işlem uzun bir duraklamaya girerse kilidin süresi dolar, kilit başkasına verilir ve iki işlem birden yazar. Kilit servisi bunu tek başına önleyemez; çözüm **fencing token**'dır. İki parçayı yaz. Saat `TimeProvider` ile okunur.
+      Kilidi alan bir işlem uzun bir duraklamaya girerse kilidin süresi dolar, kilit başkasına verilir ve iki işlem birden yazar. Kilit servisi bunu tek başına önleyemez; çözüm **fencing token**'dır. İki parçayı yazın. Saat `TimeProvider` ile okunur.
 
       **`LeaseLockService(leaseDuration, time)`**
       - `TryAcquire(resource, owner)`: kaynak boştaysa ya da mevcut kiralamanın süresi dolduysa yeni bir `Lease` döner; değilse `null`. Her verişte kaynağın token'ı 1 artar (ilk token 1). Kiralama `şimdi + leaseDuration` anında biter.
       - `Release(lease)`: yalnızca kiralama hâlâ geçerliyse ve token kaynağın **güncel** token'ıysa kilidi bırakır ve `true` döner. Süresi dolup başkasına verilmiş bir kilidi eski kiralamayla bırakmak `false` döner ve yeni sahibi etkilemez.
 
       **`FencedStorage`**
-      - `Write(resource, value, token)`: token, o kaynak için şimdiye kadar görülen en büyük token'dan **küçükse** yazmayı reddet (`false`). Eşit ya da büyükse yaz ve en büyük token'ı güncelle.
+      - `Write(resource, value, token)`: token, o kaynak için şimdiye kadar görülen en büyük token'dan **küçükse** yazmayı reddedin (`false`). Eşit ya da büyükse yazın ve en büyük token'ı güncelleyin.
       - `Read(resource)`: son yazılan değer ya da `null`.
     starter: |
       var time = new ManualTime();
@@ -379,8 +379,8 @@ exercises:
       - name: Çıktı True False
         output: 'True False'
     hints:
-      - 'Kaynak başına iki şey tut: güncel kiralama ve şimdiye kadar verilen son token. Token kilit bırakılınca ya da süre dolunca **sıfırlanmaz**; her verişte bir artar. `Release`, kiralamanın token''ı güncel token''a eşit ve süresi dolmamışsa geçerlidir.'
-      - 'Asıl koruma depodadır: kaynak başına görülen en büyük token''ı sakla ve ondan küçük token''lı yazmayı reddet. Kilit servisi, sahibinin duraklamada olduğunu bilemez; depo ise eski token''ı her zaman tanır.'
+      - 'Kaynak başına iki şey tutun: güncel kiralama ve şimdiye kadar verilen son token. Token kilit bırakılınca ya da süre dolunca **sıfırlanmaz**; her verişte bir artar. `Release`, kiralamanın token''ı güncel token''a eşit ve süresi dolmamışsa geçerlidir.'
+      - 'Asıl koruma depodadır: kaynak başına görülen en büyük token''ı saklayın ve ondan küçük token''lı yazmayı reddedin. Kilit servisi, sahibinin duraklamada olduğunu bilemez; depo ise eski token''ı her zaman tanır.'
 
   - section: Birden çok servise yayılan işlemler
     type: choice

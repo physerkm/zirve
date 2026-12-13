@@ -4,10 +4,10 @@ exercises:
     title: Para havada kalmasın
     language: sql
     instructions: |
-      1 numaralı hesaptan 2 numaralı hesaba **100** lira aktar. İki güncelleme ya birlikte uygulanmalı ya da
-      hiç uygulanmamalı: ikisini tek bir transaction'da yap.
+      1 numaralı hesaptan 2 numaralı hesaba **100** lira aktarın. İki güncelleme ya birlikte uygulanmalı ya da
+      hiç uygulanmamalı: ikisini tek bir transaction'da yapın.
 
-      Başlangıç kodu yarım kalmış bir aktarım; çalıştırırsan paranın bir kısmı kaybolur.
+      Başlangıç kodu yarım kalmış bir aktarım; çalıştırırsanız paranın bir kısmı kaybolur.
     setup: |
       CREATE TABLE accounts (
           id      bigint PRIMARY KEY,
@@ -45,7 +45,7 @@ exercises:
       arada başka bir istek aynı üründen **2** adet sattı; tablodaki stok artık 8.
 
       Başlangıçtaki güncelleme o iki satışı siler (kayıp güncelleme). Bunun yerine okunan değere bağlı olmayan,
-      **atomik** bir güncelleme yaz: stok bir azalsın ve hiçbir zaman sıfırın altına inmesin.
+      **atomik** bir güncelleme yazın: stok bir azalsın ve hiçbir zaman sıfırın altına inmesin.
     setup: |
       CREATE TABLE products (
           id      bigint PRIMARY KEY,
@@ -82,7 +82,7 @@ exercises:
       Bir yönetici ürün formunu açtığında stoku `10`, sürümü (`version`) `3` olarak okudu ve stoku `9` yapmak
       istiyor. Form açıkken başka biri ürünü güncelledi; tablodaki sürüm artık 4.
 
-      Güncellemeyi iyimser eşzamanlılıkla yaz: yalnızca satır **okunduğundan beri değişmediyse** uygulansın ve
+      Güncellemeyi iyimser eşzamanlılıkla yazın: yalnızca satır **okunduğundan beri değişmediyse** uygulansın ve
       uygulanırsa sürümü bir artırsın. Bu durumda güncelleme hiçbir satırı değiştirmemeli.
     setup: |
       CREATE TABLE products (

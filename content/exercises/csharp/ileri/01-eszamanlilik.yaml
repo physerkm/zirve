@@ -6,7 +6,7 @@ exercises:
     instructions: |
       `CountVisits(n)`, `n` ziyareti paralel olarak sayıyor. Ama `visits++` atomik değil: iki thread aynı değeri okuyup aynı sonucu yazınca artışlar kayboluyor ve sonuç `n`'den küçük çıkıyor.
 
-      Artışı **atomik** yap. Sonuç her çalıştırmada tam olarak `n` olmalı. Paralel döngü kalmalı.
+      Artışı **atomik** yapın. Sonuç her çalıştırmada tam olarak `n` olmalı. Paralel döngü kalmalı.
     starter: |
       using System.Threading;
 
@@ -39,5 +39,5 @@ exercises:
       - name: Çıktı 100000
         output: '100000'
     hints:
-      - '`visits++` üç adımdır: oku, bir ekle, yaz. Bu üç adımın arasına başka bir thread girememeli.'
+      - '`visits++` üç adımdır: okuyun, bir ekleyin, yazın. Bu üç adımın arasına başka bir thread girememeli.'
       - '`Interlocked.Increment(ref visits)` bu üç adımı tek, bölünemez bir işlemde yapar.'

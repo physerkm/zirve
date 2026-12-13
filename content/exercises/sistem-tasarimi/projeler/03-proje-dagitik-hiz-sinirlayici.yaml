@@ -4,7 +4,7 @@ exercises:
     title: Redis düşünce sınırlayıcı ne yapar?
     language: csharp
     instructions: |
-      Sınırlayıcı her isteğin yolunda; Redis yavaşladığında ya da düştüğünde API'yi de düşürmemeli. Uzak sınırlayıcıyı (`IRemoteLimiter`; Redis'teki Lua betiği) saran `ResilientLimiter(remote, options, time)`'ı yaz. Saat `TimeProvider` ile okunur; `Check(key)` bir `Outcome` döndürür. Tek iş parçacığından çağrıldığını varsayabilirsin.
+      Sınırlayıcı her isteğin yolunda; Redis yavaşladığında ya da düştüğünde API'yi de düşürmemeli. Uzak sınırlayıcıyı (`IRemoteLimiter`; Redis'teki Lua betiği) saran `ResilientLimiter(remote, options, time)`'ı yazın. Saat `TimeProvider` ile okunur; `Check(key)` bir `Outcome` döndürür. Tek iş parçacığından çağrıldığını varsayabilirsiniz.
 
       **Yerel "engellendi" önbelleği:** uzak sınırlayıcı bir anahtarı `RetryAfter` ile reddederse, `now + RetryAfter` anına kadar o anahtar için uzağa **hiç sorulmaz**, doğrudan `Denied` döner. Kötüye kullanan bir istemci Redis'i boğamaz.
 
@@ -209,14 +209,14 @@ exercises:
       - name: Çıktı Denied Denied 1
         output: 'Denied Denied 1'
     hints:
-      - 'Üç durum tut: anahtar başına `blockedUntil`, art arda hata sayısı ve devrenin açık kalacağı an (`DateTimeOffset?`). Sırayla bak: önce engellendi önbelleği, sonra devre açık mı, ancak sonra uzak çağrı.'
-      - 'Uzak çağrıyı `try/catch` içine al. Hata yakalandığında devre zaten açıksa (`openUntil` doluysa) bu bir deneme çağrısıdır: yeniden aç. Yerel yedek sınır için anahtar başına `(pencere, sayı)` tut; pencere değiştiyse sayıyı sıfırla. Gerçek servis birden çok iş parçacığıyla çalışır: durumu kilitle koru ama ağ çağrısını kilit tutarken yapma.'
+      - 'Üç durum tutun: anahtar başına `blockedUntil`, art arda hata sayısı ve devrenin açık kalacağı an (`DateTimeOffset?`). Sırayla bakın: önce engellendi önbelleği, sonra devre açık mı, ancak sonra uzak çağrı.'
+      - 'Uzak çağrıyı `try/catch` içine alın. Hata yakalandığında devre zaten açıksa (`openUntil` doluysa) bu bir deneme çağrısıdır: yeniden açın. Yerel yedek sınır için anahtar başına `(pencere, sayı)` tutun; pencere değiştiyse sayıyı sıfırlayın. Gerçek servis birden çok iş parçacığıyla çalışır: durumu kilitle koruyun ama ağ çağrısını kilit tutarken yapmayın.'
 
   - section: 'Aşama 4: token bucket ve kayan pencere sayacı (Lua)'
     type: choice
     title: Redis Cluster'da CROSSSLOT hatası
     question: |
-      Saniye, dakika ve gün kurallarını tek Lua betiğinde denetliyorsun; anahtarlar `rl:kullanici:42:saniye`, `rl:kullanici:42:dakika`, `rl:kullanici:42:gun`. Tek Redis'te her şey çalışıyordu; Redis Cluster'a geçince betik `CROSSSLOT Keys in request don't hash to the same slot` hatası veriyor. Doğru düzeltme hangisi?
+      Saniye, dakika ve gün kurallarını tek Lua betiğinde denetliyorsunuz; anahtarlar `rl:kullanici:42:saniye`, `rl:kullanici:42:dakika`, `rl:kullanici:42:gun`. Tek Redis'te her şey çalışıyordu; Redis Cluster'a geçince betik `CROSSSLOT Keys in request don't hash to the same slot` hatası veriyor. Doğru düzeltme hangisi?
     options:
       - Betiği üç ayrı çağrıya bölmek; üç kuralın birlikte denetlenmesi önemli değil.
       - 'Anahtarlarda hash etiketi kullanmak: `rl:{kullanici:42}:saniye`, `rl:{kullanici:42}:dakika`, `rl:{kullanici:42}:gun`. Küme yalnızca süslü parantez içindeki kısmı hash''ler; aynı kullanıcının anahtarları aynı slota düşer ve betik atomik kalır. Farklı kullanıcılar hâlâ slotlara dağılır.'

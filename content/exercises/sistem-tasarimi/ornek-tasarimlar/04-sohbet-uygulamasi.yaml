@@ -4,7 +4,7 @@ exercises:
     title: Sıra numarası, idempotent gönderim ve istemci eşitlemesi
     language: csharp
     instructions: |
-      Sohbetin teslim modelini iki uçta kur: **en az bir kez teslim + istemcide tekilleştirme**.
+      Sohbetin teslim modelini iki uçta kurun: **en az bir kez teslim + istemcide tekilleştirme**.
 
       **Sunucu: `MessageLog`**
       - `Send(chatId, clientMsgId, from, text)`: mesaja sohbet başına 1'den başlayan, artan bir **sıra numarası** (`Seq`) verir, saklar ve döner. Ağ kopunca istemci aynı mesajı yeniden gönderebilir: aynı `(chatId, clientMsgId)` ikinci kez gelirse yeni numara verilmez, **ilk kaydedilen** mesaj döner.
@@ -225,8 +225,8 @@ exercises:
       - name: Çıktı 1,2 2
         output: '1,2 2'
     hints:
-      - 'Sunucuda sohbet başına bir liste (indeks = `Seq − 1`) ve `(chatId, clientMsgId) → mesaj` sözlüğü tut; ikisini aynı `lock` altında güncelle. Yeniden gönderimde sözlükteki mesajı olduğu gibi döndür.'
-      - 'İstemcide bekleyenleri `SortedDictionary<long, ChatMessage>` içinde tut. Yeni mesajı ekledikten sonra `pending.Remove(AckUpTo + 1, out var next)` başarılı oldukça mesajı listeye ekle ve `AckUpTo`''yu artır. Boşluklar için beklenen numarayı `AckUpTo + 1`''den başlatıp tampondaki anahtarları sırayla dolaş.'
+      - 'Sunucuda sohbet başına bir liste (indeks = `Seq − 1`) ve `(chatId, clientMsgId) → mesaj` sözlüğü tutun; ikisini aynı `lock` altında güncelleyin. Yeniden gönderimde sözlükteki mesajı olduğu gibi döndürün.'
+      - 'İstemcide bekleyenleri `SortedDictionary<long, ChatMessage>` içinde tutun. Yeni mesajı ekledikten sonra `pending.Remove(AckUpTo + 1, out var next)` başarılı oldukça mesajı listeye ekleyin ve `AckUpTo`''yu artırın. Boşluklar için beklenen numarayı `AckUpTo + 1`''den başlatıp tampondaki anahtarları sırayla dolaşın.'
 
   - section: 7. Mesaj deposu
     type: choice

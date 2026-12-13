@@ -18,17 +18,17 @@ exercises:
     title: Doğrulama ve transaction davranışları
     language: csharp
     instructions: |
-      Her isteğin etrafına kesişen kaygıları bir kez eklemek için iki pipeline davranışı yaz. `next` zincirdeki bir sonraki adımı (sonunda işleyiciyi) çağırır.
+      Her isteğin etrafına kesişen kaygıları bir kez eklemek için iki pipeline davranışı yazın. `next` zincirdeki bir sonraki adımı (sonunda işleyiciyi) çağırır.
 
       **`ValidationBehavior`**
-      - İstek tipi için kayıtlı **bütün** doğrulayıcıları çalıştır ve hataları topla; ilk hatada durma.
-      - Hata varsa hepsini taşıyan bir `ValidationException` fırlat ve `next`'i **hiç çağırma**.
-      - Hata yoksa `next`'in sonucunu dön.
+      - İstek tipi için kayıtlı **bütün** doğrulayıcıları çalıştırın ve hataları toplayın; ilk hatada durma.
+      - Hata varsa hepsini taşıyan bir `ValidationException` fırlatın ve `next`'i **hiç çağırma**.
+      - Hata yoksa `next`'in sonucunu dönün.
 
       **`TransactionBehavior`**
-      - Yalnızca durum değiştiren **komutlarda** (`ICommand` uygulayan istekler) transaction aç; sorgular doğrudan `next`'e gider.
+      - Yalnızca durum değiştiren **komutlarda** (`ICommand` uygulayan istekler) transaction açın; sorgular doğrudan `next`'e gider.
       - Komutlarda: `BeginAsync`, sonra `next`, sonra `CommitAsync`.
-      - `next` istisna fırlatırsa `RollbackAsync` çağır ve istisnayı **olduğu gibi** yeniden fırlat; commit yapma.
+      - `next` istisna fırlatırsa `RollbackAsync` çağırın ve istisnayı **olduğu gibi** yeniden fırlatın; commit yapmayın.
     starter: |
       var behavior = new ValidationBehavior<PlaceOrder, Guid>([new QuantityRange()]);
       try
@@ -265,7 +265,7 @@ exercises:
       - name: Çıktı doğrulama hatası
         output: 'Adet 1 ile 100 arasında olmalı.'
     hints:
-      - '`validators.SelectMany(v => v.Validate(request)).ToList()` bütün doğrulayıcıların bütün hatalarını tek listede toplar. Liste boş değilse `next()`''i çağırmadan fırlat.'
+      - '`validators.SelectMany(v => v.Validate(request)).ToList()` bütün doğrulayıcıların bütün hatalarını tek listede toplar. Liste boş değilse `next()`''i çağırmadan fırlatın.'
       - '`request is not ICommand` ise doğrudan `return await next();`. Komutta `try` içinde `next` ve `CommitAsync`, `catch` içinde `RollbackAsync` ve yalın `throw;`.'
 
   - section: Hangi yapı ne zaman?

@@ -4,11 +4,11 @@ exercises:
     title: chmod ve erişim kararı
     language: csharp
     instructions: |
-      Dosya izinlerini 9 bitlik bir tamsayı olarak tutan `Perm` sınıfını yaz (sahip `rwx` en üst üç bit, sonra grup, sonra diğerleri; `rwxr-x---` = sekizlik `750`).
+      Dosya izinlerini 9 bitlik bir tamsayı olarak tutan `Perm` sınıfını yazın (sahip `rwx` en üst üç bit, sonra grup, sonra diğerleri; `rwxr-x---` = sekizlik `750`).
 
       - `ParseSymbolic("rwxr-x---")`: tam 9 karakter; her konumda ya o konumun harfi (`r`, `w`, `x` sırasıyla) ya da `-`. Değilse `FormatException`.
       - `ToSymbolic(mode)` ve `ToOctal(mode)` (`"750"`, her zaman 3 hane: `"007"`).
-      - `Chmod(mode, spec)`: `spec` ya 3 haneli sekizlik bir sayıdır (`"640"`, haneler 0–7) ve izinleri doğrudan belirler, ya da virgülle ayrılmış sembolik ifadelerdir: `kim` (`u`, `g`, `o`, `a` harflerinden sıfır ya da daha fazlası; boşsa `a`), işlem (`+` ekle, `-` çıkar, `=` tam olarak bu yap) ve izinler (`r`, `w`, `x`'ten sıfır ya da daha fazlası; `o=` diğerlerinin bütün iznini kaldırır). İfadeler soldan sağa uygulanır. Geçersiz her şey `FormatException`.
+      - `Chmod(mode, spec)`: `spec` ya 3 haneli sekizlik bir sayıdır (`"640"`, haneler 0–7) ve izinleri doğrudan belirler, ya da virgülle ayrılmış sembolik ifadelerdir: `kim` (`u`, `g`, `o`, `a` harflerinden sıfır ya da daha fazlası; boşsa `a`), işlem (`+` ekleyin, `-` çıkarın, `=` tam olarak bu yapın) ve izinler (`r`, `w`, `x`'ten sıfır ya da daha fazlası; `o=` diğerlerinin bütün iznini kaldırır). İfadeler soldan sağa uygulanır. Geçersiz her şey `FormatException`.
       - `CanAccess(file, user, op)`: `op` `'r'`, `'w'` ya da `'x'`. Kullanıcı `root` ise okuma ve yazma her zaman serbesttir, çalıştırma ise üç `x` bitinden en az biri varsa. Diğer kullanıcılar için **yalnızca bir** sınıfın bitlerine bakılır: dosyanın sahibiyse sahip bitleri, değilse ve dosyanın grubundaysa grup bitleri, değilse diğerlerinin bitleri. Yani `---rwxrwx` dosyasını herkes okuyabilir, **sahibi hariç**.
     starter: |
       Console.WriteLine($"{Perm.ToOctal(Perm.ParseSymbolic("rwxr-x---"))} {Perm.ToSymbolic(Perm.Chmod(Perm.ParseSymbolic("rw-r--r--"), "u+x,o="))}");
@@ -167,14 +167,14 @@ exercises:
       - name: Çıktı 750 rwxr-----
         output: '750 rwxr-----'
     hints:
-      - 'Sınıf başına 3 bit: sahip `<< 6`, grup `<< 3`, diğerleri `<< 0`. `+` için `mode | bits << shift`, `-` için `mode & ~(bits << shift)`, `=` için önce o sınıfın üç bitini temizle (`& ~(7 << shift)`), sonra ekle.'
-      - 'Erişimde "en az birinde izin var mı" diye bakma: önce kullanıcının hangi sınıfa düştüğünü bul (sahip → grup → diğerleri), sonra yalnızca o sınıfın bitine bak.'
+      - 'Sınıf başına 3 bit: sahip `<< 6`, grup `<< 3`, diğerleri `<< 0`. `+` için `mode | bits << shift`, `-` için `mode & ~(bits << shift)`, `=` için önce o sınıfın üç bitini temizleyin (`& ~(7 << shift)`), sonra ekleyin.'
+      - 'Erişimde "en az birinde izin var mı" diye bakmayın: önce kullanıcının hangi sınıfa düştüğünü bulun (sahip → grup → diğerleri), sonra yalnızca o sınıfın bitine bakın.'
 
   - section: Log okumak
     title: 5xx'ler hangi uç noktadan geliyor?
     language: csharp
     instructions: |
-      Dersteki `awk '$9 ~ /^5/ {print $7}' access.log | sort | uniq -c` boru hattını, onun kaçırdıklarını düzelterek C#'ta yaz: `AccessLog.Analyze(lines, top)`.
+      Dersteki `awk '$9 ~ /^5/ {print $7}' access.log | sort | uniq -c` boru hattını, onun kaçırdıklarını düzelterek C#'ta yazın: `AccessLog.Analyze(lines, top)`.
 
       Satır biçimi (nginx "combined" ve sonunda saniye cinsinden istek süresi):
 
@@ -182,7 +182,7 @@ exercises:
       203.0.113.9 - - [11/Dec/2026:10:00:01 +0000] "GET /api/orders/42?expand=lines HTTP/1.1" 502 173 "-" "curl/8.6" 0.215
       ```
 
-      - Bu kalıba uymayan satırlar (yarım kalmış satır, istek satırı `"-"` olan bağlantılar, sayı olmayan süre) atlanır ve `Skipped` içinde sayılır. Süre `.` ondalık ayıracıyla yazılır; kültürden bağımsız ayrıştır.
+      - Bu kalıba uymayan satırlar (yarım kalmış satır, istek satırı `"-"` olan bağlantılar, sayı olmayan süre) atlanır ve `Skipped` içinde sayılır. Süre `.` ondalık ayıracıyla yazılır; kültürden bağımsız ayrıştırın.
       - Uç nokta `YÖNTEM yol` biçimindedir: sorgu dizgisi atılır, tamamen rakamdan oluşan ya da GUID olan yol parçaları `{id}` olur (`GET /api/orders/{id}`). Yoksa her sipariş numarası ayrı bir satır olur ve asıl sorun görünmez.
       - Her uç nokta için `EndpointStat(Endpoint, Requests, ServerErrors, P95Seconds)`: istek sayısı, 5xx sayısı ve istek sürelerinin 95. yüzdeliği (en yakın sıra: sıralı dizide `⌈0,95 × n⌉`. eleman).
       - `Endpoints`: en az bir 5xx'i olan uç noktalar, `ServerErrors`'a göre azalan, eşitlikte `Endpoint`'e göre (ordinal) artan sırada, ilk `top` tanesi.
@@ -347,8 +347,8 @@ exercises:
       - name: Çıktı 1 GET /api/orders/{id} 1
         output: '1 GET /api/orders/{id} 1'
     hints:
-      - 'Satırı boşluklara bölmek, içinde boşluk olan User-Agent yüzünden alanları kaydırır. Bir düzenli ifadeyle istek satırını (`"YÖNTEM hedef PROTOKOL"`), durum kodunu ve en sondaki süreyi yakala; eşleşmeyen satırı say ve geç.'
-      - '`double.Parse(..., System.Globalization.CultureInfo.InvariantCulture)`: Türkçe kültürde `0.215` başka türlü okunur. P95 için sırala, sıra `(int)Math.Ceiling(0.95 * n)`, indeks `sıra − 1`.'
+      - 'Satırı boşluklara bölmek, içinde boşluk olan User-Agent yüzünden alanları kaydırır. Bir düzenli ifadeyle istek satırını (`"YÖNTEM hedef PROTOKOL"`), durum kodunu ve en sondaki süreyi yakalayın; eşleşmeyen satırı sayın ve geçin.'
+      - '`double.Parse(..., System.Globalization.CultureInfo.InvariantCulture)`: Türkçe kültürde `0.215` başka türlü okunur. P95 için sıralayın, sıra `(int)Math.Ceiling(0.95 * n)`, indeks `sıra − 1`.'
 
   - section: Kaynak kullanımı
     type: choice

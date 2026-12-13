@@ -4,7 +4,7 @@ exercises:
     title: Koordinasyonsuz sayaç (PN-Counter CRDT)
     language: csharp
     instructions: |
-      Gossip Glomers'ın sayaç bulmacasının özü: her düğüm sayacı **kendi başına** artırıp azaltabilsin, düğümler durumlarını dedikoduyla (gossip) birbirine göndersin ve mesajlar gecikse, yinelense, farklı sırayla gelse de herkes aynı değere ulaşsın. Bunu bir **CRDT** (çakışmasız kopyalanan veri türü) ile yap: `PNCounter(nodeId)`.
+      Gossip Glomers'ın sayaç bulmacasının özü: her düğüm sayacı **kendi başına** artırıp azaltabilsin, düğümler durumlarını dedikoduyla (gossip) birbirine göndersin ve mesajlar gecikse, yinelense, farklı sırayla gelse de herkes aynı değere ulaşsın. Bunu bir **CRDT** (çakışmasız kopyalanan veri türü) ile yapın: `PNCounter(nodeId)`.
 
       - Her düğüm iki tablo tutar: `P[düğüm]` (o düğümün toplam artışları) ve `N[düğüm]` (toplam azalışları). Bir düğüm **yalnızca kendi** satırını değiştirir.
       - `Add(delta)`: pozitifse `P[nodeId]`, negatifse `N[nodeId]` `|delta|` kadar artar; sıfır bir şey değiştirmez.
@@ -174,8 +174,8 @@ exercises:
       - name: Çıktı 6 6 6
         output: '6 6 6'
     hints:
-      - 'İki `Dictionary<string, long>` tut: `p` ve `n`. `Add` yalnızca `nodeId` anahtarını günceller; değer, iki sözlüğün toplamlarının farkıdır. `Snapshot` için `new Dictionary<string, long>(p)` ile kopya al.'
-      - '`Merge` içinde gelen her `(düğüm, sayı)` için `Math.Max(mine.GetValueOrDefault(düğüm), sayı)` yaz. Toplamak yanlış olur: aynı durum iki kez gelirse sayı iki kez eklenir.'
+      - 'İki `Dictionary<string, long>` tutun: `p` ve `n`. `Add` yalnızca `nodeId` anahtarını günceller; değer, iki sözlüğün toplamlarının farkıdır. `Snapshot` için `new Dictionary<string, long>(p)` ile kopya alın.'
+      - '`Merge` içinde gelen her `(düğüm, sayı)` için `Math.Max(mine.GetValueOrDefault(düğüm), sayı)` yazın. Toplamak yanlış olur: aynı durum iki kez gelirse sayı iki kez eklenir.'
 
   - section: Her proje için çalışma kuralları
     type: choice
@@ -195,11 +195,11 @@ exercises:
     type: choice
     title: Belgede "güçlü tutarlı" yazıyor
     question: |
-      Bir veritabanının belgesinde "güçlü tutarlılık" garantisi yazıyor ve tasarımında bu veritabanını kilit ve bakiye tutmak için kullanmak istiyorsun. Bu iddiayı değerlendirmenin en sağlam yolu hangisi?
+      Bir veritabanının belgesinde "güçlü tutarlılık" garantisi yazıyor ve tasarımında bu veritabanını kilit ve bakiye tutmak için kullanmak istiyorsunuz. Bu iddiayı değerlendirmenin en sağlam yolu hangisi?
     options:
       - Belge yazıyorsa doğrudur; başka bir şey gerekmez.
       - Tek düğümlü yerel bir kurulumda birkaç yazma ve okuma denemek yeterlidir.
-      - 'Garantinin tam olarak hangi tutarlılık modeli olduğunu (doğrusallaştırılabilir mi, anlık görüntü izolasyonu mu) ve hangi koşullarda (hangi yapılandırma, ağ bölünmesi, saat kayması, düğüm çöküşü) geçerli olduğunu araştırmak; varsa o sürümün Jepsen analizini okumak ve kritik yolu hata enjeksiyonlu bir testle (gecikme, bölünme, çökme) kendin denemek.'
+      - 'Garantinin tam olarak hangi tutarlılık modeli olduğunu (doğrusallaştırılabilir mi, anlık görüntü izolasyonu mu) ve hangi koşullarda (hangi yapılandırma, ağ bölünmesi, saat kayması, düğüm çöküşü) geçerli olduğunu araştırmak; varsa o sürümün Jepsen analizini okumak ve kritik yolu hata enjeksiyonlu bir testle (gecikme, bölünme, çökme) kendiniz denemek.'
       - Veritabanını en çok yıldızı olan alternatifle değiştirmek.
     answer: 3
     why: |

@@ -18,14 +18,14 @@ exercises:
     title: Boyutu hesaplanan Bloom süzgeci
     language: csharp
     instructions: |
-      Bir tarayıcı, ziyaret ettiği milyarlarca URL'yi bellekte tutamaz; **Bloom süzgeci** "kesinlikle görmedim" ya da "muhtemelen gördüm" cevabını çok az bellekle verir. `BloomFilter`'ı yaz:
+      Bir tarayıcı, ziyaret ettiği milyarlarca URL'yi bellekte tutamaz; **Bloom süzgeci** "kesinlikle görmedim" ya da "muhtemelen gördüm" cevabını çok az bellekle verir. `BloomFilter`'ı yazın:
 
       - Kurucu, beklenen eleman sayısı `n` ve hedef yanlış pozitif oranı `p`'den boyutları hesaplar:
         - bit sayısı `Bits = ⌈−n · ln p / (ln 2)²⌉`,
         - hash sayısı `HashCount = max(1, round(Bits / n · ln 2))`.
         - `n ≤ 0` ya da `p` (0, 1) aralığında değilse `ArgumentOutOfRangeException`.
-      - Bitleri `ulong[]` içinde tut (eleman başına bir `bool` değil).
-      - `i`. hash konumu **çift hash** ile bulunur: sağlanan `Hashes.Pair(item)` iki değer (`H1`, `H2`) verir, konum `(H1 + i · H2) mod Bits` (taşmayı önlemek için `ulong` ile hesapla).
+      - Bitleri `ulong[]` içinde tutun (eleman başına bir `bool` değil).
+      - `i`. hash konumu **çift hash** ile bulunur: sağlanan `Hashes.Pair(item)` iki değer (`H1`, `H2`) verir, konum `(H1 + i · H2) mod Bits` (taşmayı önlemek için `ulong` ile hesaplayın).
       - `Add(item)` bütün konumları 1 yapar; `MightContain(item)` hepsi 1 ise `true` döner.
 
       Eklenen bir eleman için `MightContain` asla `false` dönmemeli (yanlış negatif yok); eklenmemiş elemanlarda yanlış pozitif oranı `p` civarında olmalı.
@@ -179,7 +179,7 @@ exercises:
     title: Count-Min Sketch ile en popüler K
     language: csharp
     instructions: |
-      "Son bir saatin en çok aranan 10 terimi" için her terime bir sayaç tutmak, milyonlarca farklı terimde belleği tüketir. **Count-Min Sketch** sabit bellekle sıklık tahmini yapar; küçük bir aday kümesiyle birlikte en popüler K elemanı bulur. İki sınıf yaz.
+      "Son bir saatin en çok aranan 10 terimi" için her terime bir sayaç tutmak, milyonlarca farklı terimde belleği tüketir. **Count-Min Sketch** sabit bellekle sıklık tahmini yapar; küçük bir aday kümesiyle birlikte en popüler K elemanı bulur. İki sınıf yazın.
 
       **`CountMinSketch(width, depth)`** (ikisi de en az 1; değilse `ArgumentOutOfRangeException`)
       - `depth` satır × `width` sütunluk bir `long` tablo. Satır `i` için sütun, sağlanan `Hashes.Pair(item)` ile `(H1 + i · H2) mod width`.
@@ -380,8 +380,8 @@ exercises:
       - name: Çıktı elma:3 armut:2
         output: 'elma:3 armut:2'
     hints:
-      - '`long[depth, width]` bir tablo tut. Ekleme her satırda bir hücreyi artırır; tahmin aynı hücrelerin minimumudur. Satır `row` için sütun: `(int)((h1 + (ulong)row * h2) % (ulong)width)`.'
-      - 'Adayları `Dictionary<string, long>` olarak tut. Yeni eleman, aday kümesi doluyken ancak en zayıf adayı (`MinBy`) geçerse girer. Eşitlikte girmemesi, listenin her yeni elemanla çalkalanmasını önler.'
+      - '`long[depth, width]` bir tablo tutun. Ekleme her satırda bir hücreyi artırır; tahmin aynı hücrelerin minimumudur. Satır `row` için sütun: `(int)((h1 + (ulong)row * h2) % (ulong)width)`.'
+      - 'Adayları `Dictionary<string, long>` olarak tutun. Yeni eleman, aday kümesi doluyken ancak en zayıf adayı (`MinBy`) geçerse girer. Eşitlikte girmemesi, listenin her yeni elemanla çalkalanmasını önler.'
 
   - section: Olasılıksal veri yapıları
     type: choice

@@ -4,7 +4,7 @@ exercises:
     title: Kargo ücreti için switch ifadesi
     language: csharp
     instructions: |
-      `Shipping` doğru çalışıyor ama iç içe `if`'lerle yazılmış. Aynı kuralları tek bir **switch ifadesi** ve özellik desenleriyle (`{ Total: >= 500m }` gibi) yeniden yaz:
+      `Shipping` doğru çalışıyor ama iç içe `if`'lerle yazılmış. Aynı kuralları tek bir **switch ifadesi** ve özellik desenleriyle (`{ Total: >= 500m }` gibi) yeniden yazın:
 
       | Koşul | Ücret |
       | --- | --- |
@@ -77,17 +77,17 @@ exercises:
         pattern: '^(?![\s\S]*\bif\s*\()'
     hints:
       - 'Kollar yukarıdan aşağı denenir; ilk eşleşen kazanır. Bu yüzden 500 kuralı en üstte, ülkesiz durum (`_`) en altta olmalı.'
-      - 'İki özelliği aynı desende sınayabilirsin: `{ Country: "TR", ItemCount: <= 2 } => 29.90m`. Hata kolu: `_ => throw new ArgumentException(...)`.'
+      - 'İki özelliği aynı desende sınayabilirsiniz: `{ Country: "TR", ItemCount: <= 2 } => 29.90m`. Hata kolu: `_ => throw new ArgumentException(...)`.'
 
   - section: Nullable reference types (C# 8)
     title: null'a dayanıklı karşılama
     language: csharp
     instructions: |
-      `Greeting`, kullanıcı yoksa ya da adı eksikse `NullReferenceException` fırlatıyor. Şu kurala göre düzelt:
+      `Greeting`, kullanıcı yoksa ya da adı eksikse `NullReferenceException` fırlatıyor. Şu kurala göre düzeltin:
 
       - Takma adı (`Nickname`) varsa onu,
       - yoksa adını (`Name`),
-      - kullanıcı `null` ise ya da ikisi de yoksa `misafir` kelimesini kullan.
+      - kullanıcı `null` ise ya da ikisi de yoksa `misafir` kelimesini kullanın.
 
       Metin her zaman `Merhaba, {ad}!` biçiminde olmalı. `?.` ve `??` işleçleriyle tek satırda yazılabilir.
     starter: |

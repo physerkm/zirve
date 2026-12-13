@@ -4,16 +4,16 @@ exercises:
     title: Modül sınırlarını koruyan mimari testi
     language: csharp
     instructions: |
-      Modüler monolitte modüller birbirine yalnızca **genel arayüz** katmanı (`<Modül>.Api`) üzerinden erişebilir. Bu kuralı derleme sonrası denetleyen bir mimari testinin çekirdeğini yaz. Bağımlılıklar tam tip adlarıyla veriliyor: `Ordering.Core.OrderService` → modül `Ordering`, katman `Core`.
+      Modüler monolitte modüller birbirine yalnızca **genel arayüz** katmanı (`<Modül>.Api`) üzerinden erişebilir. Bu kuralı derleme sonrası denetleyen bir mimari testinin çekirdeğini yazın. Bağımlılıklar tam tip adlarıyla veriliyor: `Ordering.Core.OrderService` → modül `Ordering`, katman `Core`.
 
       **`FindViolations(dependencies)`**
       - Aynı modül içindeki bağımlılıklar serbesttir.
       - Başka bir modüle yalnızca onun `Api` katmanındaki tiplere bağımlı olunabilir.
       - `Shared` modülü (paylaşılan çekirdek) herkese açıktır.
-      - Her ihlal için `Ordering → Inventory.Infrastructure.StockDbContext` biçiminde (kaynak **modül** → hedef tip) bir satır dön; tekrarları at ve sırala (ordinal).
+      - Her ihlal için `Ordering → Inventory.Infrastructure.StockDbContext` biçiminde (kaynak **modül** → hedef tip) bir satır dönün; tekrarları atın ve sıralayın (ordinal).
 
       **`HasModuleCycle(dependencies)`**
-      - Modüller arası bağımlılık grafiğinde (Shared hariç) döngü varsa `true` dön. Döngü ikiden uzun olabilir: Ordering → Billing → Inventory → Ordering.
+      - Modüller arası bağımlılık grafiğinde (Shared hariç) döngü varsa `true` dönün. Döngü ikiden uzun olabilir: Ordering → Billing → Inventory → Ordering.
     starter: |
       Dependency[] dependencies =
       [
@@ -137,7 +137,7 @@ exercises:
         output: 'Ordering → Inventory.Infrastructure.StockDbContext'
     hints:
       - 'Modül adı tip adının ilk parçası, katman ikinci parçasıdır: `typeName.Split(''.'')`. İzinli durumlar: aynı modül, hedef `Shared` ya da hedef katman `Api`.'
-      - 'Döngü için modülleri düğüm, modüller arası bağımlılıkları kenar yap ve derinlik öncelikli ara. Şu an yolunda bulunan (`visiting`) bir modüle yeniden varırsan döngü vardır; bitirdiklerini (`done`) tekrar gezme.'
+      - 'Döngü için modülleri düğüm, modüller arası bağımlılıkları kenar yapın ve derinlik öncelikli arayın. Şu an yolunda bulunan (`visiting`) bir modüle yeniden varırsanız döngü vardır; bitirdiklerini (`done`) tekrar gezme.'
 
   - section: Veri
     type: choice
@@ -161,7 +161,7 @@ exercises:
 
       - Kurallar yol önekleriyle (`/api/orders`) tanımlanır ve her kuralın bir yüzde değeri vardır (0–100). İstek, **en uzun** eşleşen öneki olan kurala göre yönlenir; `/api/orders/export` kuralı `/api/orders` kuralından önce gelir. Önek, yol parçası sınırında eşleşmeli: `/api/orders` kuralı `/api/orders-archive`'ı kapsamaz.
       - Eşleşen kural yoksa `"legacy"`.
-      - Yüzde, kullanıcıların ne kadarının yeniye gideceğidir ve karar **kullanıcı başına kararlı** olmalı: aynı kullanıcı her istekte ve **uygulama yeniden başlasa bile** aynı tarafa gitmeli. Kullanıcı kimliğini kararlı bir hash ile 0–99 arası bir kovaya çevir: kimliğin UTF-8 baytları üzerinde 32 bitlik **FNV-1a**, kova `hash % 100`; kova yüzdeden küçükse `"new"`. `string.GetHashCode()` her süreçte farklı değer üretir; kullanma.
+      - Yüzde, kullanıcıların ne kadarının yeniye gideceğidir ve karar **kullanıcı başına kararlı** olmalı: aynı kullanıcı her istekte ve **uygulama yeniden başlasa bile** aynı tarafa gitmeli. Kullanıcı kimliğini kararlı bir hash ile 0–99 arası bir kovaya çevirin: kimliğin UTF-8 baytları üzerinde 32 bitlik **FNV-1a**, kova `hash % 100`; kova yüzdeden küçükse `"new"`. `string.GetHashCode()` her süreçte farklı değer üretir; kullanmayın.
     starter: |
       var router = new StranglerRouter([
           new RouteRule("/api/orders", Percent: 100),
@@ -287,5 +287,5 @@ exercises:
           }
       }
     hints:
-      - 'Kuralları önek uzunluğuna göre azalan sırala ve ilk eşleşeni al. Parça sınırı için önekten sonraki karakterin yolun sonu, `/` ya da `?` olduğuna bak.'
+      - 'Kuralları önek uzunluğuna göre azalan sıralayın ve ilk eşleşeni alın. Parça sınırı için önekten sonraki karakterin yolun sonu, `/` ya da `?` olduğuna bakın.'
       - 'FNV-1a: `hash = 2166136261u`; her UTF-8 bayt için `hash = (hash ^ b) * 16777619u`. Kova `hash % 100`. Bu değer her süreçte ve her makinede aynıdır; `string.GetHashCode()` ise güvenlik için süreç başına rastgeleleştirilir.'

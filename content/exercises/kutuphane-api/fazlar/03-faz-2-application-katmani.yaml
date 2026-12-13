@@ -7,7 +7,7 @@ exercises:
     title: BorrowBook handler'ı
     language: csharp
     instructions: |
-      `BorrowBookCommandHandler`'ı 2.5'teki akışla yaz. Hazırlık kodunda domain (`Member`, `Book`, `Loan`, `LendingService`, hata sınıfları), mesajlaşma arayüzleri ve şu port'lar var:
+      `BorrowBookCommandHandler`'ı 2.5'teki akışla yazın. Hazırlık kodunda domain (`Member`, `Book`, `Loan`, `LendingService`, hata sınıfları), mesajlaşma arayüzleri ve şu port'lar var:
 
       ```csharp
       public interface IUserContext { Guid MemberId { get; } }
@@ -21,13 +21,13 @@ exercises:
       public interface IUnitOfWork { Task<int> SaveChangesAsync(CancellationToken cancellationToken); }
       ```
 
-      1. Üyeyi `IUserContext.MemberId` ile yükle; yoksa `MemberErrors.NotFound(id)`.
-      2. Kitabı yükle; yoksa `BookErrors.NotFound(id)`.
-      3. Üyenin aktif ödünçlerini yükle ve kararı `LendingService.Borrow`'a bırak. Şimdiki zaman `TimeProvider`'dan gelir.
-      4. Domain'den gelen hatayı **aynen** ilet.
-      5. Başarıda ödüncü repository'ye ekle, `SaveChangesAsync`'i **bir kez** çağır ve ödüncün `Id`'sini döndür. Başarısızlıkta hiçbir şey kaydedilmez.
+      1. Üyeyi `IUserContext.MemberId` ile yükleyin; yoksa `MemberErrors.NotFound(id)`.
+      2. Kitabı yükleyin; yoksa `BookErrors.NotFound(id)`.
+      3. Üyenin aktif ödünçlerini yükleyin ve kararı `LendingService.Borrow`'a bırakın. Şimdiki zaman `TimeProvider`'dan gelir.
+      4. Domain'den gelen hatayı **aynen** iletin.
+      5. Başarıda ödüncü repository'ye ekleyin, `SaveChangesAsync`'i **bir kez** çağırın ve ödüncün `Id`'sini döndürün. Başarısızlıkta hiçbir şey kaydedilmez.
 
-      Bütün async çağrılar `CancellationToken`'ı aşağıya iletir. Kurucu imzasını değiştirme; testler handler'ı onunla kuruyor.
+      Bütün async çağrılar `CancellationToken`'ı aşağıya iletir. Kurucu imzasını değiştirmeyin; testler handler'ı onunla kuruyor.
     starter: |
       using System.Threading;
 
@@ -397,14 +397,14 @@ exercises:
       - name: Sistem saatine erişilmiyor
         pattern: '^(?![\s\S]*\b(DateTime|DateTimeOffset)\s*\.\s*(UtcNow|Now|Today)\b)'
     hints:
-      - 'Repository `null` dönerse hemen hata döndür (guard clause): `if (book is null) return BookErrors.NotFound(command.BookId);`. `Result<Guid>`''un örtük dönüşümleri sayesinde hem `Error` hem `Guid` doğrudan döndürülebilir.'
-      - 'Kararı handler vermez: `lendingService.Borrow(member, book, activeLoans, timeProvider.GetUtcNow())`. Başarısızsa `borrowed.Error`''u döndür; `loans.Add` ve tek `SaveChangesAsync(cancellationToken)` yalnızca başarı yolunda.'
+      - 'Repository `null` dönerse hemen hata döndürün (guard clause): `if (book is null) return BookErrors.NotFound(command.BookId);`. `Result<Guid>`''un örtük dönüşümleri sayesinde hem `Error` hem `Guid` doğrudan döndürülebilir.'
+      - 'Kararı handler vermez: `lendingService.Borrow(member, book, activeLoans, timeProvider.GetUtcNow())`. Başarısızsa `borrowed.Error`''u döndürün; `loans.Add` ve tek `SaveChangesAsync(cancellationToken)` yalnızca başarı yolunda.'
 
   - section: Görevler
     title: Kim olduğunu ele vermeyen giriş
     language: csharp
     instructions: |
-      `LoginCommandHandler`'ı yaz. Hazırlık kodunda:
+      `LoginCommandHandler`'ı yazın. Hazırlık kodunda:
 
       ```csharp
       public sealed record LoginCommand(string Email, string Password) : ICommand<TokenResponse>;
@@ -416,9 +416,9 @@ exercises:
 
       `Email.Create(string)` (BR-16) kırpar ve küçük harfe çevirir; biçim bozuksa başarısız bir `Result` döner.
 
-      - Doğru e-posta ve şifrede `tokenProvider.Create(member)`'ın sonucunu döndür.
+      - Doğru e-posta ve şifrede `tokenProvider.Create(member)`'ın sonucunu döndürün.
       - E-posta biçimi bozuk, e-posta kayıtlı değil ya da şifre yanlış: üçünde de **aynı** `MemberErrors.InvalidCredentials`. Aksi halde saldırgan hangi e-postaların kayıtlı olduğunu öğrenir (user enumeration).
-      - Hata metni gibi **yanıt süresi** de ele vermemeli: üye bulunamasa da şifreyi bir hash'e karşı doğrula. Kasıtlı olarak yavaş olan şifre doğrulaması yalnızca kayıtlı e-postalarda çalışırsa, süre farkı e-postanın kayıtlı olduğunu söyler.
+      - Hata metni gibi **yanıt süresi** de ele vermemeli: üye bulunamasa da şifreyi bir hash'e karşı doğrulayın. Kasıtlı olarak yavaş olan şifre doğrulaması yalnızca kayıtlı e-postalarda çalışırsa, süre farkı e-postanın kayıtlı olduğunu söyler.
       - Başarısız girişte token üretilmez. `CancellationToken` repository'ye iletilir.
     starter: |
       using System.Threading;
@@ -675,8 +675,8 @@ exercises:
               return auth.Tokens.Count == 1 && auth.Tokens[0] == source.Token;
           })()
     hints:
-      - '`Email.Create`''in sonucuna bak: başarısızsa repository''ye hiç gitmeden üye `null` sayılabilir. Sonra tek bir koşul: `if (member is null || !passwordMatches) return MemberErrors.InvalidCredentials;`.'
-      - 'Üye yoksa doğrulamayı sahte bir hash''e karşı yap. O hash gerçek hasher''la üretilmiş olmalı (ör. ilk ihtiyaçta bir kez `passwordHasher.Hash(...)` ile üretip statik alanda tutmak): biçimi bozuk bir hash anında reddedilir ve süre farkı geri gelir.'
+      - '`Email.Create`''in sonucuna bakın: başarısızsa repository''ye hiç gitmeden üye `null` sayılabilir. Sonra tek bir koşul: `if (member is null || !passwordMatches) return MemberErrors.InvalidCredentials;`.'
+      - 'Üye yoksa doğrulamayı sahte bir hash''e karşı yapın. O hash gerçek hasher''la üretilmiş olmalı (ör. ilk ihtiyaçta bir kez `passwordHasher.Hash(...)` ile üretip statik alanda tutmak): biçimi bozuk bir hash anında reddedilir ve süre farkı geri gelir.'
 
   - section: Görevler
     title: Decorator'ların sırası

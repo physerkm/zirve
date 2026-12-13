@@ -15,7 +15,7 @@ exercises:
       ```
 
       Başlangıçtaki indeks iki sütunu da içeriyor ama sorgu onu verimli kullanamıyor: indeksin tamamını
-      geriye doğru tarayıp her satırda `customer_id`'yi süzüyor. Bu sorguya uygun indeksi oluştur.
+      geriye doğru tarayıp her satırda `customer_id`'yi süzüyor. Bu sorguya uygun indeksi oluşturun.
     setup: &setup |
       CREATE FUNCTION plan_of(query text) RETURNS text LANGUAGE plpgsql AS $f$
       DECLARE
@@ -101,7 +101,7 @@ exercises:
       ```
 
       `email` sütununda indeks var ama plan yine `Seq Scan`. Sorguyu değiştirmeden, bu sorgunun kullanabileceği
-      bir indeks oluştur. Planı görmek için sorgunun başına `EXPLAIN` yazıp çalıştırabilirsin.
+      bir indeks oluşturun. Planı görmek için sorgunun başına `EXPLAIN` yazıp çalıştırabilirsiniz.
     setup: *setup
     starter: |
       CREATE INDEX users_email_idx ON users (email);
@@ -119,14 +119,14 @@ exercises:
       - "PostgreSQL ifade üzerine indeks kurabilir: `CREATE INDEX ... ON users (lower(email));`"
 
   - section: "Sayfalama: OFFSET tuzağı"
-    title: Kaldığın yerden devam et
+    title: Kaldığınız yerden devam edin
     language: sql
     instructions: |
       Etkinlik akışı `created_at DESC, id DESC` sırasıyla, beşer beşer gösteriliyor. İlk sayfanın son satırı
       `created_at = '2026-03-01 09:10+00'`, `id = 6` idi.
 
       İkinci sayfayı (sonraki beş satırı: `id` ve `title`) **OFFSET kullanmadan**, bu son satırdan devam ederek
-      getir. Başlangıç sorgusu bazı satırları atlıyor; neden?
+      getirin. Başlangıç sorgusu bazı satırları atlıyor; neden?
     setup: *setup
     starter: |
       SELECT id, title

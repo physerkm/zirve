@@ -9,7 +9,7 @@ exercises:
       - `BulkDiscount(minItems, amount)`: sepette en az `minItems` ürün varsa `amount` kadar, yoksa 0 indirim.
       - `Checkout.Total`: indirimler **birleşmez**; ara toplamdan yalnızca **en büyük** indirim düşülür. İndirim yoksa ara toplam döner. Toplam hiçbir zaman 0'ın altına inmez.
 
-      `Checkout` somut indirim sınıflarını tanımamalı: yarın eklenecek yeni bir indirim türü, `Checkout` değişmeden çalışmalı (denetimlerden biri bunu senin görmediğin bir stratejiyle sınıyor).
+      `Checkout` somut indirim sınıflarını tanımamalı: yarın eklenecek yeni bir indirim türü, `Checkout` değişmeden çalışmalı (denetimlerden biri bunu sizin görmediğiniz bir stratejiyle sınıyor).
     starter: |
       var checkout = new Checkout([new PercentageDiscount(10m), new BulkDiscount(minItems: 5, amount: 50m)]);
       Console.WriteLine(checkout.Total(new Cart(Subtotal: 400m, ItemCount: 6)));
@@ -89,7 +89,7 @@ exercises:
       - name: Çıktı 350
         output: '350'
     hints:
-      - Her stratejiye sepeti verip indirimini sor, sonra bunların en büyüğünü al. Boş listede `Max` hata fırlatır; `DefaultIfEmpty(0m)` boş diziyi tek bir 0'a çevirir.
+      - Her stratejiye sepeti verip indirimini sorun, sonra bunların en büyüğünü alın. Boş listede `Max` hata fırlatır; `DefaultIfEmpty(0m)` boş diziyi tek bir 0'a çevirir.
       - '`Math.Max(0m, cart.Subtotal - best)` toplamı sıfırda tutar. `Checkout` yalnızca `IDiscountStrategy.Discount` çağırdığı sürece her yeni indirim türü onu değiştirmeden çalışır.'
 
   - section: Factory
@@ -142,12 +142,12 @@ exercises:
       `new RetryOptions { MaxAttempts = 5, Delay = TimeSpan.FromSeconds(1), Jitter = true }` aynı şeyi söyler; `required` unutulan ayarı derleme hatasına çevirir, `init` nesneyi oluşturulduktan sonra değişmez kılar. Doğrulama yapmayan bir builder yalnızca bakımı gereken ikinci bir sınıftır. Builder; `WebApplication.CreateBuilder` gibi kurulumun aşamalı olduğu ya da "en az bir adres verilmeli" gibi parçalar arası kuralların `Build` anında denetlendiği yerlerde kendini öder. Pozisyonel yapıcı ise üç aynı tipli parametrede hangi değerin neye ait olduğunu gizler.
 
   - section: Singleton
-    title: Saati enjekte et
+    title: Saati enjekte edin
     language: csharp
     instructions: |
       `CouponService` saate `DateTime.UtcNow` ile, yani **gizli bir küresel duruma** doğrudan bakıyor. Bu yüzden "süresi geçmiş kupon" davranışı test edilemiyor: testler gerçek saate bağlı. Yapıcıya `TimeProvider` zaten veriliyor ama kullanılmıyor.
 
-      Sınıfı enjekte edilen saati kullanacak biçimde düzelt:
+      Sınıfı enjekte edilen saati kullanacak biçimde düzeltin:
 
       - `IsValid`: şimdiki an bitiş anından (`ExpiresAt`) **önceyse** geçerli; tam bitiş anında artık geçersiz.
       - `DaysLeft`: kalan gün sayısı, **yukarı yuvarlanmış**; süresi geçmişse 0.
@@ -207,7 +207,7 @@ exercises:
         output: 'True'
     hints:
       - '`time.GetUtcNow()` enjekte edilen saati okur. Uygulamada bu gerçek saattir, testte `FixedTime` gibi sabit bir saattir; sınıf farkı bilmez.'
-      - 'Bitiş anında geçersiz olması için katı karşılaştırma kullan: `time.GetUtcNow() < coupon.ExpiresAt`.'
+      - 'Bitiş anında geçersiz olması için katı karşılaştırma kullanın: `time.GetUtcNow() < coupon.ExpiresAt`.'
 
   - section: Adapter
     title: SMS SDK'sı için adaptör
@@ -223,11 +223,11 @@ exercises:
       public sealed record AcmeResponse(bool Ok, int ErrorCode);
       ```
 
-      `AcmeSmsNotifier` adaptörünü yaz. İki arayüz arasındaki çeviri şu:
+      `AcmeSmsNotifier` adaptörünü yazın. İki arayüz arasındaki çeviri şu:
 
       - **Numara:** SDK yalnızca rakam ister, ülke kodu dahil, `+`, boşluk, tire ve parantez olmadan. `+90 (532) 123-45 67` → `905321234567`.
       - **Kodlama:** mesajda ASCII dışı bir karakter (ör. `ş`, `ğ`) varsa `unicode: true`, yoksa `false` (düz SMS daha ucuz).
-      - **Hata:** `Ok` false ise SDK'nın hata kodunu taşıyan `NotificationFailedException` fırlat.
+      - **Hata:** `Ok` false ise SDK'nın hata kodunu taşıyan `NotificationFailedException` fırlatın.
 
       Uygulamanın geri kalanı SDK'yı hiç görmemeli; sağlayıcı değişirse yalnızca bu sınıf yeniden yazılır.
     starter: |
@@ -352,17 +352,17 @@ exercises:
       - name: Çıktı 1
         output: '1'
     hints:
-      - 'Numaradan yalnızca rakamları al: `string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit))`. ASCII denetimi için `message.All(char.IsAscii)`.'
-      - SDK eşzamanlı olduğu için `async` gerekmez; işi yapıp `Task.CompletedTask` döndürebilirsin. Hata kodunu yutma; `NotificationFailedException(response.ErrorCode)` ile uygulamanın diline çevir.
+      - 'Numaradan yalnızca rakamları alın: `string.Concat(user.PhoneNumber.Where(char.IsAsciiDigit))`. ASCII denetimi için `message.All(char.IsAscii)`.'
+      - SDK eşzamanlı olduğu için `async` gerekmez; işi yapıp `Task.CompletedTask` döndürebilirsiniz. Hata kodunu yutma; `NotificationFailedException(response.ErrorCode)` ile uygulamanın diline çevirin.
 
   - section: Decorator
     title: Süreli fiyat önbelleği
     language: csharp
     instructions: |
-      Fiyat servisi yavaş. Ne servisi ne de onu kullanan kodu değiştirmeden önbellek eklemek için `CachingPriceProvider` decorator'ını yaz. Aynı arayüzü (`IPriceProvider`) uygular ve asıl servisi (`inner`) içinde tutar.
+      Fiyat servisi yavaş. Ne servisi ne de onu kullanan kodu değiştirmeden önbellek eklemek için `CachingPriceProvider` decorator'ını yazın. Aynı arayüzü (`IPriceProvider`) uygular ve asıl servisi (`inner`) içinde tutar.
 
-      - Aynı ürün kodu (`sku`) için, son çekimden bu yana `ttl` süresi **dolmadıysa** önbellekteki fiyatı dön; iç servisi çağırma.
-      - Süre dolduysa (geçen süre `ttl`'ye eşit ya da büyükse) yeniden çek.
+      - Aynı ürün kodu (`sku`) için, son çekimden bu yana `ttl` süresi **dolmadıysa** önbellekteki fiyatı dönün; iç servisi çağırmayın.
+      - Süre dolduysa (geçen süre `ttl`'ye eşit ya da büyükse) yeniden çekin.
       - Farklı ürün kodları ayrı tutulur.
       - İç servis hata verirse hata çağırana ulaşmalı ve **önbelleğe hiçbir şey yazılmamalı**; sonraki çağrı yeniden denemeli.
 
@@ -513,8 +513,8 @@ exercises:
       - name: Çıktı True
         output: 'True'
     hints:
-      - Her ürün kodu için fiyatı ve çekildiği anı sakla, ör. `ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)>`. Taze mi diye `time.GetUtcNow() - entry.FetchedAt < ttl` ile bak.
-      - Önbelleğe yazmayı `await inner.GetPriceAsync(sku)` satırının **arkasına** koy. İç servis hata verirse istisna o satırdan çıkar ve yazma hiç çalışmaz.
+      - Her ürün kodu için fiyatı ve çekildiği anı saklayın, ör. `ConcurrentDictionary<string, (decimal Price, DateTimeOffset FetchedAt)>`. Taze mi diye `time.GetUtcNow() - entry.FetchedAt < ttl` ile bakın.
+      - Önbelleğe yazmayı `await inner.GetPriceAsync(sku)` satırının **arkasına** koyun. İç servis hata verirse istisna o satırdan çıkar ve yazma hiç çalışmaz.
 
   - section: Observer
     title: Abonelikten çıkılabilen yayıncı
@@ -650,11 +650,11 @@ exercises:
       - name: Çıktı yalnızca ilk fiyat
         output: 'Fiyat: 10'
     hints:
-      - Aboneliğin hangi yayıncıdan hangi işleyiciyi kaldıracağını bilmesi gerekir. `Subscription`'a yayıncıyı ve işleyiciyi ver; `Dispose` içinde listeden çıkarsın. İkinci çağrıyı bir `disposed` bayrağıyla yok say.
-      - Bildirim sırasında listeden çıkarmak `foreach`'i "koleksiyon değişti" hatasıyla bozar. `handlers.ToArray()` gibi anlık bir kopya üzerinde dolaş; .NET olayları da (`event`) böyle davranır.
+      - Aboneliğin hangi yayıncıdan hangi işleyiciyi kaldıracağını bilmesi gerekir. `Subscription`'a yayıncıyı ve işleyiciyi verin; `Dispose` içinde listeden çıkarsın. İkinci çağrıyı bir `disposed` bayrağıyla yok sayın.
+      - Bildirim sırasında listeden çıkarmak `foreach`'i "koleksiyon değişti" hatasıyla bozar. `handlers.ToArray()` gibi anlık bir kopya üzerinde dolaşın; .NET olayları da (`event`) böyle davranır.
 
   - section: Command
-    title: Geri al ve yinele
+    title: Geri alın ve yinele
     language: csharp
     instructions: |
       Metin düzenleyicideki her değişiklik bir komut nesnesi (`IEditorCommand`). `InsertText` hazır. Eksikler:
@@ -810,7 +810,7 @@ exercises:
               editor.Undo();
               return afterDelete == "Merhaba" && editor.Document.Text == "Merhaba dünya";
           })()
-      - name: Geri al ve yinele doğru sırada çalışıyor
+      - name: Geri alın ve yinele doğru sırada çalışıyor
         test: |
           new Func<bool>(() =>
           {
@@ -840,13 +840,13 @@ exercises:
         output: Merhaba
     hints:
       - '`DeleteText`, `Execute` sırasında `document.Delete`''in döndürdüğü metni bir alanda saklamalı; `Undo` onu aynı konuma geri ekler. Komut, geri alınması için gereken her şeyi kendisi taşır.'
-      - 'İki yığın tut: `undo` ve `redo`. Geri alınan komut `redo`''ya, yinelenen komut tekrar `undo`''ya geçer; yeni komut gelince `redo.Clear()`. `Stack<T>.TryPop` boş yığında `false` döner.'
+      - 'İki yığın tutun: `undo` ve `redo`. Geri alınan komut `redo`''ya, yinelenen komut tekrar `undo`''ya geçer; yeni komut gelince `redo.Clear()`. `Stack<T>.TryPop` boş yığında `false` döner.'
 
   - section: Chain of Responsibility
     title: Ara katman hattı
     language: csharp
     instructions: |
-      ASP.NET Core'un middleware hattının küçük bir benzerini kur. Her ara katman (`Middleware`) isteği ve zincirdeki bir sonraki işleyiciyi (`next`) alır: isteği iletebilir, yanıtı değiştirebilir ya da zinciri kesip kendisi yanıt verebilir.
+      ASP.NET Core'un middleware hattının küçük bir benzerini kurun. Her ara katman (`Middleware`) isteği ve zincirdeki bir sonraki işleyiciyi (`next`) alır: isteği iletebilir, yanıtı değiştirebilir ya da zinciri kesip kendisi yanıt verebilir.
 
       - `Pipeline.Build(middlewares, terminal)`: ara katmanları **listedeki sırayla** bağlayıp tek bir `Handler` döner. İlk ara katman en dıştadır; en içte `terminal` çalışır. Liste boşsa doğrudan `terminal` döner. Kurulan hat tekrar tekrar çağrılabilmeli.
       - `Middlewares.RequireApiKey`: istekte `X-Api-Key` başlığı yoksa zinciri keserek `401` dönsün; varsa isteği iletsin.
@@ -952,9 +952,9 @@ exercises:
           401
           200
     hints:
-      - Hattı **içten dışa** kur. `next = terminal` ile başla ve listeyi sondan başa dolaş; her adımda `next`'i, o ara katmanı çağıran yeni bir işleyiciyle değiştir.
+      - Hattı **içten dışa** kurun. `next = terminal` ile başlayın ve listeyi sondan başa dolaşın; her adımda `next`'i, o ara katmanı çağıran yeni bir işleyiciyle değiştirin.
       - |
-        Döngü değişkenini lambda'da yakalamadan önce yerel kopyaya al: `var middleware = middlewares[i]; var inner = next; next = request => middleware(request, inner);`. Yoksa bütün lambda'lar aynı (son) değeri görür.
+        Döngü değişkenini lambda'da yakalamadan önce yerel kopyaya alın: `var middleware = middlewares[i]; var inner = next; next = request => middleware(request, inner);`. Yoksa bütün lambda'lar aynı (son) değeri görür.
 
   - section: Desenleri ne zaman kullanmamalı
     type: choice
@@ -987,4 +987,4 @@ exercises:
       - Strateji kalmalı, ama fabrika bir Abstract Factory'ye dönüştürülmeli.
     answer: 2
     why: |
-      Her desen belirli bir **değişime** karşı esneklik satın alır ve bedelini dolaylılıkla öder. Burada değişen bir şey yok: okuyucu üç tipten geçip sonunda tek satırlık bir biçimlendirmeye ulaşıyor. Gerçek bir ikinci biçim ortaya çıktığında `OrderNumber.Format(id)` metodunu stratejiye çevirmek birkaç dakikalık bir yeniden düzenlemedir. Mülakatta da beklenen, deseni hangi değişime karşı koyduğunu söyleyebilmektir; söyleyemiyorsan desene gerek yoktur.
+      Her desen belirli bir **değişime** karşı esneklik satın alır ve bedelini dolaylılıkla öder. Burada değişen bir şey yok: okuyucu üç tipten geçip sonunda tek satırlık bir biçimlendirmeye ulaşıyor. Gerçek bir ikinci biçim ortaya çıktığında `OrderNumber.Format(id)` metodunu stratejiye çevirmek birkaç dakikalık bir yeniden düzenlemedir. Mülakatta da beklenen, deseni hangi değişime karşı koyduğunu söyleyebilmektir; söyleyemiyorsanız desene gerek yoktur.

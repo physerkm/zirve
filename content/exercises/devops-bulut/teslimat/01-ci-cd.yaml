@@ -1,10 +1,10 @@
 # Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
 exercises:
   - section: Geri alma ve ölçüm
-    title: Canary'yi otomatik değerlendir
+    title: Canary'yi otomatik değerlendirin
     language: csharp
     instructions: |
-      Kademeli dağıtımda her adımdan sonra canary (yeni sürüm) ile **aynı anda çalışan** baseline'ın (eski sürüm) metrikleri karşılaştırılır. `CanaryAnalyzer(policy)`'yi yaz:
+      Kademeli dağıtımda her adımdan sonra canary (yeni sürüm) ile **aynı anda çalışan** baseline'ın (eski sürüm) metrikleri karşılaştırılır. `CanaryAnalyzer(policy)`'yi yazın:
 
       - Başlangıçta `Weight` (yeni sürüme giden trafik yüzdesi) `policy.Steps[0]`'dır.
       - `Evaluate(baseline, canary)` bir `Window(Requests, Errors, P99Ms)` çifti alır ve `Verdict` döndürür:
@@ -149,14 +149,14 @@ exercises:
       - name: Çıktı Continue 25
         output: 'Continue 25'
     hints:
-      - 'Kararlar sırayla: önce kalıcı karar (`Verdict?` alanı), sonra veri yeterli mi, sonra hata oranı farkı ve gecikme, en son adım ilerletme. Hata oranını `(double)Errors / Requests` ile hesapla; `long` bölmesi 0 verir.'
-      - 'Adım indeksini tut: geçilen her değerlendirmede bir artır; indeks `Steps.Length`''e ulaştıysa yayın kararıdır.'
+      - 'Kararlar sırayla: önce kalıcı karar (`Verdict?` alanı), sonra veri yeterli mi, sonra hata oranı farkı ve gecikme, en son adım ilerletme. Hata oranını `(double)Errors / Requests` ile hesaplayın; `long` bölmesi 0 verir.'
+      - 'Adım indeksini tutun: geçilen her değerlendirmede bir artırın; indeks `Steps.Length`''e ulaştıysa yayın kararıdır.'
 
   - section: Geri alma ve ölçüm
-    title: DORA metriklerini doğru hesapla
+    title: DORA metriklerini doğru hesaplayın
     language: csharp
     instructions: |
-      Ekibin teslim performansını ölçen dört DORA metriğini, `[from, to)` aralığında yapılan dağıtımlardan hesapla: `Dora.Report(deployments, from, to)`. Aralık dışındaki dağıtımlar yok sayılır.
+      Ekibin teslim performansını ölçen dört DORA metriğini, `[from, to)` aralığında yapılan dağıtımlardan hesaplayın: `Dora.Report(deployments, from, to)`. Aralık dışındaki dağıtımlar yok sayılır.
 
       - `DeploymentsPerWeek`: dağıtım sayısı / (aralığın gün sayısı / 7).
       - `LeadTimeMedian`: **değişiklik** için geçen süre; dağıtıma giren **her commit** için `DeployedAt − commit zamanı`, bütün commit'ler üzerinden **medyan** (çift sayıda değerde ortadaki ikisinin ortalaması). Dağıtım başına ilk commit'e bakmak büyük dağıtımları gizler; ortalama ise tek bir eski dalla bozulur. Hiç commit yoksa `null`.
@@ -289,7 +289,7 @@ exercises:
       - name: Çıktı 2 3 50 1
         output: "2 3 50 1"
     hints:
-      - 'Önce aralıktaki dağıtımları süz; sonra teslim süresi için `SelectMany` ile bütün commit''lerin sürelerini tek listeye topla. Medyan için sırala; tek sayıda değerde ortadaki, çiftte ortadaki iki değerin ortalaması (`TimeSpan`''ler toplanıp 2''ye bölünebilir).'
+      - 'Önce aralıktaki dağıtımları süzün; sonra teslim süresi için `SelectMany` ile bütün commit''lerin sürelerini tek listeye toplayın. Medyan için sıralayın; tek sayıda değerde ortadaki, çiftte ortadaki iki değerin ortalaması (`TimeSpan`''ler toplanıp 2''ye bölünebilir).'
       - 'Geri getirme süresinde `(d.RestoredAt ?? to) - d.DeployedAt`: henüz düzelmemiş olay da ölçümün parçasıdır.'
 
   - section: Ortamlar
@@ -300,7 +300,7 @@ exercises:
     options:
       - Migration'ı pod'lar güncellendikten **sonra** çalıştırmak.
       - Rolling update yerine bütün pod'ları aynı anda durdurup yeni sürümü başlatmak.
-      - 'Genişlet-daralt (expand-contract): (1) `full_name` sütununu ekle, uygulama iki sütuna da yazsın ve eski satırlar doldurulsun; (2) okumalar `full_name`''e geçsin; (3) eski kod artık hiçbir yerde çalışmıyor ve geri alma gereksinimi kalmadığında, ayrı bir sürümde `name`''i kaldır. Her adımda hem önceki hem sonraki sürüm şemayla çalışabilir.'
+      - 'Genişlet-daralt (expand-contract): (1) `full_name` sütununu ekleyin, uygulama iki sütuna da yazsın ve eski satırlar doldurulsun; (2) okumalar `full_name`''e geçsin; (3) eski kod artık hiçbir yerde çalışmıyor ve geri alma gereksinimi kalmadığında, ayrı bir sürümde `name`''i kaldırın. Her adımda hem önceki hem sonraki sürüm şemayla çalışabilir.'
       - Eski ve yeni sürüm için iki ayrı veritabanı kullanmak.
     answer: 3
     why: |

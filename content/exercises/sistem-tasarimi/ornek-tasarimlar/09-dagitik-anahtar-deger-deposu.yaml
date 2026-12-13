@@ -4,14 +4,14 @@ exercises:
     title: Merkle ağacıyla fark bulma
     language: csharp
     instructions: |
-      İki kopya, paylaştıkları aralıktaki farkları milyonlarca anahtarı tek tek karşılaştırmadan bulmalı. `MerkleTree(data, leafBuckets)`'i yaz. Hash için sağlanan `Hash64.Of(string)` ve `Hash64.Combine(ulong, ulong)` kullanılır.
+      İki kopya, paylaştıkları aralıktaki farkları milyonlarca anahtarı tek tek karşılaştırmadan bulmalı. `MerkleTree(data, leafBuckets)`'i yazın. Hash için sağlanan `Hash64.Of(string)` ve `Hash64.Combine(ulong, ulong)` kullanılır.
 
       - `leafBuckets` 2'nin pozitif bir kuvveti olmalı; değilse `ArgumentException`.
       - Her anahtar `Hash64.Of(key) % leafBuckets` numaralı **kovaya** düşer. Bir yaprağın hash'i, kovadaki kayıtların anahtara göre ordinal sıralanıp `"anahtar=değer\n"` biçiminde art arda yazılmasıyla oluşan metnin `Hash64.Of`'udur (boş kova: `Hash64.Of("")`). Ekleme sırası sonucu değiştirmemeli.
       - İç düğüm = `Combine(sol, sağ)`; `Root` kök hash'idir.
       - `MerkleTree.Diff(a, b, out comparisons)`: farklı kovaların numaralarını artan sırada döner. Kova sayıları farklıysa `ArgumentException`. Algoritma:
-        - Kökten başla. İki düğümün hash'i eşitse o alt ağaca **inme**.
-        - Farklıysa: yaprak ise kovayı sonuca ekle; değilse iki çocuğu da (önce sol) karşılaştır.
+        - Kökten başlayın. İki düğümün hash'i eşitse o alt ağaca **inme**.
+        - Farklıysa: yaprak ise kovayı sonuca ekleyin; değilse iki çocuğu da (önce sol) karşılaştırın.
         - Her hash karşılaştırması `comparisons`'ı 1 artırır.
 
       1 024 kovalı bir ağaçta tek bir fark 21 karşılaştırmayla bulunur; aktarılacak veri farkla orantılıdır.
@@ -182,14 +182,14 @@ exercises:
       - name: Çıktı 1 7
         output: '1 7'
     hints:
-      - 'Ağacı bir dizi olarak tut: kök 1 numaralı eleman, `i`''nin çocukları `2i` ve `2i+1`, yapraklar `[kova, 2·kova)` aralığında. Önce yaprakları doldur, sonra `i = kova − 1`''den 1''e kadar geriye doğru iç düğümleri hesapla.'
-      - 'Fark için yinelemeli bir `Visit(node)` yaz: sayacı artır, hash''ler eşitse dön; yapraksa `node − kova` numarasını ekle; değilse önce sol, sonra sağ çocuğu ziyaret et. Sol önce gezildiği için sonuç kendiliğinden artan sıradadır.'
+      - 'Ağacı bir dizi olarak tutun: kök 1 numaralı eleman, `i`''nin çocukları `2i` ve `2i+1`, yapraklar `[kova, 2·kova)` aralığında. Önce yaprakları doldurun, sonra `i = kova − 1`''den 1''e kadar geriye doğru iç düğümleri hesaplayın.'
+      - 'Fark için yinelemeli bir `Visit(node)` yazın: sayacı artırın, hash''ler eşitse dönün; yapraksa `node − kova` numarasını ekleyin; değilse önce sol, sonra sağ çocuğu ziyaret edin. Sol önce gezildiği için sonuç kendiliğinden artan sıradadır.'
 
   - section: 10. Yazma ve okuma yolu (tek düğüm içinde)
     title: Mezar taşlı küçük bir LSM deposu
     language: csharp
     instructions: |
-      Cassandra'nın tek düğüm içindeki yazma ve okuma yolunun özünü kur. `LsmStore(memtableLimit)`:
+      Cassandra'nın tek düğüm içindeki yazma ve okuma yolunun özünü kurun. `LsmStore(memtableLimit)`:
 
       - **Memtable:** bellekte, anahtara göre (ordinal) sıralı. `Put(key, value)` ve `Delete(key)` buraya yazar. Silme veriyi silmez, bir **mezar taşı** (tombstone) yazar.
       - Memtable'daki kayıt sayısı `memtableLimit`'e ulaşınca (ya da `Flush()` çağrılınca) memtable, diskte **değişmez** bir SSTable'a dönüşür (anahtara göre sıralı bir dizi) ve yeni, boş bir memtable açılır. Boş memtable flush edilmez.
@@ -407,8 +407,8 @@ exercises:
       - name: Çıktı yok 2 defter,silgi
         output: 'yok 2 defter,silgi'
     hints:
-      - 'Memtable için `SortedDictionary<string, string?>(StringComparer.Ordinal)` kullan; `null` değer mezar taşıdır. Flush, memtable''ı sıralı bir diziye çevirip tablo listesinin **başına** ekler. `Get` memtable''da bulduğu değeri (mezar taşı da olsa) hemen döndürmeli; yoksa tabloları sırayla ikili aramayla dene.'
-      - 'Birleştirmeyi tek bir yardımcıya topla: kaynakları yeniden eskiye dolaş ve her anahtar için **ilk** gördüğün kaydı tut (`TryAdd`). `Compact` bunun sonucundan mezar taşlarını atar; `Scan` ise memtable''ı da en yeni kaynak olarak ekleyip aralığa göre süzer.'
+      - 'Memtable için `SortedDictionary<string, string?>(StringComparer.Ordinal)` kullanın; `null` değer mezar taşıdır. Flush, memtable''ı sıralı bir diziye çevirip tablo listesinin **başına** ekler. `Get` memtable''da bulduğu değeri (mezar taşı da olsa) hemen döndürmeli; yoksa tabloları sırayla ikili aramayla deneyin.'
+      - 'Birleştirmeyi tek bir yardımcıya toplayın: kaynakları yeniden eskiye dolaşın ve her anahtar için **ilk** gördüğünüz kaydı tutun (`TryAdd`). `Compact` bunun sonucundan mezar taşlarını atar; `Scan` ise memtable''ı da en yeni kaynak olarak ekleyip aralığa göre süzer.'
 
   - section: '10. Yazma ve okuma yolu (tek düğüm içinde)'
     type: choice

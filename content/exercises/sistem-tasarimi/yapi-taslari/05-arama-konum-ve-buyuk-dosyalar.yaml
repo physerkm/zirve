@@ -4,7 +4,7 @@ exercises:
     title: Türkçeye duyarlı ters indeks
     language: csharp
     instructions: |
-      Ürün başlıkları için küçük bir arama motoru yaz. `SearchIndex.Analyze(text)` metni terimlere çevirir; indeks ve sorgu **aynı** çözümleyiciden geçer.
+      Ürün başlıkları için küçük bir arama motoru yazın. `SearchIndex.Analyze(text)` metni terimlere çevirir; indeks ve sorgu **aynı** çözümleyiciden geçer.
 
       - **Küçük harf:** Türkçe kurallarıyla (`tr-TR`): `İSTANBUL` → `istanbul`, `IŞIK` → `ışık`. `ToLowerInvariant` Türkçede yanlış sonuç verir.
       - **Bölme:** harf ya da rakam olmayan her karakter ayırıcıdır.
@@ -14,7 +14,7 @@ exercises:
       `Add(docId, text)` belgeyi indeksler (aynı kimlik ikinci kez eklenirse `ArgumentException`). `Search(query)`:
       - Sorgunun **bütün** terimlerini içeren belgeler döner (VE araması). Terimi olmayan sorgu boş sonuç verir.
       - Sıralama alaka puanına göre azalan, eşitlikte belge kimliğine göre artan. Puan, sorgu terimleri (tekrarsız) üzerinden `tf × idf` toplamıdır: `tf` terimin belgede kaç kez geçtiği, `idf = ln(N / df) + 1` (`N` belge sayısı, `df` terimi içeren belge sayısı). Nadir terim daha çok ağırlık taşır.
-      - Belgeleri tek tek taramak yerine ters indeksi (terim → belge ve tekrar sayısı) kullan.
+      - Belgeleri tek tek taramak yerine ters indeksi (terim → belge ve tekrar sayısı) kullanın.
     starter: |
       var index = new SearchIndex();
       index.Add(1, "Kablosuz Bluetooth Kulaklık");
@@ -165,14 +165,14 @@ exercises:
       - name: Çıktı 1,2
         output: '1,2'
     hints:
-      - '`text.ToLower(new CultureInfo("tr-TR"))` ile küçült, sonra karakterleri dolaşıp `char.IsLetterOrDigit` olmayanlarda terimi kes. Kök bulmayı durak sözcük denetiminden önce uygula; çözümleyiciyi hem `Add` hem `Search` kullanmalı.'
-      - 'İndeksi `Dictionary<string, Dictionary<int, int>>` olarak tut: terim → belge → geçme sayısı. Aramada en kısa listeden başlayıp diğer listelerde de bulunan belgeleri al; puan için `df = postings[term].Count`.'
+      - '`text.ToLower(new CultureInfo("tr-TR"))` ile küçültün, sonra karakterleri dolaşıp `char.IsLetterOrDigit` olmayanlarda terimi kesin. Kök bulmayı durak sözcük denetiminden önce uygulayın; çözümleyiciyi hem `Add` hem `Search` kullanmalı.'
+      - 'İndeksi `Dictionary<string, Dictionary<int, int>>` olarak tutun: terim → belge → geçme sayısı. Aramada en kısa listeden başlayıp diğer listelerde de bulunan belgeleri alın; puan için `df = postings[term].Count`.'
 
   - section: 'Konum: yakınlık sorguları'
     title: Geohash ve komşu hücreler
     language: csharp
     instructions: |
-      Geohash, dünyayı yinelemeli ikiye bölerek bir konumu base32 bir dizgiye kodlar. `Geohash`'i yaz:
+      Geohash, dünyayı yinelemeli ikiye bölerek bir konumu base32 bir dizgiye kodlar. `Geohash`'i yazın:
 
       - **`Encode(lat, lon, precision)`:** bitler **boylamdan başlayarak** sırayla boylam ve enlem aralığının ikiye bölünmesinden gelir (nokta üst yarıdaysa 1, değilse 0); her 5 bit `0123456789bcdefghjkmnpqrstuvwxyz` alfabesinden bir karakterdir. Enlem −90…90, boylam −180…180, `precision` 1–12 olmalı; değilse `ArgumentOutOfRangeException`.
       - **`Bounds(hash)`:** hücrenin `(MinLat, MaxLat, MinLon, MaxLon)` sınırları.
@@ -351,8 +351,8 @@ exercises:
       - name: Çıktı u4pruydqqvj
         output: 'u4pruydqqvj'
     hints:
-      - 'Dört sınır tut (`minLat`, `maxLat`, `minLon`, `maxLon`). Her adımda sıradaki boyutun ortasını bul; nokta ortadan büyük ya da eşitse bit 1 ve alt sınır ortaya çekilir, değilse bit 0 ve üst sınır ortaya çekilir. Boylam ve enlem sırayla değişir; 5 bitte bir alfabeden karakter ekle.'
-      - 'Komşular için hücrenin merkezini ve boyutlarını `Bounds` ile bul, merkezi bir hücre yüksekliği ya da genişliği kaydırıp aynı uzunlukta yeniden kodla. Boylam 180''i aşarsa 360 çıkar; enlem ±90''ı aşarsa o komşuyu atla.'
+      - 'Dört sınır tutun (`minLat`, `maxLat`, `minLon`, `maxLon`). Her adımda sıradaki boyutun ortasını bulun; nokta ortadan büyük ya da eşitse bit 1 ve alt sınır ortaya çekilir, değilse bit 0 ve üst sınır ortaya çekilir. Boylam ve enlem sırayla değişir; 5 bitte bir alfabeden karakter ekleyin.'
+      - 'Komşular için hücrenin merkezini ve boyutlarını `Bounds` ile bulun, merkezi bir hücre yüksekliği ya da genişliği kaydırıp aynı uzunlukta yeniden kodlayın. Boylam 180''i aşarsa 360 çıkarın; enlem ±90''ı aşarsa o komşuyu atlayın.'
 
   - section: 'Büyük dosyalar: nesne deposu'
     type: choice

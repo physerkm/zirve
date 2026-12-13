@@ -5,7 +5,7 @@ exercises:
     title: Topic exchange eşleştirmesi
     language: csharp
     instructions: |
-      Topic exchange, mesajın routing key'ini binding desenleriyle karşılaştırıp kuyruklara dağıtır. `TopicMatches(pattern, routingKey)`'i RabbitMQ kurallarıyla yaz:
+      Topic exchange, mesajın routing key'ini binding desenleriyle karşılaştırıp kuyruklara dağıtır. `TopicMatches(pattern, routingKey)`'i RabbitMQ kurallarıyla yazın:
 
       - Anahtar ve desen `.` ile ayrılmış **kelimelerden** oluşur.
       - `*` tam olarak **bir** kelimeyle eşleşir.
@@ -70,8 +70,8 @@ exercises:
       - name: Çıktı True True
         output: 'True True'
     hints:
-      - 'Desen ve anahtarı `Split(''.'')` ile kelimelere ayır, iki konum üzerinde özyinelemeli eşleştir. Desen bittiğinde anahtar da bitmiş olmalı.'
-      - '`#` için iki seçenek dene: hiçbir kelime yutmadan desende ilerle ya da anahtardan bir kelime yutup desende **kal**. `(p, k)` sonuçlarını bir sözlükte saklamak, `#.#.#` gibi desenlerde üstel yavaşlamayı önler.'
+      - 'Desen ve anahtarı `Split(''.'')` ile kelimelere ayırın, iki konum üzerinde özyinelemeli eşleştirin. Desen bittiğinde anahtar da bitmiş olmalı.'
+      - '`#` için iki seçenek deneyin: hiçbir kelime yutmadan desende ilerleyin ya da anahtardan bir kelime yutup desende **kal**. `(p, k)` sonuçlarını bir sözlükte saklamak, `#.#.#` gibi desenlerde üstel yavaşlamayı önler.'
 
   - section: RabbitMQ mı, Kafka mı?
     type: choice
@@ -91,9 +91,9 @@ exercises:
     title: Faturayı bir kez kesen tüketici
     language: csharp
     instructions: |
-      `OrderPaid` mesajlarını işleyen tüketici her mesaj için fatura kesiyor. Broker **en az bir kez** teslim ettiği için aynı mesaj tekrar gelebiliyor ve müşteri iki fatura alıyor. `InvoiceConsumer.Handle`'ı idempotent yap. Veritabanı (`Database`) sağlanmış ve değiştirilmemeli: `BeginTransaction`, `Commit`, `Rollback`, işlenmiş mesaj tablosu ve `OrderId` üzerinde **benzersiz** fatura tablosu var.
+      `OrderPaid` mesajlarını işleyen tüketici her mesaj için fatura kesiyor. Broker **en az bir kez** teslim ettiği için aynı mesaj tekrar gelebiliyor ve müşteri iki fatura alıyor. `InvoiceConsumer.Handle`'ı idempotent yapın. Veritabanı (`Database`) sağlanmış ve değiştirilmemeli: `BeginTransaction`, `Commit`, `Rollback`, işlenmiş mesaj tablosu ve `OrderId` üzerinde **benzersiz** fatura tablosu var.
 
-      - Mesaj daha önce işlendiyse hiçbir şey yapma.
+      - Mesaj daha önce işlendiyse hiçbir şey yapmayın.
       - İşlenmiş mesaj kaydı ile fatura **aynı transaction'da** yazılmalı: biri olup diğeri olmamalı.
       - Fatura hesaplaması (`calculate`) istisna fırlatırsa transaction geri alınmalı ve istisna yükselmeli; mesaj işlenmiş sayılmamalı ki broker tekrar teslim ettiğinde yeniden denensin.
       - Aynı sipariş için **farklı kimlikli** ikinci bir mesaj gelirse (üretici olayı yeniden yayımladı) fatura tablosundaki benzersizlik ihlali (`DuplicateKeyException`) yakalanmalı: işlem geri alınır, ikinci fatura kesilmez ve mesaj başarıyla tüketilmiş sayılır.
@@ -272,18 +272,18 @@ exercises:
       - name: Çıktı 1
         output: '1'
     hints:
-      - 'Önce `db.IsProcessed(message.MessageId)` ile erken çık. Sonra aynı transaction içinde `MarkProcessed` ve `AddInvoice`, en sonda `Commit`. İkisi birlikte yazılır ya da hiçbiri yazılmaz.'
-      - '`DuplicateKeyException` "iş zaten yapılmış" demektir: `Rollback` yap ve istisnayı yutarak mesajı tüket. Diğer istisnalarda da `Rollback` yap ama yeniden fırlat (`throw;`), yoksa broker mesajın işlendiğini sanır.'
+      - 'Önce `db.IsProcessed(message.MessageId)` ile erken çıkın. Sonra aynı transaction içinde `MarkProcessed` ve `AddInvoice`, en sonda `Commit`. İkisi birlikte yazılır ya da hiçbiri yazılmaz.'
+      - '`DuplicateKeyException` "iş zaten yapılmış" demektir: `Rollback` yapın ve istisnayı yutarak mesajı tüketin. Diğer istisnalarda da `Rollback` yapın ama yeniden fırlatın (`throw;`), yoksa broker mesajın işlendiğini sanır.'
 
   - section: 'Outbox: veritabanı ve mesajı birlikte tutarlı yazmak'
     title: Outbox aktarıcısı
     language: csharp
     instructions: |
-      Sipariş kaydedilip ardından olay doğrudan broker'a yayımlanıyor; ikisinin arasında çökme olursa sipariş var ama olay yok. Transactional outbox'ı kur:
+      Sipariş kaydedilip ardından olay doğrudan broker'a yayımlanıyor; ikisinin arasında çökme olursa sipariş var ama olay yok. Transactional outbox'ı kurun:
 
-      - **`PlaceOrder(order)`:** siparişi ve `OrderCreated` olayını **aynı transaction'da** kaydet (`store.Save(order, outboxMessage)`). Burada broker'a **hiçbir şey** gönderme.
-      - **`RelayOnce()`:** henüz gönderilmemiş outbox mesajlarını **eklenme sırasıyla** yayımla; her başarılı yayından sonra mesajı gönderildi olarak işaretle. Yayımlanan mesaj sayısını dön.
-      - Yayın istisna fırlatırsa dur: o mesaj ve sonrakiler gönderilmemiş kalır, sıra bozulmaz. Bir sonraki `RelayOnce` kaldığı yerden devam eder. Gönderilmiş mesajlar tekrar yayımlanmaz.
+      - **`PlaceOrder(order)`:** siparişi ve `OrderCreated` olayını **aynı transaction'da** kaydedin (`store.Save(order, outboxMessage)`). Burada broker'a **hiçbir şey** göndermeyin.
+      - **`RelayOnce()`:** henüz gönderilmemiş outbox mesajlarını **eklenme sırasıyla** yayımlayın; her başarılı yayından sonra mesajı gönderildi olarak işaretleyin. Yayımlanan mesaj sayısını dönün.
+      - Yayın istisna fırlatırsa durun: o mesaj ve sonrakiler gönderilmemiş kalır, sıra bozulmaz. Bir sonraki `RelayOnce` kaldığı yerden devam eder. Gönderilmiş mesajlar tekrar yayımlanmaz.
     starter: |
       var store = new OutboxStore();
       var published = new List<string>();
@@ -446,4 +446,4 @@ exercises:
         output: '0 2 2'
     hints:
       - '`PlaceOrder`, olayı yayımlamak yerine outbox mesajı olarak `store.Save(order, message)` ile siparişle birlikte yazar. Böylece "sipariş var, olay yok" ya da tersi mümkün olmaz.'
-      - '`RelayOnce` içinde `store.Unsent()` sırasıyla dolaş: önce `publish`, **sonra** `MarkSent`. Yayın istisna fırlatırsa döngüden çıkılır ve mesaj işaretlenmez. Bu en az bir kez teslim demektir; tüketiciler idempotent olmalı.'
+      - '`RelayOnce` içinde `store.Unsent()` sırasıyla dolaşın: önce `publish`, **sonra** `MarkSent`. Yayın istisna fırlatırsa döngüden çıkılır ve mesaj işaretlenmez. Bu en az bir kez teslim demektir; tüketiciler idempotent olmalı.'

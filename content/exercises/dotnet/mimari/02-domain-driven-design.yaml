@@ -18,7 +18,7 @@ exercises:
     title: Kuruşu kaybetmeyen Money
     language: csharp
     instructions: |
-      `Money` bugün herkesin değiştirebildiği bir veri torbası; geçersiz değerler oluşturulabiliyor ve tutarı paylara bölerken kuruşlar kayboluyor. Onu gerçek bir **value object** yap:
+      `Money` bugün herkesin değiştirebildiği bir veri torbası; geçersiz değerler oluşturulabiliyor ve tutarı paylara bölerken kuruşlar kayboluyor. Onu gerçek bir **value object** yapın:
 
       - **Değişmez:** oluşturulduktan sonra değiştirilemez (kodda `set;` kalmasın).
       - **Değer eşitliği:** aynı tutar ve para birimi aynı değerdir.
@@ -130,14 +130,14 @@ exercises:
       - name: Çıktı 33.34 + 33.33 + 33.33
         output: '33.34 + 33.33 + 33.33'
     hints:
-      - 'Bölmeyi kuruş cinsinden tam sayılarla yap: `cents / parts` her payın tabanı, `cents % parts` artan kuruş sayısıdır. İlk `remainder` paya birer kuruş ekle.'
-      - '`sealed record` değer eşitliğini hazır verir. Özellikleri yalnızca `get` ile tanımla ve bütün kuralları yapıcıda uygula; böylece geçersiz bir `Money` hiç var olamaz.'
+      - 'Bölmeyi kuruş cinsinden tam sayılarla yapın: `cents / parts` her payın tabanı, `cents % parts` artan kuruş sayısıdır. İlk `remainder` paya birer kuruş ekleyin.'
+      - '`sealed record` değer eşitliğini hazır verir. Özellikleri yalnızca `get` ile tanımlayın ve bütün kuralları yapıcıda uygulayın; böylece geçersiz bir `Money` hiç var olamaz.'
 
   - section: Taktik yapı taşları
     title: Kurallarını koruyan sipariş
     language: csharp
     instructions: |
-      `Order` aggregate kökü, ama kuralları korumuyor. Aşağıdaki değişmezleri (invariant) aggregate'in **içinde** uygula; her ihlalde `DomainException` fırlat:
+      `Order` aggregate kökü, ama kuralları korumuyor. Aşağıdaki değişmezleri (invariant) aggregate'in **içinde** uygulayın; her ihlalde `DomainException` fırlatın:
 
       - Ürün yalnızca **taslak** (`Draft`) siparişe eklenebilir.
       - Aynı ürün ikinci kez eklenirse yeni satır açılmaz, adet mevcut satıra eklenir. Bir üründen toplam en fazla **10** adet olabilir; adet en az 1'dir.
@@ -311,7 +311,7 @@ exercises:
       - name: Çıktı 1 5 Submitted 1
         output: '1 5 Submitted 1'
     hints:
-      - 'Her kuralı ilgili metodun başında denetle ve ihlalde `DomainException` fırlat. Aynı ürünü bulmak için `lines.FindIndex(l => l.ProductId == productId)`; satır bir record olduğundan `lines[index] with { Quantity = ... }` ile değiştir.'
+      - 'Her kuralı ilgili metodun başında denetleyin ve ihlalde `DomainException` fırlatın. Aynı ürünü bulmak için `lines.FindIndex(l => l.ProductId == productId)`; satır bir record olduğundan `lines[index] with { Quantity = ... }` ile değiştirin.'
       - '`IReadOnlyList<T>` yalnızca bir görünümdür: alttaki nesne hâlâ `List<T>` ise çağıran onu geri çevirip `Add` yapabilir. `lines.AsReadOnly()` gerçekten salt okunur bir sarmalayıcı döner.'
 
   - section: Taktik yapı taşları

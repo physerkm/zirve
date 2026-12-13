@@ -4,7 +4,7 @@ exercises:
     title: URL normalleştirme
     language: csharp
     instructions: |
-      Aynı sayfaya giden bağlantılar farklı yazılır; "görüldü mü?" sorusundan önce URL'yi tek bir **kanonik** biçime çevir. `UrlNormalizer.Normalize(href, baseUrl)` normalleştirilmiş URL'yi ya da taranmayacaksa `null` döner. Ayrıştırmayı kendin yaz (RFC 3986'daki başvuru çözümlemesinin sadeleştirilmiş hâli; host'lar ASCII).
+      Aynı sayfaya giden bağlantılar farklı yazılır; "görüldü mü?" sorusundan önce URL'yi tek bir **kanonik** biçime çevirin. `UrlNormalizer.Normalize(href, baseUrl)` normalleştirilmiş URL'yi ya da taranmayacaksa `null` döner. Ayrıştırmayı kendiniz yazın (RFC 3986'daki başvuru çözümlemesinin sadeleştirilmiş hâli; host'lar ASCII).
 
       **Çözümleme:** önce `href`'in `#` ve sonrası atılır, sonra `href` şu biçimlerden birine göre `baseUrl`'e göre çözülür:
       - `şema:...` (harfle başlayıp `:` ile biten bir şema): mutlak adres. Şema `http` ya da `https` değilse (`mailto:`, `javascript:`, `ftp:`) → `null`. Şemadan sonra `//` gelmeli.
@@ -177,20 +177,20 @@ exercises:
       - name: Çıktı https://ornek.com/Urunler/?a=1&b=2
         output: 'https://ornek.com/Urunler/?a=1&b=2'
     hints:
-      - 'Adresi `(şema, host, port, yol, sorgu)` parçalarına ayıran bir `ParseAbsolute` yaz: şemadan sonra `//`, ardından ilk `/` ya da `?`''e kadar host ve isteğe bağlı port gelir. Göreli biçimleri ise sayfanın parçalarını kopyalayıp yalnızca değişen kısmı (`with`) değiştirerek çöz.'
-      - 'Nokta parçaları için yolu `/` ile böl ve bir yığın kullan: `.` atla, `..` yığından bir eleman çıkarır (boşsa hiçbir şey), diğerleri eklenir; son parça `.` ya da `..` ise sona boş bir parça ekle ki yol `/` ile bitsin. Sorguyu `&` ile böl, izleme anahtarlarını süz ve kararlı `OrderBy` ile sırala.'
+      - 'Adresi `(şema, host, port, yol, sorgu)` parçalarına ayıran bir `ParseAbsolute` yazın: şemadan sonra `//`, ardından ilk `/` ya da `?`''e kadar host ve isteğe bağlı port gelir. Göreli biçimleri ise sayfanın parçalarını kopyalayıp yalnızca değişen kısmı (`with`) değiştirerek çözün.'
+      - 'Nokta parçaları için yolu `/` ile bölün ve bir yığın kullanın: `.` atlayın, `..` yığından bir eleman çıkarır (boşsa hiçbir şey), diğerleri eklenir; son parça `.` ya da `..` ise sona boş bir parça ekleyin ki yol `/` ile bitsin. Sorguyu `&` ile bölün, izleme anahtarlarını süzün ve kararlı `OrderBy` ile sıralayın.'
 
   - section: 4. URL sınırı (frontier)
     title: Nazik URL sınırı
     language: csharp
     instructions: |
-      Sınır, hangi URL'nin **ne zaman** indirileceğine karar verir. Nezaket kuralı: aynı host'a iki istek arasında en az o host'un bekleme süresi geçmeli. `PoliteFrontier(defaultDelay, time)`'ı yaz; saat `TimeProvider` ile okunur. URL'ler normalleştirilmiş gelir; host'u sağlanan `Hosts.Of(url)` verir.
+      Sınır, hangi URL'nin **ne zaman** indirileceğine karar verir. Nezaket kuralı: aynı host'a iki istek arasında en az o host'un bekleme süresi geçmeli. `PoliteFrontier(defaultDelay, time)`'ı yazın; saat `TimeProvider` ile okunur. URL'ler normalleştirilmiş gelir; host'u sağlanan `Hosts.Of(url)` verir.
 
       - `Add(url)`: URL daha önce eklenmişse `false` (tekilleştirme). Değilse URL'yi host'unun kuyruğunun sonuna ekler ve `true` döner.
       - `SetCrawlDelay(host, delay)`: o host için bekleme süresi (`robots.txt`'deki `Crawl-delay`); verilmemişse `defaultDelay`.
       - `Next()`: kuyruğu boş olmayan ve **hazır** olan (hazır olma anı şimdiden büyük olmayan) host'lar arasından hazır olma anı **en erken** olanı seçer (eşitlikte host adına göre ordinal), kuyruğundaki ilk URL'yi döner ve host'un hazır olma anını `şimdi + bekleme süresi` yapar. Hiç hazır host yoksa `null`. Hiç indirilmemiş host hemen hazırdır.
       - `TimeUntilReady`: bekleyen URL yoksa `null`; varsa en erken hazır olacak host'a kalan süre (hazırsa sıfır).
-      - Milyonlarca host olabilir: `Next` her seferinde bütün host'ları taramamalı; host'ları hazır olma anına göre bir **min-heap**'te tut.
+      - Milyonlarca host olabilir: `Next` her seferinde bütün host'ları taramamalı; host'ları hazır olma anına göre bir **min-heap**'te tutun.
     starter: |
       var time = new ManualTime();
       var frontier = new PoliteFrontier(TimeSpan.FromSeconds(2), time);
@@ -396,8 +396,8 @@ exercises:
       - name: Çıktı https://a.com/1 https://b.com/1 bekle 2
         output: 'https://a.com/1 https://b.com/1 bekle 2'
     hints:
-      - 'Host başına bir `Queue<string>`, host başına son hazır olma anı ve bekleyen URL''si olan host''lar için `PriorityQueue<string, (DateTimeOffset, string)>` tut. Öncelik karşılaştırıcısı önce zamana, eşitlikte host adına (`string.CompareOrdinal`) bakmalı.'
-      - 'Bir host''u heap''e yalnızca kuyruğu boşken URL eklendiğinde koy. `Next`''te heap''in başına `TryPeek` ile bak; hazırsa çıkar, URL''yi al, hazır olma anını güncelle ve kuyrukta hâlâ URL varsa host''u yeni anla geri ekle.'
+      - 'Host başına bir `Queue<string>`, host başına son hazır olma anı ve bekleyen URL''si olan host''lar için `PriorityQueue<string, (DateTimeOffset, string)>` tutun. Öncelik karşılaştırıcısı önce zamana, eşitlikte host adına (`string.CompareOrdinal`) bakmalı.'
+      - 'Bir host''u heap''e yalnızca kuyruğu boşken URL eklendiğinde koyun. `Next`''te heap''in başına `TryPeek` ile bakın; hazırsa çıkarın, URL''yi alın, hazır olma anını güncelleyin ve kuyrukta hâlâ URL varsa host''u yeni anla geri ekleyin.'
 
   - section: 6. Tekilleştirme
     type: choice

@@ -78,12 +78,12 @@ exercises:
     title: useMemo'nun çekirdeği
     language: typescript
     instructions: |
-      `useMemo` iki şey yapar: bağımlılıkları bir önceki render'dakilerle **`Object.is`** ile tek tek karşılaştırır ve yalnızca **son** sonucu saklar. Aynı fikri `memoizeLast(fn)` ile yaz:
+      `useMemo` iki şey yapar: bağımlılıkları bir önceki render'dakilerle **`Object.is`** ile tek tek karşılaştırır ve yalnızca **son** sonucu saklar. Aynı fikri `memoizeLast(fn)` ile yazın:
 
       - Dönen fonksiyon, argümanlar bir önceki çağrıdakilerle aynıysa (aynı sayıda ve her biri `Object.is` ile eşit) `fn`'i çağırmadan önceki sonucu döndürsün.
       - Değilse `fn`'i çağırsın, argümanları ve sonucu saklasın.
 
-      Karşılaştırma sığdır: içeriği aynı ama **yeni** bir dizi farklı sayılır. React'te her render'da yeniden oluşturulan bir dizinin `useMemo`'yu boşa çıkarmasının nedeni budur.
+      Karşılaştırma sığdırın: içeriği aynı ama **yeni** bir dizi farklı sayılır. React'te her render'da yeniden oluşturulan bir dizinin `useMemo`'yu boşa çıkarmasının nedeni budur.
     starter: |
       function memoizeLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
         return fn;
@@ -144,7 +144,7 @@ exercises:
       - name: Yalnızca son sonuç saklanıyor
         test: "(() => { let calls = 0; const double = memoizeLast((n) => { calls++; return n * 2; }); double(1); double(2); return double(1) === 2 && calls === 3; })()"
     hints:
-      - 'Kapanış (closure) içinde son argümanları ve sonucu tutan bir değişken kullan: `let last: { args: A; result: R } | null = null;`.'
+      - 'Kapanış (closure) içinde son argümanları ve sonucu tutan bir değişken kullanın: `let last: { args: A; result: R } | null = null;`.'
       - 'Eşitlik: `previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))`. `===`''den farkı: `Object.is(NaN, NaN)` doğrudur.'
 
   - section: 'Performans: önce ölç'
@@ -153,8 +153,8 @@ exercises:
     instructions: |
       10 000 satırlık bir listede yalnızca ekranda görünen satırları render etmek, sanallaştırma kitaplıklarının (`@tanstack/react-virtual`, `react-window`) temel hesabıdır. Satır yüksekliği sabit. `visibleRange(options)` şu üç değeri döndürsün:
 
-      - `start`: render edilecek ilk satırın indeksi. Görünen ilk satır `Math.floor(scrollTop / rowHeight)`; bundan `overscan` kadar önce başla.
-      - `end`: render edilecek son satırdan **bir sonraki** indeks. Görünen alanın bittiği yer `Math.ceil((scrollTop + viewportHeight) / rowHeight)`; buna `overscan` kadar ekle.
+      - `start`: render edilecek ilk satırın indeksi. Görünen ilk satır `Math.floor(scrollTop / rowHeight)`; bundan `overscan` kadar önce başlayın.
+      - `end`: render edilecek son satırdan **bir sonraki** indeks. Görünen alanın bittiği yer `Math.ceil((scrollTop + viewportHeight) / rowHeight)`; buna `overscan` kadar ekleyin.
       - `offsetTop`: render edilen ilk satırın listedeki dikey konumu (`start * rowHeight`). Satırlar bu kadar aşağı kaydırılarak çizilir.
 
       `start` ve `end` 0 ile `rowCount` arasında kalsın. `overscan`, hızlı kaydırmada boşluk görünmesin diye görünen alanın iki yanına eklenen yedek satır sayısıdır.
@@ -206,5 +206,5 @@ exercises:
       - name: Boş listede hiçbir satır yok
         test: "(() => { const r = visibleRange({ scrollTop: 0, viewportHeight: 300, rowHeight: 30, rowCount: 0, overscan: 3 }); return r.start === 0 && r.end === 0; })()"
     hints:
-      - 'Önce görünen aralığı bul: `Math.floor(scrollTop / rowHeight)` ve `Math.ceil((scrollTop + viewportHeight) / rowHeight)`.'
-      - 'Sonra `overscan` ekleyip sınırla: `Math.max(0, ...)` ve `Math.min(rowCount, ...)`.'
+      - 'Önce görünen aralığı bulun: `Math.floor(scrollTop / rowHeight)` ve `Math.ceil((scrollTop + viewportHeight) / rowHeight)`.'
+      - 'Sonra `overscan` ekleyip sınırlayın: `Math.max(0, ...)` ve `Math.min(rowCount, ...)`.'

@@ -6,7 +6,7 @@ exercises:
     instructions: |
       `Compose(first, second)`, önce `first`'ü, sonra sonucuna `second`'ı uygulayan **yeni bir fonksiyon** döndürmeli. Şu an aldığı değeri olduğu gibi geri veren bir fonksiyon döndürüyor.
 
-      `Compose`'u tamamla. Program `8` yazmalı: `3 + 1 = 4`, sonra `4 * 2 = 8`.
+      `Compose`'u tamamlayın. Program `8` yazmalı: `3 + 1 = 4`, sonra `4 * 2 = 8`.
     starter: |
       Func<int, int> addOne = x => x + 1;
       Func<int, int> twice = x => x * 2;
@@ -48,7 +48,7 @@ exercises:
     instructions: |
       `MakeGetters(count)`, her biri kendi sırasını (`0`, `1`, `2`…) döndüren `count` tane fonksiyon üretmeli. Ama bütün lambdalar aynı `i` değişkenini yakalıyor ve döngü bittiğinde `i`, `count`'a eşit oluyor; program `3, 3, 3` yazıyor.
 
-      Her lambdanın kendi değerini yakalamasını sağla. Program `0, 1, 2` yazmalı.
+      Her lambdanın kendi değerini yakalamasını sağlayın. Program `0, 1, 2` yazmalı.
     starter: |
       var getters = MakeGetters(3);
       Console.WriteLine(string.Join(", ", getters.Select(get => get())));
@@ -87,7 +87,7 @@ exercises:
         test: MakeGetters(0).Count == 0
     hints:
       - Yakalanan şey değişkenin değeri değil, kendisidir. Her turda **yeni** bir değişken gerekir.
-      - 'Döngünün içinde `var index = i;` yaz ve lambdada `index`''i kullan.'
+      - 'Döngünün içinde `var index = i;` yazın ve lambdada `index`''i kullanın.'
 
   - section: LINQ
     title: En çok harcayan müşteriler
@@ -95,7 +95,7 @@ exercises:
     instructions: |
       `TopCustomers(orders, count)`, siparişleri müşteriye göre gruplayıp **toplam harcamaya** göre çoktan aza sıralamalı ve ilk `count` müşterinin adını döndürmeli. Toplamı eşit olan müşteriler ada göre (alfabetik) sıralanır.
 
-      Fonksiyonu LINQ ile yaz. Örnek veride program önce `zeynep` (200), sonra `mehmet` (170) yazmalı.
+      Fonksiyonu LINQ ile yazın. Örnek veride program önce `zeynep` (200), sonra `mehmet` (170) yazmalı.
     starter: |
       var orders = new List<Order>
       {

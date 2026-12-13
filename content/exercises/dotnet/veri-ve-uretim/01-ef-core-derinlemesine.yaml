@@ -5,7 +5,7 @@ exercises:
     title: Anlık görüntüyle değişiklik izleme
     language: csharp
     instructions: |
-      EF Core'un değişiklik izleyicisinin çekirdeğini yaz. Varlık okunduğunda değerlerinin bir **anlık görüntüsü** (snapshot) alınır; `SaveChanges` öncesinde şimdiki değerler bu görüntüyle karşılaştırılır. Değerler `read(entity)` ile `kolon adı → değer` sözlüğü olarak okunur.
+      EF Core'un değişiklik izleyicisinin çekirdeğini yazın. Varlık okunduğunda değerlerinin bir **anlık görüntüsü** (snapshot) alınır; `SaveChanges` öncesinde şimdiki değerler bu görüntüyle karşılaştırılır. Değerler `read(entity)` ile `kolon adı → değer` sözlüğü olarak okunur.
 
       - `Attach(entity)`: varlık `Unchanged` olarak izlenmeye başlar (anlık görüntü alınır).
       - `Add(entity)`: `Added`.
@@ -250,8 +250,8 @@ exercises:
       - name: Çıktı Modified 1 [Price]
         output: 'Modified 1 [Price]'
     hints:
-      - 'Varlık başına durum ve anlık görüntüyü bir sözlükte tut: `new Dictionary<T, Entry>(ReferenceEqualityComparer.Instance)`. Anlık görüntü, `read(entity)` sonucunun **kopyası** olmalı: `new Dictionary<string, object?>(read(entity))`.'
-      - '`Unchanged`/`Modified` ayrımını saklama, her seferinde hesapla: şimdiki değerleri anlık görüntüyle `Equals(a, b)` ile karşılaştır (değerler kutulanmış olduğundan `==` referans karşılaştırır). Değişen kolon yoksa `Unchanged`.'
+      - 'Varlık başına durum ve anlık görüntüyü bir sözlükte tutun: `new Dictionary<T, Entry>(ReferenceEqualityComparer.Instance)`. Anlık görüntü, `read(entity)` sonucunun **kopyası** olmalı: `new Dictionary<string, object?>(read(entity))`.'
+      - '`Unchanged`/`Modified` ayrımını saklama, her seferinde hesaplayın: şimdiki değerleri anlık görüntüyle `Equals(a, b)` ile karşılaştırın (değerler kutulanmış olduğundan `==` referans karşılaştırır). Değişen kolon yoksa `Unchanged`.'
 
   - section: N+1 sorunu
     type: choice
@@ -307,7 +307,7 @@ exercises:
       `Customers.Phone` kolonunu `PhoneNumber` olarak yeniden adlandırmanız gerekiyor. Uygulama dört örnekle çalışıyor ve dağıtım sırayla (rolling) yapılıyor; kesinti olmamalı. Hangi plan doğru?
     options:
       - Tek bir migration ile `RenameColumn` yapıp yeni kodu dağıtmak.
-      - 'Genişlet-daralt: önce `PhoneNumber`''ı ekle ve kod iki kolona birden yazsın; veriyi taşı; kod yeni kolondan okusun; bütün örnekler yeni sürümdeyken eski kolonu ayrı bir dağıtımda sil.'
+      - 'Genişlet-daralt: önce `PhoneNumber`''ı ekleyin ve kod iki kolona birden yazsın; veriyi taşıyın; kod yeni kolondan okusun; bütün örnekler yeni sürümdeyken eski kolonu ayrı bir dağıtımda silin.'
       - Uygulamayı gece kapatıp migration'ı açılışta `Database.Migrate()` ile çalıştırmak.
       - Kolon adını değiştirmeden yalnızca C# özelliğinin adını değiştirmek her zaman yeterlidir.
     answer: 2

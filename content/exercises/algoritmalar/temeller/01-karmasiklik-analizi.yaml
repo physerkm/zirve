@@ -15,12 +15,12 @@ exercises:
       Saniyede ~10⁸ basit işlem kuralıyla: 2²⁰ ≈ 10⁶, 2²⁰ · 20 ≈ 2 · 10⁷; rahatça sığar. Kısıt bu kadar küçükse soru çoğu zaman **geri izleme** ya da **bit maskesi** ister. Tersine, `n ≤ 10⁵` gördüğünüzde O(n²) (10¹⁰ işlem) geçmez; O(n log n) ya da O(n) aramalısınız.
 
   - section: Koddan karmaşıklık okumak
-    title: Gizli maliyeti kaldır
+    title: Gizli maliyeti kaldırın
     language: typescript
     instructions: |
       `commonCount(a, b)`, `a`'daki elemanlardan kaçının `b`'de de bulunduğunu sayar (`a`'daki tekrarlar ayrı ayrı sayılır). Kod doğru, ama tek satırlık bir çağrı yüzünden **O(a · b)**: `b.includes` her seferinde `b`'yi baştan sona tarar.
 
-      Fonksiyonu **O(a + b)** yap: `b`'yi bir kez gez, sonra her aramayı sabit zamanda yap. Denetimler dizilere yapılan okumaları sayar; her diziyi en fazla bir kez gezmen gerekiyor.
+      Fonksiyonu **O(a + b)** yapın: `b`'yi bir kez gezin, sonra her aramayı sabit zamanda yapın. Denetimler dizilere yapılan okumaları sayar; her diziyi en fazla bir kez gezmen gerekiyor.
     starter: |
       function commonCount(a: number[], b: number[]): number {
         let count = 0;

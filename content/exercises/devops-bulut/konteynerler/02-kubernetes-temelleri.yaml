@@ -4,7 +4,7 @@ exercises:
     title: Probe'lar ve düzgün kapanış
     language: csharp
     instructions: |
-      Bir pod'un sağlık uç noktalarının ve kapanış davranışının arkasındaki kararları yaz: `PodHealth(time, options)`.
+      Bir pod'un sağlık uç noktalarının ve kapanış davranışının arkasındaki kararları yazın: `PodHealth(time, options)`.
 
       Uygulama şunları bildirir: açılış bitti (`MarkStarted`), istek hattı hâlâ dönüyor (`Heartbeat`, bir bekçi her birkaç saniyede çağırır), bir bağımlılığın durumu (`SetDependency(ad, sağlıklı)`; bildirilmemiş bağımlılık sağlıklı sayılır) ve `SIGTERM` geldi (`BeginShutdown`).
 
@@ -187,14 +187,14 @@ exercises:
       - name: Çıktı True False
         output: 'True False'
     hints:
-      - 'Durumları zaman damgasıyla tut: `startedAt`, `lastHeartbeat`, `shutdownAt` (`DateTimeOffset?`). Her karar, `time.GetUtcNow()` ile bu damgalar arasındaki farka bakar; sınırların hangisinin dahil olduğuna dikkat et.'
-      - 'Readiness yalnızca `CriticalDependencies` üzerinde gezer; sözlükte olmayan bağımlılık için `GetValueOrDefault(ad, true)`. `BeginShutdown` ikinci kez çağrılırsa ilk zamanı koru (`??=`).'
+      - 'Durumları zaman damgasıyla tutun: `startedAt`, `lastHeartbeat`, `shutdownAt` (`DateTimeOffset?`). Her karar, `time.GetUtcNow()` ile bu damgalar arasındaki farka bakar; sınırların hangisinin dahil olduğuna dikkat edin.'
+      - 'Readiness yalnızca `CriticalDependencies` üzerinde gezer; sözlükte olmayan bağımlılık için `GetValueOrDefault(ad, true)`. `BeginShutdown` ikinci kez çağrılırsa ilk zamanı koruyun (`??=`).'
 
   - section: Ölçekleme ve güncelleme
     title: HPA kaç pod ister?
     language: csharp
     instructions: |
-      Horizontal Pod Autoscaler'ın CPU'ya göre karar algoritmasının basitleştirilmiş halini yaz: `Hpa(spec, time)` ve `Recommend(currentReplicas, pods)`.
+      Horizontal Pod Autoscaler'ın CPU'ya göre karar algoritmasının basitleştirilmiş halini yazın: `Hpa(spec, time)` ve `Recommend(currentReplicas, pods)`.
 
       1. Yalnızca **hazır** (`Ready`) pod'lar hesaba katılır: henüz ısınan bir pod'un (JIT, önbellek doldurma) yüksek CPU'su yanıltıcıdır. Hazır pod yoksa ham öneri `currentReplicas`'tır.
       2. Kullanım yüzdesi = hazır pod'ların **toplam** kullanımı / **toplam** isteği × 100 (pod başına oranların ortalaması değil).
@@ -323,8 +323,8 @@ exercises:
       - name: Çıktı 7
         output: '7'
     hints:
-      - 'Önce ham öneriyi ayrı bir fonksiyonda hesapla: hazır pod''ları süz, toplamları böl, toleransa bak, `Math.Ceiling(hazır × oran)`. Sonra `Math.Clamp` ile sıkıştır.'
-      - 'Önerileri `(zaman, sayı)` listesinde sakla; her çağrıda yeni öneriyi ekle, `şimdi − zaman > pencere` olanları at ve kalanların en büyüğünü döndür.'
+      - 'Önce ham öneriyi ayrı bir fonksiyonda hesaplayın: hazır pod''ları süzün, toplamları bölün, toleransa bakın, `Math.Ceiling(hazır × oran)`. Sonra `Math.Clamp` ile sıkıştırın.'
+      - 'Önerileri `(zaman, sayı)` listesinde saklayın; her çağrıda yeni öneriyi ekleyin, `şimdi − zaman > pencere` olanları atın ve kalanların en büyüğünü döndürün.'
 
   - section: Kaynak istekleri ve limitleri
     type: choice

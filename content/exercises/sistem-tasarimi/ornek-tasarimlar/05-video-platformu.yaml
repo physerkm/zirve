@@ -4,7 +4,7 @@ exercises:
     title: Uyarlanabilir bit hızı seçimi
     language: csharp
     instructions: |
-      Oynatıcı her segmentten sonra ağı ölçer ve bir sonraki segmentin kalitesini seçer. `AbrController(ladder)`'ı yaz. Kalite merdiveni (`Rendition(Name, BitrateKbps)`) sırasız verilebilir.
+      Oynatıcı her segmentten sonra ağı ölçer ve bir sonraki segmentin kalitesini seçer. `AbrController(ladder)`'ı yazın. Kalite merdiveni (`Rendition(Name, BitrateKbps)`) sırasız verilebilir.
 
       - `RecordSegment(bytes, downloadTime)`: indirilen segmentin hızını kaydeder: `bytes × 8 / 1000 / saniye` kbit/s. `bytes` negatif ya da süre sıfır veya negatifse `ArgumentOutOfRangeException`. Yalnızca **son 3** ölçüm tutulur.
       - `Next(bufferSeconds)`: sıradaki segmentin kalitesini seçer, mevcut kalite olarak saklar ve döner. Oynatıcı **en düşük** kaliteyle başlar.
@@ -155,8 +155,8 @@ exercises:
       - name: Çıktı 480p 720p 1080p 1080p
         output: '480p 720p 1080p 1080p'
     hints:
-      - 'Merdiveni kurucuda bit hızına göre sırala ve mevcut kaliteyi bir indeks olarak tut (başlangıç 0). Ölçümleri en fazla 3 elemanlı bir `Queue<double>` içinde sakla. Harmonik ortalama: `n / Σ(1 / ölçüm)`.'
-      - 'Kuralları sırayla uygula: önce tampon ve ölçüm yokluğu, sonra hedef indeksi bul. Hedef mevcut indeksten küçük ya da eşitse hedefi döndür; büyükse tampon en az 10 ise `current + 1`, değilse `current`. Seçimi `current`''a yazmayı unutma.'
+      - 'Merdiveni kurucuda bit hızına göre sıralayın ve mevcut kaliteyi bir indeks olarak tutun (başlangıç 0). Ölçümleri en fazla 3 elemanlı bir `Queue<double>` içinde saklayın. Harmonik ortalama: `n / Σ(1 / ölçüm)`.'
+      - 'Kuralları sırayla uygulayın: önce tampon ve ölçüm yokluğu, sonra hedef indeksi bulun. Hedef mevcut indeksten küçük ya da eşitse hedefi döndürün; büyükse tampon en az 10 ise `current + 1`, değilse `current`. Seçimi `current`''a yazmayı unutmayın.'
 
   - section: 5. Dönüştürme hattı
     type: choice

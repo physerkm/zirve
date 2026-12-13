@@ -7,7 +7,7 @@ exercises:
     title: Beyaz listeyle sıralayan kitap araması
     language: csharp
     instructions: |
-      `IBookReadService.SearchAsync`'in sorgusunu yaz: `BookSearch.Search(books, authors, query)` → `PagedList<BookSummaryResponse>`. Hazırlık kodunda:
+      `IBookReadService.SearchAsync`'in sorgusunu yazın: `BookSearch.Search(books, authors, query)` → `PagedList<BookSummaryResponse>`. Hazırlık kodunda:
 
       ```csharp
       public sealed record AuthorRow(Guid Id, string FirstName, string LastName);
@@ -191,24 +191,24 @@ exercises:
       - name: Sayfalamadan önce belleğe alınmıyor
         pattern: '^(?![\s\S]*\.(ToList|ToArray|AsEnumerable)\s*\(\s*\)[\s\S]*\.Skip\s*\()'
     hints:
-      - 'Sorguyu adım adım kur: `var filtered = books;` ardından koşullu `Where`''ler, sonra `filtered.Count()`. Sıralamayı ayrı bir yardımcıda iki `switch` ifadesiyle seç: yön için `asc`/`desc`, alan için `title`/`year`/`createdat`; `_` kolu `ArgumentOutOfRangeException` fırlatır.'
-      - 'Seçilen sıralamanın sonuna her zaman `.ThenBy(book => book.Id)` ekle. Yazar adı için sayfalanmış kitapları `Join(authors, book => book.AuthorId, author => author.Id, (book, author) => new BookSummaryResponse(...))` ile eşle.'
+      - 'Sorguyu adım adım kurun: `var filtered = books;` ardından koşullu `Where`''ler, sonra `filtered.Count()`. Sıralamayı ayrı bir yardımcıda iki `switch` ifadesiyle seçin: yön için `asc`/`desc`, alan için `title`/`year`/`createdat`; `_` kolu `ArgumentOutOfRangeException` fırlatır.'
+      - 'Seçilen sıralamanın sonuna her zaman `.ThenBy(book => book.Id)` ekleyin. Yazar adı için sayfalanmış kitapları `Join(authors, book => book.AuthorId, author => author.Id, (book, author) => new BookSummaryResponse(...))` ile eşleyin.'
 
   - section: Görevler
     title: Kayıttan sonra olay dağıtan Unit of Work
     language: csharp
     instructions: |
-      `UnitOfWork.SaveChangesAsync`'i yaz (3.1 ve 3.4). Hazırlık kodundaki `FakeDbContext` DbContext'in yerine geçer:
+      `UnitOfWork.SaveChangesAsync`'i yazın (3.1 ve 3.4). Hazırlık kodundaki `FakeDbContext` DbContext'in yerine geçer:
 
       - `SaveChangesCoreAsync(token)`: değişiklikleri yazar, etkilenen satır sayısını döner. Eşzamanlılık çakışmasında `DbUpdateConcurrencyException` fırlatır.
       - `TrackedEntities`: takip edilen entity'ler (EF'te `ChangeTracker.Entries<Entity>()`).
 
       `IDomainEventsDispatcher.DispatchAsync(events, token)` olayları handler'lara iletir. Kurallar:
 
-      1. Önce kaydet. Olaylar ancak kayıt **başarılı olduktan sonra** dağıtılır: kaydedilmemiş bir değişikliğin olayı yayınlanmamalı.
-      2. `DbUpdateConcurrencyException`'ı Application'daki `ConcurrencyException`'a çevir, orijinali `InnerException` olarak koru. Bu durumda hiçbir olay dağıtılmaz ve entity'lerdeki olaylar silinmez. Diğer exception'lar olduğu gibi yukarı gider.
-      3. Bütün takip edilen entity'lerin olaylarını topla, entity'lerdeki listeleri temizle, sonra dağıt. Bir sonraki kayıt aynı olayları tekrar dağıtmamalı.
-      4. Etkilenen satır sayısını döndür; `CancellationToken`'ı iki çağrıya da ilet.
+      1. Önce kaydedin. Olaylar ancak kayıt **başarılı olduktan sonra** dağıtılır: kaydedilmemiş bir değişikliğin olayı yayınlanmamalı.
+      2. `DbUpdateConcurrencyException`'ı Application'daki `ConcurrencyException`'a çevirin, orijinali `InnerException` olarak koruyun. Bu durumda hiçbir olay dağıtılmaz ve entity'lerdeki olaylar silinmez. Diğer exception'lar olduğu gibi yukarı gider.
+      3. Bütün takip edilen entity'lerin olaylarını toplayın, entity'lerdeki listeleri temizleyin, sonra dağıtın. Bir sonraki kayıt aynı olayları tekrar dağıtmamalı.
+      4. Etkilenen satır sayısını döndürün; `CancellationToken`'ı iki çağrıya da iletin.
     starter: |
       using System.Threading;
 
@@ -434,8 +434,8 @@ exercises:
                   && scene.Dispatcher.Tokens.Count > 0;
           })()
     hints:
-      - 'Kaydetmeyi `try { affected = await context.SaveChangesCoreAsync(token); } catch (DbUpdateConcurrencyException exception) { throw new ConcurrencyException("...", exception); }` ile sar. Yalnızca bu tipi yakala; genel `catch (Exception)` başka hataların anlamını bozar.'
-      - 'Olayları `ToList()` ile kopyala, **sonra** `ClearDomainEvents()` çağır. `SelectMany`''yi kopyalamadan bırakırsan sorgu dağıtım anında çalışır ve temizlenmiş listeleri görür.'
+      - 'Kaydetmeyi `try { affected = await context.SaveChangesCoreAsync(token); } catch (DbUpdateConcurrencyException exception) { throw new ConcurrencyException("...", exception); }` ile sarın. Yalnızca bu tipi yakalayın; genel `catch (Exception)` başka hataların anlamını bozar.'
+      - 'Olayları `ToList()` ile kopyalayın, **sonra** `ClearDomainEvents()` çağırın. `SelectMany`''yi kopyalamadan bırakırsanız sorgu dağıtım anında çalışır ve temizlenmiş listeleri görür.'
 
   - section: Review'da bakacaklarım
     type: choice

@@ -2,7 +2,7 @@ exercises:
   - section: Observable nedir?
     title: Kendi timer$ Observable'ın
     instructions: |
-      Kütüphane kullanmadan `timer$(ms, value)` yaz. Dönen nesnenin `subscribe(observer)` metodu olsun:
+      Kütüphane kullanmadan `timer$(ms, value)` yazın. Dönen nesnenin `subscribe(observer)` metodu olsun:
 
       - Abone olunca `ms` milisaniye sonra `observer.next(value)`, ardından `observer.complete()` çağrılsın.
       - `subscribe`, `{ unsubscribe() }` döndürsün; süre dolmadan `unsubscribe()` çağrılırsa hiçbir şey yayılmasın.
@@ -65,13 +65,13 @@ exercises:
             return values.length === 2;
           })()
     hints:
-      - '`subscribe` içinde `const id = setTimeout(...)` kur; geri çağrıda önce `next`, sonra `complete`.'
+      - '`subscribe` içinde `const id = setTimeout(...)` kurun; geri çağrıda önce `next`, sonra `complete`.'
       - 'Temizleme: `return { unsubscribe: () => clearTimeout(id) };`'
 
   - section: pipe ve operatörler
     title: map ve filter operatörleri
     instructions: |
-      Operatör, bir Observable alıp **yeni** bir Observable döndüren fonksiyondur. Hazır verilen `of$` ve `pipe$` ile çalışan iki operatör yaz:
+      Operatör, bir Observable alıp **yeni** bir Observable döndüren fonksiyondur. Hazır verilen `of$` ve `pipe$` ile çalışan iki operatör yazın:
 
       - `map$(fn)`: her değeri `fn(value)` ile dönüştürür.
       - `filter$(predicate)`: yalnızca `predicate(value)` doğru olan değerleri geçirir.
@@ -129,13 +129,13 @@ exercises:
         test: (() => { const source$ = of$(1); return map$((n) => n)(source$) !== source$; })()
     hints:
       - 'Yeni Observable abone olunduğunda kaynağa abone olur ve araya kendi `next` fonksiyonunu koyar.'
-      - '`complete: () => observer.complete?.()` ile tamamlanmayı aşağıya ilet; yoksa `collect$` hiç bitmez.'
+      - '`complete: () => observer.complete?.()` ile tamamlanmayı aşağıya iletin; yoksa `collect$` hiç bitmez.'
 
   - section: 'Klasik örnek: arama kutusu'
     title: debounceTime'ın özü
     instructions: |
       Arama kutusundaki `debounceTime(300)`, kullanıcı yazmayı bırakıp 300 ms geçince **yalnızca son** değeri yayar.
-      Aynı fikri düz bir fonksiyonla yaz: `debounce(fn, ms)` yeni bir fonksiyon döndürsün; bu fonksiyon art arda çağrılırsa
+      Aynı fikri düz bir fonksiyonla yazın: `debounce(fn, ms)` yeni bir fonksiyon döndürsün; bu fonksiyon art arda çağrılırsa
       yalnızca son çağrıdan `ms` milisaniye sonra, **son argümanlarla** `fn`'i bir kez çağırsın.
     starter: |
       function debounce(fn, ms) {
@@ -193,5 +193,5 @@ exercises:
             return calls.join() === 'a,b';
           })()
     hints:
-      - 'Zamanlayıcı kimliğini closure içinde tut: `let timer;`'
-      - 'Her çağrıda önce `clearTimeout(timer)`, sonra yeni bir `setTimeout` kur.'
+      - 'Zamanlayıcı kimliğini closure içinde tutun: `let timer;`'
+      - 'Her çağrıda önce `clearTimeout(timer)`, sonra yeni bir `setTimeout` kurun.'

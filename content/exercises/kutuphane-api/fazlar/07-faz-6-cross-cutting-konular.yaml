@@ -6,7 +6,7 @@ exercises:
     title: Canlılık ve hazırlık denetimleri
     language: csharp
     instructions: |
-      6.4'teki `/health/live` ve `/health/ready` uçlarının arkasındaki çalıştırıcıyı yaz. Hazırlık kodunda (ASP.NET'tekilerle aynı anlamda):
+      6.4'teki `/health/live` ve `/health/ready` uçlarının arkasındaki çalıştırıcıyı yazın. Hazırlık kodunda (ASP.NET'tekilerle aynı anlamda):
 
       ```csharp
       public enum HealthStatus { Unhealthy = 0, Degraded = 1, Healthy = 2 }
@@ -18,7 +18,7 @@ exercises:
 
       `HealthEndpoint.RunAsync(registrations, predicate, timeout, cancellationToken)`:
 
-      - Yalnızca `predicate`'i geçen denetimleri çalıştır (`/health/live` yalnızca `live` etiketlileri, `/health/ready` veritabanını da). Denetimler **aynı anda** çalışır; toplam süre en yavaşınınki kadardır, toplamları kadar değil.
+      - Yalnızca `predicate`'i geçen denetimleri çalıştırın (`/health/live` yalnızca `live` etiketlileri, `/health/ready` veritabanını da). Denetimler **aynı anda** çalışır; toplam süre en yavaşınınki kadardır, toplamları kadar değil.
       - Bir denetim `timeout` içinde bitmezse sonucu `Unhealthy` olur. Denetime iptal edilen bir token verilir, ama token'ı dinlemeyen bir denetim de beklenmez.
       - Exception fırlatan denetim `Unhealthy` olur ve diğerleri yine raporlanır. Exception mesajı bağlantı dizesi gibi ayrıntılar içerebilir; açıklamaya **yazılmaz** (yalnızca tür adı yazılabilir).
       - Genel durum en kötü sonuçtur; denetim yoksa `Healthy`. Status kodu yalnızca `Unhealthy`'de 503, `Degraded` ve `Healthy`'de 200.
@@ -200,8 +200,8 @@ exercises:
               }
           })()
     hints:
-      - 'Her denetimi ayrı bir async yardımcıda çalıştır ve hepsini `Task.WhenAll` ile bekle. Genel durum `entries.Min(e => e.Status)`: enum''da `Unhealthy` en küçük değer.'
-      - 'Zaman aşımı için `CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)` ve `CancelAfter(timeout)`; denetimin görevini `.WaitAsync(token)` ile bekle. `catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)` zaman aşımını istek iptalinden ayırır.'
+      - 'Her denetimi ayrı bir async yardımcıda çalıştırın ve hepsini `Task.WhenAll` ile bekleyin. Genel durum `entries.Min(e => e.Status)`: enum''da `Unhealthy` en küçük değer.'
+      - 'Zaman aşımı için `CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)` ve `CancelAfter(timeout)`; denetimin görevini `.WaitAsync(token)` ile bekleyin. `catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)` zaman aşımını istek iptalinden ayırır.'
 
   - section: Görevler
     type: choice
@@ -213,7 +213,7 @@ exercises:
       policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
       ```
 
-      Ne söylemelisin?
+      Ne söylemelisiniz?
     options:
       - 'Doğru çözüm; hata kalktığına göre yapılandırma geçerli.'
       - 'Hata bilerek konmuş bir korumaydı ve bu kod onu atlatıyor: her origin''i yansıtıp credentials''a izin vermek, herhangi bir sitenin kullanıcının tarayıcısından kimlik bilgileriyle istek atıp **yanıtı okumasına** izin verir. İzin verilen origin''ler yapılandırmadan okunan açık bir liste olmalı (`WithOrigins(...)`); credentials yalnızca gerçekten gerekiyorsa (ör. çerezle kimlik doğrulama) açılmalı.'

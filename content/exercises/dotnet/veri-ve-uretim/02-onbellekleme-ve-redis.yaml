@@ -19,7 +19,7 @@ exercises:
     title: Birleştiren ve etiketle silinen önbellek
     language: csharp
     instructions: |
-      `HybridCache`'in iki yeteneğini kendin kur: istek birleştirme ve etiketle silme. `GetOrCreateAsync(key, factory, tags)` cache-aside uygular.
+      `HybridCache`'in iki yeteneğini kendiniz kurun: istek birleştirme ve etiketle silme. `GetOrCreateAsync(key, factory, tags)` cache-aside uygular.
 
       - **Birleştirme:** aynı anahtar için aynı anda gelen istekler **tek** bir `factory` çağrısını paylaşır.
       - **Süre:** girdi `ttl` kadar yaşar; süre dolunca (geçen süre ≥ `ttl`) yeniden yüklenir. Saat `TimeProvider` ile okunur.
@@ -275,14 +275,14 @@ exercises:
       - name: Çıktı 1
         output: '1'
     hints:
-      - 'İki sözlük tut: tamamlanmış girdiler (değer, bitiş anı, etiketler) ve **süren yüklemeler**. İlk gelen istek kilit içinde bir `TaskCompletionSource<string>` kaydeder ve `factory`''yi kilidin **dışında** çağırır; sonra gelenler o kaynağın `Task`''ını bekler. Yükleme bitince (başarılı ya da hatalı) kayıt silinir ve sonuç ya da istisna kaynağa aktarılır.'
-      - Silme ile yükleme arasındaki yarışı yakalamak için anahtar başına bir **nesil** sayacı tut. Yükleme başlarken nesli kaydet, her silmede artır; yükleme bitince nesil değişmişse değeri önbelleğe yazma. Bütün sözlük erişimlerini tek bir `lock` içinde yap.
+      - 'İki sözlük tutun: tamamlanmış girdiler (değer, bitiş anı, etiketler) ve **süren yüklemeler**. İlk gelen istek kilit içinde bir `TaskCompletionSource<string>` kaydeder ve `factory`''yi kilidin **dışında** çağırır; sonra gelenler o kaynağın `Task`''ını bekler. Yükleme bitince (başarılı ya da hatalı) kayıt silinir ve sonuç ya da istisna kaynağa aktarılır.'
+      - Silme ile yükleme arasındaki yarışı yakalamak için anahtar başına bir **nesil** sayacı tutun. Yükleme başlarken nesli kaydedin, her silmede artırın; yükleme bitince nesil değişmişse değeri önbelleğe yazma. Bütün sözlük erişimlerini tek bir `lock` içinde yapın.
 
   - section: Redis'i tanımak
     title: O(1) LRU önbellek
     language: csharp
     instructions: |
-      Redis belleği dolunca `maxmemory-policy allkeys-lru` ile **en uzun süredir kullanılmayan** anahtarı atar. Aynı politikayı uygulayan `LruCache`'i yaz:
+      Redis belleği dolunca `maxmemory-policy allkeys-lru` ile **en uzun süredir kullanılmayan** anahtarı atar. Aynı politikayı uygulayan `LruCache`'i yazın:
 
       - `Set(key, value)`: anahtarı ekler ya da günceller; anahtar artık **en son kullanılan** olur. Kapasite aşılırsa en uzun süredir kullanılmayan anahtar atılır.
       - `TryGet(key, out value)`: bulursa anahtarı en son kullanılan yapar.
@@ -425,8 +425,8 @@ exercises:
       - name: Çıktı c,a
         output: 'c,a'
     hints:
-      - 'İki yapıyı birlikte kullan: kullanım sırasını tutan bir `LinkedList<(TKey, TValue)>` ve anahtardan düğüme giden bir `Dictionary<TKey, LinkedListNode<...>>`. Sözlük düğümü O(1) bulur, bağlı liste düğümü O(1) taşır ve siler.'
-      - Her erişimde düğümü listeden çıkarıp başa ekle (`Remove(node)`, `AddFirst(node)`). Kapasite aşılınca `order.Last`'ı hem listeden hem sözlükten sil.
+      - 'İki yapıyı birlikte kullanın: kullanım sırasını tutan bir `LinkedList<(TKey, TValue)>` ve anahtardan düğüme giden bir `Dictionary<TKey, LinkedListNode<...>>`. Sözlük düğümü O(1) bulur, bağlı liste düğümü O(1) taşır ve siler.'
+      - Her erişimde düğümü listeden çıkarıp başa ekleyin (`Remove(node)`, `AddFirst(node)`). Kapasite aşılınca `order.Last`'ı hem listeden hem sözlükten silin.
 
   - section: Redis'i tanımak
     type: choice

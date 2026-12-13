@@ -19,14 +19,14 @@ exercises:
     title: Küçük bir DI kapsayıcısı
     language: csharp
     instructions: |
-      Bir DI kapsayıcısının çekirdeğini yaz. Kayıtlar `ServiceCollection.Add<T>(ömür, fabrika)` ile yapılıyor; fabrika bağımlılıklarını kendisine verilen `IResolver`'dan alıyor. Şu anki kod her `Get` çağrısında yeni nesne üretiyor.
+      Bir DI kapsayıcısının çekirdeğini yazın. Kayıtlar `ServiceCollection.Add<T>(ömür, fabrika)` ile yapılıyor; fabrika bağımlılıklarını kendisine verilen `IResolver`'dan alıyor. Şu anki kod her `Get` çağrısında yeni nesne üretiyor.
 
       - **Singleton:** bütün kapsamlarda tek örnek.
       - **Scoped:** her kapsamda (`CreateScope`) bir örnek.
       - **Transient:** her `Get` çağrısında yeni örnek.
-      - **Kapsam doğrulaması:** bir singleton oluşturulurken (doğrudan ya da dolaylı olarak) scoped bir servis istenirse `InvalidOperationException` fırlat. Bu, tutsak bağımlılığı (captive dependency) yakalar.
+      - **Kapsam doğrulaması:** bir singleton oluşturulurken (doğrudan ya da dolaylı olarak) scoped bir servis istenirse `InvalidOperationException` fırlatın. Bu, tutsak bağımlılığı (captive dependency) yakalar.
       - **Atma:** kapsam atılınca (`Dispose`) o kapsamın oluşturduğu scoped ve transient `IDisposable` nesneler atılır; singleton'lar atılmaz.
-      - Kayıtlı olmayan bir servis istenirse `InvalidOperationException` fırlat.
+      - Kayıtlı olmayan bir servis istenirse `InvalidOperationException` fırlatın.
     starter: |
       var services = new ServiceCollection()
           .Add(Lifetime.Scoped, _ => new RequestContext());
@@ -285,14 +285,14 @@ exercises:
       - name: Çıktı True
         output: 'True'
     hints:
-      - Singleton'ları sağlayıcıda (`ServiceProvider`), scoped örnekleri kapsamda (`Scope`) bir sözlükte sakla. Transient'i hiç saklama; yalnızca atılacaklar listesine ekle.
+      - Singleton'ları sağlayıcıda (`ServiceProvider`), scoped örnekleri kapsamda (`Scope`) bir sözlükte saklayın. Transient'i hiç saklama; yalnızca atılacaklar listesine ekleyin.
       - Tutsak bağımlılığı yakalamanın en temiz yolu, singleton'ın fabrikasına kapsamı değil, scoped servis istenince hata fırlatan ayrı bir "kök" çözücü vermektir. Transient bağımlılıklar da o çözücüyle oluşturulduğu için dolaylı istekler de yakalanır.
 
   - section: 'Yapılandırma: Options deseni'
     title: Katmanlı yapılandırma ve açılışta doğrulama
     language: csharp
     instructions: |
-      `LoadSmtpOptions`, yapılandırma kaynaklarını (önce `appsettings.json`, sonra ortam değişkenleri gibi) sırayla alıp `SmtpOptions` üretiyor. Kuralları uygula:
+      `LoadSmtpOptions`, yapılandırma kaynaklarını (önce `appsettings.json`, sonra ortam değişkenleri gibi) sırayla alıp `SmtpOptions` üretiyor. Kuralları uygulayın:
 
       - **Katmanlar:** sonraki kaynak öncekini ezer. Anahtarlar büyük-küçük harf duyarsızdır (`smtp:host` ile `Smtp:Host` aynı anahtardır).
       - **Ortam değişkenleri:** `:` yerine `__` kullanılır; `Smtp__Port` anahtarı `Smtp:Port` sayılır.
@@ -405,14 +405,14 @@ exercises:
       - name: Çıktı smtp.example.com:25
         output: 'smtp.example.com:25'
     hints:
-      - 'Bütün kaynakları sırayla tek bir `new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)` içine yaz; aynı anahtara sonradan yazılan değer öncekinin yerini alır. Anahtarı yazarken `key.Replace("__", ":")`.'
-      - 'Hataları bir `List<string>`''e topla ve en sonda, liste boş değilse tek bir `OptionsValidationException` fırlat. Port için `int.TryParse` ve `port is < 1 or > 65535`.'
+      - 'Bütün kaynakları sırayla tek bir `new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)` içine yazın; aynı anahtara sonradan yazılan değer öncekinin yerini alır. Anahtarı yazarken `key.Replace("__", ":")`.'
+      - 'Hataları bir `List<string>`''e toplayın ve en sonda, liste boş değilse tek bir `OptionsValidationException` fırlatın. Port için `int.TryParse` ve `port is < 1 or > 65535`.'
 
   - section: Hata yönetimi
     title: İstisnadan ProblemDetails
     language: csharp
     instructions: |
-      Merkezî hata işleyicinin çekirdeğini yaz: `ToProblemJson(exception, isDevelopment)` bir istisnayı RFC 9457 biçiminde bir JSON gövdesine çevirir.
+      Merkezî hata işleyicinin çekirdeğini yazın: `ToProblemJson(exception, isDevelopment)` bir istisnayı RFC 9457 biçiminde bir JSON gövdesine çevirir.
 
       | İstisna | `status` | `title` | `detail` |
       | --- | --- | --- | --- |
@@ -502,5 +502,5 @@ exercises:
       - name: Alan adları küçük harfle başlıyor
         test: Json.Has(ToProblemJson(new NotFoundException("x"), false), "status") && !Json.Has(ToProblemJson(new NotFoundException("x"), false), "Status")
     hints:
-      - 'İstisna tipine göre bir `switch` ifadesi kur: `NotFoundException e => new Problem(404, "Kaynak bulunamadı.", e.Message)`. Son kol (`_`) bilinmeyen hatalar içindir; `detail`''i yalnızca `isDevelopment` ise doldur.'
-      - '`new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }` hem camelCase alan adları verir hem de null alanları atlar. Seçenekleri her çağrıda yeniden oluşturma; statik bir alanda tut.'
+      - 'İstisna tipine göre bir `switch` ifadesi kurun: `NotFoundException e => new Problem(404, "Kaynak bulunamadı.", e.Message)`. Son kol (`_`) bilinmeyen hatalar içindir; `detail`''i yalnızca `isDevelopment` ise doldurun.'
+      - '`new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }` hem camelCase alan adları verir hem de null alanları atlar. Seçenekleri her çağrıda yeniden oluşturmayın; statik bir alanda tutun.'

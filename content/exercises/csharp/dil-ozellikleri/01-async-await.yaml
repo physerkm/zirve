@@ -2,12 +2,12 @@
 # setup, kullanıcının kodundan ayrı derlenen görünmeyen tiplerdir (burada sahte bir fiyat servisi).
 exercises:
   - section: Sık yapılan hatalar
-    title: Fiyatları aynı anda iste
+    title: Fiyatları aynı anda isteyin
     language: csharp
     instructions: |
       `TotalAsync`, ürünlerin fiyatlarını `PriceApi.GetPriceAsync` ile alıp topluyor. Ama her isteği bir öncekinin bitmesini bekleyerek gönderiyor: on ürün on kat sürüyor.
 
-      İstekler birbirinden bağımsız. `TotalAsync`'i bütün istekleri **aynı anda başlatıp** hepsinin bitmesini bekleyecek şekilde değiştir. Sonuç aynı kalmalı.
+      İstekler birbirinden bağımsız. `TotalAsync`'i bütün istekleri **aynı anda başlatıp** hepsinin bitmesini bekleyecek şekilde değiştirin. Sonuç aynı kalmalı.
 
       `PriceApi` hazır verilmiştir: `GetPriceAsync(product)` 50 ms bekleyip ürün adının harf sayısının 10 katını döndürür.
     setup: &price-api |
@@ -87,7 +87,7 @@ exercises:
               return PriceApi.MaxConcurrent == 4;
           })()
     hints:
-      - Önce bütün görevleri başlat (henüz `await` etme), sonra hepsini birlikte bekle.
+      - Önce bütün görevleri başlatın (henüz `await` etme), sonra hepsini birlikte bekleyin.
       - '`products.Select(product => PriceApi.GetPriceAsync(product))` görevleri başlatır; `await Task.WhenAll(...)` hepsinin sonuçlarını dizi olarak verir.'
 
   - section: 'İptal: CancellationToken'
@@ -96,7 +96,7 @@ exercises:
     instructions: |
       `SumPricesAsync` bir belirteç (`cancellationToken`) alıyor ama onu hiçbir yere geçirmiyor: iptal istense bile bütün fiyatları sırayla çekmeyi sürdürüyor.
 
-      Belirteci `PriceApi.GetPriceAsync`'e geçir ve her üründen önce iptal istenip istenmediğine bak. İptal edildiyse metot `OperationCanceledException` fırlatmalı.
+      Belirteci `PriceApi.GetPriceAsync`'e geçirin ve her üründen önce iptal istenip istenmediğine bakın. İptal edildiyse metot `OperationCanceledException` fırlatmalı.
     setup: *price-api
     starter: |
       using System.Threading;
@@ -166,5 +166,5 @@ exercises:
               }
           })()
     hints:
-      - İptal iş birliğine dayalıdır; belirteci aşağıdaki her asenkron çağrıya kendin geçirmelisin.
+      - İptal iş birliğine dayalıdır; belirteci aşağıdaki her asenkron çağrıya kendiniz geçirmelisiniz.
       - '`cancellationToken.ThrowIfCancellationRequested();` döngünün başında, `PriceApi.GetPriceAsync(product, cancellationToken)` de çağrıda.'

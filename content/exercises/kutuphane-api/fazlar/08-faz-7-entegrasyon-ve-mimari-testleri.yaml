@@ -4,11 +4,11 @@ exercises:
     title: Testlere özel veri üreticisi
     language: csharp
     instructions: |
-      7.3'teki yardımcıları yaz. Her entegrasyon testi kendi verisini üretir; böylece testler birbirinin kitabını ödünç almaz ve hangi sırayla çalışırsa çalışsın sonuç aynıdır.
+      7.3'teki yardımcıları yazın. Her entegrasyon testi kendi verisini üretir; böylece testler birbirinin kitabını ödünç almaz ve hangi sırayla çalışırsa çalışsın sonuç aynıdır.
 
       - `TestData.Isbn(Random random)`: `978` ya da `979` ile başlayan, rastgele 9 hane ve doğru **ISBN-13 kontrol hanesiyle** biten 13 haneli bir dize. Kontrol hanesi yanlışsa API `Books.InvalidIsbn` döner ve test yanlış sebeple kırılır.
       - Rastgelelik verilen `Random`'dan gelir (`Random.Shared` ya da yeni bir `Random` değil): aynı tohumla aynı veri üretilir, kırılan bir test aynen tekrarlanabilir.
-      - `TestData.Email()`: her çağrıda **benzersiz**, küçük harfli bir adres, `@example.test` ile biter. (`.test` alan adı gerçek bir adrese hiç gitmeyeceği için ayrılmıştır.) Testler paralel çalıştığı için bir sayaç değil, çakışmayan bir değer kullan.
+      - `TestData.Email()`: her çağrıda **benzersiz**, küçük harfli bir adres, `@example.test` ile biter. (`.test` alan adı gerçek bir adrese hiç gitmeyeceği için ayrılmıştır.) Testler paralel çalıştığı için bir sayaç değil, çakışmayan bir değer kullanın.
 
       Hazırlık kodundaki `IsbnRules.IsValid` domain'deki kuralın aynısıdır; denetimler üretilen ISBN'leri onunla sınar.
     starter: |
@@ -100,7 +100,7 @@ exercises:
       - name: Paylaşılan rastgelelik kullanılmıyor
         pattern: '^(?![\s\S]*(Random\.Shared|new\s+Random\s*\())'
     hints:
-      - 'Önce 12 haneyi kur (`"978"` ya da `"979"` + 9 rastgele hane), sonra Faz 1''deki ISBN kuralıyla kontrol hanesini hesaplayıp sona ekle: ağırlıklar sırayla 1 ve 3, hane `(10 - toplam % 10) % 10`.'
+      - 'Önce 12 haneyi kurun (`"978"` ya da `"979"` + 9 rastgele hane), sonra Faz 1''deki ISBN kuralıyla kontrol hanesini hesaplayıp sona ekleyin: ağırlıklar sırayla 1 ve 3, hane `(10 - toplam % 10) % 10`.'
       - 'Benzersiz e-posta için `Guid.NewGuid().ToString("N")` (tiresiz, küçük harfli onaltılık) iyi bir parçadır: paylaşılan bir sayacın aksine eşzamanlı testlerde kilit gerektirmez.'
 
   - section: Review'da bakacaklarım

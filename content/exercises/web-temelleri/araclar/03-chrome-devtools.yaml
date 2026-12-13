@@ -1,14 +1,14 @@
 # Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
 exercises:
   - section: Network
-    title: Tarayıcı gibi CORS kararı ver
+    title: Tarayıcı gibi CORS kararı verin
     language: typescript
     instructions: |
-      Network panelinde "CORS error" gördüğünüzde tarayıcının hangi kuralı uyguladığını bilmek, sorunu dakikalar içinde bulmanızı sağlar. Bu kuralları yaz:
+      Network panelinde "CORS error" gördüğünüzde tarayıcının hangi kuralı uyguladığını bilmek, sorunu dakikalar içinde bulmanızı sağlar. Bu kuralları yazın:
 
       **`needsPreflight(req)`:** yöntem `GET`, `HEAD` ya da `POST` dışındaysa ya da istekte "güvenli listede" olmayan bir başlık varsa `true`. Güvenli başlıklar: `accept`, `accept-language`, `content-language` ve değeri (`;`'den önceki kısmı, büyük/küçük harf duyarsız) `application/x-www-form-urlencoded`, `multipart/form-data` ya da `text/plain` olan `content-type`. Başlık adları büyük/küçük harf duyarsızdır; yani `Authorization` ve `Content-Type: application/json` preflight gerektirir.
 
-      **`corsError(req, preflight, response)`:** istek geçerse `null`, yoksa ilk bulunan nedeni döndür. Yanıtlar `{ status, headers }`; başlık adları küçük harflidir.
+      **`corsError(req, preflight, response)`:** istek geçerse `null`, yoksa ilk bulunan nedeni döndürün. Yanıtlar `{ status, headers }`; başlık adları küçük harflidir.
       1. Preflight gerekiyorsa: `preflight` `null` ise ya da durumu 2xx değilse `'preflight'`. Sonra preflight yanıtına **erişim denetimi** (aşağıda). Sonra yöntem: `GET`/`HEAD`/`POST` dışındaki yöntem `access-control-allow-methods` listesinde (virgülle ayrılmış) olmalı, yoksa `'method'`. Sonra her güvenli olmayan başlık adı (küçük harfle, alfabetik sırayla) `access-control-allow-headers` listesinde olmalı (büyük/küçük harf duyarsız), yoksa `'header:<ad>'`.
       2. Asıl yanıta erişim denetimi.
 
@@ -161,17 +161,17 @@ exercises:
               && corsError(request('PUT', { 'X-Trace': '1' }), res({ 'access-control-allow-origin': '*', 'access-control-allow-methods': '*', 'access-control-allow-headers': '*' }), res({ 'access-control-allow-origin': '*' })) === null;
           })()
     hints:
-      - 'Önce iki yardımcı yaz: `unsafeHeaders(req)` (güvenli listede olmayan başlık adları, küçük harfli ve sıralı) ve `accessCheck(req, yanıt)`. `needsPreflight` ilkine, `corsError` ikisine dayanır; erişim denetimi preflight''a da asıl yanıta da aynen uygulanır.'
+      - 'Önce iki yardımcı yazın: `unsafeHeaders(req)` (güvenli listede olmayan başlık adları, küçük harfli ve sıralı) ve `accessCheck(req, yanıt)`. `needsPreflight` ilkine, `corsError` ikisine dayanır; erişim denetimi preflight''a da asıl yanıta da aynen uygulanır.'
       - '401 dönen bir preflight gerçek hayatta sık görülür: kimlik doğrulama ara katmanı `OPTIONS` isteğini CORS ara katmanından önce reddeder. Kimlik bilgili isteklerde sunucu `*` yerine isteğin kökenini (izin listesinden) geri yazmalı ve `Vary: Origin` eklemelidir.'
 
   - section: Performance
-    title: Uzun görevi böl
+    title: Uzun görevi bölün
     instructions: |
       `processInChunks(items, work, options)` her öğeye `work`'ü uygulayıp sonuçları sırayla döndürüyor; ama hepsini tek seferde yaptığı için 800 ms'lik bir **uzun görev** oluşuyor ve bu sürede tıklamalar yanıtsız kalıyor (kötü INP).
 
-      İşi dilimlere böl:
-      - Her öğeden önce, dilim başladığından beri geçen süre (`now()` ile ölç) `budget` milisaniyeye (varsayılan 50) **ulaştıysa** `await yieldToMain()` ile ana thread'i bırak ve yeni dilimi başlat. İlk öğeden önce ve son öğeden sonra bırakma; kısa işler hiç bölünmesin.
-      - `options.signal` verildiyse: iş başlamadan ve her bırakmadan sonra iptal edilmiş mi bak; edildiyse `signal.reason` ile reddet (`signal.throwIfAborted()` bunu yapar). Kullanıcı yeni bir arama yazdığında eskisinin boşuna sürmesi böyle önlenir.
+      İşi dilimlere bölün:
+      - Her öğeden önce, dilim başladığından beri geçen süre (`now()` ile ölçün) `budget` milisaniyeye (varsayılan 50) **ulaştıysa** `await yieldToMain()` ile ana thread'i bırakın ve yeni dilimi başlatın. İlk öğeden önce ve son öğeden sonra bırakmayın; kısa işler hiç bölünmesin.
+      - `options.signal` verildiyse: iş başlamadan ve her bırakmadan sonra iptal edilmiş mi bakın; edildiyse `signal.reason` ile reddedin (`signal.throwIfAborted()` bunu yapar). Kullanıcı yeni bir arama yazdığında eskisinin boşuna sürmesi böyle önlenir.
 
       Burada `now()` ve `yieldToMain()` sahtedir: saat yalnızca `work` çalışınca ilerler. Tarayıcıda `yieldToMain` `scheduler.yield()` (yoksa `setTimeout(0)` ile bir Promise) olurdu.
     setup: |
@@ -265,8 +265,8 @@ exercises:
             return outcome === 'AbortError' && processed === 0;
           })()
     hints:
-      - '`let sliceStart = now()` ile başla; her öğeden önce `now() - sliceStart >= budget` ise `await yieldToMain()` çağırıp `sliceStart`''ı yenile.'
-      - 'İptali bırakmadan **sonra** denetle: ana thread''i bıraktığın sırada kullanıcı başka bir şey yapmış olabilir. `signal?.throwIfAborted()`, `signal` yoksa hiçbir şey yapmaz.'
+      - '`let sliceStart = now()` ile başlayın; her öğeden önce `now() - sliceStart >= budget` ise `await yieldToMain()` çağırıp `sliceStart`''ı yenileyin.'
+      - 'İptali bırakmadan **sonra** denetleyin: ana thread''i bıraktığınız sırada kullanıcı başka bir şey yapmış olabilir. `signal?.throwIfAborted()`, `signal` yoksa hiçbir şey yapmaz.'
 
   - section: Memory
     type: choice

@@ -21,14 +21,14 @@ exercises:
     instructions: |
       Redux'ta da `useReducer`'da da reducer **saf** bir fonksiyondur: `(state, action) => yeniState`. Durumu değiştirmez, yeni bir durum döndürür. (Redux Toolkit'te Immer bunu arka planda yapar; burada elle yazıyoruz.) Denetimlerde gelen durum dondurulmuştur.
 
-      `cartReducer`'ı tamamla:
+      `cartReducer`'ı tamamlayın:
 
-      - `added`: ürün sepette yoksa `qty: 1` ile sona ekle; varsa adedini 1 artır.
-      - `quantityChanged`: adedi verilen değer yap; değer 0 ya da daha küçükse ürünü çıkar.
-      - `removed`: ürünü çıkar.
-      - `cleared`: sepeti boşalt.
-      - Sepette olmayan bir ürün için `removed` ya da `quantityChanged` gelirse **aynı `state` nesnesini** döndür: referans aynı kalınca React ve Redux yeniden render etmez.
-      - `default` dalında `never` ile kapsamlılık denetimi yap.
+      - `added`: ürün sepette yoksa `qty: 1` ile sona ekleyin; varsa adedini 1 artırın.
+      - `quantityChanged`: adedi verilen değer yapın; değer 0 ya da daha küçükse ürünü çıkarın.
+      - `removed`: ürünü çıkarın.
+      - `cleared`: sepeti boşaltın.
+      - Sepette olmayan bir ürün için `removed` ya da `quantityChanged` gelirse **aynı `state` nesnesini** döndürün: referans aynı kalınca React ve Redux yeniden render etmez.
+      - `default` dalında `never` ile kapsamlılık denetimi yapın.
 
       Ayrıca `selectTotal(state)` seçicisi sepet toplamını (fiyat × adet) hesaplasın. Toplam bir durum alanı değil, durumdan türetilen bir değerdir.
     setup: |
@@ -119,7 +119,7 @@ exercises:
         pattern: ':\s*never\b'
     hints:
       - 'Değişmez güncelleme kalıpları: ekleme `[...state.items, yeni]`, değiştirme `state.items.map(...)`, silme `state.items.filter(...)`. Her biri yeni bir dizi döndürür.'
-      - 'Ürünün sepette olup olmadığını `state.items.some((item) => item.sku === action.sku)` ile öğren; yoksa `return state;`.'
+      - 'Ürünün sepette olup olmadığını `state.items.some((item) => item.sku === action.sku)` ile öğrenin; yoksa `return state;`.'
       - 'Toplam: `state.items.reduce((sum, item) => sum + item.price * item.qty, 0)`.'
 
   - section: TanStack Query ile sunucu durumu
@@ -149,16 +149,16 @@ exercises:
     title: Küçük bir sorgu önbelleği
     language: typescript
     instructions: |
-      TanStack Query'nin kalbindeki önbelleği yaz. `createQueryCache({ staleTime, now })` iki işlemi olan bir nesne döndürsün. Saat dışarıdan (`now`) verilir; böylece denetimler zamanı kontrol edebilir.
+      TanStack Query'nin kalbindeki önbelleği yazın. `createQueryCache({ staleTime, now })` iki işlemi olan bir nesne döndürsün. Saat dışarıdan (`now`) verilir; böylece denetimler zamanı kontrol edebilir.
 
       `fetchQuery(key, queryFn)`:
 
-      - **Anahtar kimliği**: anahtarlar dizidir; `JSON.stringify(key)` ile karşılaştır. `['orders', { status: 'paid' }]` ile `['orders', { status: 'pending' }]` ayrı girdilerdir.
-      - **Tekilleştirme**: aynı anahtar için süren bir istek varsa `queryFn`'i yeniden çağırma, **aynı Promise**'i döndür.
-      - **Tazelik**: veri en son `now() - updatedAt < staleTime` ise önbellekteki veriyi döndür, `queryFn`'i çağırma. Değilse yeniden çek.
+      - **Anahtar kimliği**: anahtarlar dizidir; `JSON.stringify(key)` ile karşılaştırın. `['orders', { status: 'paid' }]` ile `['orders', { status: 'pending' }]` ayrı girdilerdir.
+      - **Tekilleştirme**: aynı anahtar için süren bir istek varsa `queryFn`'i yeniden çağırmayın, **aynı Promise**'i döndürün.
+      - **Tazelik**: veri en son `now() - updatedAt < staleTime` ise önbellekteki veriyi döndürün, `queryFn`'i çağırmayın. Değilse yeniden çekin.
       - **Hata**: başarısız istek önbelleğe yazılmaz; sonraki çağrı yeniden dener.
 
-      `invalidate(prefix)`: anahtarı `prefix` ile başlayan bütün girdileri bayat işaretle; sonraki `fetchQuery` yeniden çeksin. `invalidate(['orders'])`, `['orders', 1]`'i etkiler, `['users', 1]`'i etkilemez.
+      `invalidate(prefix)`: anahtarı `prefix` ile başlayan bütün girdileri bayat işaretleyin; sonraki `fetchQuery` yeniden çeksin. `invalidate(['orders'])`, `['orders', 1]`'i etkiler, `['users', 1]`'i etkilemez.
     starter: |
       type QueryKey = readonly unknown[];
 
@@ -257,9 +257,9 @@ exercises:
       - name: Hata önbelleğe yazılmıyor
         test: "await (async () => { let calls = 0; const cache = createQueryCache({ staleTime: 60000, now: () => 0 }); const fn = () => { calls++; return calls === 1 ? Promise.reject(new Error('ağ hatası')) : Promise.resolve('tamam'); }; let failed = false; try { await cache.fetchQuery(['x'], fn); } catch { failed = true; } const value = await cache.fetchQuery(['x'], fn); return failed && value === 'tamam' && calls === 2; })()"
     hints:
-      - 'Girdileri `Map<string, Entry>` içinde tut; anahtar `JSON.stringify(key)`. Girdide süren istek (`promise`), veri, `updatedAt` ve bayatlık bayrağı olsun.'
+      - 'Girdileri `Map<string, Entry>` içinde tutun; anahtar `JSON.stringify(key)`. Girdide süren istek (`promise`), veri, `updatedAt` ve bayatlık bayrağı olsun.'
       - 'Sıra önemli: önce süren istek var mı (tekilleştirme), sonra veri taze mi, en son yeni istek.'
-      - 'İsteği başlatınca Promise''i hemen girdiye yaz; `then` içinde veriyi ve zamanı kaydedip `promise`''i temizle. Hata dalında da `promise`''i temizle ve hatayı yeniden fırlat.'
+      - 'İsteği başlatınca Promise''i hemen girdiye yazın; `then` içinde veriyi ve zamanı kaydedip `promise`''i temizleyin. Hata dalında da `promise`''i temizleyin ve hatayı yeniden fırlatın.'
       - 'Önek eşleşmesi: `prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(entry.key[index]))`.'
 
   - section: TanStack Query ile sunucu durumu

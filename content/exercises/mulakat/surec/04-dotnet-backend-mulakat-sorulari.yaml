@@ -4,7 +4,7 @@ exercises:
     title: LINQ ile aylık en iyi müşteriler
     language: csharp
     instructions: |
-      Canlı kodlamanın klasiği: "Bu sipariş listesinden her ay en çok ciro yapan müşterileri çıkar." Görüşmeciye sorulan netleştirme sorularının cevapları aşağıda. `SalesReport.TopCustomers(orders, year, top)`'u yaz:
+      Canlı kodlamanın klasiği: "Bu sipariş listesinden her ay en çok ciro yapan müşterileri çıkar." Görüşmeciye sorulan netleştirme sorularının cevapları aşağıda. `SalesReport.TopCustomers(orders, year, top)`'u yazın:
 
       - Yalnızca `Completed` durumundaki ve `PlacedAt.Year == year` olan siparişler sayılır; iptal, iade ve bekleyen siparişler ciro değildir.
       - Müşteri adları farklı yazılmış olabilir (`"Acme "`, `"acme"`): boşlukları kırpılmış ve küçük harfe çevrilmiş (`ToLowerInvariant`) hali müşterinin kimliğidir ve sonuçta bu hali görünür.
@@ -106,14 +106,14 @@ exercises:
       - name: Çıktı 3 1 acme
         output: '3 1 acme'
     hints:
-      - 'Sırayla düşün: önce `Where` ile süz, sonra `GroupBy(ay)`, her ayın içinde `GroupBy(normalize edilmiş müşteri)`. Normalizasyonu gruplama anahtarında yaparsan `"Acme "` ve `"acme"` kendiliğinden birleşir.'
-      - 'Eşitlikleri belirli kılmak için `OrderByDescending(c => c.Revenue).ThenBy(c => c.Customer, StringComparer.Ordinal)`. `top` doğrulamasını sorgudan önce yap; LINQ ertelenmiş çalışır.'
+      - 'Sırayla düşünün: önce `Where` ile süzün, sonra `GroupBy(ay)`, her ayın içinde `GroupBy(normalize edilmiş müşteri)`. Normalizasyonu gruplama anahtarında yaparsanız `"Acme "` ve `"acme"` kendiliğinden birleşir.'
+      - 'Eşitlikleri belirli kılmak için `OrderByDescending(c => c.Revenue).ThenBy(c => c.Customer, StringComparer.Ordinal)`. `top` doğrulamasını sorgudan önce yapın; LINQ ertelenmiş çalışır.'
 
   - section: Canlı kodlama turu
-    title: JSON isteğini ayrıştır ve bütün hataları raporla
+    title: JSON isteğini ayrıştırın ve bütün hataları raporla
     language: csharp
     instructions: |
-      "Bu sipariş JSON'unu ayrıştırıp doğrula" sorusunda ilk hatada durmak, istemciyi düzelt-gönder-yeni hata döngüsüne sokar. İyi bir API bütün hataları alan yollarıyla birlikte döner (ASP.NET Core'daki `ValidationProblemDetails` gibi). `System.Text.Json`'daki `JsonDocument` ile `OrderParser.Parse(json)`'u yaz. Sonuç `ParseResult(Value, Errors)`: hata yoksa `Value` doludur, varsa `null`.
+      "Bu sipariş JSON'unu ayrıştırıp doğrula" sorusunda ilk hatada durmak, istemciyi düzelt-gönder-yeni hata döngüsüne sokar. İyi bir API bütün hataları alan yollarıyla birlikte döner (ASP.NET Core'daki `ValidationProblemDetails` gibi). `System.Text.Json`'daki `JsonDocument` ile `OrderParser.Parse(json)`'u yazın. Sonuç `ParseResult(Value, Errors)`: hata yoksa `Value` doludur, varsa `null`.
 
       Hatalar `FieldError(Path, Code)` biçimindedir. Yol kökteki alan için `customerId`, dizideki eleman için `items[1]`, elemanın alanı için `items[1].quantity`'dir.
 
@@ -331,8 +331,8 @@ exercises:
       - name: Çıktı True items[0].quantity:range
         output: 'True items[0].quantity:range'
     hints:
-      - 'Hataları bir listeye topla ve her alanı ayrı bir yardımcıyla oku: `TryGetProperty` yoksa `required`, `ValueKind` uymuyorsa `type`, sonra aralık ve biçim. Her yardımcı ilk hatada `return` eder; böylece bir alan için tek kod raporlanır.'
-      - 'Yalnızca `JsonDocument.Parse`''ı `try/catch (JsonException)` içine al; doğrulama hataları istisna değil, veridir. Elemanın hatasız olup olmadığını, okumadan önceki ve sonraki hata sayısını karşılaştırarak anlayabilirsin.'
+      - 'Hataları bir listeye toplayın ve her alanı ayrı bir yardımcıyla okuyun: `TryGetProperty` yoksa `required`, `ValueKind` uymuyorsa `type`, sonra aralık ve biçim. Her yardımcı ilk hatada `return` eder; böylece bir alan için tek kod raporlanır.'
+      - 'Yalnızca `JsonDocument.Parse`''ı `try/catch (JsonException)` içine alın; doğrulama hataları istisna değil, veridir. Elemanın hatasız olup olmadığını, okumadan önceki ve sonraki hata sayısını karşılaştırarak anlayabilirsiniz.'
 
   - section: Canlı kodlama turu
     type: choice

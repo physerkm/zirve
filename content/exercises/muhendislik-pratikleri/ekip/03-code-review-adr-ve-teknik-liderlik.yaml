@@ -1,10 +1,10 @@
 # Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
 exercises:
   - section: Review'ı hızlı tutmak
-    title: İlk review süresini iş saatiyle ölç
+    title: İlk review süresini iş saatiyle ölçün
     language: csharp
     instructions: |
-      Ekip "her PR bir iş günü içinde ilk review'ını alsın" hedefi koydu. Cuma 17:00'de açılıp pazartesi 10:00'da incelenen bir PR 65 saat değil, **2 iş saati** beklemiştir. `ReviewSla(calendar)` sınıfını yaz. Zamanlar ekibin yerel saatiyle `DateTime`'dır.
+      Ekip "her PR bir iş günü içinde ilk review'ını alsın" hedefi koydu. Cuma 17:00'de açılıp pazartesi 10:00'da incelenen bir PR 65 saat değil, **2 iş saati** beklemiştir. `ReviewSla(calendar)` sınıfını yazın. Zamanlar ekibin yerel saatiyle `DateTime`'dır.
 
       - `BusinessTime(from, to)`: `[from, to)` aralığının iş saatine düşen kısmı. İş günleri pazartesi–cuma, `calendar.Holidays`'teki günler hariç; her iş gününde `[DayStart, DayEnd)` saatleri sayılır. `from == to` ise sıfır, `to < from` ise `ArgumentException`.
       - `Waiting(pr, now)`: PR açıldığından ilk review'a kadar geçen iş saati. İlk review, **yazar dışındaki** birinin en erken olayıdır (kullanıcı adları büyük/küçük harf duyarsız karşılaştırılır; yazarın kendi yorumu review değildir). Henüz review yoksa `now`'a kadar ölçülür.
@@ -136,14 +136,14 @@ exercises:
       - name: Çıktı 2
         output: '2'
     hints:
-      - 'Günleri `from.Date`''ten `to.Date`''e kadar tek tek gez. Hafta sonu ve tatilse atla; değilse o günün `[gün + DayStart, gün + DayEnd)` aralığı ile `[from, to)` aralığının kesişimini topla: büyük başlangıç, küçük bitiş.'
-      - 'İlk review için yazarın olaylarını `string.Equals(..., StringComparison.OrdinalIgnoreCase)` ile ayıkla ve kalanların en küçüğünü al: `Select(e => (DateTime?)e.At).Min()` boş dizide `null` döndürür.'
+      - 'Günleri `from.Date`''ten `to.Date`''e kadar tek tek gezin. Hafta sonu ve tatilse atlayın; değilse o günün `[gün + DayStart, gün + DayEnd)` aralığı ile `[from, to)` aralığının kesişimini toplayın: büyük başlangıç, küçük bitiş.'
+      - 'İlk review için yazarın olaylarını `string.Equals(..., StringComparison.OrdinalIgnoreCase)` ile ayıklayın ve kalanların en küçüğünü alın: `Select(e => (DateTime?)e.At).Min()` boş dizide `null` döndürür.'
 
   - section: Mimari karar kayıtları (ADR)
-    title: ADR kaydını doğrula, geçerli kararı bul
+    title: ADR kaydını doğrulayın, geçerli kararı bulun
     language: csharp
     instructions: |
-      ADR'ler değiştirilmez: karar değişince yeni bir ADR yazılır, eskisi `Superseded` olarak işaretlenip yenisini gösterir. CI'da çalışacak bir denetim yaz: `AdrLog`.
+      ADR'ler değiştirilmez: karar değişince yeni bir ADR yazılır, eskisi `Superseded` olarak işaretlenip yenisini gösterir. CI'da çalışacak bir denetim yazın: `AdrLog`.
 
       **`Validate(adrs)`**: her sorun için bir `AdrIssue(Number, Kind)`; numaraya, sonra `IssueKind` sırasına göre sıralı.
       - `DuplicateNumber`: aynı numara birden fazla kez geçiyor (numara başına bir sorun).
@@ -313,8 +313,8 @@ exercises:
       - name: Çıktı 31 0
         output: '31 0'
     hints:
-      - 'Önce `GroupBy(a => a.Number)` ile tekrarları bul ve ilk kayıtlarla bir sözlük kur. Sonra her kaydı durumuna göre denetle; `Superseded` kayıtlar için kuralları `else if` zinciriyle sırayla uygula ki kayıt başına yalnızca ilk uyan sorun eklensin.'
-      - '`Current` için ziyaret edilen numaraları bir `HashSet`''te tut: `Add` false dönerse döngü vardır. Sorunları `OrderBy(Number).ThenBy(Kind)` ile sırala; enum değerleri tanım sırasıyla karşılaştırılır.'
+      - 'Önce `GroupBy(a => a.Number)` ile tekrarları bulun ve ilk kayıtlarla bir sözlük kurun. Sonra her kaydı durumuna göre denetleyin; `Superseded` kayıtlar için kuralları `else if` zinciriyle sırayla uygulayın ki kayıt başına yalnızca ilk uyan sorun eklensin.'
+      - '`Current` için ziyaret edilen numaraları bir `HashSet`''te tutun: `Add` false dönerse döngü vardır. Sorunları `OrderBy(Number).ThenBy(Kind)` ile sıralayın; enum değerleri tanım sırasıyla karşılaştırılır.'
 
   - section: Yorum yazmak
     type: choice

@@ -4,7 +4,7 @@ exercises:
     title: IP'ye göre bölümlenmiş sabit pencere
     language: csharp
     instructions: |
-      ASP.NET Core'un `PartitionedRateLimiter` ve `FixedWindowRateLimiter`'ının login için kullanacağın davranışını kendin yaz (5.4): `LoginRateLimiter(timeProvider, permitLimit = 5, window = 1 dakika)`.
+      ASP.NET Core'un `PartitionedRateLimiter` ve `FixedWindowRateLimiter`'ının login için kullanacağınız davranışını kendiniz yazın (5.4): `LoginRateLimiter(timeProvider, permitLimit = 5, window = 1 dakika)`.
 
       `TryAcquire(ipAddress, out retryAfter)`:
 
@@ -185,8 +185,8 @@ exercises:
               return allowed == 5;
           })()
     hints:
-      - 'Her bölüm için pencere başlangıcını ve sayacı tutan küçük bir sınıf yeterli. Geçen tam pencere sayısı `(now - start).Ticks / window.Ticks`; sıfırdan büyükse başlangıcı o kadar pencere ileri al ve sayacı sıfırla.'
-      - 'Sözlüğe erişimi ve sayaç güncellemesini tek bir `lock` içine al (.NET 9+ `System.Threading.Lock`). Reddederken `retryAfter = start + window - now`.'
+      - 'Her bölüm için pencere başlangıcını ve sayacı tutan küçük bir sınıf yeterli. Geçen tam pencere sayısı `(now - start).Ticks / window.Ticks`; sıfırdan büyükse başlangıcı o kadar pencere ileri alın ve sayacı sıfırlayın.'
+      - 'Sözlüğe erişimi ve sayaç güncellemesini tek bir `lock` içine alın (.NET 9+ `System.Threading.Lock`). Reddederken `retryAfter = start + window - now`.'
 
   - section: Görevler
     type: choice
@@ -195,7 +195,7 @@ exercises:
       Test için token süresi 1 dakikaya indirildi. Token alındıktan 3 dakika sonra atılan istek hâlâ 200 dönüyor. `TokenValidationParameters`'ta `ValidateLifetime = true`. Sebep ve doğru ayar hangisi?
     options:
       - '`ValidateLifetime` yalnızca `nbf` alanına bakar; `exp` hiç denetlenmez.'
-      - '`ClockSkew` varsayılanı 5 dakikadır: doğrulayıcı, sunucular arasındaki saat farkını tolere etmek için `exp`''e bu kadar pay ekler. Tek bir sunucunun hem ürettiği hem doğruladığı bir sistemde bu pay gereksiz büyüktür; `ClockSkew`''i küçült (ör. 30 saniye ya da sıfır).'
+      - '`ClockSkew` varsayılanı 5 dakikadır: doğrulayıcı, sunucular arasındaki saat farkını tolere etmek için `exp`''e bu kadar pay ekler. Tek bir sunucunun hem ürettiği hem doğruladığı bir sistemde bu pay gereksiz büyüktür; `ClockSkew`''i küçültün (ör. 30 saniye ya da sıfır).'
       - 'JWT''ler sunucu tarafında iptal edilemez; süre yalnızca istemcide denetlenir.'
       - 'Token önbellekte tutulduğu için yeniden doğrulanmıyor; `SaveToken = false` yapılmalı.'
     answer: 2

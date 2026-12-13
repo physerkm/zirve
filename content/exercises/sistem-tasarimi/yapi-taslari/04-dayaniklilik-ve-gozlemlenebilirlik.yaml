@@ -18,7 +18,7 @@ exercises:
     title: Yeniden deneme bütçesi
     language: csharp
     instructions: |
-      Katmanların her biri başarısız isteği birkaç kez yeniden denerse, zorlanan bir servisin yükü katlanır (retry storm). Çözümlerden biri istemci başına bir **yeniden deneme bütçesi**dir: son `window` süresinde yapılan yeniden denemeler, aynı sürede yapılan ilk denemelerin `ratio` katını aşamaz. Trafik çok azken de birkaç yeniden denemeye izin vermek için bir taban (`minRetriesPerWindow`) vardır. `RetryBudget`'ı yaz. Saat `TimeProvider` ile okunur.
+      Katmanların her biri başarısız isteği birkaç kez yeniden denerse, zorlanan bir servisin yükü katlanır (retry storm). Çözümlerden biri istemci başına bir **yeniden deneme bütçesi**dir: son `window` süresinde yapılan yeniden denemeler, aynı sürede yapılan ilk denemelerin `ratio` katını aşamaz. Trafik çok azken de birkaç yeniden denemeye izin vermek için bir taban (`minRetriesPerWindow`) vardır. `RetryBudget`'ı yazın. Saat `TimeProvider` ile okunur.
 
       - `RecordRequest()`: her ilk denemede çağrılır.
       - `TryRetry()`: son `window` içindeki yeniden deneme sayısı `max(minRetriesPerWindow, ratio × istek sayısı)`'ndan küçükse yeniden denemeyi kaydeder ve `true` döner; değilse `false` döner ve **kaydetmez**.
@@ -138,8 +138,8 @@ exercises:
       - name: Çıktı 10
         output: '10'
     hints:
-      - 'İlk denemelerin ve yeniden denemelerin zamanlarını iki ayrı kuyrukta tut. Her `TryRetry` başında iki kuyruğun başından yaşı `window`''a ulaşmış kayıtları at; kuyruklar zaman sıralı olduğu için baştan atmak yeterli.'
-      - 'Sınır `Math.Max(minRetriesPerWindow, ratio * requests.Count)`. Yeniden deneme sayısı sınıra ulaştıysa `false` dön ve kuyruğa ekleme: reddedilen deneme hiç yapılmamıştır.'
+      - 'İlk denemelerin ve yeniden denemelerin zamanlarını iki ayrı kuyrukta tutun. Her `TryRetry` başında iki kuyruğun başından yaşı `window`''a ulaşmış kayıtları atın; kuyruklar zaman sıralı olduğu için baştan atmak yeterli.'
+      - 'Sınır `Math.Max(minRetriesPerWindow, ratio * requests.Count)`. Yeniden deneme sayısı sınıra ulaştıysa `false` dönün ve kuyruğa eklemeyin: reddedilen deneme hiç yapılmamıştır.'
 
   - section: Gözlemlenebilirlik
     type: choice
@@ -159,7 +159,7 @@ exercises:
     title: Çok pencereli tükenme hızı alarmı
     language: csharp
     instructions: |
-      "Hata oranı %1'i geçince alarm" kuralı ya gürültülüdür ya geç kalır. SRE pratiği, hata bütçesinin **tükenme hızına** (burn rate) bakar: `hata oranı / (1 − SLO)`. %99,9 SLO'da %2 hata oranı 20 kat hızla tüketir; bütçe 30 gün yerine 1,5 günde biter. `BurnRateAlert`'i yaz. Girdi, en yenisi sonda olan dakikalık istatistiklerdir.
+      "Hata oranı %1'i geçince alarm" kuralı ya gürültülüdür ya geç kalır. SRE pratiği, hata bütçesinin **tükenme hızına** (burn rate) bakar: `hata oranı / (1 − SLO)`. %99,9 SLO'da %2 hata oranı 20 kat hızla tüketir; bütçe 30 gün yerine 1,5 günde biter. `BurnRateAlert`'i yazın. Girdi, en yenisi sonda olan dakikalık istatistiklerdir.
 
       - `BurnRate(minutes, windowMinutes, slo)`: son `windowMinutes` dakikanın (daha azı varsa hepsinin) toplam hata / toplam istek oranının `1 − slo`'ya bölümü. İstek yoksa 0.
       - `Evaluate(minutes, slo)`:
@@ -237,5 +237,5 @@ exercises:
       - name: Çıktı Page
         output: 'Page'
     hints:
-      - 'Pencere, listenin son `windowMinutes` elemanıdır: `minutes.Skip(Math.Max(0, minutes.Count - windowMinutes))`. Hata ve istekleri `long` olarak topla; oranı `(double)errors / total / (1 - slo)` ile hesapla.'
-      - '`Page` ve `Ticket` için aynı kalıbı kullan: uzun **ve** kısa pencerenin ikisi de eşiği aşmalı. Önce `Page`''i denetle; yalnızca o değilse `Ticket`''a bak.'
+      - 'Pencere, listenin son `windowMinutes` elemanıdır: `minutes.Skip(Math.Max(0, minutes.Count - windowMinutes))`. Hata ve istekleri `long` olarak toplayın; oranı `(double)errors / total / (1 - slo)` ile hesaplayın.'
+      - '`Page` ve `Ticket` için aynı kalıbı kullanın: uzun **ve** kısa pencerenin ikisi de eşiği aşmalı. Önce `Page`''i denetleyin; yalnızca o değilse `Ticket`''a bakın.'
