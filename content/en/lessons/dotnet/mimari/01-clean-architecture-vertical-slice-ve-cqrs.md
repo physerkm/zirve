@@ -3,7 +3,7 @@ title: Clean Architecture, Vertical Slice and CQRS
 summary: From layered architecture to Clean Architecture, the dependency rule, Vertical Slice architecture, the simple and full forms of CQRS, MediatR and pipeline behaviors, and which structure to choose when.
 ---
 
-Most .NET job postings in Turkey ask for "Clean Architecture", "layered architecture" and "CQRS/MediatR". European postings add "Vertical Slices" to that. You applied Clean Architecture step by step in the Library Management API project. This lesson brings the concepts together and prepares you to answer the interview question "Why did you choose this structure?"
+"Clean Architecture", "layered architecture" and "CQRS/MediatR" come up often in .NET job postings in Turkey; European postings often add "Vertical Slices" to that. You applied Clean Architecture step by step in the Library Management API project. This lesson brings the concepts together and prepares you to answer the interview question "Why did you choose this structure?"
 
 ## Classic layered architecture
 
@@ -143,9 +143,9 @@ Validation, logging, transactions and performance measurement are defined in one
 
 **Criticisms and what you should know:**
 
-- MediatR is an extra layer of indirection: the answer to "Which code does this endpoint run?" is one file away. "Go to definition" in the IDE doesn't work.
+- MediatR is an extra layer of indirection: the answer to "Which code does this endpoint run?" is one file away. "Go to definition" in the IDE takes you to the request type, not the handler.
 - The same cross-cutting concerns can also be handled with ASP.NET Core endpoint filters or simple decorators.
-- In 2025, with version 13, MediatR moved to a commercial license model (there is a free community license for small companies). AutoMapper followed the same path. That is why some teams write their own small mediator or inject handler classes directly.
+- In 2025, with version 13, MediatR moved to a commercial license model (there is a free community license for companies under $5 million in annual revenue, non-profits and education; earlier versions keep their original licenses). AutoMapper followed the same path. That is why some teams write their own small mediator or inject handler classes directly.
 
 In an interview, a good answer to "Do you use MediatR?" explains the trade-off: the benefit of pipeline behaviors versus the cost of indirection and licensing.
 
@@ -175,3 +175,12 @@ The worst choice is to build the most complex structure without needing it. Arch
 - Vertical Slice organizes code by feature. Changes stay in one place.
 - The simple form of CQRS (separate read and write models) is cheap and common. The full form brings eventual consistency.
 - MediatR pipeline behaviors are powerful, but they come with the cost of indirection and licensing.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Common web application architectures](https://learn.microsoft.com/dotnet/architecture/modern-web-apps-azure/common-web-application-architectures) (Microsoft Learn)
+- [Vertical Slice Architecture](https://www.jimmybogard.com/vertical-slice-architecture/) (Jimmy Bogard)
+- [CQRS](https://martinfowler.com/bliki/CQRS.html) (Martin Fowler)
+- [MediatR](https://mediatr.io/) (Lucky Penny Software)

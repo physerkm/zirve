@@ -4,7 +4,7 @@ summary: Minimal API ve controller seçimi, kaynak odaklı URL'ler, doğru durum
 level: intermediate
 ---
 
-İş ilanlarının neredeyse hepsinde "RESTful API tasarımı ve geliştirme" maddesi geçer. Mülakatta bu genellikle iki şekilde sorulur: "Şu kaynak için bir API tasarla" ya da "Bu uç noktada ne yanlış?". Bu ders iki soruya da cevap verecek alışkanlıkları kazandırır.
+İş ilanlarının çoğunda "RESTful API tasarımı ve geliştirme" maddesi geçer (incelenen 18 ilanın 10'unda). Mülakatta bu genellikle iki şekilde sorulur: "Şu kaynak için bir API tasarla" ya da "Bu uç noktada ne yanlış?". Bu ders iki soruya da cevap verecek alışkanlıkları kazandırır.
 
 ## Minimal API mi, controller mı?
 
@@ -115,7 +115,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddValidation();   // .NET 10: Minimal API parametrelerini doğrular
 
 public sealed record CreateOrderRequest(
-    [property: Required] Guid ProductId,
+    [property: Required, StringLength(32)] string Sku,
     [property: Range(1, 100)] int Quantity);
 ```
 
@@ -228,3 +228,15 @@ Belge, `TypedResults` dönüş tipleri ve `WithName`, `WithSummary`, `Produces` 
 - Listeler daima sayfalanır. Büyük veride cursor sayfalama kullanılır.
 - Tekrar denenebilecek `POST`'lar idempotency anahtarıyla, eşzamanlı güncellemeler ETag ile korunur.
 - Versiyonlama yalnızca kıran değişiklikler içindir. Hız sınırlama tek örnekte yerleşik, çok örnekte dağıtık olmalıdır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [APIs overview (Minimal APIs and controllers)](https://learn.microsoft.com/aspnet/core/fundamentals/apis) (Microsoft Learn)
+- [OpenAPI support in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/openapi/overview) (Microsoft Learn)
+- [Rate limiting middleware in ASP.NET Core](https://learn.microsoft.com/aspnet/core/performance/rate-limit) (Microsoft Learn)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) (IETF)
+- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) (IETF)
+- [ASP.NET API Versioning](https://github.com/dotnet/aspnet-api-versioning) (GitHub)
+- [Idempotent requests](https://docs.stripe.com/api/idempotent_requests) (Stripe)

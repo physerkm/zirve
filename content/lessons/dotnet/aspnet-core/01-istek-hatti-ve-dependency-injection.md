@@ -38,7 +38,7 @@ app.MapGet("/orders/{id}", GetOrder).RequireAuthorization();
 app.Run();
 ```
 
-**Sıra davranışı belirler.** `UseAuthorization`, `UseAuthentication`'dan önce gelirse yetkilendirme henüz doldurulmamış bir kullanıcıya bakar ve her isteği reddeder. Statik dosya middleware'i kimlik doğrulamadan önceyse dosyalar herkese açık sunulur.
+**Sıra davranışı belirler.** `UseAuthorization`, `UseAuthentication`'dan önce gelirse yetkilendirme henüz doldurulmamış bir kullanıcıya bakar ve yetki isteyen her uç noktada isteği reddeder. Statik dosya middleware'i kimlik doğrulamadan önceyse dosyalar herkese açık sunulur.
 
 Kendi middleware'inizi yazmak basittir:
 
@@ -181,3 +181,15 @@ app.UseExceptionHandler();
 - DI: bağımlılıkları kurucudan alın, soyutlamalara bağlanın.
 - Ömürler: singleton (uygulama), scoped (istek), transient (her seferinde). Uzun ömürlü servis kısa ömürlüyü tutmamalıdır.
 - Ayarları Options deseniyle tipli ve doğrulanmış okuyun; hataları merkezî olarak `ProblemDetails`'e çevirin.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/) (Microsoft Learn)
+- [Dependency injection in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/dependency-injection) (Microsoft Learn)
+- [Configuration in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/configuration/) (Microsoft Learn)
+- [Options pattern in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/configuration/options) (Microsoft Learn)
+- [Handle errors in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/error-handling) (Microsoft Learn)
+- [IHttpClientFactory with .NET](https://learn.microsoft.com/dotnet/core/extensions/httpclient-factory) (Microsoft Learn)
+- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) (IETF)

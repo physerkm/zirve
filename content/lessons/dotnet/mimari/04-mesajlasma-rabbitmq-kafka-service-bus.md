@@ -4,7 +4,7 @@ summary: Teslim garantileri, RabbitMQ'da exchange, queue, ack, prefetch ve dead-
 level: advanced
 ---
 
-İlanlarda en sık geçen altyapı beklentisi mesaj kuyruklarıdır: 18 ilanın 9'unda RabbitMQ, Kafka ya da Azure Service Bus adı geçer. Logvance'in ilanı doğrudan mülakat sorusunu yazar: "mesaj kaybı, retry ve dead-letter queue yönetimi". Sistem Tasarımı'nda kuyrukların neden kullanıldığını gördük. Bu ders üç ürünün nasıl çalıştığını ve .NET'te nasıl doğru kullanıldığını anlatır.
+İlanlarda en sık geçen altyapı beklentilerinden biri mesaj kuyruklarıdır: incelenen 18 ilanın 9'unda RabbitMQ, Kafka ya da Azure Service Bus adı geçer. Logvance'in ilanı doğrudan mülakat sorusunu yazar: "mesaj kaybı, retry mekanizması ve dead letter queue kavramlarına hakim" olmak. Sistem Tasarımı'nda kuyrukların neden kullanıldığını gördük. Bu ders üç ürünün nasıl çalıştığını ve .NET'te nasıl doğru kullanıldığını anlatır.
 
 ## Teslim garantileri
 
@@ -247,3 +247,15 @@ Ters sırada yazarsak bu kez olay var, sipariş yok. **Transactional outbox** ç
 - Azure Service Bus: peek-lock, yerleşik DLQ, session ile FIFO ve tekrar tespiti.
 - MassTransit gibi kütüphaneler yeniden deneme, outbox ve saga'yı hazır sunar. Lisanslarını kontrol edin.
 - Veritabanı yazma ile mesaj yayımlamayı outbox ile tutarlı hale getirin.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Reliability guide](https://www.rabbitmq.com/docs/reliability) (RabbitMQ)
+- [Dead letter exchanges](https://www.rabbitmq.com/docs/dlx) (RabbitMQ)
+- [Quorum queues](https://www.rabbitmq.com/docs/quorum-queues) (RabbitMQ)
+- [Apache Kafka documentation](https://kafka.apache.org/documentation/) (Apache)
+- [What is Azure Service Bus?](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-messaging-overview) (Microsoft Learn)
+- [MassTransit documentation](https://masstransit.massient.com/) (Massient)
+- [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) (microservices.io)

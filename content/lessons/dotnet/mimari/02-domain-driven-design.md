@@ -199,3 +199,12 @@ DDD'nin maliyeti yüksektir. Karmaşıklığın asıl iş alanında olduğu yerd
 - Aggregate tutarlılık sınırıdır: kökten erişilir, küçük tutulur, diğerlerine kimlikle referans verir.
 - Domain olayları yan etkileri ayırır ve servisler arası entegrasyonun temelidir.
 - DDD karmaşık iş alanlarında kendini öder. Basit CRUD için fazladır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Domain-Driven Design Reference](https://www.domainlanguage.com/ddd/reference/) (Eric Evans)
+- [Bounded Context](https://martinfowler.com/bliki/BoundedContext.html) (Martin Fowler)
+- [Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html) (Martin Fowler)
+- [Complex types (EF Core)](https://learn.microsoft.com/ef/core/modeling/complex-types) (Microsoft Learn)

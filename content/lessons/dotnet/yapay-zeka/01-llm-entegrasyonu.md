@@ -4,7 +4,7 @@ summary: LLM'lerin çalışma mantığı ve sınırları, Microsoft.Extensions.A
 level: intermediate
 ---
 
-2026 ilanlarında yeni bir madde hızla yayılıyor: "LLM tabanlı çözümler", "RAG", "Semantic Kernel", "Azure OpenAI". Codemotion'un senior .NET ilanı bunları zorunlu tutar. Microsoft'un ilanları "LLM'lerle deney yapma" ister. Bu ders ML mühendisliği değildir. Model eğitmeyi değil, hazır bir modeli **bir .NET servisine güvenli ve ölçülebilir biçimde bağlamayı** anlatır. Bu artık bir backend becerisidir.
+2026 ilanlarında yeni bir madde yayılıyor: LLM entegrasyonu ve yapay zekâ destekli geliştirme (incelenen 18 ilanın 5'inde). Codemotion'un senior .NET ilanı RAG, embedding, vektör veritabanı, Semantic Kernel ve MCP sayar. Trendyol, GlobalPBX ve Microsoft ise yapay zekâ araçlarıyla çalışmayı bekler. Bu ders ML mühendisliği değildir. Model eğitmeyi değil, hazır bir modeli **bir .NET servisine güvenli ve ölçülebilir biçimde bağlamayı** anlatır. Bu artık bir backend becerisidir.
 
 ## Bilinmesi gereken kadar LLM
 
@@ -53,7 +53,7 @@ public sealed record TicketTriage(string Category, int Priority, bool NeedsHuman
 var result = await chat.GetResponseAsync<TicketTriage>(
     $"Şu talebi sınıflandır. Kategori: Fatura, Teknik, İade, Diğer. Öncelik 1–4.\n\n{ticketText}", cancellationToken: ct);
 
-if (result.TryGetResult(out var triage) && triage.Priority <= 4) { /* ... */ }
+if (result.TryGetResult(out var triage) && triage.Priority is >= 1 and <= 4) { /* ... */ }
 ```
 
 Çıktı yine de **güvenilmeyen girdi** gibi doğrulanır: kategori izin verilen listede mi, öncelik aralıkta mı? Model bazen geçersiz bir değer üretebilir.
@@ -166,3 +166,17 @@ LLM'e verilen her metin talimat gibi yorumlanabilir. Kullanıcı ya da RAG ile g
 - Yapılandırılmış çıktı ve function calling güçlüdür, ama çıktı doğrulanır ve yetki kodda kontrol edilir.
 - RAG: parçala, embedding üret, benzer parçaları bul, kaynaklı cevap üret. pgvector çoğu zaman yeterlidir.
 - Üretimde maliyet, gecikme, dayanıklılık ve değerlendirme ölçülür. Prompt injection'a karşı katmanlı savunma gerekir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Microsoft.Extensions.AI libraries](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) (Microsoft Learn)
+- [Retrieval-augmented generation (RAG)](https://learn.microsoft.com/dotnet/ai/conceptual/rag) (Microsoft Learn)
+- [The Microsoft.Extensions.AI.Evaluation libraries](https://learn.microsoft.com/dotnet/ai/evaluation/libraries) (Microsoft Learn)
+- [Semantic Kernel overview](https://learn.microsoft.com/semantic-kernel/overview/) (Microsoft Learn)
+- [Microsoft Agent Framework](https://learn.microsoft.com/agent-framework/overview/) (Microsoft Learn)
+- [Model Context Protocol](https://modelcontextprotocol.io/) (MCP)
+- [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) (GitHub)
+- [pgvector-dotnet](https://github.com/pgvector/pgvector-dotnet) (GitHub)
+- [LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP)

@@ -3,7 +3,7 @@ title: Integrating LLMs into .NET Applications
 summary: How LLMs work and where they fall short, a provider-neutral client with Microsoft.Extensions.AI, structured output, function calling, embeddings and vector search, RAG, Semantic Kernel and Agent Framework, MCP, cost, security, and evaluation.
 ---
 
-A new line is spreading fast in 2026 job postings: "LLM-based solutions", "RAG", "Semantic Kernel", "Azure OpenAI". Codemotion's senior .NET posting lists them as requirements. Microsoft's postings ask for "experimenting with LLMs". This lesson is not about ML engineering. It isn't about training models; it is about **connecting an off-the-shelf model to a .NET service safely and measurably**. That is now a backend skill.
+A new line is spreading in 2026 job postings: LLM integration and AI-assisted development (5 of the 18 postings we reviewed). Codemotion's senior .NET posting lists RAG, embeddings, vector databases, Semantic Kernel and MCP. Trendyol, GlobalPBX and Microsoft expect you to work with AI tools. This lesson is not about ML engineering. It isn't about training models; it is about **connecting an off-the-shelf model to a .NET service safely and measurably**. That is now a backend skill.
 
 ## Just enough about LLMs
 
@@ -52,7 +52,7 @@ public sealed record TicketTriage(string Category, int Priority, bool NeedsHuman
 var result = await chat.GetResponseAsync<TicketTriage>(
     $"Classify this ticket. Category: Billing, Technical, Refund, Other. Priority 1–4.\n\n{ticketText}", cancellationToken: ct);
 
-if (result.TryGetResult(out var triage) && triage.Priority <= 4) { /* ... */ }
+if (result.TryGetResult(out var triage) && triage.Priority is >= 1 and <= 4) { /* ... */ }
 ```
 
 The output is still validated like **untrusted input**: is the category in the allowed list, is the priority in range? The model can sometimes produce an invalid value.
@@ -165,3 +165,17 @@ Any text given to an LLM can be interpreted as an instruction. A user, or a docu
 - Structured output and function calling are powerful, but the output is validated and authorization is checked in code.
 - RAG: chunk, generate embeddings, find similar chunks, produce an answer with sources. pgvector is often enough.
 - In production, you measure cost, latency, resilience, and quality. Prompt injection calls for a layered defense.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Microsoft.Extensions.AI libraries](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) (Microsoft Learn)
+- [Retrieval-augmented generation (RAG)](https://learn.microsoft.com/dotnet/ai/conceptual/rag) (Microsoft Learn)
+- [The Microsoft.Extensions.AI.Evaluation libraries](https://learn.microsoft.com/dotnet/ai/evaluation/libraries) (Microsoft Learn)
+- [Semantic Kernel overview](https://learn.microsoft.com/semantic-kernel/overview/) (Microsoft Learn)
+- [Microsoft Agent Framework](https://learn.microsoft.com/agent-framework/overview/) (Microsoft Learn)
+- [Model Context Protocol](https://modelcontextprotocol.io/) (MCP)
+- [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) (GitHub)
+- [pgvector-dotnet](https://github.com/pgvector/pgvector-dotnet) (GitHub)
+- [LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP)

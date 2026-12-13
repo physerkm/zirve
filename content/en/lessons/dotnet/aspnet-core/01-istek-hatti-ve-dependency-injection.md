@@ -37,7 +37,7 @@ app.MapGet("/orders/{id}", GetOrder).RequireAuthorization();
 app.Run();
 ```
 
-**Order determines behavior.** If `UseAuthorization` comes before `UseAuthentication`, authorization looks at a user that has not been populated yet and rejects every request. If the static files middleware comes before authentication, the files are served to everyone.
+**Order determines behavior.** If `UseAuthorization` comes before `UseAuthentication`, authorization looks at a user that has not been populated yet and rejects the request on every endpoint that requires authorization. If the static files middleware comes before authentication, the files are served to everyone.
 
 Writing your own middleware is simple:
 
@@ -180,3 +180,15 @@ app.UseExceptionHandler();
 - DI: receive dependencies through the constructor and depend on abstractions.
 - Lifetimes: singleton (application), scoped (request), transient (every time). A long-lived service must not hold on to a short-lived one.
 - Read settings in a typed, validated way with the Options pattern; convert errors centrally to `ProblemDetails`.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/) (Microsoft Learn)
+- [Dependency injection in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/dependency-injection) (Microsoft Learn)
+- [Configuration in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/configuration/) (Microsoft Learn)
+- [Options pattern in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/configuration/options) (Microsoft Learn)
+- [Handle errors in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/error-handling) (Microsoft Learn)
+- [IHttpClientFactory with .NET](https://learn.microsoft.com/dotnet/core/extensions/httpclient-factory) (Microsoft Learn)
+- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457) (IETF)

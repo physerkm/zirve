@@ -25,7 +25,7 @@ Bir asistan yalnızca kendisine verilen bağlamı bilir. Kötü sonuçların ço
 
 **Güçlü istek:**
 
-> `Features/Orders` altına sipariş iptali ekle. Mevcut `PlaceOrder.cs` dikey dilim yapısını örnek al. Kural: yalnızca `Submitted` ve `Paid` durumundaki siparişler iptal edilebilir. `Paid` ise `RefundRequested` domain olayı üretilmeli. Uç nokta `POST /api/orders/{id}/cancellation`, başarıda 204, kural ihlalinde ProblemDetails ile 409 dönmeli. `OrderTests.cs`'deki stille birim testleri ve `OrderApiTests.cs`'deki stille bir entegrasyon testi yazın. Yeni paket ekleme.
+> `Features/Orders` altına sipariş iptali ekle. Mevcut `PlaceOrder.cs` dikey dilim yapısını örnek al. Kural: yalnızca `Submitted` ve `Paid` durumundaki siparişler iptal edilebilir. `Paid` ise `RefundRequested` domain olayı üretilmeli. Uç nokta `POST /api/orders/{id}/cancellation`, başarıda 204, kural ihlalinde ProblemDetails ile 409 dönmeli. `OrderTests.cs`'deki stille birim testleri ve `OrderApiTests.cs`'deki stille bir entegrasyon testi yaz. Yeni paket ekleme.
 
 İyi bir istekte şunlar vardır: **ne** (hedef), **nerede** (dosyalar, örnek alınacak kod), **kurallar** (iş kuralları, kısıtlar), **bitti tanımı** (testler, durum kodları) ve **yapılmayacaklar**.
 
@@ -38,7 +38,7 @@ Ekip düzeyinde bağlam: Birçok araç depodaki bir talimat dosyasını (ör. `C
 - **Testleri doğrulayıcı olarak kullanın.** "Testler geçene kadar düzelt" ajanlara iyi bir hedef verir. Ama testleri de ajan yazdıysa, testlerin doğru davranışı doğruladığını siz kontrol edin. Ajan, testi kodu geçecek şekilde değiştirebilir.
 - **Keşif için kullanın.** Yeni bir kod tabanında "kimlik doğrulama akışı nerede, hangi dosyalardan geçiyor?" sorusu dakikalar kazandırır.
 - **Sıkıcı işleri devret:** test verisi, eşleme kodu, migration taslağı, belge, toplu yeniden adlandırma.
-- **Düşünmeyi devretme.** Mimari karar, güvenlik modeli ve iş kuralı yorumlaması sizin sorumluluğundadır.
+- **Düşünmeyi devretme.** Mimari karar, güvenlik modeli ve iş kuralı yorumlaması sizin sorumluluğunuzdadır.
 
 ## Üretilen kodu review etmek
 
@@ -79,6 +79,15 @@ Kaçınılacaklar: "Her şeyi AI'a yazdırıyorum" (sorumsuz görünür) ve "Hi�
 
 - Şirketler AI araçlarını kullanan ama çıktısını sorgulayan mühendis istiyor.
 - İyi istek: hedef, yer, kurallar, bitti tanımı ve yapılmayacaklar. Ekip bağlamı depodaki talimat dosyasında durur.
-- Önce plan, küçük adımlar, testle doğrulama. Düşünme ve karar sizin sorumluluğunda kalır.
+- Önce plan, küçük adımlar, testle doğrulama. Düşünme ve karar sizin sorumluluğunuzda kalır.
 - Üretilen kodu uydurma API, eski kalıp, güvenlik açığı, kapsam taşması ve sahte paket için inceleyin.
 - Gizli veriyi paylaşmayın, ajan yetkilerini sınırlayın, kazancı ölçün. Mülakatta somut ve dengeli bir örnek anlatın.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [AGENTS.md](https://agents.md/) (agents.md)
+- [Custom instructions in VS Code](https://code.visualstudio.com/docs/agent-customization/custom-instructions) (Visual Studio Code)
+- [Claude Code memory (CLAUDE.md)](https://code.claude.com/docs/en/memory) (Anthropic)
+- [LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP)

@@ -82,14 +82,14 @@ Channel **bellektedir**: süreç ölürse içindekiler kaybolur. Kaybı kabul ed
 
 | | Hangfire | Quartz.NET |
 | --- | --- | --- |
-| Depolama | SQL Server, PostgreSQL, Redis | Bellek ya da veritabanı (ADO.NET job store) |
+| Depolama | SQL Server (resmî); PostgreSQL için topluluk paketi, Redis için ücretli Hangfire.Pro.Redis ya da topluluk paketi | Bellek ya da veritabanı (ADO.NET job store) |
 | Öne çıkan | Hazır panel, otomatik yeniden deneme, "fire-and-forget" işler | Güçlü takvim ifadeleri, cluster modunda tek çalıştırma |
 | Tipik kullanım | Kalıcı arka plan işleri ve basit cron | Karmaşık zamanlama gerektiren kurumsal işler |
 
 ```csharp
 // Hangfire
 BackgroundJob.Enqueue<IEmailSender>(s => s.SendWelcomeAsync(userId));             // bir kez, hemen
-RecurringJob.AddOrUpdate<ReportJob>("daily-report", j => j.RunAsync(), Cron.Daily(3)); // her gece 03:00
+RecurringJob.AddOrUpdate<ReportJob>("daily-report", j => j.RunAsync(), Cron.Daily(3)); // her gece 03:00 (varsayılan saat dilimi UTC)
 ```
 
 Her ikisi de işi veritabanına yazar. Süreç çökerse iş kaybolmaz, başka örnek devralır. Ödünleşim: ek bir altyapı ve tablo yönetimi. İşler **idempotent** yazılmalıdır, çünkü yeniden deneme bir işi iki kez çalıştırabilir.
@@ -163,7 +163,7 @@ await connection.start();
 await connection.invoke('Follow', orderId);
 ```
 
-**Ölçekleme sorunu:** Kullanıcı A, 1 numaralı sunucuya bağlı. Sipariş durumu 2 numaralı sunucuda değişti. 2 numara A'ya mesajı nasıl iletir? Bağlantılar sunucuya bağlı olduğu için örnekler arasında bir **backplane** gerekir: Redis backplane (`AddStackExchangeRedis`) ya da yönetilen **Azure SignalR Service**. Ayrıca yük dengeleyicide yapışkan oturum (sticky session) gerekebilir (WebSocket dışı geçişlerde).
+**Ölçekleme sorunu:** Kullanıcı A, 1 numaralı sunucuya bağlı. Sipariş durumu 2 numaralı sunucuda değişti. 2 numara A'ya mesajı nasıl iletir? Bağlantılar sunucuya bağlı olduğu için örnekler arasında bir **backplane** gerekir: Redis backplane (`AddStackExchangeRedis`) ya da yönetilen **Azure SignalR Service**. Backplane mesajları örnekler arasında taşır ama bağlantıyı tek sunucuya bağlamaz: yük dengeleyicide yapışkan oturum (sticky session) yine gerekir. Yalnızca bütün istemciler sadece WebSocket kullanıp anlaşma adımını atladığında (`SkipNegotiation`) ya da Azure SignalR Service kullanıldığında gerekmez.
 
 ## Mülakatta sorulur
 
@@ -180,3 +180,12 @@ await connection.invoke('Follow', orderId);
 - Channel bellekte hızlı bir kuyruktur. Hangfire ve Quartz kalıcı ve zamanlanmış işler içindir.
 - gRPC iç servisler arası hızlı ve sözleşmeli iletişim sağlar. Alan numaraları değişmez.
 - SignalR gerçek zamanlı bildirim sağlar. Çok örnekte backplane gerekir.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Background tasks with hosted services in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/host/hosted-services) (Microsoft Learn)
+- [Hangfire documentation](https://docs.hangfire.io/en/latest/) (Hangfire)
+- [gRPC on .NET](https://learn.microsoft.com/aspnet/core/grpc/) (Microsoft Learn)
+- [ASP.NET Core SignalR production hosting and scaling](https://learn.microsoft.com/aspnet/core/signalr/scale) (Microsoft Learn)

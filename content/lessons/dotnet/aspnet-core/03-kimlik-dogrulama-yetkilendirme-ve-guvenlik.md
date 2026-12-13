@@ -68,7 +68,7 @@ En sık karıştırılan iki kavram:
 | **Authorization Code + PKCE** | Kullanıcının oturum açtığı her şey: web, SPA, mobil |
 | **Client Credentials** | Kullanıcı olmadan servisten servise çağrı |
 | **Device Code** | Klavyesi olmayan cihazlar (TV, CLI) |
-| ~~Implicit~~, ~~Resource Owner Password~~ | Kullanılmaz. OAuth 2.1 bunları kaldırır |
+| ~~Implicit~~, ~~Resource Owner Password~~ | Kullanılmaz. OAuth 2.0 güvenlik rehberi (RFC 9700) bunlara karşı çıkar; hâlâ taslak olan OAuth 2.1 ikisini de çıkarır |
 
 ```mermaid
 sequenceDiagram
@@ -138,19 +138,22 @@ if (!result.Succeeded) return TypedResults.NotFound();   // varlığını da sı
 
 Daha basit ve çoğu zaman yeterli yöntem: sorguyu baştan kullanıcıya göre filtrelemek (`Where(o => o.CustomerId == userId)`). Çok kiracılı (multi-tenant) sistemlerde bu filtre EF Core'un **global query filter** özelliğiyle her sorguya otomatik eklenir.
 
-## OWASP Top 10 ve .NET karşılıkları
+## OWASP Top 10:2025 ve .NET karşılıkları
+
+OWASP listesi birkaç yılda bir güncellenir. Aşağıdaki tablo 2025 sürümünü izler; 2021 sürümündeki SSRF bu sürümde *Broken Access Control*'e katıldı, *Software Supply Chain Failures* ve *Mishandling of Exceptional Conditions* ise yeni eklendi.
 
 | Risk | .NET'te önlem |
 | --- | --- |
-| **Broken Access Control** | Her uç noktada yetki. Kaynak sahipliği kontrolü. Varsayılan olarak her şeyi kapatın (`FallbackPolicy`) |
-| **Injection (SQL, komut)** | EF Core ve Dapper parametreli sorgu üretir. `FromSqlRaw` ile dizgi birleştirmeyin, `FromSql($"... {id}")` kullanın |
-| **Cryptographic Failures** | Parolaları ASP.NET Core Identity'nin `PasswordHasher`'ı ya da Argon2/bcrypt ile hash'leyin. Kendi şifrelemenizi yazmayın. TLS zorunlu |
-| **Security Misconfiguration** | Üretimde ayrıntılı hata sayfası ve OpenAPI arayüzü kapalı. CORS'ta `AllowAnyOrigin` + kimlik bilgisi yok |
-| **Vulnerable Components** | `dotnet list package --vulnerable`, Dependabot, düzenli güncelleme |
-| **Authentication Failures** | Hesap kilitleme, MFA, oturum açmada hız sınırı, kısa ömürlü token |
-| **Software and Data Integrity Failures** | İmzalı paketler, CI'da bağımlılık doğrulama, güvenilmeyen veriyi `BinaryFormatter` ile açmamak (kaldırıldı) |
-| **Logging and Monitoring Failures** | Başarısız girişleri ve yetki reddini loglayın. Token ve parolayı **loglamayın** |
-| **SSRF** | Kullanıcının verdiği URL'ye istek atıyorsanız izinli alan listesi kullanın, iç ağ adreslerini engelleyin |
+| **A01 Broken Access Control** | Her uç noktada yetki. Kaynak sahipliği kontrolü. Varsayılan olarak her şeyi kapatın (`FallbackPolicy`). SSRF de burada: kullanıcının verdiği URL'ye istek atıyorsanız izinli alan listesi kullanın, iç ağ adreslerini engelleyin |
+| **A02 Security Misconfiguration** | Üretimde ayrıntılı hata sayfası ve OpenAPI arayüzü kapalı. CORS'ta `AllowAnyOrigin` + kimlik bilgisi yok |
+| **A03 Software Supply Chain Failures** | `dotnet list package --vulnerable`, Dependabot, düzenli güncelleme, kilit dosyası (`packages.lock.json`) ve güvenilir paket kaynakları |
+| **A04 Cryptographic Failures** | Parolaları ASP.NET Core Identity'nin `PasswordHasher`'ı ya da Argon2/bcrypt ile hash'leyin. Kendi şifrelemenizi yazmayın. TLS zorunlu |
+| **A05 Injection (SQL, komut)** | EF Core ve Dapper parametreli sorgu üretir. `FromSqlRaw` ile dizgi birleştirmeyin, `FromSql($"... {id}")` kullanın |
+| **A06 Insecure Design** | Kötüye kullanım senaryolarını tasarımda düşünün: tehdit modelleme, iş kuralı sınırları (ör. iade tutarı ödeme tutarını aşamaz), hız sınırları |
+| **A07 Authentication Failures** | Hesap kilitleme, MFA, oturum açmada hız sınırı, kısa ömürlü token |
+| **A08 Software or Data Integrity Failures** | İmzalı paketler, CI'da bağımlılık doğrulama, güvenilmeyen veriyi `BinaryFormatter` ile açmamak (.NET 9'da kaldırıldı) |
+| **A09 Security Logging & Alerting Failures** | Başarısız girişleri ve yetki reddini loglayın, bunlara alarm kurun. Token ve parolayı **loglamayın** |
+| **A10 Mishandling of Exceptional Conditions** | Merkezî hata yakalama (`UseExceptionHandler`), hata durumunda güvenli tarafta kalmak (yetki kontrolü hata verirse erişimi reddetmek), istemciye iç ayrıntı sızdırmamak |
 
 **XSS:** Razor ve React çıktıyı varsayılan olarak kodlar (encode). Açık, bunu bilerek atlatınca doğar: Razor'da `Html.Raw`, React'te `dangerouslySetInnerHTML`. Ek koruma olarak `Content-Security-Policy` başlığı kullanılır.
 
@@ -186,3 +189,16 @@ builder.Configuration.AddAzureKeyVault(
 - Kullanıcı girişi için Authorization Code + PKCE, servisler için Client Credentials.
 - Policy ve kaynak tabanlı yetkilendirme rol kontrolünden daha esnektir. IDOR en sık rastlanan gerçek açıktır.
 - Parametreli sorgu, hazır parola hash'leme, güncel paketler ve parolasız bulut kimliği OWASP risklerinin çoğunu kapatır.
+
+## Kaynaklar
+
+Bu dersteki teknik bilgiler aşağıdaki belgelerle karşılaştırıldı (Aralık 2026). İş ilanı alıntıları, Kasım 2026'da tam metni okunan 18 ilanlık örneklemden gelir.
+
+- [Overview of ASP.NET Core authentication](https://learn.microsoft.com/aspnet/core/security/authentication/) (Microsoft Learn)
+- [Introduction to authorization in ASP.NET Core](https://learn.microsoft.com/aspnet/core/security/authorization/introduction) (Microsoft Learn)
+- [Resource-based authorization in ASP.NET Core](https://learn.microsoft.com/aspnet/core/security/authorization/resource-based) (Microsoft Learn)
+- [OWASP Top 10:2025](https://top10.owasp.org/2025/) (OWASP)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700) (IETF)
+- [RFC 7636: PKCE](https://www.rfc-editor.org/rfc/rfc7636) (IETF)
+- [The OAuth 2.1 Authorization Framework (draft)](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) (IETF)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) (OpenID Foundation)

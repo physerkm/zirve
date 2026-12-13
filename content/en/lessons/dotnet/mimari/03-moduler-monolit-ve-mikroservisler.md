@@ -3,7 +3,7 @@ title: Modular Monoliths and Microservices
 summary: The trade-offs between a monolith, a modular monolith and microservices, drawing service boundaries, synchronous and asynchronous communication, database per service, API gateways, the distributed monolith trap, and modernizing a legacy system piece by piece with the strangler fig pattern.
 ---
 
-"Experience with microservice architecture" is one of the most frequent requirements in .NET job postings in Turkey. Logvance's posting is even more explicit: "production experience with modular monoliths and microservices". GlobalPBX asks for "refactoring and modernizing legacy systems". This lesson answers three questions: When should you split? Where should you split? How should the pieces talk to each other?
+"Experience with microservice architecture" is one of the most frequent requirements in .NET job postings in Turkey. Logvance's posting is even more explicit: it wants someone who has worked with modular monolith and microservice architectures "not only in theory but in production". GlobalPBX asks for someone who can lead "refactoring and modernization of legacy systems". This lesson answers three questions: When should you split? Where should you split? How should the pieces talk to each other?
 
 ## Three options
 
@@ -133,3 +133,13 @@ To keep the new system from being polluted by the legacy model, an **anti-corrup
 - Synchronous calls bring temporal coupling; asynchronous messages bring eventual consistency.
 - Database per service: APIs or local copies instead of JOINs, sagas and outboxes instead of distributed transactions.
 - Legacy systems are replaced piece by piece with the strangler fig pattern and an anti-corruption layer.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Microservices](https://martinfowler.com/articles/microservices.html) (Martin Fowler, James Lewis)
+- [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html) (Martin Fowler)
+- [Pattern: Saga](https://microservices.io/patterns/data/saga.html) (microservices.io)
+- [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) (microservices.io)
+- [YARP overview](https://learn.microsoft.com/aspnet/core/fundamentals/servers/yarp/yarp-overview) (Microsoft Learn)

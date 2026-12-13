@@ -81,3 +81,12 @@ Things to avoid: "I have the AI write everything" (sounds irresponsible) and "I 
 - Plan first, take small steps, verify with tests. Thinking and decisions stay your responsibility.
 - Review generated code for invented APIs, outdated patterns, security holes, scope creep, and fake packages.
 - Don't share secrets, limit agent permissions, and measure the gains. In an interview, tell a concrete and balanced story.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [AGENTS.md](https://agents.md/) (agents.md)
+- [Custom instructions in VS Code](https://code.visualstudio.com/docs/agent-customization/custom-instructions) (Visual Studio Code)
+- [Claude Code memory (CLAUDE.md)](https://code.claude.com/docs/en/memory) (Anthropic)
+- [LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) (OWASP)

@@ -81,14 +81,14 @@ A channel lives **in memory**: if the process dies, its contents are lost. It su
 
 | | Hangfire | Quartz.NET |
 | --- | --- | --- |
-| Storage | SQL Server, PostgreSQL, Redis | Memory or a database (ADO.NET job store) |
+| Storage | SQL Server (official); a community package for PostgreSQL, the paid Hangfire.Pro.Redis or a community package for Redis | Memory or a database (ADO.NET job store) |
 | Highlights | Built-in dashboard, automatic retries, "fire-and-forget" jobs | Powerful schedule expressions, single execution in cluster mode |
 | Typical use | Durable background jobs and simple cron | Enterprise jobs that need complex scheduling |
 
 ```csharp
 // Hangfire
 BackgroundJob.Enqueue<IEmailSender>(s => s.SendWelcomeAsync(userId));             // once, right away
-RecurringJob.AddOrUpdate<ReportJob>("daily-report", j => j.RunAsync(), Cron.Daily(3)); // every night at 03:00
+RecurringJob.AddOrUpdate<ReportJob>("daily-report", j => j.RunAsync(), Cron.Daily(3)); // every night at 03:00 (the default time zone is UTC)
 ```
 
 Both write the job to the database. If the process crashes, the job is not lost; another instance takes over. The trade-off: extra infrastructure and table management. Jobs must be written to be **idempotent**, because a retry can run a job twice.
@@ -162,7 +162,7 @@ await connection.start();
 await connection.invoke('Follow', orderId);
 ```
 
-**The scaling problem:** User A is connected to server 1. The order status changed on server 2. How does server 2 deliver the message to A? Because connections are tied to a server, you need a **backplane** between instances: the Redis backplane (`AddStackExchangeRedis`) or the managed **Azure SignalR Service**. You may also need sticky sessions on the load balancer (for non-WebSocket transports).
+**The scaling problem:** User A is connected to server 1. The order status changed on server 2. How does server 2 deliver the message to A? Because connections are tied to a server, you need a **backplane** between instances: the Redis backplane (`AddStackExchangeRedis`) or the managed **Azure SignalR Service**. A backplane carries messages between instances but doesn't pin a connection to one server: you still need sticky sessions on the load balancer. You only don't when every client uses WebSockets alone and skips negotiation (`SkipNegotiation`), or when you use Azure SignalR Service.
 
 ## Asked in interviews
 
@@ -179,3 +179,12 @@ await connection.invoke('Follow', orderId);
 - Channel is a fast in-memory queue. Hangfire and Quartz are for durable and scheduled jobs.
 - gRPC provides fast, contract-based communication between internal services. Field numbers never change.
 - SignalR provides real-time notifications. With multiple instances you need a backplane.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Background tasks with hosted services in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/host/hosted-services) (Microsoft Learn)
+- [Hangfire documentation](https://docs.hangfire.io/en/latest/) (Hangfire)
+- [gRPC on .NET](https://learn.microsoft.com/aspnet/core/grpc/) (Microsoft Learn)
+- [ASP.NET Core SignalR production hosting and scaling](https://learn.microsoft.com/aspnet/core/signalr/scale) (Microsoft Learn)

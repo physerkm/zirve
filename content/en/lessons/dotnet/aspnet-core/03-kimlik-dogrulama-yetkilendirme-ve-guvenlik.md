@@ -67,7 +67,7 @@ The two most frequently confused concepts:
 | **Authorization Code + PKCE** | Anything where a user signs in: web, SPA, mobile |
 | **Client Credentials** | Service-to-service calls with no user |
 | **Device Code** | Devices without a keyboard (TV, CLI) |
-| ~~Implicit~~, ~~Resource Owner Password~~ | Don't use them. OAuth 2.1 removes them |
+| ~~Implicit~~, ~~Resource Owner Password~~ | Don't use them. The OAuth 2.0 security best practice (RFC 9700) advises against them; OAuth 2.1, still a draft, drops both |
 
 ```mermaid
 sequenceDiagram
@@ -137,19 +137,22 @@ if (!result.Succeeded) return TypedResults.NotFound();   // 404 so as not to lea
 
 A simpler and often sufficient approach: filter the query by user from the start (`Where(o => o.CustomerId == userId)`). In multi-tenant systems, EF Core's **global query filter** feature adds this filter to every query automatically.
 
-## The OWASP Top 10 and their .NET counterparts
+## The OWASP Top 10:2025 and their .NET counterparts
+
+The OWASP list is updated every few years. The table below follows the 2025 edition: SSRF, a separate entry in 2021, is now part of *Broken Access Control*, and *Software Supply Chain Failures* and *Mishandling of Exceptional Conditions* are new.
 
 | Risk | Mitigation in .NET |
 | --- | --- |
-| **Broken Access Control** | Authorization on every endpoint. Resource ownership checks. Deny everything by default (`FallbackPolicy`) |
-| **Injection (SQL, command)** | EF Core and Dapper generate parameterized queries. Don't concatenate strings with `FromSqlRaw`; use `FromSql($"... {id}")` |
-| **Cryptographic Failures** | Hash passwords with ASP.NET Core Identity's `PasswordHasher` or with Argon2/bcrypt. Don't write your own crypto. TLS is mandatory |
-| **Security Misconfiguration** | Detailed error pages and the OpenAPI UI are off in production. No `AllowAnyOrigin` + credentials in CORS |
-| **Vulnerable Components** | `dotnet list package --vulnerable`, Dependabot, regular updates |
-| **Authentication Failures** | Account lockout, MFA, rate limiting on sign-in, short-lived tokens |
-| **Software and Data Integrity Failures** | Signed packages, dependency verification in CI, never deserializing untrusted data with `BinaryFormatter` (it has been removed) |
-| **Logging and Monitoring Failures** | Log failed sign-ins and authorization denials. **Don't log** tokens or passwords |
-| **SSRF** | If you send requests to a URL the user provides, use an allowlist of domains and block internal network addresses |
+| **A01 Broken Access Control** | Authorization on every endpoint. Resource ownership checks. Deny everything by default (`FallbackPolicy`). SSRF belongs here too: if you send requests to a URL the user provides, use an allowlist of domains and block internal network addresses |
+| **A02 Security Misconfiguration** | Detailed error pages and the OpenAPI UI are off in production. No `AllowAnyOrigin` + credentials in CORS |
+| **A03 Software Supply Chain Failures** | `dotnet list package --vulnerable`, Dependabot, regular updates, a lock file (`packages.lock.json`) and trusted package sources |
+| **A04 Cryptographic Failures** | Hash passwords with ASP.NET Core Identity's `PasswordHasher` or with Argon2/bcrypt. Don't write your own crypto. TLS is mandatory |
+| **A05 Injection (SQL, command)** | EF Core and Dapper generate parameterized queries. Don't concatenate strings with `FromSqlRaw`; use `FromSql($"... {id}")` |
+| **A06 Insecure Design** | Think about abuse cases during design: threat modeling, business rule limits (e.g. a refund can't exceed the payment), rate limits |
+| **A07 Authentication Failures** | Account lockout, MFA, rate limiting on sign-in, short-lived tokens |
+| **A08 Software or Data Integrity Failures** | Signed packages, dependency verification in CI, never deserializing untrusted data with `BinaryFormatter` (removed in .NET 9) |
+| **A09 Security Logging & Alerting Failures** | Log failed sign-ins and authorization denials, and alert on them. **Don't log** tokens or passwords |
+| **A10 Mishandling of Exceptional Conditions** | Central exception handling (`UseExceptionHandler`), failing closed (deny access if an authorization check throws), never leaking internal details to the client |
 
 **XSS:** Razor and React encode output by default. Vulnerabilities appear when you deliberately bypass this: `Html.Raw` in Razor, `dangerouslySetInnerHTML` in React. The `Content-Security-Policy` header is used as an additional safeguard.
 
@@ -185,3 +188,16 @@ builder.Configuration.AddAzureKeyVault(
 - Authorization Code + PKCE for user sign-in, Client Credentials for services.
 - Policy-based and resource-based authorization are more flexible than role checks. IDOR is the most common real-world vulnerability.
 - Parameterized queries, off-the-shelf password hashing, up-to-date packages and passwordless cloud identity close most OWASP risks.
+
+## Sources
+
+The technical content of this lesson was checked against the documents below (December 2026). Job-posting quotes come from a sample of 18 postings read in full in November 2026.
+
+- [Overview of ASP.NET Core authentication](https://learn.microsoft.com/aspnet/core/security/authentication/) (Microsoft Learn)
+- [Introduction to authorization in ASP.NET Core](https://learn.microsoft.com/aspnet/core/security/authorization/introduction) (Microsoft Learn)
+- [Resource-based authorization in ASP.NET Core](https://learn.microsoft.com/aspnet/core/security/authorization/resource-based) (Microsoft Learn)
+- [OWASP Top 10:2025](https://top10.owasp.org/2025/) (OWASP)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700) (IETF)
+- [RFC 7636: PKCE](https://www.rfc-editor.org/rfc/rfc7636) (IETF)
+- [The OAuth 2.1 Authorization Framework (draft)](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) (IETF)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) (OpenID Foundation)
