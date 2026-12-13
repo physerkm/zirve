@@ -15,7 +15,7 @@ level: beginner
 - **Müşteriyle iş birliği**, sözleşme pazarlığından.
 - **Değişime yanıt vermek**, bir planı takip etmekten.
 
-Pratikteki anlamı: işi küçük parçalar halinde teslim et, sık geri bildirim al, öğrendikçe yönünü değiştir. Altı ay sonra büyük bir teslimat yerine her iki haftada bir çalışan bir artış (increment).
+Pratikteki anlamı: işi küçük parçalar halinde teslim edin, sık geri bildirim alın, öğrendikçe yönünü değiştirin. Altı ay sonra büyük bir teslimat yerine her iki haftada bir çalışan bir artış (increment).
 
 Agile bir metodoloji değil, bir değerler kümesidir. Scrum ve Kanban bu değerleri uygulayan çerçevelerdir.
 
@@ -119,7 +119,7 @@ Teknik borç, bugün hızlı gitmek için alınan ve ileride faiziyle ödenen k�
 
 - Borcu backlog'da görünür kılın: etkisini iş diliyle yazın ("Bu modüle her özellik eklemek iki gün fazla sürüyor").
 - Sprint kapasitesinin belirli bir kısmını (ör. %15–20) sürekli borç ödemeye ayırın.
-- "İzci kuralı": dokunduğun kodu bulduğundan biraz daha temiz bırak.
+- "İzci kuralı": dokunduğunuz kodu bulduğundan biraz daha temiz bırakın.
 
 ## Mülakatta sorulur
 

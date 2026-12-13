@@ -84,7 +84,7 @@ Görüşmeci genellikle bir devam sorusu sorar: girdi belleğe sığmasaydı? Ak
 
 ## Özet
 
-1. Netleştir → 2. örnekle → 3. anlat ve onay al → 4. kodla → 5. test et → 6. analiz et.
+1. Netleştirin → 2. örnekle düşünün → 3. anlatın ve onay alın → 4. kodlayın → 5. test edin → 6. analiz edin.
 2. Kod yazmadan önce yaklaşım üzerinde anlaşın.
 3. Sürekli sesli düşünün; görüşmeci yalnızca duyduğunu değerlendirebilir.
 4. Kodunuzu kendiniz test edin; hatayı siz bulun.

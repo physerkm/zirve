@@ -4,7 +4,7 @@ summary: Record'lar ve with ifadesi, init ve required, desen eşleme ve switch i
 level: intermediate
 ---
 
-İlanlar ".NET 8+", ".NET 9", ".NET 10" der. Codemotion'un ilanı "C# 12/13: primary constructor, collection expression" diye açıkça yazar. Mülakatta görüşmeci modern sözdizimini okuyabilmeni bekler, canlı kodlamada da kullanırsan kodun daha kısa ve niyeti daha açık olur. Bu ders C# 9'dan C# 14'e (.NET 10 ile gelen sürüm) kadar en çok kullanılan özellikleri toplar.
+İlanlar ".NET 8+", ".NET 9", ".NET 10" der. Codemotion'un ilanı "C# 12/13: primary constructor, collection expression" diye açıkça yazar. Mülakatta görüşmeci modern sözdizimini okuyabilmeni bekler, canlı kodlamada da kullanırsanız kodun daha kısa ve niyeti daha açık olur. Bu ders C# 9'dan C# 14'e (.NET 10 ile gelen sürüm) kadar en çok kullanılan özellikleri toplar.
 
 ## Record'lar (C# 9, 10)
 

@@ -255,7 +255,7 @@ Ayrıştırıcı düz bir `<script src>` gördüğünde HTML ayrıştırmayı du
 - **"`section`, `article` ve `div` farkı?"** Tek başına anlamlı içerik `article`, başlıklı tematik bölüm `section`, anlamsız sarmalayıcı `div`.
 - **"`defer` ile `async` farkı?"** İkisi de paralel indirir. `defer` ayrıştırma bitince belgedeki sırayla çalışır; `async` iner inmez, sırasız çalışır.
 - **"Tıklanabilir bir `div`'in nesi yanlış?"** Odaklanmaz, klavyeyle çalışmaz, ekran okuyucuya düğme olduğunu söylemez. `button` kullanırım.
-- **"ARIA'nın ilk kuralı nedir?"** Yerel bir öğe işi görüyorsa ARIA değil onu kullan. Yanlış ARIA, hiç ARIA olmamasından kötüdür.
+- **"ARIA'nın ilk kuralı nedir?"** Yerel bir öğe işi görüyorsa ARIA değil onu kullanın. Yanlış ARIA, hiç ARIA olmamasından kötüdür.
 - **"`alt` ne zaman boş bırakılır?"** Görsel yalnızca süsse. Bilgi taşıyorsa o bilgiyi anlatır.
 - **"DOCTYPE yazmazsak ne olur?"** Tarayıcı quirks mode'a geçer; kutu modeli ve yerleşim eski davranışla çalışır.
 - **"Bir sayfanın erişilebilirliğini nasıl test edersin?"** Klavyeyle gezmek, ekran okuyucu, kontrast denetimi, Lighthouse ve axe. Otomatik araçlar tek başına yetmez.

@@ -39,9 +39,9 @@ Girdi:  head = []
 
 Listeyi baştan sona gezerken her düğümün bağlantısını geriye çeviririz. Sıra önemlidir:
 
-1. Sonraki düğümü sakla (bağlantıyı koparmadan önce).
-2. Şimdiki düğümün `next` işaretçisini önceki düğüme çevir.
-3. Önceki ve şimdiki işaretçileri bir adım ilerlet.
+1. Sonraki düğümü saklayın (bağlantıyı koparmadan önce).
+2. Şimdiki düğümün `next` işaretçisini önceki düğüme çevirin.
+3. Önceki ve şimdiki işaretçileri bir adım ilerletin.
 
 Döngü bittiğinde `previous`, eski listenin son düğümünü, yani yeni listenin başını gösterir.
 

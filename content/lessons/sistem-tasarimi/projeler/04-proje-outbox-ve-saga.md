@@ -1,10 +1,10 @@
 ---
 title: "Proje 3: Olay Güdümlü Sipariş Sistemi (Outbox ve Saga)"
-summary: Sipariş, stok ve ödeme servisleriyle küçük bir mikroservis sistemi. Çift yazma sorununu yeniden üret, transactional outbox ve inbox ile çöz, orkestrasyonlu saga ve telafi işlemleri kur, hata enjeksiyonuyla tutarlılığı doğrula.
+summary: Sipariş, stok ve ödeme servisleriyle küçük bir mikroservis sistemi. Çift yazma sorununu yeniden üretin, transactional outbox ve inbox ile çözün, orkestrasyonlu saga ve telafi işlemleri kurun, hata enjeksiyonuyla tutarlılığı doğrulayın.
 level: advanced
 ---
 
-Mikroservis mülakatlarının en sık derinleşme sorusu şudur: "Sipariş oluşturuldu ama ödeme servisi çöktü; ne olur?" Bu projede bu sorunun yanıtını **kodla** vereceksin. [Tutarlılık, Uzlaşma ve Dağıtık İşlemler](/tracks/sistem-tasarimi/tutarlilik-uzlasma-ve-dagitik-islemler) dersindeki outbox, idempotent tüketici ve saga desenlerini uygulayacak, sonra sistemi bilerek kırıp tutarlı kaldığını kanıtlayacaksın.
+Mikroservis mülakatlarının en sık derinleşme sorusu şudur: "Sipariş oluşturuldu ama ödeme servisi çöktü; ne olur?" Bu projede bu sorunun yanıtını **kodla** vereceksiniz. [Tutarlılık, Uzlaşma ve Dağıtık İşlemler](/tracks/sistem-tasarimi/tutarlilik-uzlasma-ve-dagitik-islemler) dersindeki outbox, idempotent tüketici ve saga desenlerini uygulayacak, sonra sistemi bilerek kırıp tutarlı kaldığını kanıtlayacaksın.
 
 ## Sistem
 
@@ -28,11 +28,11 @@ flowchart LR
 | Stok | Ürün stoğunu ayırır ve geri bırakır | PostgreSQL `inventory` |
 | Ödeme | Ödemeyi alır ve iade eder (sahte sağlayıcı) | PostgreSQL `payments` |
 
-Her servisin **kendi** veritabanı (ya da şeması) vardır; servisler birbirinin tablosuna dokunmaz. Mesaj aracısı olarak RabbitMQ ya da Kafka kullan (Redpanda, Kafka uyumlu ve tek ikilili olduğu için yerelde pratiktir).
+Her servisin **kendi** veritabanı (ya da şeması) vardır; servisler birbirinin tablosuna dokunmaz. Mesaj aracısı olarak RabbitMQ ya da Kafka kullanın (Redpanda, Kafka uyumlu ve tek ikilili olduğu için yerelde pratiktir).
 
-## Aşama 1: çift yazma sorununu yeniden üret
+## Aşama 1: çift yazma sorununu yeniden üretin
 
-Sipariş servisini önce saf haliyle yaz:
+Sipariş servisini önce saf haliyle yazın:
 
 ```csharp
 await db.Orders.AddAsync(order);
@@ -41,11 +41,11 @@ await db.SaveChangesAsync();
 await publisher.PublishAsync(new OrderCreated(order.Id, order.Items));
 ```
 
-İki satırın arasına bir hata enjeksiyonu noktası koy (`if (chaos.ShouldCrash("after-save")) Environment.FailFast(...)`) ve %10 olasılıkla çökert. 1.000 sipariş oluştur. Sonra say: kaç sipariş "bekliyor" durumunda sonsuza kadar takıldı? Sırayı ters çevir (önce yayınla, sonra kaydet) ve tersini gözle: var olmayan siparişler için stok ayrıldı.
+İki satırın arasına bir hata enjeksiyonu noktası koyun (`if (chaos.ShouldCrash("after-save")) Environment.FailFast(...)`) ve %10 olasılıkla çökertin. 1.000 sipariş oluşturun. Sonra sayın: kaç sipariş "bekliyor" durumunda sonsuza kadar takıldı? Sırayı ters çevirin (önce yayınlayın, sonra kaydedin) ve tersini gözle: var olmayan siparişler için stok ayrıldı.
 
 ## Aşama 2: transactional outbox
 
-Olayı iş verisiyle **aynı transaction'da** bir `outbox` tablosuna yaz:
+Olayı iş verisiyle **aynı transaction'da** bir `outbox` tablosuna yazın:
 
 ```sql
 CREATE TABLE outbox (
@@ -71,9 +71,9 @@ FOR UPDATE SKIP LOCKED;
 
 `SKIP LOCKED`, başka bir örneğin kilitlediği satırları atlar: iki yayıncı aynı olayı aynı anda göndermez. Yine de yayıncı "gönderdi ama işaretleyemeden çöktü" durumunda olayı **ikinci kez** gönderir: teslim en az bir kezdir.
 
-Aşama 1'deki hata enjeksiyonu testini tekrarla. Artık takılı sipariş kalmamalı.
+Aşama 1'deki hata enjeksiyonu testini tekrarlayın. Artık takılı sipariş kalmamalı.
 
-**Alternatif:** yayıncı yerine CDC (Debezium) ile outbox tablosunun WAL'ını okumak. Bonus olarak dene ve iki yaklaşımı gecikme ve işletim karmaşıklığı açısından karşılaştır.
+**Alternatif:** yayıncı yerine CDC (Debezium) ile outbox tablosunun WAL'ını okumak. Bonus olarak deneyin ve iki yaklaşımı gecikme ve işletim karmaşıklığı açısından karşılaştırın.
 
 ## Aşama 3: idempotent tüketici (inbox)
 
@@ -95,7 +95,7 @@ await ReserveStockAsync(message);
 await tx.CommitAsync();
 ```
 
-İş ve "işlendi" kaydı aynı transaction'dadır: ya ikisi birden olur ya hiçbiri. Test: aracıdan aynı mesajı bilerek 3 kez gönder; stok bir kez düşmeli.
+İş ve "işlendi" kaydı aynı transaction'dadır: ya ikisi birden olur ya hiçbiri. Test: aracıdan aynı mesajı bilerek 3 kez gönderin; stok bir kez düşmeli.
 
 ## Aşama 4: orkestrasyonlu saga
 
@@ -116,31 +116,31 @@ Kurallar:
 - Her durum geçişi ve gönderilecek bir sonraki komut **aynı transaction'da** kaydedilir (yine outbox).
 - Geçişler koşullu: `UPDATE orders SET status = 'odeme_bekleniyor' WHERE id = ... AND status = 'stok_bekleniyor'`. Geç ya da yinelenen olay yanlış geçiş yapamaz.
 - **Telafi işlemleri** (`ReleaseStock`, `RefundPayment`) da idempotent olmalı.
-- **Zaman aşımı:** ödeme servisi hiç yanıt vermezse? Siparişe bir son tarih yaz; arka plan işi süresi dolan saga'ları telafi yoluna soksun.
+- **Zaman aşımı:** ödeme servisi hiç yanıt vermezse? Siparişe bir son tarih yazın; arka plan işi süresi dolan saga'ları telafi yoluna soksun.
 
-Saga'nın **izolasyon sağlamadığını** gözlemle: stok ayrılmış ama ödeme bekleniyorken başka bir kullanıcı ürünü "tükendi" görür. Bu kabul edilebilir mi? README'de tartış.
+Saga'nın **izolasyon sağlamadığını** gözlemleyin: stok ayrılmış ama ödeme bekleniyorken başka bir kullanıcı ürünü "tükendi" görür. Bu kabul edilebilir mi? README'de tartışın.
 
 ## Aşama 5: hata enjeksiyonu ve değişmezler
 
-Sistemin her noktasına hata enjeksiyonu ekle: tüketici işledikten sonra onaylamadan çöksün, aracı mesajı geciktirsin, ödeme servisi rastgele `500` dönsün ya da 30 saniye beklesin. Ardından bir **değişmez denetleyicisi** yaz ve 10.000 siparişlik bir yük testinden sonra çalıştır:
+Sistemin her noktasına hata enjeksiyonu ekleyin: tüketici işledikten sonra onaylamadan çöksün, aracı mesajı geciktirsin, ödeme servisi rastgele `500` dönsün ya da 30 saniye beklesin. Ardından bir **değişmez denetleyicisi** yazın ve 10.000 siparişlik bir yük testinden sonra çalıştırın:
 
 - Her sipariş sonunda `Onaylandi` ya da `Iptal` durumunda (takılı yok).
 - `Onaylandi` siparişlerin her biri için tam bir başarılı ödeme ve bir stok ayırma var.
 - `Iptal` siparişler için net ödeme 0 (ödendiyse iade edilmiş) ve stok geri bırakılmış.
 - Toplam stok + ayrılmış stok = başlangıç stoğu.
 
-Değişmezler her koşuda tutuyorsa sistemin tutarlıdır. Tutmuyorsa hatayı bul; en öğretici kısım burasıdır.
+Değişmezler her koşuda tutuyorsa sistemin tutarlıdır. Tutmuyorsa hatayı bulun; en öğretici kısım burasıdır.
 
 ## Aşama 6: gözlemlenebilirlik
 
-Bir siparişin üç servis ve aracı boyunca yolculuğunu **tek bir iz** olarak gör: OpenTelemetry ile iz bağlamını (`traceparent`) mesaj başlıklarında taşı. Takılan bir saga'yı izden bulmak, günlüklerde aramaktan ne kadar kolay?
+Bir siparişin üç servis ve aracı boyunca yolculuğunu **tek bir iz** olarak görün: OpenTelemetry ile iz bağlamını (`traceparent`) mesaj başlıklarında taşıyın. Takılan bir saga'yı izden bulmak, günlüklerde aramaktan ne kadar kolay?
 
 ## Bonus görevler
 
-- Aynı akışı **koreografi** ile (orkestratörsüz, her servis olaylara tepki verir) yeniden yaz ve karşılaştır: akışı değiştirmek hangisinde kolay?
-- Orkestratörü **Temporal** ile yaz (.NET SDK mevcut): zaman aşımları, yeniden denemeler ve durum saklama motorda. Kendi yazdığın durum makinesiyle kod miktarını karşılaştır.
-- İstemcinin `POST /orders` isteğine idempotency anahtarı ekle; aynı isteği 5 kez gönderen test yaz.
-- Ölü mektup kuyruğu: sürekli hata veren mesajı 5 denemeden sonra ayır; bir yönetim uç noktasından yeniden işlet.
+- Aynı akışı **koreografi** ile (orkestratörsüz, her servis olaylara tepki verir) yeniden yazın ve karşılaştırın: akışı değiştirmek hangisinde kolay?
+- Orkestratörü **Temporal** ile yazın (.NET SDK mevcut): zaman aşımları, yeniden denemeler ve durum saklama motorda. Kendi yazdığınız durum makinesiyle kod miktarını karşılaştırın.
+- İstemcinin `POST /orders` isteğine idempotency anahtarı ekleyin; aynı isteği 5 kez gönderen test yazın.
+- Ölü mektup kuyruğu: sürekli hata veren mesajı 5 denemeden sonra ayırın; bir yönetim uç noktasından yeniden işlet.
 
 ## Teslim ölçütleri
 

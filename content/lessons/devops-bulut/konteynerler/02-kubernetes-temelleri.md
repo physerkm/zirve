@@ -175,12 +175,12 @@ Sık görülen pod durumları: `ImagePullBackOff` (imaj adı ya da registry yetk
 
 ## Servisini Kubernetes'e hazırlamak
 
-- Durumsuz ol: oturum ve dosyalar pod'da tutulmaz (Redis, blob depolama).
-- Yapılandırmayı ortam değişkenlerinden ve dosyalardan oku (12-factor).
-- Liveness ve readiness uç noktalarını ayrı yaz.
+- Durumsuz olun: oturum ve dosyalar pod'da tutulmaz (Redis, blob depolama).
+- Yapılandırmayı ortam değişkenlerinden ve dosyalardan okuyun (12-factor).
+- Liveness ve readiness uç noktalarını ayrı yazın.
 - `SIGTERM`'de düzgün kapan.
-- Logları stdout'a yaz, izleri OpenTelemetry ile gönder.
-- Migration'ı pod açılışında değil, ayrı bir Job ya da dağıtım hattı adımı olarak çalıştır.
+- Logları stdout'a yazın, izleri OpenTelemetry ile gönderin.
+- Migration'ı pod açılışında değil, ayrı bir Job ya da dağıtım hattı adımı olarak çalıştırın.
 
 ## Mülakatta sorulur
 

@@ -44,13 +44,13 @@ Girdi:  prices = [1]
 
 ### Üç durumlu durum makinesi
 
-- `hold`: gün sonunda elinde hisse var.
-- `sold`: bugün sattın (yarın alamazsın).
-- `rest`: elinde hisse yok ve bugün satmadın (yarın alabilirsin).
+- `hold`: gün sonunda elinizde hisse var.
+- `sold`: bugün sattınız (yarın alamazsınız).
+- `rest`: elinizde hisse yok ve bugün satmadınız (yarın alabilirsiniz).
 
 Geçişler:
 
-- `hold' = max(hold, rest - p)`: ya tutmaya devam ya da dinlenme durumundan bugün al.
+- `hold' = max(hold, rest - p)`: ya tutmaya devam edersiniz ya da dinlenme durumundan bugün alırsınız.
 - `sold' = hold + p`: elindekini bugün sat.
 - `rest' = max(rest, sold)`: dinlenmeye devam ya da dünkü satıştan sonra bekleme günü.
 

@@ -49,7 +49,7 @@ exercises:
     why: |
       Uçtan uca testler yavaş, pahalı ve kararsızlığa daha açıktır; **kritik akışlarla** sınırlanır. Kenar durumları kuralların yaşadığı yerde, hızlı birim testleriyle sınanır: on iki test milisaniyeler içinde biter ve hata tam yerini gösterir. Tek bir uçtan uca test de parçaların birlikte çalıştığını kanıtlar. Anlık görüntü testi kuralları değil işaretlemeyi karşılaştırır; elle test ise her değişiklikte tekrarlanmaz.
 
-  - section: 'Performans: önce ölç'
+  - section: 'Performans: önce ölçün'
     type: choice
     title: memo işe yaramıyor
     question: |
@@ -74,7 +74,7 @@ exercises:
     why: |
       `memo` prop'ları `Object.is` ile karşılaştırır. `(id) => setSelected(id)` her render'da **yeni** bir fonksiyon olduğu için her satırın `onSelect`'i "değişmiş" görünür ve `memo` hiçbir render'ı atlamaz. Çözüm referansı sabitlemektir: `useCallback((id: string) => setSelected(id), [])` ya da zaten sabit olan `setSelected`'ı doğrudan vermek. React Compiler etkinse bu sabitlemeyi kendisi yapar. `order.id` doğru bir anahtardır; `orders` ise burada kopyalanmıyor.
 
-  - section: 'Performans: önce ölç'
+  - section: 'Performans: önce ölçün'
     title: useMemo'nun çekirdeği
     language: typescript
     instructions: |
@@ -147,7 +147,7 @@ exercises:
       - 'Kapanış (closure) içinde son argümanları ve sonucu tutan bir değişken kullanın: `let last: { args: A; result: R } | null = null;`.'
       - 'Eşitlik: `previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))`. `===`''den farkı: `Object.is(NaN, NaN)` doğrudur.'
 
-  - section: 'Performans: önce ölç'
+  - section: 'Performans: önce ölçün'
     title: Sanallaştırmada görünen satırlar
     language: typescript
     instructions: |

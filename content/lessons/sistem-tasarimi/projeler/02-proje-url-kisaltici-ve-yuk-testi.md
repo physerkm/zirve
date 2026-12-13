@@ -1,16 +1,16 @@
 ---
 title: "Proje 1: Ölçeklenebilir URL Kısaltıcı ve Yük Testi"
-summary: URL kısaltıcı tasarımını .NET, PostgreSQL, Redis ve Docker ile gerçekten kur; k6 ile yük altında ölç. Aralık dağıtan kimlik üreteci, cache-aside, yatay ölçek, okuma kopyası, kuyrukla analitik ve kaos testleri.
+summary: URL kısaltıcı tasarımını .NET, PostgreSQL, Redis ve Docker ile gerçekten kurun; k6 ile yük altında ölçün. Aralık dağıtan kimlik üreteci, cache-aside, yatay ölçek, okuma kopyası, kuyrukla analitik ve kaos testleri.
 level: intermediate
 ---
 
-Bu projede [URL Kısaltıcı](/tracks/sistem-tasarimi/url-kisaltici) dersindeki tasarımı adım adım kuracak ve her adımın etkisini **sayılarla** göreceksin. Amaç çalışan bir servis değil; "önbellek ekledim, p99 gecikme 38 ms'den 4 ms'ye düştü, darboğaz veritabanı bağlantı havuzundan Redis ağ gidiş dönüşüne kaydı" diyebilmek.
+Bu projede [URL Kısaltıcı](/tracks/sistem-tasarimi/url-kisaltici) dersindeki tasarımı adım adım kuracak ve her adımın etkisini **sayılarla** göreceksiniz. Amaç çalışan bir servis değil; "önbellek ekledim, p99 gecikme 38 ms'den 4 ms'ye düştü, darboğaz veritabanı bağlantı havuzundan Redis ağ gidiş dönüşüne kaydı" diyebilmek.
 
 ## Teknoloji
 
 | Parça | Seçim |
 | --- | --- |
-| Servis | .NET 10 Minimal API (istersen Node/TypeScript ya da Go) |
+| Servis | .NET 10 Minimal API (isterseniz Node/TypeScript ya da Go) |
 | Veritabanı | PostgreSQL 18 |
 | Önbellek | Redis (StackExchange.Redis) |
 | Yük dengeleyici | nginx |
@@ -20,7 +20,7 @@ Bu projede [URL Kısaltıcı](/tracks/sistem-tasarimi/url-kisaltici) dersindeki 
 
 ## Aşama 0: tasarım belgesi
 
-Kod yazmadan önce bir sayfalık `DESIGN.md` yaz: gereksinimler, kapasite tahmini, API, veri modeli, kod üretim yöntemi ve neden onu seçtiğin. Projenin sonunda bu belgeyi gerçek ölçümlerle karşılaştıracaksın.
+Kod yazmadan önce bir sayfalık `DESIGN.md` yazın: gereksinimler, kapasite tahmini, API, veri modeli, kod üretim yöntemi ve neden onu seçtiğiniz. Projenin sonunda bu belgeyi gerçek ölçümlerle karşılaştıracaksın.
 
 ## Aşama 1: çalışan en basit sürüm
 
@@ -38,7 +38,7 @@ CREATE TABLE links (
 CREATE SEQUENCE link_id_blocks INCREMENT BY 1000;
 ```
 
-**Kimlik üreteci:** her servis örneği `SELECT nextval('link_id_blocks')` ile 1.000'lik bir blok alır ve blok bitene kadar veritabanına sormadan kimlik üretir. Ardışık kimlikleri tahmin edilemez yapmak için kimliği kodlamadan önce tersinir biçimde karıştır:
+**Kimlik üreteci:** her servis örneği `SELECT nextval('link_id_blocks')` ile 1.000'lik bir blok alır ve blok bitene kadar veritabanına sormadan kimlik üretir. Ardışık kimlikleri tahmin edilemez yapmak için kimliği kodlamadan önce tersinir biçimde karıştırın:
 
 ```csharp
 public static class ShortCode
@@ -71,7 +71,7 @@ Tek sayıyla çarpma, 2'nin kuvveti modülünde **bire bir** eşlemedir: iki far
 
 ## Aşama 2: ilk ölçüm
 
-Yük testinden önce **test verisini** hazırla: 1 milyon bağlantı oluştur ve kodlarını bir dosyaya yaz. Gerçek trafik çarpıktır: az sayıda bağlantı tıklamaların çoğunu alır. Bunu k6 betiğinde kuvvet yasasıyla taklit et:
+Yük testinden önce **test verisini** hazırlayın: 1 milyon bağlantı oluşturun ve kodlarını bir dosyaya yazın. Gerçek trafik çarpıktır: az sayıda bağlantı tıklamaların çoğunu alır. Bunu k6 betiğinde kuvvet yasasıyla taklit edin:
 
 ```javascript
 import http from 'k6/http';
@@ -103,9 +103,9 @@ export default function () {
 }
 ```
 
-`constant-arrival-rate` önemlidir: sabit sayıda sanal kullanıcı yerine sabit **istek hızı** üretir. Sistem yavaşladığında yük azalmaz; gerçek dünyadaki gibi istekler birikir ve kuyruk gecikmesini görürsün.
+`constant-arrival-rate` önemlidir: sabit sayıda sanal kullanıcı yerine sabit **istek hızı** üretir. Sistem yavaşladığında yük azalmaz; gerçek dünyadaki gibi istekler birikir ve kuyruk gecikmesini görürsünüz.
 
-Hızı kademeli artır (500, 1.000, 2.000, 4.000 …) ve her adımda bir satır doldur:
+Hızı kademeli artırın (500, 1.000, 2.000, 4.000 …) ve her adımda bir satır doldurun:
 
 | Aşama | Hedef RPS | Ulaşılan RPS | p50 | p99 | Hata % | CPU (API / DB) | Darboğaz |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -114,7 +114,7 @@ Hızı kademeli artır (500, 1.000, 2.000, 4.000 …) ve her adımda bir satır 
 | 4: 3 örnek | | | | | | | |
 | 5: + okuma kopyası | | | | | | | |
 
-**Darboğazı bul.** Sistem doyduğunda nerede bekleniyor? Npgsql bağlantı havuzu (`Max Pool Size`), PostgreSQL CPU'su, iş parçacığı havuzu, ağ? `EXPLAIN ANALYZE` ile yönlendirme sorgusunun indeks kullandığını doğrula.
+**Darboğazı bulun.** Sistem doyduğunda nerede bekleniyor? Npgsql bağlantı havuzu (`Max Pool Size`), PostgreSQL CPU'su, iş parçacığı havuzu, ağ? `EXPLAIN ANALYZE` ile yönlendirme sorgusunun indeks kullandığını doğrulayın.
 
 ## Aşama 3: cache-aside
 
@@ -143,11 +143,11 @@ app.MapGet("/{code}", async (string code, IDatabase redis, NpgsqlDataSource db) 
 
 TTL'e eklenen rastgele pay (jitter), aynı anda yazılmış anahtarların aynı anda düşmesini önler.
 
-**Ölç:** önbellek isabet oranı (Redis `INFO stats` → `keyspace_hits` / `keyspace_misses`), p99 değişimi, veritabanı CPU'su. Ardından önbellek boyutunu sınırla (`maxmemory 50mb`, `maxmemory-policy allkeys-lru`) ve isabet oranının çarpık dağılım sayesinde hâlâ yüksek kaldığını gör.
+**Ölç:** önbellek isabet oranı (Redis `INFO stats` → `keyspace_hits` / `keyspace_misses`), p99 değişimi, veritabanı CPU'su. Ardından önbellek boyutunu sınırlayın (`maxmemory 50mb`, `maxmemory-policy allkeys-lru`) ve isabet oranının çarpık dağılım sayesinde hâlâ yüksek kaldığını görün.
 
 ## Aşama 4: yatay ölçek
 
-API'yi üç örnekle nginx arkasına koy:
+API'yi üç örnekle nginx arkasına koyun:
 
 ```yaml
 services:
@@ -172,31 +172,31 @@ services:
     image: redis:8
 ```
 
-Doğrula: servis durumsuz mu? Her örnek kendi kimlik bloğunu alıyor mu? Üç örneğin bağlantı havuzlarının toplamı PostgreSQL'in `max_connections` sınırını aşıyor mu? (Aşıyorsa PgBouncer ekle; bu, gerçek hayatta en sık karşılaşılan darboğazlardan biridir.)
+Doğrulayın: servis durumsuz mu? Her örnek kendi kimlik bloğunu alıyor mu? Üç örneğin bağlantı havuzlarının toplamı PostgreSQL'in `max_connections` sınırını aşıyor mu? (Aşıyorsa PgBouncer ekleyin; bu, gerçek hayatta en sık karşılaşılan darboğazlardan biridir.)
 
 ## Aşama 5: okuma kopyası
 
-PostgreSQL akış kopyalaması (streaming replication) ile bir kopya ekle; yönlendirme okumalarını kopyaya, yazmaları birincile gönder. Sonra **kopyalama gecikmesini kendi gözünle gör:** bir bağlantı oluşturduktan hemen sonra kopyadan okumayı dene. Ne zaman 404 alıyorsun? Çözümü uygula: yeni oluşturulan kodları birkaç saniye birincilden oku ya da oluşturma anında önbelleğe yaz.
+PostgreSQL akış kopyalaması (streaming replication) ile bir kopya ekleyin; yönlendirme okumalarını kopyaya, yazmaları birincile gönderin. Sonra **kopyalama gecikmesini kendi gözünüzle görün:** bir bağlantı oluşturduktan hemen sonra kopyadan okumayı deneyin. Ne zaman 404 alıyorsunuz? Çözümü uygulayın: yeni oluşturulan kodları birkaç saniye birincilden okuyun ya da oluşturma anında önbelleğe yazın.
 
 ## Aşama 6: kuyrukla analitik
 
-Her yönlendirmede bir tıklama olayı üret. Önce bunu yönlendirme isteğinin içinde **eşzamanlı** olarak veritabanına yaz ve p99'u ölç. Sonra olayı Redis Streams'e (ya da RabbitMQ/Kafka) bırak ve ayrı bir tüketici süreçte toplu yaz. Farkı tabloya ekle.
+Her yönlendirmede bir tıklama olayı üretin. Önce bunu yönlendirme isteğinin içinde **eşzamanlı** olarak veritabanına yazın ve p99'u ölçün. Sonra olayı Redis Streams'e (ya da RabbitMQ/Kafka) bırakın ve ayrı bir tüketici süreçte toplu yazın. Farkı tabloya ekleyin.
 
-Tüketiciyi durdur: yönlendirme çalışmaya devam ediyor mu? Tüketiciyi yeniden başlat: biriken olaylar işleniyor mu? Aynı olay iki kez işlenirse sayım bozuluyor mu? (Olay kimliğiyle idempotent yaz.)
+Tüketiciyi durdurun: yönlendirme çalışmaya devam ediyor mu? Tüketiciyi yeniden başlatın: biriken olaylar işleniyor mu? Aynı olay iki kez işlenirse sayım bozuluyor mu? (Olay kimliğiyle idempotent yazın.)
 
 ## Aşama 7: kaos ve gözlemlenebilirlik
 
-- OpenTelemetry ile istek izlerini topla; bir yönlendirmenin Redis ve PostgreSQL'de ne kadar zaman harcadığını izde gör.
+- OpenTelemetry ile istek izlerini toplayın; bir yönlendirmenin Redis ve PostgreSQL'de ne kadar zaman harcadığını izde görün.
 - `docker compose stop redis`: servis yavaşlıyor ama çalışıyor mu (açık başarısızlık)? Redis çağrılarına kısa zaman aşımı koydun mu?
-- `docker compose pause postgres`: istekler ne kadar bekliyor? Zaman aşımı ve devre kesici ekle (`Microsoft.Extensions.Http.Resilience` ya da Polly).
-- Bir API örneğini öldür: nginx sağlık denetimiyle trafiği diğerlerine kaydırıyor mu?
+- `docker compose pause postgres`: istekler ne kadar bekliyor? Zaman aşımı ve devre kesici ekleyin (`Microsoft.Extensions.Http.Resilience` ya da Polly).
+- Bir API örneğini öldürün: nginx sağlık denetimiyle trafiği diğerlerine kaydırıyor mu?
 
 ## Bonus görevler
 
 - `POST /v1/links` için IP başına hız sınırı (Proje 2'ye köprü).
 - Süresi dolan bağlantıları toplu silen arka plan işi.
-- Özel takma ad: benzersizlik kısıtıyla yarışsız ekleme; aynı takma adı aynı anda isteyen iki istemciyle test et.
-- 301 ile 302'yi karşılaştır: tarayıcıda ikinci tıklamada sunucuya istek geliyor mu?
+- Özel takma ad: benzersizlik kısıtıyla yarışsız ekleme; aynı takma adı aynı anda isteyen iki istemciyle test edin.
+- 301 ile 302'yi karşılaştırın: tarayıcıda ikinci tıklamada sunucuya istek geliyor mu?
 
 ## Teslim ölçütleri
 

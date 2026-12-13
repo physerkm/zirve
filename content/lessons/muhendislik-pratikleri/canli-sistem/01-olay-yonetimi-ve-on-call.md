@@ -61,18 +61,18 @@ Büyük olaylarda roller ayrılır, çünkü aynı kişinin hem hata ayıklamas�
 - **İletişim sorumlusu:** paydaşlara ve müşterilere düzenli güncelleme. Durum sayfası.
 - **Kayıt tutucu:** zaman çizelgesi: ne zaman ne görüldü, ne yapıldı.
 
-### Önce hafiflet, sonra teşhis et
+### Önce hafifletin, sonra teşhis edin
 
 Olay anındaki amaç **kullanıcı etkisini en hızlı şekilde durdurmaktır**, kök nedeni bulmak değil. Kök neden sonra bulunur.
 
 Hızlı hafifletme seçenekleri:
 
-- **Son dağıtımı geri al.** Olayların büyük kısmı bir değişiklikten sonra başlar. "Ne değişti?" ilk sorudur.
-- **Feature flag'i kapat.**
+- **Son dağıtımı geri alın.** Olayların büyük kısmı bir değişiklikten sonra başlar. "Ne değişti?" ilk sorudur.
+- **Feature flag'i kapatın.**
 - **Ölçekle:** daha fazla örnek, daha büyük veritabanı.
 - **Trafiği yönlendir:** sağlıklı bölgeye ya da örneğe.
-- **Yükü azalt:** önemsiz işleri durdur, hız sınırını sıkılaştır, düşük öncelikli özellikleri kapat (graceful degradation).
-- **Bağımlılığı devre dışı bırak:** çöken öneri servisini atla, ödeme yine çalışsın.
+- **Yükü azalt:** önemsiz işleri durdurun, hız sınırını sıkılaştırın, düşük öncelikli özellikleri kapatın (graceful degradation).
+- **Bağımlılığı devre dışı bırak:** çöken öneri servisini atlayın, ödeme yine çalışsın.
 
 ### İletişim
 
@@ -135,7 +135,7 @@ Gerçek olaylarda genellikle tek bir kök neden değil, **katkıda bulunan birde
 - **Zaman çizelgesi:** ilk belirti, fark edilme, müdahale adımları, hafifletme, çözüm. Fark etme ve hafifletme süreleri ayrıca ölçülür.
 - **Kök neden ve katkıda bulunan etkenler.**
 - **Ne iyi gitti, ne kötü gitti, nerede şanslıydık.**
-- **Eylemler:** her birinin sahibi ve tarihi var. Örnek: rapor uç noktasına zaman aşımı ekle, bağlantı havuzu doygunluğu için alarm kur, staging'e anonimleştirilmiş üretim hacminde veri yükle, rapor sorgularını okuma kopyasına taşı.
+- **Eylemler:** her birinin sahibi ve tarihi var. Örnek: rapor uç noktasına zaman aşımı ekleyin, bağlantı havuzu doygunluğu için alarm kurun, staging'e anonimleştirilmiş üretim hacminde veri yükleyin, rapor sorgularını okuma kopyasına taşıyın.
 
 Eylemleri takip edilmeyen postmortem bir ritüelden ibarettir. Aynı olayın tekrarlanması, eylemlerin kapanmadığının işaretidir.
 

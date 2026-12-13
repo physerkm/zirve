@@ -172,7 +172,7 @@ Katman kurallarının (Domain, Infrastructure'a bağımlı olamaz) zamanla bozul
 
 ## TDD
 
-Test Driven Development döngüsü: **kırmızı** (önce başarısız bir test yaz), **yeşil** (testi geçirecek en basit kodu yaz), **refactor** (testler yeşilken kodu temizle). Getirisi, kodun baştan test edilebilir tasarlanması ve gereksiz kod yazılmamasıdır. Her durumda zorunlu değildir. Keşif aşamasındaki prototipte zaman kaybı olabilir. Mülakatta "TDD yapıyor musun?" sorusuna dürüst ve gerekçeli cevap vermek dogmatik cevaptan iyidir.
+Test Driven Development döngüsü: **kırmızı** (önce başarısız bir test yazın), **yeşil** (testi geçirecek en basit kodu yazın), **refactor** (testler yeşilken kodu temizleyin). Getirisi, kodun baştan test edilebilir tasarlanması ve gereksiz kod yazılmamasıdır. Her durumda zorunlu değildir. Keşif aşamasındaki prototipte zaman kaybı olabilir. Mülakatta "TDD yapıyor musun?" sorusuna dürüst ve gerekçeli cevap vermek dogmatik cevaptan iyidir.
 
 ## Kapsam (coverage) ve CI
 

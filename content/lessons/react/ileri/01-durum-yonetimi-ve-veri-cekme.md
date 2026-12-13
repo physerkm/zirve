@@ -15,7 +15,7 @@ Full-stack ilanlarında React ile birlikte en sık "Redux/Flux", "TanStack Query
 | Sorunları | Bayatlama, önbellek, yeniden çekme, eşzamanlı istekler, sayfalama, hata ve yükleniyor durumu | Bileşenler arası paylaşım |
 | Doğru araç | TanStack Query, RTK Query, SWR | `useState`, `useReducer`, Context, Zustand, Redux |
 
-Yıllarca yapılan hata, sunucu verisini Redux'a koyup önbelleği, yükleniyor bayraklarını ve yeniden çekmeyi elle yazmaktı. Bugünkü yaklaşım: **sunucu durumunu bir veri çekme kütüphanesine bırak, geriye kalan istemci durumu genellikle küçüktür.**
+Yıllarca yapılan hata, sunucu verisini Redux'a koyup önbelleği, yükleniyor bayraklarını ve yeniden çekmeyi elle yazmaktı. Bugünkü yaklaşım: **sunucu durumunu bir veri çekme kütüphanesine bırakın, geriye kalan istemci durumu genellikle küçüktür.**
 
 ## Durum nerede yaşamalı?
 

@@ -1,10 +1,10 @@
 ---
 title: "Proje Yol Haritası: Sistem Tasarımını Kurarak Öğrenmek"
-summary: Okuduğun tasarımı kendi elinle kurmanın en iyi yolları. Bu modüldeki beş proje ve dünyanın en iyi açık pratik kaynakları (Gossip Glomers, MIT 6.5840, CodeCrafters, PingCAP talent-plan), hangi sırayla ve neyi öğrettikleri.
+summary: Okuduğunuz tasarımı kendi elinizle kurmanın en iyi yolları. Bu modüldeki beş proje ve dünyanın en iyi açık pratik kaynakları (Gossip Glomers, MIT 6.5840, CodeCrafters, PingCAP talent-plan), hangi sırayla ve neyi öğrettikleri.
 level: intermediate
 ---
 
-Sistem tasarımı mülakatında "önbellek eklerim" demek kolaydır. Önbelleğin p99 gecikmeyi gerçekten ne kadar düşürdüğünü **ölçmüş**, bir Raft liderinin ağ bölünmesinde nasıl davrandığını **hata ayıklamış**, iki eşzamanlı isteğin aynı koltuğu nasıl çift sattığını **kendi gözünle görmüş** olmak ise bambaşka bir güven verir. Görüşmeciler bu farkı hemen anlar: ezberlenmiş cümle ile yaşanmış deneyim farklı ses verir.
+Sistem tasarımı mülakatında "önbellek eklerim" demek kolaydır. Önbelleğin p99 gecikmeyi gerçekten ne kadar düşürdüğünü **ölçmüş**, bir Raft liderinin ağ bölünmesinde nasıl davrandığını **hata ayıklamış**, iki eşzamanlı isteğin aynı koltuğu nasıl çift sattığını **kendi gözünüzle görmüş** olmak ise bambaşka bir güven verir. Görüşmeciler bu farkı hemen anlar: ezberlenmiş cümle ile yaşanmış deneyim farklı ses verir.
 
 Bu modül iki şey sunar: Zirve'de adım adım yapacağın beş proje ve dünyanın en iyi açık pratik kaynaklarından seçilmiş bir yol haritası.
 
@@ -51,7 +51,7 @@ Makale listesi (MapReduce, GFS, Raft, Spanner, Zookeeper, Chain Replication, Aur
 
 ### CodeCrafters: gerçek sistemleri sıfırdan yaz
 
-[codecrafters.io](https://codecrafters.io/) — Redis, Kafka, SQLite, Git, HTTP sunucusu, DNS sunucusu gibi gerçek yazılımların küçük ama çalışan kopyalarını adım adım yazdığın, her adımın otomatik test edildiği platform. C#, TypeScript, Go, Rust ve daha birçok dil desteklenir. Bazı içerikler ücretlidir; her ay farklı bir meydan okuma ücretsiz açılır. Sistem tasarımı için en değerlileri: **Build your own Redis** (kopyalama ve kalıcılık aşamaları dahil) ve **Build your own Kafka**.
+[codecrafters.io](https://codecrafters.io/) — Redis, Kafka, SQLite, Git, HTTP sunucusu, DNS sunucusu gibi gerçek yazılımların küçük ama çalışan kopyalarını adım adım yazdığınız, her adımın otomatik test edildiği platform. C#, TypeScript, Go, Rust ve daha birçok dil desteklenir. Bazı içerikler ücretlidir; her ay farklı bir meydan okuma ücretsiz açılır. Sistem tasarımı için en değerlileri: **Build your own Redis** (kopyalama ve kalıcılık aşamaları dahil) ve **Build your own Kafka**.
 
 İlgili ücretsiz liste: [build-your-own-x](https://github.com/codecrafters-io/build-your-own-x) — veritabanı, ağ yığını, Docker, arama motoru gibi onlarca sistemi sıfırdan yazan rehberlerin derlemesi.
 
@@ -76,11 +76,11 @@ flowchart LR
 ```
 
 - **Mülakata 1–2 ay var:** Proje 1 ve 2 + Gossip Glomers'ın ilk dört bulmacası. Bunlar örnek tasarımlardaki derinleşme sorularını doğrudan besler.
-- **Senior/staff hedefi ya da altyapı ekibi:** sıranın tamamı. Raft'ı kendin yazmış olmak, uzlaşma sorularında rakipsiz kılar.
+- **Senior/staff hedefi ya da altyapı ekibi:** sıranın tamamı. Raft'ı kendiniz yazmış olmak, uzlaşma sorularında rakipsiz kılar.
 
 ## Her proje için çalışma kuralları
 
-1. **Önce tasarla, sonra yaz.** Her projeye bir sayfalık tasarım belgesiyle başla: gereksinimler, kapasite, API, veri modeli, ödünleşimler. Bu, mülakattaki çerçevenin aynısıdır.
-2. **Ölç.** "Hızlı" değil, "p99 = 14 ms, 2.000 istek/saniyede". Her optimizasyondan önce ve sonra ölç.
-3. **Kır.** Bir bileşeni durdur, ağı yavaşlat, aynı isteği iki kez gönder. Ne olduğunu not et.
-4. **Yaz.** Her projenin sonunda README'ye bir "öğrendiklerim ve ödünleşimler" bölümü ekle. Mülakatta "bir şeyi ölçeklendirdiğin bir deneyimi anlat" sorusunun yanıtı burada hazır olur.
+1. **Önce tasarlayın, sonra yazın.** Her projeye bir sayfalık tasarım belgesiyle başlayın: gereksinimler, kapasite, API, veri modeli, ödünleşimler. Bu, mülakattaki çerçevenin aynısıdır.
+2. **Ölçün.** "Hızlı" değil, "p99 = 14 ms, 2.000 istek/saniyede". Her optimizasyondan önce ve sonra ölçün.
+3. **Kırın.** Bir bileşeni durdurun, ağı yavaşlatın, aynı isteği iki kez gönderin. Ne olduğunu not edin.
+4. **Yazın.** Her projenin sonunda README'ye bir "öğrendiklerim ve ödünleşimler" bölümü ekleyin. Mülakatta "bir şeyi ölçeklendirdiğin bir deneyimi anlat" sorusunun yanıtı burada hazır olur.

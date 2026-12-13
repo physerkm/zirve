@@ -90,7 +90,7 @@ Olay güdümlü mimaride servisler birbirini çağırmaz, birbirinin olaylarına
 - **Dağıtık transaction yok.** İki fazlı commit (2PC) mikroservislerde pratik değildir. Yerine **saga** kullanılır: her adım kendi yerel transaction'ını yapar, başarısızlıkta önceki adımlar **telafi işlemleriyle** geri alınır.
 - **Veritabanı yazma ve mesaj yayımlama tutarlı olmalı.** Çözüm **transactional outbox**: mesaj, iş verisiyle aynı transaction'da bir outbox tablosuna yazılır ve ayrı bir süreç onu kuyruğa iletir.
 
-Saga ve outbox'ı Sistem Tasarımı yolundaki "Olay Güdümlü Sipariş Sistemi" projesinde uygulamalı olarak kurabilirsin.
+Saga ve outbox'ı Sistem Tasarımı yolundaki "Olay Güdümlü Sipariş Sistemi" projesinde uygulamalı olarak kurabilirsiniz.
 
 ## Dış kapı: API gateway ve BFF
 
@@ -112,10 +112,10 @@ flowchart LR
 
 Adımlar:
 
-1. Eski sistemin önüne bir yönlendirici koy. Başta bütün trafik eskiye gider.
-2. Bir yeteneği seç (iyi sınırlı, değeri yüksek, riski makul). Yeni sistemde yaz.
-3. O yeteneğin trafiğini yeniye yönlendir. Gerekirse önce gölge trafikle (yeni sistem de çalışır ama cevabı kullanılmaz) karşılaştır.
-4. Eski koddaki ilgili parçayı sil. Tekrarla.
+1. Eski sistemin önüne bir yönlendirici koyun. Başta bütün trafik eskiye gider.
+2. Bir yeteneği seçin (iyi sınırlı, değeri yüksek, riski makul). Yeni sistemde yazın.
+3. O yeteneğin trafiğini yeniye yönlendirin. Gerekirse önce gölge trafikle (yeni sistem de çalışır ama cevabı kullanılmaz) karşılaştırın.
+4. Eski koddaki ilgili parçayı silin. Tekrarlayın.
 
 Yeni sistemin eski sistemin modeliyle kirlenmemesi için aradaki çeviriyi bir **anti-corruption layer** yapar. Veri tarafında genellikle bir dönem iki yönlü senkronizasyon ya da CDC (değişiklik verisi yakalama) gerekir.
 

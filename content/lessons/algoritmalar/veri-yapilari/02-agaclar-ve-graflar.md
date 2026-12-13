@@ -174,7 +174,7 @@ Kenarların ağırlığı yoksa (ya da hepsi eşitse), BFS bir düğüme **ilk u
 
 ### Topolojik sıralama
 
-Yönlü ve döngüsüz bir grafta (bağımlılıklar, ders ön koşulları) düğümleri "her şey bağımlı olduğu şeyden sonra gelecek" biçimde sıralar. Kahn algoritması: gelen kenarı olmayan düğümleri kuyruğa al; bir düğümü işledikçe komşularının gelen kenar sayısını azalt; sıfıra düşenleri kuyruğa ekle. Sonunda işlenmemiş düğüm kaldıysa grafta **döngü** vardır.
+Yönlü ve döngüsüz bir grafta (bağımlılıklar, ders ön koşulları) düğümleri "her şey bağımlı olduğu şeyden sonra gelecek" biçimde sıralar. Kahn algoritması: gelen kenarı olmayan düğümleri kuyruğa alın; bir düğümü işledikçe komşularının gelen kenar sayısını azaltın; sıfıra düşenleri kuyruğa ekleyin. Sonunda işlenmemiş düğüm kaldıysa grafta **döngü** vardır.
 
 ## DFS mi, BFS mi?
 

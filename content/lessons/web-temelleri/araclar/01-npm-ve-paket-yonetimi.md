@@ -246,8 +246,8 @@ npm publish --access public   # kapsamlı paketler varsayılan olarak kısıtlı
 
 ## Özet
 
-- `package.json` aralıkları, lock dosyası gerçekte kurulanları tutar. Lock'u commit'le, CI'da `npm ci` kullan.
+- `package.json` aralıkları, lock dosyası gerçekte kurulanları tutar. Lock'u commit'leyin, CI'da `npm ci` kullanın.
 - `^` major'ı, `~` minor'ı sabitler; semver bir söz, garanti değil.
 - Çalışma anı bağımlılıkları `dependencies`'e, araçlar `devDependencies`'e, "kullanıcının kopyası" `peerDependencies`'e.
-- Betikler `node_modules/.bin` ile çalışır; araçları global değil yerel kur.
-- Bağımlılıklar senin yetkinle çalışır: kurulum betikleri, typosquatting ve ele geçirilmiş hesaplara karşı lock, `npm audit`, az bağımlılık ve dikkatli güncelleme.
+- Betikler `node_modules/.bin` ile çalışır; araçları global değil yerel kurun.
+- Bağımlılıklar sizin yetkinizle çalışır: kurulum betikleri, typosquatting ve ele geçirilmiş hesaplara karşı lock, `npm audit`, az bağımlılık ve dikkatli güncelleme.

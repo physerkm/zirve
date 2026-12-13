@@ -44,7 +44,7 @@ Açıklama: Kelimeler arasındaki birden fazla boşluk teke iner.
 
 ## İpuçları
 
-- İşi üç adıma bölün: kelimeleri ayır, sırayı çevir, yeniden birleştir.
+- İşi üç adıma bölün: kelimeleri ayırın, sırayı çevirin, yeniden birleştirin.
 - Boşluklardan bölerken art arda gelen boşluklar boş parçalar üretir. Onları eleyin.
 - Bir diziyi ters çevirmek için iki işaretçi yeter: baştaki ve sondaki elemanları değiştirip ortaya doğru ilerleyin.
 
@@ -52,9 +52,9 @@ Açıklama: Kelimeler arasındaki birden fazla boşluk teke iner.
 
 Problem üç küçük adıma ayrılır:
 
-1. **Böl:** Dizgiyi boşluklardan kes. Art arda gelen boşluklar, aralarında boş parçalar (`""`) bırakır; bunlar atılır. Baştaki ve sondaki boşluklar da aynı şekilde kaybolur.
-2. **Çevir:** Kelime dizisini yerinde ters çevir. İlk kelime sonuncuyla, ikinci sondan ikinciyle yer değiştirir ve böyle ortaya kadar gidilir.
-3. **Birleştir:** Kelimeleri aralarına tek boşluk koyarak birleştir. Başa ya da sona boşluk eklenmez.
+1. **Böl:** Dizgiyi boşluklardan kesin. Art arda gelen boşluklar, aralarında boş parçalar (`""`) bırakır; bunlar atılır. Baştaki ve sondaki boşluklar da aynı şekilde kaybolur.
+2. **Çevir:** Kelime dizisini yerinde ters çevirin. İlk kelime sonuncuyla, ikinci sondan ikinciyle yer değiştirir ve böyle ortaya kadar gidilir.
+3. **Birleştir:** Kelimeleri aralarına tek boşluk koyarak birleştirin. Başa ya da sona boşluk eklenmez.
 
 C#'ta `StringSplitOptions.RemoveEmptyEntries` boş parçaları bölme sırasında atar; TypeScript'te aynı iş `filter` ile yapılır.
 

@@ -1,7 +1,7 @@
 # Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
 # Tahsis denetimleri setup'taki Allocations.PerCall ile yapılır: ısınmadan sonra çağrı başına ayrılan bayt.
 exercises:
-  - section: 'Kural bir: önce ölç'
+  - section: 'Kural bir: önce ölçün'
     type: choice
     title: Tek çağrılık ölçüm
     question: |

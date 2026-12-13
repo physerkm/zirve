@@ -52,9 +52,9 @@ Permütasyonu soldan sağa, her seferinde bir kutu doldurarak kurarız. `current
 
 Her çağrı bir sonraki kutuyu doldurur. Kullanılmayan her sayı için aynı üç adım uygulanır:
 
-1. **Seç:** sayıyı `current`'a ekle ve kullanıldı diye işaretle.
-2. **İn:** kalan kutuları doldurmak için özyinelemeye gir.
-3. **Geri al:** sayıyı çıkar ve işaretini kaldır; böylece aynı kutuya sıradaki sayı gelebilir.
+1. **Seç:** sayıyı `current`'a ekleyin ve kullanıldı diye işaretleyin.
+2. **İn:** kalan kutuları doldurmak için özyinelemeye girin.
+3. **Geri al:** sayıyı çıkarın ve işaretini kaldırın; böylece aynı kutuya sıradaki sayı gelebilir.
 
 Bütün kutular dolduğunda (`current.Count == nums.Length`) bir permütasyon tamamlanmıştır ve sonuca **kopyası** eklenir. Kopya şarttır: `current` tek bir listedir ve geri alma adımlarıyla değişmeye devam eder.
 

@@ -20,18 +20,18 @@ Yüzlerce farklı sistem tasarımı sorusu vardır, ama hepsi aynı birkaç **ka
 
 Sıra önemlidir; her adım bir öncekinden daha pahalıdır:
 
-1. **Sorgu ve indeks:** yavaş sorguyu düzelt, doğru bileşik indeksi ekle.
+1. **Sorgu ve indeks:** yavaş sorguyu düzeltin, doğru bileşik indeksi ekleyin.
 2. **Önbellek:** cache-aside, yazınca sil + TTL. Sıcak anahtarlar için uygulama içi bellek ve kopyalanmış anahtarlar.
-3. **Okuma kopyaları:** kopyalama gecikmesini ve kendi yazdığını okuma sorununu söyle.
+3. **Okuma kopyaları:** kopyalama gecikmesini ve kendi yazdığını okuma sorununu söyleyin.
 4. **CDN ve kenar önbelleği:** statik ve herkese aynı içerik.
-5. **Önceden hesaplama (denormalizasyon):** okumada join yapmak yerine yazmada sonucu hazırla. Haber akışında yazma anında dağıtım (fan-out) bunun örneğidir.
+5. **Önceden hesaplama (denormalizasyon):** okumada join yapmak yerine yazmada sonucu hazırlayın. Haber akışında yazma anında dağıtım (fan-out) bunun örneğidir.
 
 ## 2. Yazmayı ölçeklemek
 
-1. **Dikey ölçek ve toplu yazma:** tek tek yazmak yerine birleştirip toplu yaz.
+1. **Dikey ölçek ve toplu yazma:** tek tek yazmak yerine birleştirip toplu yazın.
 2. **Kuyrukla tamponlama:** ani yükü kuyruk emer, işçiler sabit hızda yazar.
 3. **Yazma ağırlıklı depo:** LSM tabanlı (Cassandra, ScyllaDB) ya da yalnızca ekleme yapılan günlük (Kafka).
-4. **Parçalama:** iyi bir bölüm anahtarı; sıcak anahtarları tuzla.
+4. **Parçalama:** iyi bir bölüm anahtarı; sıcak anahtarları tuzlayın.
 5. **Bellekte biriktirme:** sayaçlar ve konumlar gibi sık değişen değerleri bellekte tutup seyrek kalıcılaştır; birkaç saniyelik kayıp kabul edilebiliyorsa.
 
 ## 3. Gerçek zamanlı güncellemeler

@@ -44,14 +44,14 @@ Girdi:  head = [1, 2, 3, 4, 5]
 
 - Düğümleri bir diziye koyup iki uçtan örmek O(n) ek alanla çalışır. O(1) alanla yapabilir misiniz?
 - İstenen düzen, listenin ilk yarısı ile **ters çevrilmiş** ikinci yarısının sırayla örülmesidir.
-- Üç adım: yavaş/hızlı işaretçiyle ortayı bul, ikinci yarıyı ters çevir, iki listeyi dönüşümlü birleştir.
+- Üç adım: yavaş/hızlı işaretçiyle ortayı bulun, ikinci yarıyı ters çevirin, iki listeyi dönüşümlü birleştirin.
 
 ## Çözüm
 
 ### Ortayı bul, ters çevir, ör
 
-1. **Ortayı bul.** `slow` bir, `fast` iki adım ilerler. `fast` sona varınca `slow` ilk yarının son düğümündedir.
-2. **İkinci yarıyı ayır ve ters çevir.** `second = slow.next`, sonra `slow.next = null` ile iki liste birbirinden koparılır. İkinci yarı klasik üç işaretçili yöntemle ters çevrilir.
+1. **Ortayı bulun.** `slow` bir, `fast` iki adım ilerler. `fast` sona varınca `slow` ilk yarının son düğümündedir.
+2. **İkinci yarıyı ayırın ve ters çevirin.** `second = slow.next`, sonra `slow.next = null` ile iki liste birbirinden koparılır. İkinci yarı klasik üç işaretçili yöntemle ters çevrilir.
 3. **Ör.** İlk listeden bir, ikinci listeden bir düğüm alarak bağlantılar yeniden kurulur. İlk yarı ikinci yarıdan en fazla bir düğüm uzun olduğu için örme ikinci liste bitince tamamlanır.
 
 ```csharp solution

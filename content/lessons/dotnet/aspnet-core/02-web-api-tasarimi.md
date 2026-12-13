@@ -64,7 +64,7 @@ Fiillerin anlamı:
 | `PATCH` | Kısmi güncelle | Hayır | Genellikle hayır |
 | `DELETE` | Sil | Hayır | Evet |
 
-**Idempotent**, aynı isteği bir kez de göndersen on kez de göndersen sunucudaki son durumun aynı olması demektir. `DELETE /orders/5` iki kez çağrılınca sipariş yine silinmiş durumdadır (ikinci çağrı 404 dönebilir, ama durum değişmez).
+**Idempotent**, aynı isteği bir kez de gönderseniz on kez de gönderseniz sunucudaki son durumun aynı olması demektir. `DELETE /orders/5` iki kez çağrılınca sipariş yine silinmiş durumdadır (ikinci çağrı 404 dönebilir, ama durum değişmez).
 
 ## Durum kodları
 

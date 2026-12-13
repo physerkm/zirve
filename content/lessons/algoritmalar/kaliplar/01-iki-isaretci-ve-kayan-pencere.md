@@ -93,9 +93,9 @@ function longestUnique(s: string): number {
 
 Şablon her zaman aynıdır:
 
-1. `right` ile pencereyi genişlet, pencere durumunu güncelle.
-2. Pencere **geçersizken** `left` ile daralt, durumu güncelle.
-3. Pencere geçerliyken yanıtı güncelle.
+1. `right` ile pencereyi genişletin, pencere durumunu güncelleyin.
+2. Pencere **geçersizken** `left` ile daraltın, durumu güncelleyin.
+3. Pencere geçerliyken yanıtı güncelleyin.
 
 "En kısa" sorularında 2. ve 3. adımlar yer değiştirir: pencere **geçerliyken** daraltılır ve her daraltmadan önce yanıt güncellenir.
 
