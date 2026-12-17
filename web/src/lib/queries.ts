@@ -225,14 +225,30 @@ export function useSubmission(id: string | null) {
   });
 }
 
+export interface JudgeRequest {
+  mode: 'run' | 'submit';
+  language: Language;
+  code: string;
+  /**
+   * Verilirse kod sunucuya gönderilmez, tarayıcıda değerlendirilir (okuma sürümü ve giriş yapmamış kullanıcı;
+   * yalnızca JavaScript ve TypeScript). Gönderim kaydedilmez.
+   */
+  inBrowser?: { problem: ProblemDetail; editorPath: string };
+}
+
 export function useJudge(slug: string) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ mode, language, code }: { mode: 'run' | 'submit'; language: Language; code: string }) =>
-      api.post<JudgeResponse>(`/problems/${slug}/${mode}`, { language, code }),
-    onSuccess: (_result, { mode }) => {
-      if (mode !== 'submit') return;
+    mutationFn: async ({ mode, language, code, inBrowser }: JudgeRequest) => {
+      if (inBrowser) {
+        const { judgeInBrowser } = await import('./problems/browserJudge');
+        return judgeInBrowser({ ...inBrowser, mode, language, code });
+      }
+      return api.post<JudgeResponse>(`/problems/${slug}/${mode}`, { language, code });
+    },
+    onSuccess: (_result, { mode, inBrowser }) => {
+      if (mode !== 'submit' || inBrowser) return;
 
       return Promise.all([
         client.invalidateQueries({ queryKey: keys.submissions(slug) }),

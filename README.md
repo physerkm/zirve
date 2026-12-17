@@ -204,7 +204,17 @@ CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştır
 
 ## Okuma sürümü (zirve.web.app)
 
-Zirve'nin sunucusuz, salt okunur bir sürümü Firebase Hosting'de yayımlanır: <https://zirve.web.app>. Dersler, problemler (tanım, ipuçları, çözüm, adım adım anlatımlar) ve testler iki dilde okunabilir; testler tarayıcıda puanlanır. Hesap, ilerleme kaydı ve kod çalıştırma yalnızca tam sürümdedir.
+Zirve'nin sunucusuz, salt okunur bir sürümü Firebase Hosting'de yayımlanır: <https://zirve.web.app>. Dersler, problemler (tanım, ipuçları, çözüm, adım adım anlatımlar) ve testler iki dilde okunabilir; testler tarayıcıda puanlanır. Problemlerin JavaScript ve TypeScript çözümleri de tarayıcıda, bütün testlerle değerlendirilir (aşağıya bakın). Hesap, ilerleme kaydı, gönderim geçmişi ve C# kodu çalıştırma yalnızca tam sürümdedir.
+
+### Problemlerin tarayıcıda değerlendirilmesi
+
+Sunucu olmadığında (okuma sürümü) ya da kullanıcı giriş yapmamışken, JavaScript ve TypeScript çözümleri sunucuya gönderilmez: `web/src/lib/problems/` altındaki koşucu, kodu kullanıcının kendi tarayıcısında, her çalıştırma için yeni bir Web Worker'da çalıştırır. Giriş yapan kullanıcının kodu yine Runner'da çalışır ve gönderimi kaydedilir. C# tarayıcıda derlenemediği için yalnızca sunucuda çalışır.
+
+- `harness.ts`, Runner'daki `harness.mjs`'in test kipinin karşılığıdır (bağlı liste/ağaç dönüşümü, sınıf problemleri); `compare.ts` ve `judge.ts`, `ResultComparer.cs` ile `ProblemJudge.cs`'in kurallarını uygular. Sonuç API'nin `JudgeResponse` biçimindedir; sonuç paneli iki kaynağı ayırt etmez.
+- Süre sınırı worker'ı çalıştıran tarafta uygulanır: her test biter bitmez bildirilir, bir test süreyi aşarsa worker sonlandırılır.
+- "Gönder" bütün testleri `GET /api/problems/{slug}/tests` ile alır; okuma sürümünde bunlar da dışa aktarılır. Referans çözümler zaten herkese açık olduğu için gizli testleri açmak bir şey kaybettirmez.
+- Worker kodu `new Function` ile çalıştırdığından `judge.worker-*.js` dosyasına, alıştırma worker'ı gibi, yalnızca kendisine özel `'unsafe-eval'` tanınır (`firebase.json`, `deploy/nginx.conf`).
+- `web/tests/problem-judge-parity.test.ts`, her problemin TypeScript referans çözümünü bu koşucudan bütün testlerle geçirir: tarayıcıdaki ve sunucudaki değerlendirme ayrışırsa test düşer.
 
 Nasıl üretilir:
 
@@ -241,7 +251,7 @@ Kullanıcıdan gelen kodu çalıştırmak bu sistemin en riskli işidir. Savunma
 2. **Kapsayıcı kısıtları.** Salt-okunur dosya sistemi, `no-new-privileges`, süreç/bellek/işlemci sınırları. Runner süreci yalnızca beş Linux yetkisine (SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE) sahiptir; bunlar 3. maddedeki yalıtım içindir.
 3. **Çalıştırma başına alt süreç ve kullanıcı.** Her istek kendi sürecinde, temizlenmiş ortam değişkenleriyle, süre ve çıktı sınırıyla çalışır; sınır aşılırsa süreç ağacı öldürülür. Kapsayıcıda (`Runner:Isolation`) her eşzamanlı yuvanın kendi Linux kullanıcısı vardır: çocuk süreç `setpriv` ile hiçbir yetkisi olmayan bu kullanıcıya geçer, veri belleği `RLIMIT_DATA` ile sınırlanır (V8 yığınının dışındaki ArrayBuffer'lar dahil) ve çalışma klasörü yalnızca ona açıktır. Böylece dil düzeyindeki kısıtları aşan bir kod bile Runner'ın ortamını (API anahtarı), başka kullanıcıların kodunu ve süreçlerini göremez. Çalıştırma bitince o kullanıcının arkada kalan bütün süreçleri öldürülür.
 4. **Dil düzeyinde kısıtlar (derinlemesine savunma).** C# kodu yalnızca izin verilen derlemelere başvurabilir; dosya, ağ, yansıma ve süreç API'leri derleme aşamasında reddedilir. JavaScript ayrı bir V8 bağlamında, `eval` kapalı ve Node izin modeliyle (`--permission`) çalışır. Dart kodu yalnızca dosya, ağ, süreç ve yerel kod erişimi olmayan `dart:` kitaplıklarını içe aktarabilir.
-5. **API tarafı.** Kod çalıştırma oturum açmış kullanıcılara özeldir ve kullanıcı başına hız sınırı uygulanır.
+5. **API tarafı.** Sunucuda kod çalıştırma oturum açmış kullanıcılara özeldir ve kullanıcı başına hız sınırı uygulanır. Giriş yapmamış kullanıcının JavaScript/TypeScript kodu sunucuya hiç gelmez, kendi tarayıcısında çalışır ([Problemlerin tarayıcıda değerlendirilmesi](#problemlerin-tarayıcıda-değerlendirilmesi)).
 
 4. madde tek başına bir güvenlik sınırı **değildir**; asıl sınır 1–3. maddelerdir. Yerel geliştirmede (`npm run dev`) Runner kapsayıcısız, sizin kullanıcınızla ve çalıştırma başına yalıtım olmadan çalışır: yalnızca güvendiğiniz kodu çalıştırın. Yalıtımın kendisi CI'da gerçek Runner kapsayıcısında sınanır (kullanıcı değişimi, bellek sınırı, çalıştırmalar arası erişim). Çalıştırmalar aynı iç ağı paylaşır; internete açık bir kurulumda daha güçlü yalıtım için gVisor ya da Firecracker gibi bir çalışma zamanı değerlendirin.
 

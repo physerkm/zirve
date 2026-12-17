@@ -117,6 +117,9 @@ for (const locale of locales) {
       await save(locale, `/problems/${problem.slug}/editorial`, await call('GET', `/problems/${problem.slug}/editorial`, locale));
     }
 
+    // Bütün testler: "Gönder", JavaScript/TypeScript çözümlerini tarayıcıda bunlarla değerlendirir.
+    await save(locale, `/problems/${problem.slug}/tests`, await call('GET', `/problems/${problem.slug}/tests`, locale));
+
     searchIndex.push({
       type: 'problem', slug: problem.slug, number: problem.number, title: problem.title, difficulty: problem.difficulty,
       text: lower(`${problem.number} ${problem.title}`),

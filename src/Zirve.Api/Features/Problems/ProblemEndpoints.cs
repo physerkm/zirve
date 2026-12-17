@@ -29,6 +29,9 @@ public sealed record ProblemListItem(
 
 public sealed record SampleTest(int Id, JsonElement Args, IReadOnlyList<string>? Ops, JsonElement Expected);
 
+/// <summary>Bir problemin bütün testleri (gizliler dahil); tarayıcıda değerlendirme için.</summary>
+public sealed record ProblemTest(int Id, JsonElement Args, IReadOnlyList<string>? Ops, JsonElement Expected, bool Sample);
+
 public sealed record ProblemDetail(
     string Slug,
     int Number,
@@ -100,6 +103,10 @@ public static class ProblemEndpoints
         group.MapGet("/", ListAsync).WithSummary("Bütün problemleri (kullanıcının durumuyla birlikte) listeler.");
         group.MapGet("/{slug}", GetAsync).WithSummary("Problem tanımını, başlangıç kodlarını ve örnek testleri döndürür.");
         group.MapGet("/{slug}/editorial", GetEditorialAsync).WithSummary("Çözüm anlatımını ve referans çözümleri döndürür.");
+
+        // Giriş yapmamış kullanıcı ve okuma sürümü, JavaScript/TypeScript çözümlerini tarayıcıda bütün testlerle
+        // değerlendirir. Referans çözümler zaten herkese açık olduğundan gizli testleri açmak bir şey kaybettirmez.
+        group.MapGet("/{slug}/tests", GetTestsAsync).WithSummary("Problemin bütün testlerini (gizliler dahil) döndürür.");
 
         group.MapPost("/{slug}/run", RunAsync)
             .RequireAuthorization()
@@ -213,6 +220,28 @@ public static class ProblemEndpoints
 
         var solutions = JsonSerializer.Deserialize<Dictionary<string, string>>(problem.SolutionsJson, ZirveJson.Options) ?? [];
         return TypedResults.Ok(new EditorialResponse(problem.Editorial, solutions));
+    }
+
+    private static async Task<Results<Ok<List<ProblemTest>>, NotFound>> GetTestsAsync(
+        string slug, AppDbContext db, CancellationToken cancellationToken)
+    {
+        var testsJson = await db.Problems
+            .AsNoTracking()
+            .Where(p => p.Slug == slug)
+            .Select(p => p.TestsJson)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (testsJson is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        // Kimlikler, sunucudaki değerlendirmeyle aynı: testin dosyadaki sırası.
+        var tests = (JsonSerializer.Deserialize<List<StoredTest>>(testsJson, ZirveJson.Options) ?? [])
+            .Select((test, index) => new ProblemTest(index, test.Args, test.Ops, test.Expected, test.Sample))
+            .ToList();
+
+        return TypedResults.Ok(tests);
     }
 
     private static Task<Results<Ok<JudgeResponse>, NotFound, ValidationProblem>> RunAsync(
