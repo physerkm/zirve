@@ -220,6 +220,29 @@ public sealed class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task All_tests_of_a_problem_are_public_with_the_judge_ids()
+    {
+        var api = await factory.CreateSessionAsync();
+
+        var detail = await api.GetAsync($"/api/problems/{ProblemSlug}");
+        var tests = await api.GetAsync($"/api/problems/{ProblemSlug}/tests");
+
+        Assert.Equal(detail.GetProperty("testCount").GetInt32(), tests.GetArrayLength());
+        Assert.Equal(Enumerable.Range(0, tests.GetArrayLength()), tests.EnumerateArray().Select(test => test.GetProperty("id").GetInt32()));
+        Assert.Contains(tests.EnumerateArray(), test => !test.GetProperty("sample").GetBoolean());
+
+        // Örnek testler, problem sayfasındakilerle aynı kimlik ve girdilere sahip.
+        foreach (var sample in detail.GetProperty("sampleTests").EnumerateArray())
+        {
+            var match = tests[sample.GetProperty("id").GetInt32()];
+            Assert.True(match.GetProperty("sample").GetBoolean());
+            Assert.Equal(sample.GetProperty("args").GetRawText(), match.GetProperty("args").GetRawText());
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetRawAsync("/api/problems/yok-boyle-bir-problem/tests")).StatusCode);
+    }
+
+    [Fact]
     public async Task Submitting_the_reference_solution_is_accepted_and_recorded()
     {
         var api = await factory.CreateSessionAsync();
