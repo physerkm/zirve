@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    Deneme: C# kodunu sunucu olmadan, tarayÄ±cÄ±da Roslyn ile derleyip Ã§alÄ±ÅŸtÄ±rmak.
+    KÃ¶k klasÃ¶rdeki Directory.Build.props ayarlarÄ± (net10.0, uyarÄ±lar hata) burada da geÃ§erli.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Zirve.BrowserRunner</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Budama yalnÄ±zca kÄ±smidir: kullanÄ±cÄ± koduna aÃ§Ä±k kÃ¼tÃ¼phaneler aÅŸaÄŸÄ±da kÃ¶k olarak korunur, Ã§Ã¼nkÃ¼ kullanÄ±cÄ±
+      bu kÃ¼tÃ¼phanelerin herhangi bir Ã¼yesini Ã§aÄŸÄ±rabilir. KullanÄ±cÄ±nÄ±n hiÃ§ eriÅŸemediÄŸi kÃ¼tÃ¼phaneler (XML, veri vb.)
+      ise atÄ±lÄ±r. Roslyn budanabilir olarak iÅŸaretli olmadÄ±ÄŸÄ±ndan kÄ±smi kipte dokunulmadan kalÄ±r.
+    -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <!-- Kök olarak tümüyle korunan Roslyn ve CoreLib'in kendi iç uyarıları; görünür kalır ama derlemeyi kırmaz. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104</WarningsNotAsErrors>
+    <!-- Budama aÃ§Ä±kken SDK bunu kapatÄ±r; kullanÄ±cÄ± kodu JsonSerializer.Serialize(nesne) yazabilmeli. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Ã‡alÄ±ÅŸma hatalarÄ±nda "Arg_IndexOutOfRangeException" gibi anahtarlar yerine okunur iletiler gÃ¶rÃ¼nsÃ¼n. -->
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+    <WasmEnableWebcil>true</WasmEnableWebcil>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <!--
+    KullanÄ±cÄ± kodunun derlendiÄŸi baÅŸvuru derlemeleri: SDK'nÄ±n kendi hedefleme paketinden, sunucudaki
+    CSharpCompiler ile aynÄ± izinli liste. Derlemeye gÃ¶mÃ¼lÃ¼r; ayrÄ± indirme ve JS tarafÄ±nda dosya taÅŸÄ±ma gerekmez.
+  -->
+  <PropertyGroup>
+    <ZirveRefDir>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Ref/$(BundledNETCoreAppPackageVersion)/ref/$(TargetFramework)/</ZirveRefDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ZirveReference Include="System.Runtime;System.Console;System.Collections;System.Collections.Concurrent;System.Collections.Immutable;System.Collections.NonGeneric;System.Linq;System.Linq.Expressions;System.Memory;System.Numerics.Vectors;System.ObjectModel;System.Runtime.Extensions;System.Runtime.Numerics;System.Text.Json;System.Text.Encodings.Web;System.Text.RegularExpressions;System.Threading;System.Threading.Channels;System.Threading.Tasks;System.Threading.Tasks.Parallel;System.Threading.Thread" />
+    <EmbeddedResource Include="@(ZirveReference->'$(ZirveRefDir)%(Identity).dll')" LogicalName="ref/%(Identity).dll" />
+    <TrimmerRootAssembly Include="System.Private.CoreLib" />
+    <TrimmerRootAssembly Include="@(ZirveReference)" />
+  </ItemGroup>
+</Project>
