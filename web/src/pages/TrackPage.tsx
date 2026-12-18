@@ -5,7 +5,8 @@ import { ButtonLink, Card, LevelBadge, PageError, PageLoading, ProgressBar } fro
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { accentBarClass } from '@/lib/accents';
 import { percent } from '@/lib/format';
-import { useTrack } from '@/lib/queries';
+import { useTrack, useUser } from '@/lib/queries';
+import { isStaticSite } from '@/lib/staticSite';
 
 const messages = defineMessages({
   tr: {
@@ -15,6 +16,8 @@ const messages = defineMessages({
     quizzes: (count: number) => `${count} test`,
     progress: 'İlerleme',
     progressLabel: (track: string) => `${track} ilerlemesi`,
+    signInHint: 'Giriş yaparsanız tamamladığınız dersler burada işaretlenir.',
+    staticHint: 'İlerleme takibi tam sürümde, hesapla birlikte gelir.',
     start: 'Başla',
     review: 'Baştan gözden geçir',
     resume: 'Devam et',
@@ -34,6 +37,8 @@ const messages = defineMessages({
     quizzes: (count: number) => (count === 1 ? '1 quiz' : `${count} quizzes`),
     progress: 'Progress',
     progressLabel: (track: string) => `${track} progress`,
+    signInHint: 'If you sign in, the lessons you complete are checked off here.',
+    staticHint: 'Progress tracking comes with an account in the full version.',
     start: 'Start',
     review: 'Review from the start',
     resume: 'Continue',
@@ -52,6 +57,9 @@ export default function TrackPage() {
   const t = useMessages(messages);
   const { trackSlug = '' } = useParams();
   const track = useTrack(trackSlug);
+  const { user } = useUser();
+  // İlerleme yalnızca hesabı olan kullanıcı için kaydedilir; diğerlerine boş bir sayaç gösterilmez.
+  const signedIn = !isStaticSite && Boolean(user);
 
   if (track.isPending) return <PageLoading />;
   if (track.isError) return <PageError error={track.error} onRetry={() => track.refetch()} />;
@@ -88,21 +96,27 @@ export default function TrackPage() {
         </div>
 
         <Card className="w-full shrink-0 p-5 lg:w-72">
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted">{t.progress}</span>
-            <span className="text-sm font-medium tabular-nums">
-              {completed} / {lessons.length}
-            </span>
-          </div>
-          <ProgressBar
-            value={percent(completed, lessons.length)}
-            className="mt-2"
-            barClassName={accentBarClass(data.accent)}
-            label={t.progressLabel(data.title)}
-          />
+          {signedIn ? (
+            <>
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm text-muted">{t.progress}</span>
+                <span className="text-sm font-medium tabular-nums">
+                  {completed} / {lessons.length}
+                </span>
+              </div>
+              <ProgressBar
+                value={percent(completed, lessons.length)}
+                className="mt-2"
+                barClassName={accentBarClass(data.accent)}
+                label={t.progressLabel(data.title)}
+              />
+            </>
+          ) : (
+            <p className="text-sm text-muted">{isStaticSite ? t.staticHint : t.signInHint}</p>
+          )}
           {nextLesson && (
             <ButtonLink to={`/tracks/${data.slug}/${nextLesson.slug}`} className="mt-4 w-full">
-              {completed === 0 ? t.start : completed === lessons.length ? t.review : t.resume}
+              {!signedIn || completed === 0 ? t.start : completed === lessons.length ? t.review : t.resume}
             </ButtonLink>
           )}
         </Card>
@@ -127,11 +141,12 @@ export default function TrackPage() {
                         to={`/tracks/${data.slug}/${lesson.slug}`}
                         className="group flex items-start gap-4 px-4 py-4 transition-colors hover:bg-surface-2 sm:px-5"
                       >
-                        {lesson.completed ? (
-                          <CircleCheck className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label={t.completed} />
-                        ) : (
-                          <Circle className="mt-0.5 size-5 shrink-0 text-border-strong" aria-label={t.notCompleted} />
-                        )}
+                        {signedIn &&
+                          (lesson.completed ? (
+                            <CircleCheck className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label={t.completed} />
+                          ) : (
+                            <Circle className="mt-0.5 size-5 shrink-0 text-border-strong" aria-label={t.notCompleted} />
+                          ))}
                         <div className="min-w-0 flex-1">
                           <p className="font-medium">
                             <span className="mr-2 font-mono text-xs text-subtle tabular-nums">{String(lessonNumber).padStart(2, '0')}</span>

@@ -16,18 +16,18 @@ const ExercisePanel = lazy(() => import('./ExercisePanel'));
 
 const messages = defineMessages({
   tr: {
-    step: 'Adım',
+    step: 'Bölüm',
     solved: 'çözüldü',
-    progress: (solved: number, total: number) => `${solved} / ${total} adım çözüldü`,
-    previousStep: 'Önceki adım',
-    nextStep: 'Sonraki adım',
+    progress: (solved: number, total: number) => `${total} alıştırmadan ${solved} tanesi çözüldü`,
+    previousStep: 'Önceki bölüm',
+    nextStep: 'Sonraki bölüm',
   },
   en: {
-    step: 'Step',
+    step: 'Part',
     solved: 'solved',
-    progress: (solved: number, total: number) => `${solved} of ${total} steps solved`,
-    previousStep: 'Previous step',
-    nextStep: 'Next step',
+    progress: (solved: number, total: number) => `${solved} of ${total} exercises solved`,
+    previousStep: 'Previous part',
+    nextStep: 'Next part',
   },
 });
 
