@@ -1,0 +1,164 @@
+# Ders alıştırmaları tarayıcıda çalışır ve JSX derlemez. Bu yüzden kod alıştırması, sunucu ile istemci
+# bileşeni arasındaki sınırın kuralını (hangi değer serileştirilebilir) düz TypeScript ile kurdurur;
+# hydration, sınır ve güvenlik kararları çoktan seçmeli sorularla yoklanır.
+exercises:
+  - section: Hydration
+    type: choice
+    title: Sayfa her açılışta uyarı veriyor
+    question: |
+      Sunucuda render edilen bir sayfanın üst çubuğunda şu bileşen var:
+
+      ```tsx
+      function Greeting() {
+        const hour = new Date().getHours();
+        return <p>{hour < 12 ? 'Günaydın' : 'İyi günler'}, {new Date().toLocaleTimeString()}</p>;
+      }
+      ```
+
+      Tarayıcı konsolunda her açılışta hydration uyuşmazlığı hatası çıkıyor. En doğru düzeltme hangisi?
+    options:
+      - 'Bileşeni `memo` ile sarmak; böylece tarayıcıda yeniden render olmaz.'
+      - 'Saate bağlı metni ilk render''da sabit bir yer tutucu olarak çizmek, gerçek değeri `useEffect` içinde duruma yazıp göstermek.'
+      - 'Sayfanın kök öğesine `suppressHydrationWarning` ekleyip bütün uyarıları kapatmak.'
+      - '`new Date()` yerine `Date.now()` kullanmak.'
+    answer: 2
+    why: |
+      Sunucu HTML'i bir anda, tarayıcı ise saniyeler sonra ve belki başka bir saat diliminde render eder; iki çıktı farklı olur. Hydration aynı ilk render'ı ister. Effect yalnızca tarayıcıda ve hydration'dan sonra çalıştığı için gerçek saat orada hesaplanır; ilk render iki tarafta da aynı yer tutucuyu çizer. `memo` hydration'ı atlatamaz; ilk render her durumda olur. `suppressHydrationWarning` yalnızca konduğu öğenin kendi metni için geçerlidir ve hatayı gizler, düzeltmez; köke koymak alt öğeleri de kapsamaz. `Date.now()` da aynı zamana bağlıdır.
+
+  - section: "'use client' sınırı"
+    type: choice
+    title: Sunucudan gelen tıklama işleyicisi
+    question: |
+      App Router'da bir sunucu bileşeni, istemci bileşeni olan bir listeye seçim işleyicisi veriyor:
+
+      ```tsx
+      // app/products/page.tsx (sunucu bileşeni)
+      export default async function Page() {
+        const products = await db.products.list();
+        return <ProductList products={products} onSelect={(id) => console.log(id)} />;
+      }
+      ```
+
+      Sayfa açılırken "Functions cannot be passed directly to Client Components" hatası çıkıyor. Doğru çözüm hangisi?
+    options:
+      - '`Page` dosyasının başına `''use client''` yazmak'
+      - '`onSelect`''i `JSON.stringify` ile dizgiye çevirip geçmek'
+      - 'Seçim mantığını `ProductList`''in (istemci bileşeninin) içine taşımak; sunucuda bir iş yapılması gerekiyorsa onu `''use server''` ile işaretlenmiş bir Server Function olarak geçmek'
+      - '`ProductList`''i `Suspense` ile sarmak'
+    answer: 3
+    why: |
+      Sunucu bileşeninden istemci bileşenine giden props ağ üzerinden serileştirilir. Sıradan bir fonksiyon serileştirilemez: kodu sunucudadır ve tarayıcıya gönderilmez. Tarayıcıda çalışacak işleyici, tarayıcıda yaşayan bileşenin içinde tanımlanmalıdır. Sunucuda çalışması gereken bir iş için `'use server'` ile işaretlenmiş fonksiyonlar istisnadır: tarayıcıya kod değil bir referans gider ve çağrı bir ağ isteğine dönüşür. `Page`'i istemci bileşeni yapmak `await db...` satırını tarayıcıya taşımaya çalışır ve sunucu bileşeninin bütün kazancını siler. `Suspense` yalnızca bekleme sınırıdır.
+
+  - section: "'use client' sınırı"
+    title: Sınırı geçebilir mi?
+    language: typescript
+    instructions: |
+      Sunucu bileşeninden istemci bileşenine giden props serileştirilir. `canPassToClient(value)` bir değerin bu sınırı geçip geçemeyeceğini söylesin. Bu alıştırmadaki kurallar React'in kurallarının sadeleştirilmiş halidir:
+
+      - `null`, `undefined`, dizgi, sayı, boolean ve `bigint` geçer.
+      - Semboller yalnızca `Symbol.for(...)` ile **kaydedilmişse** geçer (`Symbol.keyFor(s) !== undefined`).
+      - Fonksiyonlar geçmez.
+      - `Date` geçer.
+      - Dizi, `Map` ve `Set`, içindeki **her** öğe (Map'te anahtarlar ve değerler) geçiyorsa geçer.
+      - **Düz nesne** (prototipi `Object.prototype` olan), her alanının değeri geçiyorsa geçer.
+      - Başka her nesne geçmez: sınıf örnekleri ve prototipi `null` olan nesneler.
+
+      İç içe yapılarda kural her düzeyde geçerlidir. Döngüsel başvurular denetimlerde yoktur.
+    starter: |
+      function canPassToClient(value: unknown): boolean {
+        // Önce ilkel türleri, sonra bilinen yerleşik nesneleri, en son düz nesneleri ele alın.
+        return true;
+      }
+
+      console.log(canPassToClient({ id: 1, name: 'Klavye', tags: ['usb'], createdAt: new Date() }));
+      console.log(canPassToClient({ id: 1, onSelect: () => {} }));
+    solution: |
+      function canPassToClient(value: unknown): boolean {
+        if (value === null || value === undefined) return true;
+
+        switch (typeof value) {
+          case 'string':
+          case 'number':
+          case 'boolean':
+          case 'bigint':
+            return true;
+          case 'symbol':
+            return Symbol.keyFor(value) !== undefined;
+          case 'function':
+            return false;
+        }
+
+        if (value instanceof Date) return true;
+        if (Array.isArray(value)) return value.every(canPassToClient);
+        if (value instanceof Map) {
+          return [...value].every(([key, item]) => canPassToClient(key) && canPassToClient(item));
+        }
+        if (value instanceof Set) return [...value].every(canPassToClient);
+
+        if (Object.getPrototypeOf(value) === Object.prototype) {
+          return Object.values(value as Record<string, unknown>).every(canPassToClient);
+        }
+        return false;
+      }
+
+      console.log(canPassToClient({ id: 1, name: 'Klavye', tags: ['usb'], createdAt: new Date() }));
+      console.log(canPassToClient({ id: 1, onSelect: () => {} }));
+    checks:
+      - name: Düz veriler geçiyor
+        test: >-
+          canPassToClient({ id: 1, name: 'Klavye', price: 249.9, inStock: true, note: null, tags: ['usb'], createdAt: new Date() }) === true
+      - name: İlkel türler ve undefined geçiyor
+        test: canPassToClient('a') && canPassToClient(0) && canPassToClient(false) && canPassToClient(undefined) && canPassToClient(null) && canPassToClient(BigInt(10))
+      - name: Fonksiyon, iç içe olsa bile geçmiyor
+        test: >-
+          canPassToClient(() => 1) === false && canPassToClient({ onSelect: () => {} }) === false && canPassToClient([1, [2, { x: () => 1 }]]) === false
+      - name: Yalnızca kaydedilmiş semboller geçiyor
+        test: canPassToClient(Symbol.for('app.tag')) === true && canPassToClient(Symbol('yerel')) === false
+      - name: Map ve Set içerikleri denetleniyor
+        test: >-
+          canPassToClient(new Map([['a', new Set([1, 2])]])) === true && canPassToClient(new Map([[() => 1, 'x']])) === false && canPassToClient(new Set([{ ok: true }, () => 1])) === false
+      - name: Sınıf örnekleri ve prototipsiz nesneler geçmiyor
+        test: >-
+          canPassToClient({ user: new (class User { id = 1; })() }) === false && canPassToClient(Object.create(null)) === false
+    hints:
+      - '`typeof` ile ilkel türleri ve fonksiyonları ayırın. `typeof null` `''object''` döndürdüğü için `null`''ı ondan önce ele alın.'
+      - 'Dizi, `Map` ve `Set` için kendinizi tekrar çağırın (özyineleme): `value.every(canPassToClient)`. Map''i `[...value]` ile `[anahtar, değer]` çiftlerine açabilirsiniz.'
+      - 'Düz nesneyi `Object.getPrototypeOf(value) === Object.prototype` ile tanıyın. Sınıf örneğinin prototipi sınıfın kendi prototipidir, `Object.create(null)`''ınki ise `null`''dır.'
+
+  - section: Server Function'lar
+    type: choice
+    title: Yalnızca bizim düğmemizden çağrılıyor
+    question: |
+      Bir blogda yazıyı silen düğme yalnızca yazının yazarına gösteriliyor. Silme işi şöyle:
+
+      ```tsx
+      async function deletePost(id: string) {
+        'use server';
+        await db.posts.delete(id);
+        revalidatePath('/posts');
+      }
+      ```
+
+      Kod incelemesinde "düğmeyi zaten yalnızca yazar görüyor, yetki denetimine gerek yok" deniyor. Bu değerlendirme doğru mu?
+    options:
+      - 'Doğru. Server Function''lar yalnızca onları render eden bileşenden çağrılabilir.'
+      - 'Doğru. `''use server''` fonksiyonu tarayıcıya hiç gönderilmediği için dışarıdan erişilemez.'
+      - 'Yanlış. Her Server Function herkese açık bir uç noktadır; herkes doğrudan istek göndererek herhangi bir `id` ile çağırabilir. Oturum ve yazarlık her çağrıda sunucuda denetlenmelidir.'
+      - 'Yanlış, ama yalnızca `id`''nin biçimini doğrulamak yeterlidir.'
+    answer: 3
+    why: |
+      Tarayıcıya fonksiyonun kodu gitmez ama ona giden bir **referans** gider; çağrı sıradan bir HTTP isteğidir. Bu isteği sayfadaki düğmeye basmadan, geliştirici araçlarından ya da bir betikle göndermek mümkündür. Düğmeyi gizlemek bir kullanıcı deneyimi kararıdır, güvenlik denetimi değildir. Doğru düzen bir API denetleyicisindeki gibidir: oturumu al, kaynağın sahibini bul, yetkiyi denetle, sonra işlemi yap. `id`'nin biçimini doğrulamak da gerekir ama yetkinin yerini tutmaz.
+
+  - section: Hangi strateji ne zaman?
+    type: choice
+    title: Fiyatı saatte bir değişen ürün sayfaları
+    question: |
+      Bir e-ticaret sitesinde 40.000 ürün sayfası var. Sayfalar herkes için aynı, arama motorunda iyi sıralanmaları önemli, fiyatlar ve stok bilgisi saatte bir güncelleniyor. Hangi strateji en uygun?
+    options:
+      - 'Statik üretim ve belirli aralıklarla arka planda yeniden üretim (ISR); örneğin bir saatlik `revalidate`.'
+      - 'CSR: sayfa boş gelir, ürün bilgisi tarayıcıda API''den çekilir.'
+      - 'Her istekte SSR: her ziyarette veritabanından en güncel fiyat okunur.'
+      - 'Yalnızca derleme sırasında statik üretim; fiyat değişince bütün site yeniden derlenir.'
+    answer: 1
+    why: |
+      İçerik kişiye özel değil ve saatlik tazelik yeterli; bu tam ISR'ın durumudur. Sayfalar CDN'den statik HTML olarak en hızlı şekilde gider, arama motoru dolu sayfa görür ve süre dolunca ilk istek arka planda yeniden üretimi tetikler. CSR'da arama motoru ve kullanıcı önce boş sayfa görür. Her istekte SSR doğru sonuç verir ama gereksiz sunucu yükü ve daha yavaş ilk bayt demektir. Her fiyat değişikliğinde 40.000 sayfayı yeniden derlemek ise pratik değildir. Sepetteki son fiyat yine ödeme anında sunucuda doğrulanır.

@@ -1,5 +1,5 @@
 title: Advanced React
-description: Server and client state, the limits of Context, Redux Toolkit and Zustand, TanStack Query, React Testing Library, MSW, unnecessary renders and performance techniques.
+description: Server and client state, the limits of Context, Redux Toolkit and Zustand, TanStack Query, React Testing Library, MSW, unnecessary renders, performance techniques, hydration and server components.
 questions:
   - q: "In an e-commerce app, the product list, user profile and order history come from an API. What is the best way to manage this data?"
     options:
@@ -72,3 +72,30 @@ questions:
       - "Put the whole table inside a single `useMemo`"
     why: |
       Virtualization cuts the number of rows in the DOM from ten thousand to a few dozen. That is a much bigger win than memoization. `useCallback` stabilizes function references; it doesn't wrap components. Index keys lead to bugs and unnecessary re-creation when sorting and deleting.
+
+  - q: "On a server-rendered page, which of these cause a hydration mismatch? (More than one answer is correct.)"
+    options:
+      - "Generating an id with `Math.random()` during render"
+      - "Putting a `<div>` inside a `<p>` element"
+      - "Writing to `localStorage` in a click handler"
+      - "Drawing different content during render when `typeof window !== 'undefined'`"
+    why: |
+      Hydration requires the first render in the browser to match the server's HTML. Random values and `window` branches produce different output on the two sides. With invalid nesting, the browser fixes the HTML itself, and the tree React expects breaks. Event handlers, on the other hand, run only in the browser and after hydration; they don't affect the first render. Use `useId` for stable ids.
+
+  - q: "Which is true about server components and client components in the Next.js App Router?"
+    options:
+      - "Components marked with `'use client'` are never rendered on the server."
+      - "Server components can use `useState` and `useEffect`, but their code isn't sent to the browser."
+      - "The code of server components isn't sent to the browser, and they can fetch data directly with `await`; client components are also rendered to HTML on the server and then hydrated in the browser."
+      - "A client component can import a server component directly."
+    why: |
+      `'use client'` marks a boundary: that file and what it imports go into the browser bundle, but the components are still rendered to HTML on the server. Server components can't use state or effects; in exchange, their code doesn't reach the browser, and they can safely access the database or secret keys. A client component can't import a server component, but it can receive one as `children`.
+
+  - q: "A server component fetches a user and their orders with two separate queries: `const user = await getUser(id); const orders = await getOrders(id);`. The two queries are independent. What's the first step to speed up the page?"
+    options:
+      - "Move both lines into a `useEffect`"
+      - "Start both requests at the same time with `Promise.all`"
+      - "Mark the component with `'use client'`"
+      - "Wrap the queries in a single `try/catch`"
+    why: |
+      Two consecutive `await`s don't start the second request until the first one finishes; the total time is the sum of both. This is called a waterfall. `Promise.all` starts both requests together, making the time that of the slowest one. If one is very slow, it can also be put behind its own `Suspense` boundary and streamed later. Server components can't use `useEffect`, and `'use client'` moves data fetching into the browser, which makes things worse.

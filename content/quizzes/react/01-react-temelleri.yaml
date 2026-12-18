@@ -1,7 +1,7 @@
 title: React Temelleri
-description: Render modeli, durum güncellemeleri, key, useEffect ve hook kuralları.
+description: Render modeli, durum güncellemeleri, key, useEffect, hook kuralları ve formlar.
 level: intermediate
-timeLimitMinutes: 12
+timeLimitMinutes: 16
 questions:
   - q: |
       `count` başlangıçta `0` iken düğmeye bir kez tıklandığında `count` kaç olur?
@@ -125,3 +125,36 @@ questions:
     difficulty: medium
     why: |
       Effect, bileşeni **React dışındaki bir sistemle eşitlemek** içindir: bağlantılar, abonelikler, tarayıcı API'leri. Değer türetme render sırasında yapılır; kullanıcı etkileşimine tepki olay işleyicisinde verilir; özellik değişince durumu sıfırlamanın yolu bileşene farklı bir `key` vermektir.
+
+  - q: "Bir girdiye `value={name}` verilmiş ama `onChange` verilmemiş. Kullanıcı yazmaya çalışınca ne olur?"
+    options:
+      - "Girdi kontrolsüz gibi çalışır; yazılan değer DOM'da kalır."
+      - "Girdi salt okunur olur: tuşlar ekranda değişiklik yapmaz ve React konsola bir uyarı yazar."
+      - "React `name` durumunu kendiliğinden günceller."
+      - "Bileşen sonsuz döngüye girer."
+    answer: 2
+    difficulty: easy
+    why: |
+      `value` verilen girdi **kontrollüdür**: ekrandaki değer her render'da `value`'ya eşitlenir. Değeri değiştirecek bir `onChange` olmadığı için her tuş vuruşu bir sonraki render'da geri alınır. React bu yüzden ya `onChange` eklemenizi ya da salt okunur ise `readOnly` yazmanızı, değer yalnızca başlangıç içinse `defaultValue` kullanmanızı söyler.
+
+  - q: "React 19'da `useFormStatus` hakkında hangisi doğrudur?"
+    options:
+      - "Sayfadaki bütün formların bekleme durumunu döndürür."
+      - "Yalnızca onu çağıran bileşenin içinde render edilen formu izler."
+      - "Onu çağıran bileşenin üstündeki en yakın `<form>`'un durumunu döndürür; formu render eden bileşenin kendisinde çağrılırsa `pending` hep `false` olur."
+      - "Yalnızca `onSubmit` kullanan formlarda çalışır."
+    answer: 3
+    difficulty: medium
+    why: |
+      `useFormStatus` bağlam gibi ağaçta yukarı bakar. Bu yüzden genellikle formun içinde kullanılan ayrı bir `SubmitButton` bileşeninde çağrılır. Formu render eden bileşende bekleme durumu gerekiyorsa `useActionState`'in döndürdüğü `isPending` kullanılır. Hook, `onSubmit`'i değil, form `action`'ına verilen fonksiyonu izler.
+
+  - q: "Bir kayıt formunda e-posta, parola ve yaş istemcide doğrulanıyor. Hangisi doğrudur?"
+    options:
+      - "İstemcide doğrulanan veri güvenlidir; sunucuda yeniden doğrulamaya gerek yoktur."
+      - "İstemci doğrulaması kullanıcı deneyimi içindir; API'ye doğrudan istek gönderen biri onu atlayabileceği için sunucu her zaman yeniden doğrulamalıdır."
+      - "Doğrulama yalnızca sunucuda yapılmalıdır; istemci doğrulaması gereksiz iş yüküdür."
+      - "`type=\"email\"` ve `required` varsa ek doğrulama gerekmez."
+    answer: 2
+    difficulty: easy
+    why: |
+      İstemci doğrulaması anında ve anlaşılır geri bildirim verir; bu yüzden değerlidir. Ama tarayıcıdaki hiçbir şey sunucuya güvence vermez: istek elle ya da bir betikle gönderilebilir. Sunucu kuralları yeniden uygular ve hataları formun gösterebileceği biçimde döndürür. Tarayıcının yerleşik kuralları da yalnızca bu katmanın bir parçasıdır.

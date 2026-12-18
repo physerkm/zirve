@@ -1,0 +1,137 @@
+exercises:
+  - title: A warning on every page load
+    question: |
+      The top bar of a server-rendered page has this component:
+
+      ```tsx
+      function Greeting() {
+        const hour = new Date().getHours();
+        return <p>{hour < 12 ? 'Good morning' : 'Good afternoon'}, {new Date().toLocaleTimeString()}</p>;
+      }
+      ```
+
+      Every time the page opens, the browser console shows a hydration mismatch error. Which fix is best?
+    options:
+      - 'Wrap the component in `memo` so it doesn''t re-render in the browser.'
+      - 'Draw a fixed placeholder for the time-dependent text on the first render, then write the real value to state in a `useEffect` and show it.'
+      - 'Add `suppressHydrationWarning` to the page''s root element to turn off all the warnings.'
+      - 'Use `Date.now()` instead of `new Date()`.'
+    why: |
+      The server renders the HTML at one moment; the browser renders seconds later, maybe in another time zone, so the two outputs differ. Hydration requires the same first render. An effect runs only in the browser and after hydration, so that's where the real time is computed; the first render draws the same placeholder on both sides. `memo` can't skip hydration; the first render always happens. `suppressHydrationWarning` applies only to the text of the element it's on and hides the error instead of fixing it; putting it on the root doesn't cover the children. `Date.now()` depends on the same time.
+
+  - title: A click handler from the server
+    question: |
+      In the App Router, a server component passes a selection handler to a list that is a client component:
+
+      ```tsx
+      // app/products/page.tsx (server component)
+      export default async function Page() {
+        const products = await db.products.list();
+        return <ProductList products={products} onSelect={(id) => console.log(id)} />;
+      }
+      ```
+
+      When the page opens, it fails with "Functions cannot be passed directly to Client Components". Which fix is right?
+    options:
+      - 'Write `''use client''` at the top of the `Page` file'
+      - 'Turn `onSelect` into a string with `JSON.stringify` and pass that'
+      - 'Move the selection logic into `ProductList` (the client component); if work has to happen on the server, pass it as a Server Function marked with `''use server''`'
+      - 'Wrap `ProductList` in `Suspense`'
+    why: |
+      Props going from a server component to a client component are serialized over the network. An ordinary function can't be serialized: its code is on the server and is never sent to the browser. A handler that runs in the browser has to be defined inside the component that lives in the browser. Functions marked with `'use server'` are the exception for work that must run on the server: a reference is sent to the browser instead of code, and calling it becomes a network request. Making `Page` a client component tries to move the `await db...` line into the browser and throws away all the benefits of a server component. `Suspense` is only a loading boundary.
+
+  - title: Can it cross the boundary?
+    instructions: |
+      Props going from a server component to a client component are serialized. `canPassToClient(value)` should say whether a value can cross that boundary. The rules in this exercise are a simplified version of React's:
+
+      - `null`, `undefined`, strings, numbers, booleans and `bigint` can cross.
+      - A symbol can cross only if it's **registered** with `Symbol.for(...)` (`Symbol.keyFor(s) !== undefined`).
+      - Functions can't cross.
+      - A `Date` can cross.
+      - An array, a `Map` or a `Set` can cross if **every** item in it (keys and values for a Map) can.
+      - A **plain object** (whose prototype is `Object.prototype`) can cross if the value of every one of its properties can.
+      - No other object can cross: class instances and objects whose prototype is `null`.
+
+      In nested structures, the rule applies at every level. The checks have no circular references.
+    checks:
+      - Plain data can cross
+      - Primitive types and undefined can cross
+      - A function can't cross, even when nested
+      - Only registered symbols can cross
+      - The contents of a Map and a Set are checked
+      - Class instances and objects without a prototype can't cross
+    hints:
+      - 'Tell primitive types and functions apart with `typeof`. `typeof null` returns `''object''`, so handle `null` before it.'
+      - 'For arrays, `Map` and `Set`, call yourself again (recursion): `value.every(canPassToClient)`. You can spread a Map into `[key, value]` pairs with `[...value]`.'
+      - 'Recognize a plain object with `Object.getPrototypeOf(value) === Object.prototype`. A class instance''s prototype is the class''s own prototype, and the prototype of `Object.create(null)` is `null`.'
+    starter: |
+      function canPassToClient(value: unknown): boolean {
+        // Handle primitive types first, then known built-in objects, and plain objects last.
+        return true;
+      }
+
+      console.log(canPassToClient({ id: 1, name: 'Keyboard', tags: ['usb'], createdAt: new Date() }));
+      console.log(canPassToClient({ id: 1, onSelect: () => {} }));
+    solution: |
+      function canPassToClient(value: unknown): boolean {
+        if (value === null || value === undefined) return true;
+
+        switch (typeof value) {
+          case 'string':
+          case 'number':
+          case 'boolean':
+          case 'bigint':
+            return true;
+          case 'symbol':
+            return Symbol.keyFor(value) !== undefined;
+          case 'function':
+            return false;
+        }
+
+        if (value instanceof Date) return true;
+        if (Array.isArray(value)) return value.every(canPassToClient);
+        if (value instanceof Map) {
+          return [...value].every(([key, item]) => canPassToClient(key) && canPassToClient(item));
+        }
+        if (value instanceof Set) return [...value].every(canPassToClient);
+
+        if (Object.getPrototypeOf(value) === Object.prototype) {
+          return Object.values(value as Record<string, unknown>).every(canPassToClient);
+        }
+        return false;
+      }
+
+      console.log(canPassToClient({ id: 1, name: 'Keyboard', tags: ['usb'], createdAt: new Date() }));
+      console.log(canPassToClient({ id: 1, onSelect: () => {} }));
+
+  - title: It's only called from our button
+    question: |
+      On a blog, the button that deletes a post is shown only to the post's author. The deletion looks like this:
+
+      ```tsx
+      async function deletePost(id: string) {
+        'use server';
+        await db.posts.delete(id);
+        revalidatePath('/posts');
+      }
+      ```
+
+      In code review, someone says: "Only the author sees the button anyway, so there's no need for an authorization check." Is that right?
+    options:
+      - 'Right. A Server Function can only be called from the component that renders it.'
+      - 'Right. A `''use server''` function is never sent to the browser, so it can''t be reached from outside.'
+      - 'Wrong. Every Server Function is a public endpoint; anyone can call it with any `id` by sending a request directly. The session and authorship must be checked on the server on every call.'
+      - 'Wrong, but validating the format of `id` is enough.'
+    why: |
+      The function's code doesn't go to the browser, but a **reference** to it does; a call is an ordinary HTTP request. It's possible to send that request without pressing the button on the page: from the developer tools or with a script. Hiding the button is a user experience decision, not a security check. The right pattern is the same as in an API controller: get the session, find the resource's owner, check authorization, then do the work. Validating the format of `id` is needed too, but it doesn't replace authorization.
+
+  - title: Product pages whose prices change hourly
+    question: |
+      An e-commerce site has 40,000 product pages. The pages are the same for everyone, ranking well in search engines matters, and prices and stock are updated once an hour. Which strategy fits best?
+    options:
+      - 'Static generation plus regeneration in the background at intervals (ISR), for example with a one-hour `revalidate`.'
+      - 'CSR: the page arrives empty, and the product data is fetched from the API in the browser.'
+      - 'SSR on every request: every visit reads the latest price from the database.'
+      - 'Static generation only at build time; when a price changes, the whole site is rebuilt.'
+    why: |
+      The content isn't personalized, and hourly freshness is enough; this is exactly the case for ISR. Pages go out as static HTML from a CDN as fast as possible, search engines see a full page, and once the period expires, the first request triggers regeneration in the background. With CSR, search engines and users first see an empty page. SSR on every request gives the right result, but it means unnecessary server load and a slower first byte. Rebuilding 40,000 pages on every price change isn't practical. The final price in the cart is still validated on the server at checkout.

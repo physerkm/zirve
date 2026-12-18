@@ -1,0 +1,129 @@
+exercises:
+  - title: An input trying to become controlled
+    question: |
+      A search box is written like this:
+
+      ```tsx
+      function Search() {
+        const [query, setQuery] = useState<string>();
+        return <input value={query} onChange={(event) => setQuery(event.target.value)} />;
+      }
+      ```
+
+      When the user types the first letter, the console shows the warning "A component is changing an uncontrolled input to be controlled". Why, and which fix is right?
+    options:
+      - 'Use `onInput` instead of `onChange`; React doesn''t call `onChange` on every keystroke.'
+      - 'On the first render `value` is `undefined`, so the input starts uncontrolled and becomes controlled when it turns into a string on the first letter. The initial value should be `useState('''')`.'
+      - 'Writing `defaultValue` instead of `value` makes the input work as both controlled and uncontrolled.'
+      - 'The input has no `key`, so React recreates it on every keystroke.'
+    why: |
+      React classifies an input by its `value` prop: `undefined` means uncontrolled, anything else means controlled. `useState<string>()` returns `undefined` at first, so the input starts uncontrolled; after the first keystroke, `value` becomes a string, and the input switches models halfway through its life. An input should be either controlled or uncontrolled from start to finish. Switching to `defaultValue` makes the input fully uncontrolled, which means the `query` state no longer drives the screen. In React, `onChange` runs on every keystroke; `key` has nothing to do with it.
+
+  - title: A loading label that never appears
+    question: |
+      To disable the button while submitting, a team wrote this:
+
+      ```tsx
+      function NewsletterForm() {
+        const { pending } = useFormStatus();
+        return (
+          <form action={subscribe}>
+            <input name="email" type="email" />
+            <button disabled={pending}>{pending ? 'Sending...' : 'Subscribe'}</button>
+          </form>
+        );
+      }
+      ```
+
+      `subscribe` takes two seconds, but the button never shows "Sending...". Why?
+    options:
+      - '`useFormStatus` only works in server components.'
+      - '`subscribe` isn''t an `async` function, so React can''t see the pending state.'
+      - '`useFormStatus` tracks the form **above** the component that calls it, not a form rendered **inside** it. The button has to move into a separate `SubmitButton` component rendered inside the form.'
+      - 'The button has no `type="submit"`, so the form is never submitted.'
+    why: |
+      `useFormStatus` works like context: it looks up the component tree and returns the state of the nearest `<form>` above. `NewsletterForm` renders the form itself, so it's above the form, not inside it; it has no form to track, and `pending` stays `false`. Splitting the button out as `function SubmitButton() { const { pending } = useFormStatus(); ... }` and using `<SubmitButton />` inside the form fixes it. A `<button>` inside a form is already `submit` by default. If you want the pending state in the component that renders the form, use the `isPending` returned by `useActionState`.
+
+  - title: Validating the sign-up form
+    instructions: |
+      The sign-up form's values are read from `FormData` on submit, so **they are all strings**. `validateSignup(values)` should return an object that maps each invalid field's name to a message. If there are no errors, it should return an empty object. Keep the function pure: it shouldn't touch React or the DOM.
+
+      The rules:
+
+      - `email`: leading and trailing spaces are ignored. It's an error if empty, and an error if it doesn't look like `name@domain.tld`.
+      - `password`: at least 8 characters.
+      - `confirm`: must equal `password`.
+      - `age`: optional. It can be left empty; if filled in, it must be an **integer** between 13 and 120 (inclusive). `"30.5"` and `"thirty"` are invalid.
+
+      You choose the message text; the checks only look at which fields are invalid.
+    checks:
+      - Valid values have no errors
+      - An email with surrounding spaces is accepted, and an empty age is optional
+      - An empty or malformed email is an error
+      - A short password and a mismatched confirmation are caught separately
+      - Age limits and the integer rule
+      - Several errors are returned together
+    hints:
+      - 'For the email, `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` is enough: a name with no spaces or `@`, an `@`, a domain, and an extension after a dot.'
+      - 'Convert the age with `Number(age)` and check it with `Number.isInteger`. `Number(''30.5'')` is 30.5 and `Number(''thirty'')` is `NaN`; neither is an integer.'
+      - 'Separate out an empty age before converting it: `Number('''')` returns 0, which is less than 13 and would wrongly produce an error.'
+    starter: |
+      type SignupValues = { email: string; password: string; confirm: string; age: string };
+      type Errors = Partial<Record<keyof SignupValues, string>>;
+
+      function validateSignup(values: SignupValues): Errors {
+        const errors: Errors = {};
+        // Check each rule in turn and write a message for the invalid fields.
+        return errors;
+      }
+
+      console.log(validateSignup({ email: ' ada@example.com ', password: 'secret-pass', confirm: 'secret-pass', age: '' }));
+      console.log(validateSignup({ email: 'ada@', password: 'short', confirm: 'other', age: '12' }));
+    solution: |
+      type SignupValues = { email: string; password: string; confirm: string; age: string };
+      type Errors = Partial<Record<keyof SignupValues, string>>;
+
+      const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      function validateSignup(values: SignupValues): Errors {
+        const errors: Errors = {};
+
+        const email = values.email.trim();
+        if (email === '') errors.email = 'Email is required.';
+        else if (!EMAIL.test(email)) errors.email = 'Enter a valid email.';
+
+        if (values.password.length < 8) errors.password = 'Password must be at least 8 characters.';
+        if (values.confirm !== values.password) errors.confirm = 'Passwords do not match.';
+
+        const age = values.age.trim();
+        if (age !== '') {
+          const value = Number(age);
+          if (!Number.isInteger(value) || value < 13 || value > 120) {
+            errors.age = 'Age must be a whole number between 13 and 120.';
+          }
+        }
+
+        return errors;
+      }
+
+      console.log(validateSignup({ email: ' ada@example.com ', password: 'secret-pass', confirm: 'secret-pass', age: '' }));
+      console.log(validateSignup({ email: 'ada@', password: 'short', confirm: 'other', age: '12' }));
+
+  - title: The error the screen reader doesn't hear
+    question: |
+      In a form, an invalid field is shown with a red border, and the error text is written below it:
+
+      ```tsx
+      <label htmlFor="email">Email</label>
+      <input id="email" name="email" className={error ? 'border-red-600' : ''} />
+      {error && <p className="text-red-600">{error}</p>}
+      ```
+
+      Someone using a screen reader only hears "Email, edit text" when they reach the field. Which change is best so they hear the error too?
+    options:
+      - 'Write the error text inside the input as its `placeholder`'
+      - 'Add `aria-invalid="true"` to the input and an `aria-describedby` pointing to the error text''s id, and give the error paragraph that id'
+      - 'Make the red darker and add an exclamation icon next to it'
+      - 'Move the error text inside the `<label>` and hide the label'
+    why: |
+      `aria-invalid` announces that the field is invalid, and `aria-describedby` says which element holds its description. When the screen reader reaches the field, it reads the name, the state and the error text together. Color and icons are visual cues; they carry no information for someone who can't tell colors apart or can't see the screen. A `placeholder` disappears once you start typing and doesn't replace a label. Putting the error inside the label changes the field's name on every error, and hiding the visible label makes things harder for sighted users too. Using `useId` in components instead of writing ids by hand avoids collisions when the same field appears more than once on the page.
