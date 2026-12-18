@@ -84,7 +84,7 @@
   modules:
     - slug: aspnet-core
       title: ASP.NET Core
-      description: Middleware, DI, Web API tasarımı, kimlik doğrulama ve güvenlik, arka plan işleri, gRPC ve SignalR.
+      description: Middleware, DI, yapılandırma, yönlendirme ve model bağlama, Web API tasarımı, kimlik doğrulama ve güvenlik, arka plan işleri, gRPC ve SignalR.
     - slug: veri-ve-uretim
       title: Veri Erişimi ve Üretim
       description: EF Core derinlemesine, önbellekleme ve Redis, test, gözlemlenebilirlik ve dayanıklılık.

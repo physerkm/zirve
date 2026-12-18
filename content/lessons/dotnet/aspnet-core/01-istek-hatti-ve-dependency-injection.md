@@ -156,7 +156,7 @@ builder.Services.AddOptions<SmtpOptions>()
     .ValidateOnStart();           // hatalı ayarla uygulama hiç açılmaz
 ```
 
-Yapılandırma kaynakları katmanlıdır ve sonraki öncekini ezer: `appsettings.json` → `appsettings.{Ortam}.json` → kullanıcı gizlileri (geliştirmede) → ortam değişkenleri → komut satırı. Gizli değerleri (parola, anahtar) depoya koymayın; ortam değişkeni ya da bir gizli deposu kullanın.
+Yapılandırma kaynakları katmanlıdır ve sonraki öncekini ezer: `appsettings.json` → `appsettings.{Ortam}.json` → kullanıcı gizlileri (geliştirmede) → ortam değişkenleri → komut satırı. Gizli değerleri (parola, anahtar) depoya koymayın; ortam değişkeni ya da bir gizli deposu kullanın. Kaynakların ayrıntısı, `IOptionsSnapshot` ve `IOptionsMonitor` farkı "Yapılandırma ve Options Deseni" dersinde.
 
 ## Hata yönetimi
 

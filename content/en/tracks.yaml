@@ -66,7 +66,7 @@
   modules:
     - slug: aspnet-core
       title: ASP.NET Core
-      description: Middleware, DI, Web API design, authentication and security, background jobs, gRPC and SignalR.
+      description: Middleware, DI, configuration, routing and model binding, Web API design, authentication and security, background jobs, gRPC and SignalR.
     - slug: veri-ve-uretim
       title: Data Access and Production
       description: EF Core in depth, caching and Redis, testing, observability and resilience.
