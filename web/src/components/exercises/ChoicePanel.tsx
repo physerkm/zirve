@@ -11,8 +11,8 @@ const messages = defineMessages({
   tr: {
     question: (n: number, total: number) => `Soru ${n} / ${total}`,
     solved: 'Çözüldü',
-    previous: 'Önceki adım',
-    next: 'Sonraki adım',
+    previous: 'Önceki bölüm',
+    next: 'Sonraki bölüm',
     check: 'Kontrol et',
     showAnswer: 'Cevabı göster',
     correct: 'Doğru!',
@@ -26,8 +26,8 @@ const messages = defineMessages({
   en: {
     question: (n: number, total: number) => `Question ${n} of ${total}`,
     solved: 'Solved',
-    previous: 'Previous step',
-    next: 'Next step',
+    previous: 'Previous part',
+    next: 'Next part',
     check: 'Check',
     showAnswer: 'Show answer',
     correct: 'Correct!',

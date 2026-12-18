@@ -39,8 +39,8 @@ const messages = defineMessages({
   tr: {
     exercise: (n: number, total: number) => `Alıştırma ${n} / ${total}`,
     solved: 'Çözüldü',
-    previous: 'Önceki alıştırma',
-    next: 'Sonraki alıştırma',
+    previous: 'Önceki bölüm',
+    next: 'Sonraki bölüm',
     editorLabel: (title: string) => `${title}: kod editörü`,
     run: 'Çalıştır',
     check: 'Kontrol et',
@@ -92,8 +92,8 @@ const messages = defineMessages({
   en: {
     exercise: (n: number, total: number) => `Exercise ${n} of ${total}`,
     solved: 'Solved',
-    previous: 'Previous exercise',
-    next: 'Next exercise',
+    previous: 'Previous part',
+    next: 'Next part',
     editorLabel: (title: string) => `${title}: code editor`,
     run: 'Run',
     check: 'Check',
