@@ -1,0 +1,152 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# C# alıştırmaları sunucuda çalışır; denetimler kodun sonunda, üst düzey değişken ve fonksiyonları da görerek çalışır.
+exercises:
+  - section: Kovaryans ve kontravaryans
+    title: Kopyasız kovaryans
+    language: csharp
+    instructions: |
+      `TotalArea` bir `List<Shape>` istiyor. `List<T>` değişmez (invariant) olduğu için çağıran, `List<Circle>` ve `List<Square>` listelerini her seferinde `Cast<Shape>().ToList()` ile **kopyalıyor**.
+
+      - `TotalArea`'nın parametresini, listeleri kopyalamadan doğrudan verebileceğiniz bir tip yapın. Metot listeyi yalnızca okuyor.
+      - Çağrıları `TotalArea(circles)` ve `TotalArea(squares)` olarak sadeleştirin; `Cast` kalmasın.
+
+      Program `Toplam alan: 25` yazmaya devam etmeli.
+    starter: |
+      List<Circle> circles = [new(1), new(2)];
+      List<Square> squares = [new(3)];
+
+      var total = TotalArea(circles.Cast<Shape>().ToList()) + TotalArea(squares.Cast<Shape>().ToList());
+      Console.WriteLine($"Toplam alan: {Math.Round(total)}");
+
+      static double TotalArea(List<Shape> shapes)
+      {
+          var total = 0.0;
+          foreach (var shape in shapes)
+              total += shape.Area();
+          return total;
+      }
+
+      public abstract class Shape
+      {
+          public abstract double Area();
+      }
+
+      public sealed class Circle(double radius) : Shape
+      {
+          public override double Area() => Math.PI * radius * radius;
+      }
+
+      public sealed class Square(double side) : Shape
+      {
+          public override double Area() => side * side;
+      }
+    solution: |
+      List<Circle> circles = [new(1), new(2)];
+      List<Square> squares = [new(3)];
+
+      var total = TotalArea(circles) + TotalArea(squares);
+      Console.WriteLine($"Toplam alan: {Math.Round(total)}");
+
+      static double TotalArea(IEnumerable<Shape> shapes)
+      {
+          var total = 0.0;
+          foreach (var shape in shapes)
+              total += shape.Area();
+          return total;
+      }
+
+      public abstract class Shape
+      {
+          public abstract double Area();
+      }
+
+      public sealed class Circle(double radius) : Shape
+      {
+          public override double Area() => Math.PI * radius * radius;
+      }
+
+      public sealed class Square(double side) : Shape
+      {
+          public override double Area() => side * side;
+      }
+    checks:
+      - name: 'Çıktı "Toplam alan: 25"'
+        output: 'Toplam alan: 25'
+      - name: Metot hâlâ doğru hesaplıyor
+        test: 'TotalArea(new List<Shape> { new Square(2), new Square(1) }) == 5'
+      - name: Parametre kovaryant bir arayüz
+        pattern: 'TotalArea\s*\(\s*(IEnumerable|IReadOnlyList|IReadOnlyCollection)<Shape>'
+      - name: Kopyalama (Cast) kalmadı
+        pattern: '^(?![\s\S]*\.Cast<)'
+    hints:
+      - '`List<Circle>`, `List<Shape>` değildir; ama `IEnumerable<T>` `out T` ile tanımlandığı için `IEnumerable<Circle>`, `IEnumerable<Shape>` olarak kullanılabilir.'
+      - 'Parametreyi `IEnumerable<Shape> shapes` yapın; sonra çağrıları `TotalArea(circles) + TotalArea(squares)` olarak yazın.'
+
+  - section: 'List içeride: büyüyen dizi'
+    title: Dolaşırken silmek
+    language: csharp
+    instructions: |
+      `RemoveEmpty`, listedeki sıfırları silmeye çalışıyor; ama bunu `foreach` içinde `Remove` ile yaptığı için program `InvalidOperationException` ile çöküyor.
+
+      Sıfırları tek geçişte, listeyi dolaşırken değiştirmeden silin. Program `5,3,8` yazmalı.
+    starter: |
+      var quantities = new List<int> { 5, 0, 3, 0, 0, 8 };
+      RemoveEmpty(quantities);
+      Console.WriteLine(string.Join(",", quantities));
+
+      static void RemoveEmpty(List<int> items)
+      {
+          foreach (var item in items)
+          {
+              if (item == 0)
+                  items.Remove(item);
+          }
+      }
+    solution: |
+      var quantities = new List<int> { 5, 0, 3, 0, 0, 8 };
+      RemoveEmpty(quantities);
+      Console.WriteLine(string.Join(",", quantities));
+
+      static void RemoveEmpty(List<int> items) => items.RemoveAll(item => item == 0);
+    checks:
+      - name: 'Çıktı "5,3,8"'
+        output: '5,3,8'
+      - name: Art arda gelen sıfırlar da siliniyor
+        test: '((Func<bool>)(() => { var list = new List<int> { 0, 0, 1, 0, 0 }; RemoveEmpty(list); return list.SequenceEqual(new[] { 1 }); }))()'
+    hints:
+      - '`foreach` dolaştığı koleksiyon değişirse sürüm denetimi `InvalidOperationException` fırlatır.'
+      - '`List<T>.RemoveAll(predicate)` koşula uyan bütün elemanları tek geçişte siler: `items.RemoveAll(item => item == 0);`'
+
+  - section: Dictionary ve HashSet nasıl çalışır?
+    title: Bulunamayan anahtar
+    language: csharp
+    instructions: |
+      Şehirler, koordinatlarını tutan `Point` anahtarıyla bir sözlükte saklanıyor. Ama aynı koordinatla yapılan arama şehri bulamıyor: program `Bulunamadı` yazıyor.
+
+      `Point`'i, aynı değerlere sahip iki noktanın sözlük için **aynı anahtar** sayılacağı şekilde değiştirin. Program `Bulundu: Ankara` yazmalı.
+    starter: |
+      var cities = new Dictionary<Point, string> { [new Point(39, 32)] = "Ankara" };
+
+      Console.WriteLine(cities.TryGetValue(new Point(39, 32), out var city) ? $"Bulundu: {city}" : "Bulunamadı");
+
+      public sealed class Point(int x, int y)
+      {
+          public int X { get; } = x;
+          public int Y { get; } = y;
+      }
+    solution: |
+      var cities = new Dictionary<Point, string> { [new Point(39, 32)] = "Ankara" };
+
+      Console.WriteLine(cities.TryGetValue(new Point(39, 32), out var city) ? $"Bulundu: {city}" : "Bulunamadı");
+
+      public readonly record struct Point(int X, int Y);
+    checks:
+      - name: 'Çıktı "Bulundu: Ankara"'
+        output: 'Bulundu: Ankara'
+      - name: Eşit noktaların hash'i de eşit
+        test: 'new Point(1, 2).Equals(new Point(1, 2)) && new Point(1, 2).GetHashCode() == new Point(1, 2).GetHashCode()'
+      - name: Farklı noktalar eşit değil
+        test: '!new Point(1, 2).Equals(new Point(2, 1))'
+    hints:
+      - 'Sınıflar varsayılan olarak referans eşitliği kullanır: `new Point(39, 32)` her seferinde yeni, farklı bir anahtardır.'
+      - '`public readonly record struct Point(int X, int Y);` yazın. Derleyici `Equals` ve `GetHashCode`''u alanlardan üretir.'

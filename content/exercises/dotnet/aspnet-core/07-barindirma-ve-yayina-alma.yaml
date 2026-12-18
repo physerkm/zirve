@@ -1,0 +1,96 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Düzgün kapanma
+    title: Elindekini bitirip duran işçi
+    language: csharp
+    instructions: |
+      `RunWorker`, bir arka plan işinin döngüsünü taklit ediyor: kuyruktan iş alıp işliyor. Kapanış sinyali `stoppingToken` ile geliyor, ama döngü onu hiç dinlemiyor. Bu yüzden uygulama kapatılırken kuyruğun tamamını işlemeye çalışıyor; gerçek ortamda süre dolunca öldürülür.
+
+      Döngüyü şöyle değiştirin:
+
+      - İptal istendiğinde **elindeki işi bitirsin**, ama kuyruktan **yeni iş almasın**.
+      - İstisna fırlatmasın; sessizce dönsün.
+
+      Örnekte iptal, 2 numaralı iş işlenirken isteniyor. Program `İşlenen: 1,2 | Kuyrukta kalan: 3` yazmalı.
+    starter: |
+      using System.Threading;
+
+      using var shutdown = new CancellationTokenSource();
+      var queue = new Queue<int>([1, 2, 3, 4, 5]);
+      var processed = new List<int>();
+
+      RunWorker(queue, processed, onItem: id => { if (id == 2) shutdown.Cancel(); }, shutdown.Token);
+      Console.WriteLine($"İşlenen: {string.Join(",", processed)} | Kuyrukta kalan: {queue.Count}");
+
+      static void RunWorker(Queue<int> queue, List<int> processed, Action<int> onItem, CancellationToken stoppingToken)
+      {
+          while (queue.Count > 0)
+          {
+              var id = queue.Dequeue();
+              onItem(id);
+              processed.Add(id);
+          }
+      }
+    solution: |
+      using System.Threading;
+
+      using var shutdown = new CancellationTokenSource();
+      var queue = new Queue<int>([1, 2, 3, 4, 5]);
+      var processed = new List<int>();
+
+      RunWorker(queue, processed, onItem: id => { if (id == 2) shutdown.Cancel(); }, shutdown.Token);
+      Console.WriteLine($"İşlenen: {string.Join(",", processed)} | Kuyrukta kalan: {queue.Count}");
+
+      static void RunWorker(Queue<int> queue, List<int> processed, Action<int> onItem, CancellationToken stoppingToken)
+      {
+          while (!stoppingToken.IsCancellationRequested && queue.Count > 0)
+          {
+              var id = queue.Dequeue();
+              onItem(id);
+              processed.Add(id);
+          }
+      }
+    checks:
+      - name: 'Çıktı "İşlenen: 1,2 | Kuyrukta kalan: 3"'
+        output: 'İşlenen: 1,2 | Kuyrukta kalan: 3'
+      - name: Baştan iptal edilmişse hiç iş alınmıyor
+        test: '((Func<bool>)(() => { var q = new Queue<int>([1]); var p = new List<int>(); RunWorker(q, p, _ => { }, new CancellationToken(true)); return p.Count == 0 && q.Count == 1; }))()'
+      - name: İptal yoksa kuyruk tamamen işleniyor
+        test: '((Func<bool>)(() => { var q = new Queue<int>([1, 2, 3]); var p = new List<int>(); RunWorker(q, p, _ => { }, CancellationToken.None); return p.Count == 3 && q.Count == 0; }))()'
+    hints:
+      - 'İptal, yeni iş almadan önce denetlenmeli. Elindeki işin ortasında durmak, işi yarım bırakmak demektir.'
+      - 'Döngü koşulunu `while (!stoppingToken.IsCancellationRequested && queue.Count > 0)` yapın. `ThrowIfCancellationRequested` istisna fırlatır; burada istenmiyor.'
+
+  - section: Ters vekil sunucu ve yönlendirilmiş başlıklar
+    type: choice
+    title: Yük dengeleyicinin arkasında
+    question: |
+      API, TLS'i sonlandıran bir yük dengeleyicinin arkasına taşındı. O günden beri iki sorun var:
+
+      - Hız sınırlama bütün kullanıcıları tek bir istemci gibi görüyor ve herkesi birlikte engelliyor.
+      - `UseHttpsRedirection`, HTTPS ile gelen isteklerde bile yönlendirme yapıyor ve tarayıcı sonsuz döngüye giriyor.
+
+      Doğru çözüm hangisi?
+    options:
+      - '`UseHttpsRedirection`''ı kaldırmak ve hız sınırlamayı kapatmak.'
+      - 'Hız sınırlamayı `X-Forwarded-For` başlığını doğrudan okuyarak yapmak; başlık her zaman doğru istemci IP''sini taşır.'
+      - '`ForwardedHeaders` ara katmanını `XForwardedFor` ve `XForwardedProto` için, yük dengeleyicinin adresi güvenilen vekil olarak tanımlanmış şekilde, hattın en başında çalıştırmak.'
+      - 'Kestrel''i 443 portunda sertifikayla çalıştırıp yük dengeleyiciyi devre dışı bırakmak.'
+    answer: 3
+    why: |
+      Vekilin arkasında bağlantı yük dengeleyiciden gelir: `RemoteIpAddress` hep onun adresidir ve TLS dışarıda sonlandığı için `Request.Scheme` `http` görünür. Asıl bilgiler `X-Forwarded-For` ve `X-Forwarded-Proto` başlıklarındadır. `UseForwardedHeaders` bunları `HttpContext`'e yansıtır; diğer ara katmanlar doğru değeri görsün diye en başta çalışmalıdır. Başlığı doğrudan okumak (ikinci seçenek) tehlikelidir: istemci de bu başlığı gönderebilir. Bu yüzden yalnızca güvenilen vekilden gelen başlığa inanılmalıdır. Özellikleri kapatmak ya da yük dengeleyiciden vazgeçmek sorunu çözmez, yalnızca saklar.
+
+  - section: Yayın modları
+    type: choice
+    title: Native AOT'ta kaybolan JSON
+    question: |
+      Bir minimal API, `-p:PublishAot=true` ile yayınlandı. Yerelde `dotnet run` ile sorunsuz çalışan uygulama, yayın sonrasında bir uç noktada şu hatayı veriyor: "Reflection-based serialization has been disabled for this application." Ayrıca yayın sırasında trimming uyarıları görülmüştü. En doğru çözüm hangisi?
+    options:
+      - 'Hata çalışma anında olduğu için kodla ilgili değildir; sunucuya .NET çalışma zamanını kurmak yeterlidir.'
+      - 'Yanıt ve istek tiplerini içeren bir `JsonSerializerContext` tanımlayıp kaynak üretimini kullanmak ve onu `ConfigureHttpJsonOptions` ile kaydetmek; uyarıları da sıfırlamak.'
+      - 'Uç noktayı bir controller''a taşımak; controller''lar Native AOT''ta yansımayı kullanabilir.'
+      - '`JsonSerializerIsReflectionEnabledByDefault` ayarını açıp uyarıları görmezden gelmek.'
+    answer: 2
+    why: |
+      Native AOT'ta çalışma anında kod üretimi yoktur ve kullanılmayan kod kırpılır; bu yüzden `System.Text.Json`'ın yansıma tabanlı yolu kapalıdır. Çözüm, serileştirme kodunu derleme anında üreten bir `JsonSerializerContext` (`[JsonSerializable(typeof(OrderDto))]`) tanımlayıp kaydetmektir. Çalışma zamanını kurmak işe yaramaz: AOT çıktısı zaten çalışma zamanını içerir. Controller'lar Native AOT'ta hiç desteklenmez. Yansımayı zorla açmak, kırpılmış tipler yüzünden başka yerlerde çalışma anı hatalarına yol açar; trimming uyarıları tam olarak bu riskleri gösterir.
