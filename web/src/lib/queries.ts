@@ -1,4 +1,4 @@
-import { QueryClient, useMutation, useQuery, useQueryClient, type Query } from '@tanstack/react-query';
+import { QueryClient, useMutation, useQueries, useQuery, useQueryClient, type Query } from '@tanstack/react-query';
 import { type Locale, useLocale } from '@/i18n/locale';
 import { api, ApiError, loadSession } from './api';
 import type {
@@ -110,6 +110,17 @@ export function useTracks() {
 export function useTrack(slug: string) {
   const locale = useLocale();
   return useQuery({ queryKey: localized(keys.track(slug), locale), queryFn: () => api.get<TrackDetail>(`/tracks/${slug}`, locale) });
+}
+
+/** Birden çok yolun ayrıntısı (rol sayfası). Her yol, useTrack ile aynı önbellek kaydını kullanır. */
+export function useTrackDetails(slugs: readonly string[]) {
+  const locale = useLocale();
+  return useQueries({
+    queries: slugs.map((slug) => ({
+      queryKey: localized(keys.track(slug), locale),
+      queryFn: () => api.get<TrackDetail>(`/tracks/${slug}`, locale),
+    })),
+  });
 }
 
 export function useLesson(track: string, lesson: string) {

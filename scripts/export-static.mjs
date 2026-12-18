@@ -9,7 +9,7 @@
 // Site adresi verilirse arama motorları için çıktı klasörünün üstüne (web/dist) sitemap.xml ve robots.txt yazılır.
 //
 // API'nin istek sınırı bu betik için yükseltilmelidir (ör. RateLimiting__GlobalPerMinute=100000).
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const [base = 'http://localhost:5080', output = 'web/dist/data', siteUrl] = process.argv.slice(2);
@@ -21,7 +21,11 @@ let csrfToken = '';
 let written = 0;
 
 // Site haritasındaki sayfalar. Dil istemcide seçildiği için her sayfanın tek bir adresi vardır.
-const sitePaths = new Set(['/', '/tracks', '/problems', '/quizzes', '/about']);
+const sitePaths = new Set(['/', '/roles', '/tracks', '/problems', '/quizzes', '/about']);
+
+// Rol sayfaları API'den değil istemcideki web/src/lib/roles.ts dosyasından gelir; adresleri oradan okunur.
+const rolesSource = await readFile(new URL('../web/src/lib/roles.ts', import.meta.url), 'utf8');
+for (const [, slug] of rolesSource.matchAll(/^  slug: '([^']+)',$/gm)) sitePaths.add(`/roles/${slug}`);
 
 async function call(method, path, locale, body) {
   const headers = { Accept: 'application/json', 'Accept-Language': locale };

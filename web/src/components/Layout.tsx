@@ -13,7 +13,7 @@ import { ButtonLink, PageLoading } from './ui';
 
 const messages = defineMessages({
   tr: {
-    navigation: { tracks: 'Öğrenme Yolları', problems: 'Problemler', quizzes: 'Testler', playground: 'Deneme Alanı' },
+    navigation: { roles: 'Roller', tracks: 'Öğrenme Yolları', problems: 'Problemler', quizzes: 'Testler', playground: 'Deneme Alanı' },
     homeLabel: 'Zirve ana sayfa',
     lightTheme: 'Açık temaya geç',
     darkTheme: 'Koyu temaya geç',
@@ -37,7 +37,7 @@ const messages = defineMessages({
     skipToContent: 'İçeriğe geç',
   },
   en: {
-    navigation: { tracks: 'Learning Tracks', problems: 'Problems', quizzes: 'Quizzes', playground: 'Playground' },
+    navigation: { roles: 'Roles', tracks: 'Learning Tracks', problems: 'Problems', quizzes: 'Quizzes', playground: 'Playground' },
     homeLabel: 'Zirve home',
     lightTheme: 'Switch to light theme',
     darkTheme: 'Switch to dark theme',
@@ -63,6 +63,7 @@ const messages = defineMessages({
 });
 
 const navigationPaths = [
+  { to: '/roles', key: 'roles' },
   { to: '/tracks', key: 'tracks' },
   { to: '/problems', key: 'problems' },
   { to: '/quizzes', key: 'quizzes' },
