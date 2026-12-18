@@ -67,7 +67,7 @@
   modules:
     - slug: temeller
       title: Tip Sistemi ve Bellek
-      description: Değer ve referans tipleri, GC ve nesne ömrü.
+      description: Değer ve referans tipleri, sınıflar, kalıtım, arayüzler ve istisnalar.
     - slug: dil-ozellikleri
       title: Dil Özellikleri
       description: Generics, delegeler, LINQ ve async/await.

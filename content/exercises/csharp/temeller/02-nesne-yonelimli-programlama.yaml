@@ -1,0 +1,201 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# C# alıştırmaları sunucuda çalışır; denetimler kodun sonunda, üst düzey değişken ve fonksiyonları da görerek çalışır.
+exercises:
+  - section: Kalıtım ve polimorfizm
+    title: Tip sorgusu yerine polimorfizm
+    language: csharp
+    instructions: |
+      `TotalArea`, her şeklin tipini `switch` ile sorup alanı kendisi hesaplıyor. Yeni bir şekil eklendiğinde bu metodu da değiştirmek gerekiyor.
+
+      - `Shape`'i soyut (`abstract`) yapın ve ona soyut bir `double Area()` metodu ekleyin.
+      - `Circle` ve `Rectangle` bu metodu kendi formülleriyle `override` etsin.
+      - `TotalArea` yalnızca `shape.Area()` çağırsın; tip sorgusu kalmasın.
+
+      Program `Total: 15` yazmalı.
+    starter: |
+      Shape[] shapes = [new Circle(1), new Rectangle(3, 4)];
+      Console.WriteLine($"Total: {Math.Round(TotalArea(shapes))}");
+
+      static double TotalArea(Shape[] shapes)
+      {
+          double total = 0;
+          foreach (var shape in shapes)
+          {
+              total += shape switch
+              {
+                  Circle c => Math.PI * c.Radius * c.Radius,
+                  Rectangle r => r.Width * r.Height,
+                  _ => 0,
+              };
+          }
+          return total;
+      }
+
+      public class Shape { }
+
+      public class Circle(double radius) : Shape
+      {
+          public double Radius { get; } = radius;
+      }
+
+      public class Rectangle(double width, double height) : Shape
+      {
+          public double Width { get; } = width;
+          public double Height { get; } = height;
+      }
+    solution: |
+      Shape[] shapes = [new Circle(1), new Rectangle(3, 4)];
+      Console.WriteLine($"Total: {Math.Round(TotalArea(shapes))}");
+
+      static double TotalArea(Shape[] shapes)
+      {
+          double total = 0;
+          foreach (var shape in shapes)
+              total += shape.Area();
+          return total;
+      }
+
+      public abstract class Shape
+      {
+          public abstract double Area();
+      }
+
+      public class Circle(double radius) : Shape
+      {
+          public double Radius { get; } = radius;
+          public override double Area() => Math.PI * Radius * Radius;
+      }
+
+      public class Rectangle(double width, double height) : Shape
+      {
+          public double Width { get; } = width;
+          public double Height { get; } = height;
+          public override double Area() => Width * Height;
+      }
+    checks:
+      - name: 'Çıktı "Total: 15"'
+        output: 'Total: 15'
+      - name: Shape soyut bir sınıf
+        test: typeof(Shape).IsAbstract
+      - name: Her şekil alanını kendisi hesaplıyor
+        test: typeof(Rectangle).GetMethod("Area")?.Invoke(new Rectangle(2, 5), null) is double rectangle && Math.Abs(rectangle - 10) < 1e-9 && typeof(Circle).GetMethod("Area")?.Invoke(new Circle(2), null) is double circle && Math.Abs(circle - 4 * Math.PI) < 1e-9
+      - name: TotalArea'da tip sorgusu kalmadı
+        pattern: '^(?![\s\S]*\b(Circle|Rectangle)\s+\w+\s*=>)'
+    hints:
+      - 'Soyut metodun gövdesi yoktur: `public abstract double Area();`. Sınıfın kendisi de `abstract` olmalı.'
+      - 'Türeyen sınıflarda `public override double Area() => ...;` yazın; döngüde yalnızca `total += shape.Area();` kalsın.'
+
+  - section: 'override ile new: en sık sorulan tuzak'
+    title: Sesini kaybeden köpek
+    language: csharp
+    instructions: |
+      `Dog`, `Sound` metodunu `new` ile **gizliyor**. Köpek bir `Animal` değişkeninde tutulduğunda derleyici değişkenin tipine bakıyor ve `Animal`'ın sürümünü çağırıyor; program `...` yazıyor.
+
+      Köpeğin, hangi tipte değişkende tutulursa tutulsun `Hav` demesini sağlayın. Program `Hav` yazmalı.
+    starter: |
+      Animal pet = new Dog();
+      Console.WriteLine(pet.Sound());
+
+      public class Animal
+      {
+          public string Sound() => "...";
+      }
+
+      public class Dog : Animal
+      {
+          public new string Sound() => "Hav";
+      }
+    solution: |
+      Animal pet = new Dog();
+      Console.WriteLine(pet.Sound());
+
+      public class Animal
+      {
+          public virtual string Sound() => "...";
+      }
+
+      public class Dog : Animal
+      {
+          public override string Sound() => "Hav";
+      }
+    checks:
+      - name: Çıktı "Hav"
+        output: Hav
+      - name: Animal tipindeki referans köpeğin sesini veriyor
+        test: ((Animal)new Dog()).Sound() == "Hav" && new Animal().Sound() == "..."
+      - name: Dog, Sound'u override ediyor
+        pattern: 'override\s+string\s+Sound'
+    hints:
+      - Hangi metodun çalışacağına nesnenin gerçek tipinin karar vermesi için temel sınıf buna izin vermeli. Bunu hangi anahtar sözcük sağlar?
+      - '`Animal`''da `public virtual string Sound()`, `Dog`''da `public override string Sound()` yazın.'
+
+  - section: Kalıtım yerine bileşim
+    title: Kuralı bozulamayan yığın
+    language: csharp
+    instructions: |
+      `SimpleStack<T>`, `List<T>`'den türediği için listenin bütün metotlarını da devralıyor. Program, `Insert(0, ...)` ile yığının en altına eleman sokabiliyor; bu bir yığında olmamalı.
+
+      - `SimpleStack<T>`'i kalıtım yerine **bileşimle** yazın: içeride özel bir `List<T>` tutsun ve dışarıya yalnızca `Push`, `Pop` ve `Count` açsın.
+      - Artık derlenmeyecek olan `Insert` satırını silin.
+
+      Program `3 2 1` yazmalı.
+    starter: |
+      var stack = new SimpleStack<int>();
+      stack.Push(1);
+      stack.Push(2);
+      stack.Insert(0, 99);   // yığının kuralını bozuyor
+      stack.RemoveAt(0);
+      stack.Push(3);
+
+      var popped = new List<int>();
+      while (stack.Count > 0)
+          popped.Add(stack.Pop());
+      Console.WriteLine(string.Join(" ", popped));
+
+      public class SimpleStack<T> : List<T>
+      {
+          public void Push(T item) => Add(item);
+
+          public T Pop()
+          {
+              var item = this[^1];
+              RemoveAt(Count - 1);
+              return item;
+          }
+      }
+    solution: |
+      var stack = new SimpleStack<int>();
+      stack.Push(1);
+      stack.Push(2);
+      stack.Push(3);
+
+      var popped = new List<int>();
+      while (stack.Count > 0)
+          popped.Add(stack.Pop());
+      Console.WriteLine(string.Join(" ", popped));
+
+      public class SimpleStack<T>
+      {
+          private readonly List<T> _items = [];
+
+          public int Count => _items.Count;
+
+          public void Push(T item) => _items.Add(item);
+
+          public T Pop()
+          {
+              var item = _items[^1];
+              _items.RemoveAt(_items.Count - 1);
+              return item;
+          }
+      }
+    checks:
+      - name: Çıktı "3 2 1"
+        output: 3 2 1
+      - name: SimpleStack artık bir List değil
+        test: '!typeof(List<int>).IsAssignableFrom(typeof(SimpleStack<int>))'
+      - name: Son giren ilk çıkıyor
+        test: 'new Func<bool>(() => { var s = new SimpleStack<string>(); s.Push("a"); s.Push("b"); return s.Pop() == "b" && s.Count == 1 && s.Pop() == "a" && s.Count == 0; })()'
+    hints:
+      - '`: List<T>` kısmını silin ve sınıfın içine `private readonly List<T> _items = [];` ekleyin.'
+      - '`Push`, `Pop` ve `Count`, işi `_items`''a yaptırsın. `Insert` ve `RemoveAt` satırları artık derlenmez; silin.'

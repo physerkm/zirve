@@ -52,7 +52,7 @@
   modules:
     - slug: temeller
       title: Type System and Memory
-      description: Value and reference types, the GC and object lifetime.
+      description: Value and reference types, classes, inheritance, interfaces and exceptions.
     - slug: dil-ozellikleri
       title: Language Features
       description: Generics, delegates, LINQ and async/await.

@@ -1,0 +1,47 @@
+exercises:
+  - title: Polymorphism instead of type checks
+    instructions: |
+      `TotalArea` asks each shape for its type with a `switch` and computes the area itself. Every time a new shape is added, this method has to change too.
+
+      - Make `Shape` `abstract` and give it an abstract `double Area()` method.
+      - Have `Circle` and `Rectangle` `override` that method with their own formulas.
+      - Have `TotalArea` just call `shape.Area()`; no type checks should remain.
+
+      The program should print `Total: 15`.
+    checks:
+      - 'The output is "Total: 15"'
+      - Shape is an abstract class
+      - Every shape computes its own area
+      - No type checks remain in TotalArea
+    hints:
+      - 'An abstract method has no body: `public abstract double Area();`. The class itself must be `abstract` as well.'
+      - 'In the derived classes, write `public override double Area() => ...;`, and keep only `total += shape.Area();` in the loop.'
+
+  - title: The dog that lost its bark
+    instructions: |
+      `Dog` **hides** the `Sound` method with `new`. When the dog is held in an `Animal` variable, the compiler looks at the variable's type and calls `Animal`'s version, so the program prints `...`.
+
+      Make the dog say `Hav` no matter what type of variable holds it. The program should print `Hav`.
+    checks:
+      - The output is "Hav"
+      - A reference of type Animal gives the dog's sound
+      - Dog overrides Sound
+    hints:
+      - For the object's actual type to decide which method runs, the base class has to allow it. Which keyword does that?
+      - 'Write `public virtual string Sound()` in `Animal` and `public override string Sound()` in `Dog`.'
+
+  - title: A stack whose rule can't be broken
+    instructions: |
+      `SimpleStack<T>` derives from `List<T>`, so it inherits all of the list's methods as well. The program can push an element to the bottom of the stack with `Insert(0, ...)`, which should never happen in a stack.
+
+      - Rewrite `SimpleStack<T>` with **composition** instead of inheritance: keep a private `List<T>` inside and expose only `Push`, `Pop` and `Count`.
+      - Delete the `Insert` line, which will no longer compile.
+
+      The program should print `3 2 1`.
+    checks:
+      - The output is "3 2 1"
+      - SimpleStack is no longer a List
+      - The last one in is the first one out
+    hints:
+      - 'Delete the `: List<T>` part and add `private readonly List<T> _items = [];` inside the class.'
+      - 'Have `Push`, `Pop` and `Count` delegate the work to `_items`. The `Insert` and `RemoveAt` lines no longer compile; delete them.'

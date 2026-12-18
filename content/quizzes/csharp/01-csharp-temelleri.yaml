@@ -1,5 +1,5 @@
 title: C# Temelleri ve Dil Özellikleri
-description: Değer ve referans tipleri, boxing, async/await, LINQ ve closure üzerine mülakat tarzı sorular.
+description: Değer ve referans tipleri, boxing, kalıtım ve arayüzler, istisnalar, async/await, LINQ ve closure üzerine mülakat tarzı sorular.
 level: intermediate
 timeLimitMinutes: 15
 questions:
@@ -154,3 +154,54 @@ questions:
     difficulty: medium
     why: |
       `struct` küçük, değişmez ve tek bir değeri temsil eden tipler içindir (koordinat, para tutarı). `struct`'lar kalıtım alamaz (yalnızca arayüz uygulayabilir). Büyük `struct`'lar her atamada ve parametre geçişinde kopyalandığı için pahalıdır; bu durumda `class` daha uygundur.
+
+  - q: |
+      Aşağıdaki kodun çıktısı nedir?
+
+      ```csharp
+      class Animal
+      {
+          public virtual string Sound() => "...";
+          public string Name() => "Hayvan";
+      }
+
+      class Dog : Animal
+      {
+          public override string Sound() => "Hav";
+          public new string Name() => "Köpek";
+      }
+
+      Animal pet = new Dog();
+      Console.WriteLine($"{pet.Sound()} {pet.Name()}");
+      ```
+    options:
+      - "Hav Köpek"
+      - "Hav Hayvan"
+      - "... Hayvan"
+      - "... Köpek"
+    answer: 2
+    difficulty: medium
+    why: |
+      `Sound` sanaldır ve `override` edilmiştir: hangi sürümün çalışacağına nesnenin **gerçek tipi** (`Dog`) karar verir. `Name` ise `new` ile **gizlenmiştir**: hangisinin çalışacağına değişkenin **derleme zamanı tipi** (`Animal`) karar verir. Bu yüzden çıktı `Hav Hayvan` olur.
+
+  - q: "Bir `catch` bloğunda yakalanan istisnayı `throw ex;` yerine `throw;` ile yeniden fırlatmanın farkı nedir?"
+    options:
+      - "Fark yoktur; ikisi de aynı istisnayı fırlatır."
+      - "`throw;` özgün yığın izini korur; `throw ex;` yığın izini yeniden fırlatılan satırdan başlatır ve hatanın asıl yeri kaybolur."
+      - "`throw;` yalnızca `finally` bloğunda kullanılabilir."
+      - "`throw ex;` istisnayı bir `AggregateException` içine sarar."
+    answer: 2
+    difficulty: easy
+    why: |
+      `throw ex;` istisnayı yeni bir fırlatma gibi ele alır ve yığın izini sıfırlar; hatanın oluştuğu metot izden kaybolur. Yakalanan istisnayı olduğu gibi yeniden fırlatmak için `throw;` yazılır. Bağlam eklemek gerekiyorsa yeni bir istisna fırlatılıp özgünü iç istisna (inner exception) olarak verilir.
+
+  - q: "Aşağıdakilerden hangileri soyut sınıf (`abstract class`) için doğru, arayüz (`interface`) için yanlıştır? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "Örnek alanları (instance field) ile durum tutabilir."
+      - "Kurucusu (constructor) olabilir."
+      - "Gövdeli (varsayılan) metot içerebilir."
+      - "Bir sınıf bunlardan birden fazlasını aynı anda temel alabilir."
+    answer: [1, 2]
+    difficulty: medium
+    why: |
+      Soyut sınıf örnek alanlarıyla durum tutabilir ve kurucusu olabilir; arayüz ikisini de yapamaz. C# 8'den beri arayüzler de **varsayılan arayüz metotlarıyla** gövdeli metot içerebilir, yani üçüncü seçenek ikisi için de doğrudur. Dördüncü seçenek ters: bir sınıf yalnızca **bir** sınıftan türeyebilir, ama birden çok arayüz uygulayabilir.
