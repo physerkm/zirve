@@ -9,6 +9,8 @@ import HomePage from '@/pages/HomePage';
 import NotFoundPage, { RouteErrorPage } from '@/pages/NotFoundPage';
 
 // Ana sayfa dışındaki sayfalar ayrı parçalar olarak, gerektiğinde yüklenir.
+const RolesPage = lazy(() => import('@/pages/RolesPage'));
+const RolePage = lazy(() => import('@/pages/RolePage'));
 const TracksPage = lazy(() => import('@/pages/TracksPage'));
 const TrackPage = lazy(() => import('@/pages/TrackPage'));
 const LessonPage = lazy(() => import('@/pages/LessonPage'));
@@ -28,6 +30,8 @@ const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'roles', element: <RolesPage /> },
+      { path: 'roles/:roleSlug', element: <RolePage /> },
       { path: 'tracks', element: <TracksPage /> },
       { path: 'tracks/:trackSlug', element: <TrackPage /> },
       { path: 'tracks/:trackSlug/:lessonSlug', element: <LessonPage /> },

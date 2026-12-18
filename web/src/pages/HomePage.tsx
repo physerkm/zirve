@@ -1,11 +1,13 @@
 import { ArrowRight, BookOpen, CircleCheck, Code2, ListChecks, SquareTerminal, Target } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { RoleCard } from '@/components/RoleCard';
 import { TrackIcon } from '@/components/TrackIcon';
 import { ButtonLink, Card, ErrorNotice } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { useProblems, useQuizzes, useTracks, useUser } from '@/lib/queries';
 import { isStaticSite } from '@/lib/staticSite';
+import { roles } from '@/lib/roles';
 import { startPath, startStepPath } from '@/lib/startPath';
 import { useTrackGroups } from '@/lib/trackCategories';
 
@@ -61,7 +63,7 @@ const messages = defineMessages({
     },
     start: {
       heading: 'Buradan başlayın',
-      description: 'Nereden başlayacağınızı bilmiyorsanız bu dört adımı sırayla izleyin. Ardından çalışma planının önerdiği yollarla devam edin.',
+      description: 'Nereden başlayacağınızı bilmiyorsanız bu dört adımı sırayla izleyin. Ardından aşağıdan hazırlandığınız rolü seçin.',
       lesson: 'Ders',
       problem: 'Problem',
       steps: {
@@ -70,6 +72,11 @@ const messages = defineMessages({
         complexity: { title: 'Algoritmalara başlayın', text: 'Her kodlama sorusunda sorulan Big-O analizini öğrenin.' },
         firstProblem: { title: 'İlk probleminizi çözün', text: '"İki Sayının Toplamı" problemini çözün; kodunuz tarayıcıda çalışır.' },
       },
+    },
+    roles: {
+      heading: 'Hangi role hazırlanıyorsunuz?',
+      description: 'Rolünüzü seçin; o işin mülakatlarında sorulan dersler, testler ve problemler aşama aşama sıralansın.',
+      viewAll: 'Bütün roller',
     },
     signup: {
       title: 'Ücretsiz hesap oluşturun',
@@ -128,7 +135,7 @@ const messages = defineMessages({
     },
     start: {
       heading: 'Start here',
-      description: "If you don't know where to begin, follow these four steps in order. Then continue with the tracks the study plan recommends.",
+      description: "If you don't know where to begin, follow these four steps in order. Then choose the role you are preparing for below.",
       lesson: 'Lesson',
       problem: 'Problem',
       steps: {
@@ -137,6 +144,11 @@ const messages = defineMessages({
         complexity: { title: 'Start with algorithms', text: 'Learn the Big-O analysis every coding question asks for.' },
         firstProblem: { title: 'Solve your first problem', text: 'Solve "Two Sum"; your code runs in the browser.' },
       },
+    },
+    roles: {
+      heading: 'Which role are you preparing for?',
+      description: 'Choose your role, and the lessons, quizzes and problems asked in that job\'s interviews are laid out stage by stage.',
+      viewAll: 'All roles',
     },
     signup: {
       title: 'Create a free account',
@@ -252,6 +264,29 @@ export default function HomePage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* ---------------------------------------------------------- roller: işe göre sıralanmış yollar */}
+      <section id="roller" className="container-page scroll-mt-20 pt-16" aria-labelledby="roles-heading">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h2 id="roles-heading" className="text-2xl font-bold tracking-tight">
+              {t.roles.heading}
+            </h2>
+            <p className="mt-1 text-muted">{t.roles.description}</p>
+          </div>
+          <ButtonLink to="/roles" variant="ghost" size="sm" className="hidden sm:inline-flex">
+            {t.roles.viewAll}
+            <ArrowRight className="size-4" aria-hidden />
+          </ButtonLink>
+        </div>
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {roles.map((role) => (
+            <li key={role.slug}>
+              <RoleCard role={role} />
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* ---------------------------------------------------------- yollar: kategorilere göre kısa özet */}
