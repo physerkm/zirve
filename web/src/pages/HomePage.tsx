@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, CircleCheck, Code2, Footprints, ListChecks, SquareTerminal, Target } from 'lucide-react';
+import { ArrowRight, BookOpen, CircleCheck, Code2, ListChecks, SquareTerminal, Target } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { TrackIcon } from '@/components/TrackIcon';
@@ -6,6 +6,7 @@ import { ButtonLink, Card, ErrorNotice } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { useProblems, useQuizzes, useTracks, useUser } from '@/lib/queries';
 import { isStaticSite } from '@/lib/staticSite';
+import { startPath, startStepPath } from '@/lib/startPath';
 import { useTrackGroups } from '@/lib/trackCategories';
 
 const messages = defineMessages({
@@ -18,9 +19,9 @@ const messages = defineMessages({
       titleAfter: ' hazırlanın.',
       lead: 'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, gerçek kod yazarak pekiştirin.',
       staticLead:
-        'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, problemlerin adım adım çözümlerini inceleyin.',
+        'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, JavaScript ya da TypeScript ile problem çözün; kodunuz tarayıcınızda çalışır.',
       continue: 'Kaldığım yerden devam et',
-      start: 'Öğrenmeye başla',
+      start: 'Buradan başla',
       browseProblems: 'Problemlere göz at',
     },
     stats: {
@@ -53,26 +54,26 @@ const messages = defineMessages({
         title: 'Deneme alanı',
         text: 'Derslerdeki kod örneklerini tek tıkla açın, değiştirin ve çalıştırın. Bir dil özelliğini anlamanın en kısa yolu denemektir.',
       },
-      walkthroughs: {
-        title: 'Adım adım çözümler',
-        text: 'Her problemin ipuçları ve çözüm anlatımı vardır. Önce kendiniz düşünün, takılınca ipucuna, en son çözüme bakın.',
+      browserCoding: {
+        title: 'Tarayıcıda kodlama pratiği',
+        text: 'Problemleri JavaScript ya da TypeScript ile çözün; kodunuz tarayıcınızda bütün testlerle değerlendirilir. Takılırsanız ipuçlarına, en son adım adım çözüme bakın.',
       },
     },
-    stepsHeading: 'Nasıl çalışılır',
-    steps: [
-      { title: 'Bir yol seçin', text: 'Eksik olduğunuz alandan başlayın ya da "Mülakat Hazırlığı" yolundaki çalışma planını izleyin.' },
-      { title: 'Öğrenin ve pekiştirin', text: 'Dersi okuyun, örnekleri deneme alanında çalıştırın, bölüm testini çözün.' },
-      { title: 'Problem çözün', text: 'Konuyu problemlerle uygulayın. Takılırsanız ipuçlarına, sonra çözüm anlatımına bakın.' },
-      { title: 'İlerlemenizi izleyin', text: 'Paneliniz tamamladığınız dersleri, çözdüğünüz problemleri ve çalışma serinizi gösterir.' },
-    ],
-    staticSteps: [
-      { title: 'Bir yol seçin', text: 'Eksik olduğunuz alandan başlayın ya da "Mülakat Hazırlığı" yolundaki çalışma planını izleyin.' },
-      { title: 'Öğrenin ve pekiştirin', text: 'Dersi okuyun, ardından bölüm testini çözüp yanıtların açıklamalarını okuyun.' },
-      { title: 'Problemleri inceleyin', text: 'Önce problemi kendiniz düşünün. Takılırsanız ipuçlarına, sonra adım adım çözüme bakın.' },
-    ],
+    start: {
+      heading: 'Buradan başlayın',
+      description: 'Nereden başlayacağınızı bilmiyorsanız bu dört adımı sırayla izleyin. Ardından çalışma planının önerdiği yollarla devam edin.',
+      lesson: 'Ders',
+      problem: 'Problem',
+      steps: {
+        process: { title: 'Süreci tanıyın', text: 'Mülakatın aşamaları ve her aşamada neyin ölçüldüğü.' },
+        plan: { title: 'Planınızı yapın', text: 'Hangi konuya ne kadar zaman ayıracağınızı gösteren 12 haftalık takvim.' },
+        complexity: { title: 'Algoritmalara başlayın', text: 'Her kodlama sorusunda sorulan Big-O analizini öğrenin.' },
+        firstProblem: { title: 'İlk probleminizi çözün', text: '"İki Sayının Toplamı" problemini çözün; kodunuz tarayıcıda çalışır.' },
+      },
+    },
     signup: {
       title: 'Ücretsiz hesap oluşturun',
-      text: 'Dersleri hesap açmadan okuyabilirsiniz. Kod çalıştırmak ve ilerlemenizi kaydetmek için hesap gerekir.',
+      text: 'Dersleri ve JavaScript/TypeScript problemlerini hesap açmadan kullanabilirsiniz. İlerlemenizi kaydetmek ve C# çalıştırmak için hesap gerekir.',
       button: 'Kayıt ol',
     },
   },
@@ -85,9 +86,9 @@ const messages = defineMessages({
       titleAfter: '.',
       lead: 'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and reinforce it by writing real code.',
       staticLead:
-        'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and study step-by-step problem solutions.',
+        'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and solve problems in JavaScript or TypeScript; your code runs in your browser.',
       continue: 'Continue where I left off',
-      start: 'Start learning',
+      start: 'Start here',
       browseProblems: 'Browse problems',
     },
     stats: {
@@ -120,26 +121,26 @@ const messages = defineMessages({
         title: 'Playground',
         text: 'Open the code samples from lessons in one click, change them and run them. Trying things out is the fastest way to understand a language feature.',
       },
-      walkthroughs: {
-        title: 'Step-by-step solutions',
-        text: 'Every problem comes with hints and a solution walkthrough. Think it through yourself first, check a hint when stuck, and the solution last.',
+      browserCoding: {
+        title: 'Coding practice in your browser',
+        text: 'Solve problems in JavaScript or TypeScript; your code is checked against every test right in your browser. If you get stuck, check the hints, and the step-by-step solution last.',
       },
     },
-    stepsHeading: 'How it works',
-    steps: [
-      { title: 'Pick a track', text: 'Start with the area where you are weakest, or follow the study plan in the "Interview Preparation" track.' },
-      { title: 'Learn and reinforce', text: 'Read the lesson, run the samples in the playground, and take the module quiz.' },
-      { title: 'Solve problems', text: 'Apply the topic with problems. If you get stuck, check the hints, then the solution walkthrough.' },
-      { title: 'Track your progress', text: 'Your dashboard shows the lessons you completed, the problems you solved and your study streak.' },
-    ],
-    staticSteps: [
-      { title: 'Pick a track', text: 'Start with the area where you are weakest, or follow the study plan in the "Interview Preparation" track.' },
-      { title: 'Learn and reinforce', text: 'Read the lesson, then take the module quiz and read the explanations of the answers.' },
-      { title: 'Study problems', text: 'Think the problem through yourself first. If you get stuck, check the hints, then the step-by-step solution.' },
-    ],
+    start: {
+      heading: 'Start here',
+      description: "If you don't know where to begin, follow these four steps in order. Then continue with the tracks the study plan recommends.",
+      lesson: 'Lesson',
+      problem: 'Problem',
+      steps: {
+        process: { title: 'Know the process', text: 'The stages of the interview and what each one measures.' },
+        plan: { title: 'Make your plan', text: 'A 12-week schedule showing how much time to give each topic.' },
+        complexity: { title: 'Start with algorithms', text: 'Learn the Big-O analysis every coding question asks for.' },
+        firstProblem: { title: 'Solve your first problem', text: 'Solve "Two Sum"; your code runs in the browser.' },
+      },
+    },
     signup: {
       title: 'Create a free account',
-      text: 'You can read lessons without an account. You need one to run code and save your progress.',
+      text: 'You can use the lessons and the JavaScript/TypeScript problems without an account. You need one to save your progress and to run C#.',
       button: 'Sign up',
     },
   },
@@ -154,12 +155,12 @@ function Stat({ value, label }: { value: ReactNode; label: string }) {
   );
 }
 
-// Okuma sürümünde kod çalıştırma ve deneme alanı yoktur; onların yerine çözüm anlatımları tanıtılır.
+// Okuma sürümünde sunucu ve deneme alanı yoktur; problemler yalnızca JavaScript/TypeScript ile, tarayıcıda çözülür.
 const features = isStaticSite
   ? ([
       { icon: BookOpen, key: 'lessons' },
+      { icon: Code2, key: 'browserCoding' },
       { icon: ListChecks, key: 'quizzes' },
-      { icon: Footprints, key: 'walkthroughs' },
     ] as const)
   : ([
       { icon: BookOpen, key: 'lessons' },
@@ -178,7 +179,8 @@ export default function HomePage() {
 
   const lessonCount = tracks.data?.reduce((total, track) => total + track.lessonCount, 0);
   const questionCount = quizzes.data?.reduce((total, quiz) => total + quiz.questionCount, 0);
-  const steps = isStaticSite ? t.staticSteps : t.steps;
+  // Giriş yapan kullanıcı paneline (kaldığı yere), yeni gelen "Buradan başlayın" yolunun ilk adımına gider.
+  const signedIn = !isStaticSite && Boolean(user);
 
   return (
     <>
@@ -205,8 +207,8 @@ export default function HomePage() {
           <p className="mt-6 max-w-2xl text-lg text-muted text-pretty">{isStaticSite ? t.hero.staticLead : t.hero.lead}</p>
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <ButtonLink to={user ? '/dashboard' : '/tracks'} size="lg">
-              {user ? t.hero.continue : t.hero.start}
+            <ButtonLink to={signedIn ? '/dashboard' : startStepPath(startPath[0])} size="lg">
+              {signedIn ? t.hero.continue : t.hero.start}
               <ArrowRight className="size-4" aria-hidden />
             </ButtonLink>
             <ButtonLink to="/problems" variant="secondary" size="lg">
@@ -223,17 +225,30 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ---------------------------------------------------------- nasıl çalışır */}
-      <section className="container-page pt-16" aria-labelledby="steps-heading">
-        <h2 id="steps-heading" className="text-2xl font-bold tracking-tight">
-          {t.stepsHeading}
+      {/* ---------------------------------------------------------- buradan başlayın: önerilen ilk dört adım */}
+      <section id="buradan-basla" className="container-page scroll-mt-20 pt-16" aria-labelledby="start-heading">
+        <h2 id="start-heading" className="text-2xl font-bold tracking-tight">
+          {t.start.heading}
         </h2>
-        <ol className={`mt-8 grid gap-6 sm:grid-cols-2 ${steps.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
-          {steps.map((step, index) => (
-            <li key={step.title} className="relative">
-              <span className="font-mono text-sm font-semibold text-primary-text">{String(index + 1).padStart(2, '0')}</span>
-              <h3 className="mt-2 font-semibold">{step.title}</h3>
-              <p className="mt-1.5 text-sm text-muted">{step.text}</p>
+        <p className="mt-1 text-muted">{t.start.description}</p>
+        <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {startPath.map((step, index) => (
+            <li key={step.key}>
+              <Link
+                to={startStepPath(step)}
+                className="group flex h-full flex-col rounded-xl border border-border bg-surface p-5 transition-colors hover:border-primary/50 hover:bg-surface-2"
+              >
+                <span className="flex items-center justify-between text-xs text-muted">
+                  <span className="font-mono text-sm font-semibold text-primary-text">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="inline-flex items-center gap-1">
+                    {step.kind === 'lesson' ? <BookOpen className="size-3.5" aria-hidden /> : <Code2 className="size-3.5" aria-hidden />}
+                    {step.kind === 'lesson' ? t.start.lesson : t.start.problem}
+                  </span>
+                </span>
+                <span className="mt-3 font-semibold group-hover:text-primary-text">{t.start.steps[step.key].title}</span>
+                <span className="mt-1.5 flex-1 text-sm text-muted">{t.start.steps[step.key].text}</span>
+                <ArrowRight className="mt-4 size-4 text-subtle transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </Link>
             </li>
           ))}
         </ol>
