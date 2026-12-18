@@ -1,0 +1,122 @@
+exercises:
+  - section: Tip denetimi ile derleme ayrı işlerdir
+    type: choice
+    title: Yeşil geçen ama kırık sürüm
+    question: |
+      Bir Vite + React projesinin CI hattı şöyle:
+
+      ```yaml
+      - run: npm ci
+      - run: npm run lint
+      - run: npx vite build
+      - run: npm run deploy
+      ```
+
+      Biri bir fonksiyonun parametresini `string`'den `number`'a çevirmiş, çağıran yerleri güncellemeyi unutmuş. Editörde kırmızı çizgiler var ama CI yeşil geçiyor ve hatalı sürüm yayına çıkıyor. Neden, ve doğru düzeltme hangisi?
+    options:
+      - 'Vite üretim derlemesinde tip denetimini kapatır; `vite build --mode development` kullanılmalı.'
+      - 'Vite (esbuild) tipleri yalnızca siler, denetlemez. Derlemeden önce `tsc --noEmit` (proje başvurularıyla `tsc -b`) çalıştıran bir adım eklenmeli.'
+      - 'ESLint tip hatalarını yakalamalıydı; lint kuralları eksik.'
+      - '`tsconfig.json`''da `"strict": true` olmadığı için; `strict` açılınca Vite hatayı gösterir.'
+    answer: 2
+    why: |
+      esbuild her dosyayı diğerlerine bakmadan, çok hızlı çevirir; bunun bedeli tip denetimi yapmamasıdır. Bu yüzden Vite'ın hiçbir kipinde derleme tip hatasıyla durmaz. Tip denetimi `tsc`'nin işidir ve hattın ayrı, zorunlu bir adımı olmalıdır; `"build": "tsc --noEmit && vite build"` yaygın bir çözümdür. ESLint tiple ilgili bazı kuralları çalıştırabilir ama derleyicinin yerini tutmaz. `strict` neyin hata sayılacağını belirler; hatayı kimin denetleyeceğini değil.
+
+  - section: tsconfig'in önemli ayarları
+    type: choice
+    title: strict açıkken bile çöken satır
+    question: |
+      `"strict": true` açık bir projede şu kod hatasız derleniyor:
+
+      ```typescript
+      function latestOrderTotal(orders: Order[]): number {
+        return orders[orders.length - 1].total;
+      }
+      ```
+
+      Siparişi olmayan bir kullanıcıda "Cannot read properties of undefined" hatası çıkıyor. Hangi ayar bu tür hataları derleme zamanında yakalar?
+    options:
+      - '`strictNullChecks`'
+      - '`noImplicitAny`'
+      - '`noUncheckedIndexedAccess`'
+      - '`exactOptionalPropertyTypes`'
+    answer: 3
+    why: |
+      `strict` açıkken `orders[i]` ifadesinin tipi `Order`'dır; derleyici dizinin boş olabileceğini varsaymaz. `noUncheckedIndexedAccess` indeksle erişimin sonucunu `Order | undefined` yapar ve kodu kontrol yazmaya zorlar: `orders.at(-1)?.total ?? 0` gibi. `strictNullChecks` zaten `strict`'in parçasıdır ve tek başına bunu yakalamaz. `noImplicitAny` tipsiz parametrelerle, `exactOptionalPropertyTypes` isteğe bağlı alanlara açıkça `undefined` yazılmasıyla ilgilidir.
+
+  - section: enum mı, birleşim mi?
+    title: enum'dan as const'a
+    language: typescript
+    instructions: |
+      Yazıların durumu bir sayısal `enum` ile tutuluyor. API'ye ve veritabanına `0`, `1`, `2` gidiyor, kimse ne anlama geldiğini bilmiyor. `Object.values(Status)` de altı öğe döndürüyor.
+
+      `enum`'u silin ve yerine şunu yazın:
+
+      - Aynı adla bir `as const` nesnesi: `Status.Draft` `'draft'`, `Status.Published` `'published'`, `Status.Archived` `'archived'` olsun. Anahtarların sırası korunsun.
+      - Aynı adla, nesneden türetilen bir tip: `type Status = 'draft' | 'published' | 'archived'` sonucunu elle yazmadan üretin.
+      - `isStatus(value)`: değer bu üç dizgiden biriyse `true` dönen bir tip koruyucu. Büyük harfli `'Draft'` ya da başka tipler geçersizdir.
+
+      Alttaki `publish` fonksiyonu değişmeden derlenmeli.
+    starter: |
+      enum Status {
+        Draft,
+        Published,
+        Archived,
+      }
+
+      function isStatus(value: unknown): value is Status {
+        return false;
+      }
+
+      function publish(current: Status): Status {
+        return current === Status.Draft ? Status.Published : current;
+      }
+
+      console.log(publish(Status.Draft));
+      console.log(Object.values(Status));
+    solution: |
+      const Status = {
+        Draft: 'draft',
+        Published: 'published',
+        Archived: 'archived',
+      } as const;
+
+      type Status = (typeof Status)[keyof typeof Status];
+
+      function isStatus(value: unknown): value is Status {
+        return typeof value === 'string' && Object.values<string>(Status).includes(value);
+      }
+
+      function publish(current: Status): Status {
+        return current === Status.Draft ? Status.Published : current;
+      }
+
+      console.log(publish(Status.Draft));
+      console.log(Object.values(Status));
+    checks:
+      - name: Değerler okunur dizgiler
+        test: Status.Draft === 'draft' && Status.Published === 'published' && Status.Archived === 'archived'
+      - name: Nesnede yalnızca üç anahtar var, ters eşleme yok
+        test: Object.keys(Status).join(',') === 'Draft,Published,Archived' && Object.values(Status).length === 3
+      - name: Tip koruyucu yalnızca geçerli durumları kabul ediyor
+        test: isStatus('draft') && isStatus('archived') && ['Draft', 'deleted', '', 1, null, undefined].every((value) => !isStatus(value))
+      - name: publish taslağı yayımlıyor, diğerlerini olduğu gibi bırakıyor
+        test: publish('draft') === 'published' && publish('archived') === 'archived'
+    hints:
+      - 'Nesneyi `{ ... } as const` ile yazın; `as const` olmadan değerlerin tipi `string`''e genişler.'
+      - 'Değerlerin birleşimini `(typeof Status)[keyof typeof Status]` üretir: `keyof typeof Status` anahtarlar, indeksli erişim de o anahtarlardaki değerlerdir.'
+      - 'Tip koruyucuda `Object.values<string>(Status).includes(value)` kullanabilirsiniz; önce `typeof value === ''string''` denetleyin.'
+
+  - section: Var olan tipleri genişletmek
+    type: choice
+    title: window'a eklenen analiz nesnesi
+    question: |
+      Sayfaya bir analiz betiği `window.analytics` nesnesini ekliyor. Kodda `window.analytics.track('signup')` yazınca "Property 'analytics' does not exist on type 'Window & typeof globalThis'" hatası çıkıyor. En doğru çözüm hangisi?
+    options:
+      - 'Her kullanımda `(window as any).analytics.track(''signup'')` yazmak'
+      - 'Hatalı satırın üstüne `// @ts-ignore` eklemek'
+      - 'Bir `.d.ts` dosyasında `declare global { interface Window { analytics: { track(event: string): void } } }` yazmak; dosya bir modülse `export {}` ile'
+      - 'Kullanıldığı modül dosyasının içine `interface Window { analytics: ... }` yazmak'
+    answer: 3
+    why: |
+      Aynı adlı `interface`'ler birleşir; `declare global` içinde tanımlanan `Window` globaldeki `Window` ile birleşir ve `analytics` her yerde tipli olur, yazım hataları da yakalanır. Bir modül dosyasının içinde doğrudan `interface Window` yazmak o modüle ait yeni bir tip tanımlar; globaldeki ile birleşmez ve hata sürer. `as any` ve `@ts-ignore` derleyiciyi yalnızca o satırda susturur: her kullanımda tekrarlanır ve `trak` gibi bir yazım hatası da sessizce geçer.

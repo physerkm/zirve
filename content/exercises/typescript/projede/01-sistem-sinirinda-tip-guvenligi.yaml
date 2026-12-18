@@ -1,0 +1,215 @@
+exercises:
+  - section: Tipler çalışma zamanında yoktur
+    type: choice
+    title: Derlenen ama çöken satır
+    question: |
+      Bir ekip, profil sayfasında şunu yazmış ve kod hatasız derleniyor:
+
+      ```typescript
+      const user = (await response.json()) as User;
+      document.title = user.address.city;
+      ```
+
+      Sunucunun yeni sürümü, adresi olmayan kullanıcılar için `address` alanını hiç göndermiyor. Üretimde "Cannot read properties of undefined" hatası çıkıyor. Neden derleyici bunu yakalamadı?
+    options:
+      - '`strict` kapalı olduğu için; `strict` açılırsa derleyici yanıtın biçimini denetler.'
+      - '`as User` bir tip iddiasıdır; çalışma zamanında hiçbir denetim üretmez. Derleyici sunucunun ne göndereceğini bilemez, bu yüzden yanıt sınırda gerçekten doğrulanmalıdır.'
+      - '`response.json()` yerine `JSON.parse(await response.text())` kullanılmalıydı; o zaman tip denetlenir.'
+      - '`User` bir `interface` olduğu için; `type` ile tanımlansaydı alan eksikliği yakalanırdı.'
+    answer: 2
+    why: |
+      TypeScript'in bütün tipleri derlemede silinir. `response.json()` `any` döndürür ve `as User` derleyiciye yalnızca "bu bir User" der; hiçbir kod üretmez. Hangi derleyici ayarı açık olursa olsun, sunucunun gelecekte ne göndereceği derleme zamanında bilinemez. `JSON.parse` de `any` döndürür. `type` ile `interface` arasında bu açıdan fark yoktur. Çözüm, yanıtı `unknown` olarak alıp bir tip koruyucuyla ya da Zod gibi bir şemayla doğrulamak ve hatayı verinin girdiği yerde yakalamaktır.
+
+  - section: Tip koruyucular
+    title: Kullanıcıyı doğrulayan tip koruyucu
+    language: typescript
+    instructions: |
+      API'den gelen yanıt `unknown`. `isUser(value)` değer gerçekten bir `User` ise `true`, değilse `false` döndürsün. Dönüş tipi `value is User` olduğu için `true` döndüğünde derleyici değeri `User` sayacak; bu sözü tutmak sizin işiniz.
+
+      Kurallar:
+
+      - Değer bir nesne olmalı (`null` ve dizi değil).
+      - `id` pozitif bir **tam sayı** olmalı.
+      - `name` boş olmayan bir dizgi olmalı (yalnızca boşluk da boş sayılır).
+      - `email` bir dizgi olmalı.
+      - `roles` bir dizi olmalı ve her öğesi `'admin'`, `'editor'` ya da `'viewer'` olmalı. Boş dizi geçerlidir.
+      - `manager` isteğe bağlı. Hiç yoksa sorun yok; varsa `id` alanı sayı olan bir nesne olmalı (`null` geçersiz).
+
+      `as` kullanmadan yazın: daraltma `typeof`, `Array.isArray` ve küçük yardımcı tip koruyucularla olsun.
+    starter: |
+      type Role = 'admin' | 'editor' | 'viewer';
+
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        roles: Role[];
+        manager?: { id: number };
+      }
+
+      function isUser(value: unknown): value is User {
+        // Kuralları sırayla denetleyin.
+        return false;
+      }
+
+      console.log(isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin'] }));
+      console.log(isUser({ id: '1', name: 'Ada', email: 'ada@example.com', roles: ['owner'] }));
+    solution: |
+      type Role = 'admin' | 'editor' | 'viewer';
+
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        roles: Role[];
+        manager?: { id: number };
+      }
+
+      const ROLES: readonly string[] = ['admin', 'editor', 'viewer'];
+
+      function isRecord(value: unknown): value is Record<string, unknown> {
+        return typeof value === 'object' && value !== null && !Array.isArray(value);
+      }
+
+      function isRole(value: unknown): value is Role {
+        return typeof value === 'string' && ROLES.includes(value);
+      }
+
+      function isUser(value: unknown): value is User {
+        if (!isRecord(value)) return false;
+        if (typeof value.id !== 'number' || !Number.isInteger(value.id) || value.id <= 0) return false;
+        if (typeof value.name !== 'string' || value.name.trim() === '') return false;
+        if (typeof value.email !== 'string') return false;
+        if (!Array.isArray(value.roles) || !value.roles.every(isRole)) return false;
+        if (value.manager !== undefined) {
+          if (!isRecord(value.manager) || typeof value.manager.id !== 'number') return false;
+        }
+        return true;
+      }
+
+      console.log(isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin'] }));
+      console.log(isUser({ id: '1', name: 'Ada', email: 'ada@example.com', roles: ['owner'] }));
+    checks:
+      - name: Geçerli kullanıcılar kabul ediliyor
+        test: >-
+          isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin'], manager: { id: 2 } }) === true && isUser({ id: 7, name: 'Can', email: 'can@example.com', roles: [] }) === true
+      - name: Nesne olmayan değerler reddediliyor
+        test: '[null, undefined, [], ''Ada'', 42].every((value) => isUser(value) === false)'
+      - name: Kimlik pozitif bir tam sayı olmalı
+        test: >-
+          ['1', 1.5, 0, -3].every((id) => isUser({ id, name: 'Ada', email: 'ada@example.com', roles: [] }) === false)
+      - name: Ad boş olamaz, e-posta dizgi olmalı
+        test: >-
+          isUser({ id: 1, name: '   ', email: 'ada@example.com', roles: [] }) === false && isUser({ id: 1, name: 'Ada', email: 42, roles: [] }) === false && isUser({ id: 1, email: 'ada@example.com', roles: [] }) === false
+      - name: Roller dizi olmalı ve bilinen değerlerden oluşmalı
+        test: >-
+          isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin', 'owner'] }) === false && isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: 'admin' }) === false
+      - name: Yönetici varsa biçimi doğru olmalı
+        test: >-
+          isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: [], manager: { id: '2' } }) === false && isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: [], manager: null }) === false
+    hints:
+      - 'Önce `isRecord(value): value is Record<string, unknown>` gibi küçük bir yardımcı yazın: `typeof value === ''object'' && value !== null && !Array.isArray(value)`. Sonra `value.id` gibi alanlara erişebilirsiniz.'
+      - 'Rolleri denetlemek için ikinci bir tip koruyucu işinizi kolaylaştırır: `isRole(value: unknown): value is Role`. Sonra `value.roles.every(isRole)` yazabilirsiniz.'
+      - '`manager` için `value.manager !== undefined` ise ayrıca denetleyin. `null` bir nesne değildir; `isRecord` onu zaten reddeder.'
+
+  - section: 'Doğrulama fonksiyonları: asserts'
+    type: choice
+    title: Daralmayan değişken
+    question: |
+      Şu kod derlenmiyor:
+
+      ```typescript
+      const data: unknown = await response.json();
+      isUser(data);
+      console.log(data.name); // Hata: 'data' is of type 'unknown'.
+      ```
+
+      `isUser`'ın imzası `function isUser(value: unknown): value is User` ve doğru çalışıyor. Sorun ne, ve hangi düzeltme doğru?
+    options:
+      - '`isUser` bir `async` fonksiyon olmalı; `await` edilmediği için daraltma kayboluyor.'
+      - '`data` `const` olduğu için daraltılamaz; `let` ile tanımlanmalı.'
+      - 'Tip koruyucunun sonucu kullanılmamış. Daraltma ya `if (!isUser(data)) throw ...` gibi bir koşulla ya da dönüş tipi `asserts value is User` olan bir doğrulama fonksiyonuyla olur.'
+      - '`unknown` daraltılamaz; `data`''nın tipi `any` olmalı.'
+    answer: 3
+    why: |
+      `value is User`, derleyiciye "bu fonksiyon `true` dönerse değer `User`'dır" der. Sonuç bir koşulda kullanılmazsa derleyici hangi dalda olduğunuzu bilemez; tek başına duran çağrı hiçbir şeyi daraltmaz. `if (!isUser(data)) throw new Error(...)` sonrasında ya da `assertIsUser(data)` gibi `asserts value is User` imzalı bir fonksiyon çağrıldıktan sonra `data` `User` olur. `const` değişkenler daraltmaya en uygun olanlardır. `any`'ye geçmek derleyiciyi susturur ama bütün korumayı kaldırır.
+
+  - section: Zod ile şema
+    type: choice
+    title: Birbirinden kopan tip ve şema
+    question: |
+      Bir projede her API modeli için hem bir `interface` hem de ayrı bir Zod şeması yazılmış:
+
+      ```typescript
+      interface Order { id: string; total: number; status: 'open' | 'paid' }
+      const OrderSchema = z.object({ id: z.string(), total: z.number() });
+      ```
+
+      Biri `status` alanını `interface`'e eklemiş ama şemaya eklemeyi unutmuş. Doğrulama geçiyor, `status` içeride `undefined` geliyor. Bu tür kopmaları kalıcı olarak önlemenin en iyi yolu hangisi?
+    options:
+      - '`interface`''i silip tipi şemadan türetmek: `type Order = z.infer<typeof OrderSchema>`. Tek kaynak şema olur.'
+      - 'Her PR''da interface ile şemanın aynı olduğunu elle kontrol etmek'
+      - 'Şemayı silip yanıtı `as Order` ile tiplemek'
+      - 'Şemaya `.passthrough()` eklemek; bilinmeyen alanlar da kabul edilir.'
+    answer: 1
+    why: |
+      Aynı bilgi iki yerde yazılırsa er geç birbirinden kopar. `z.infer` tipi şemadan üretir; şemaya eklenmeyen bir alan tipte de olmaz ve onu kullanan kod derlenmez. Elle kontrol unutulur. `as Order` doğrulamayı tamamen kaldırır. Bilinmeyen alanları kabul etmek `status`'u doğrulamaz; yalnızca şemanın bilmediği alanları silmeden geçirir.
+
+  - section: Hatalar da bir tiptir
+    title: Her hatadan okunur bir mesaj
+    language: typescript
+    instructions: |
+      `strict` açıkken `catch (error)` içindeki `error`'ın tipi `unknown`'dur, çünkü JavaScript'te her şey fırlatılabilir. Bir uygulamanın bütün `catch` blokları kullanıcıya bir mesaj göstermek için aynı yardımcıyı kullanacak.
+
+      `toErrorMessage(error, fallback)` şu sırayla karar versin:
+
+      - `Error` (ya da `TypeError` gibi alt sınıfları) ise ve mesajı boş değilse: `error.message`.
+      - Boş olmayan bir dizgi ise (yalnızca boşluk boş sayılır): dizginin kendisi.
+      - `message` alanı boş olmayan bir dizgi olan düz bir nesne ise (ör. bir API hata gövdesi): o alan.
+      - Başka her durumda: `fallback`.
+
+      `as` ve `any` kullanmadan yazın.
+    starter: |
+      function toErrorMessage(error: unknown, fallback: string): string {
+        return fallback;
+      }
+
+      try {
+        throw { message: 'Bu işlem için yetkiniz yok.', status: 403 };
+      } catch (error) {
+        console.log(toErrorMessage(error, 'Bilinmeyen bir hata oluştu.'));
+      }
+    solution: |
+      function hasText(value: unknown): value is string {
+        return typeof value === 'string' && value.trim() !== '';
+      }
+
+      function toErrorMessage(error: unknown, fallback: string): string {
+        if (error instanceof Error) return hasText(error.message) ? error.message : fallback;
+        if (hasText(error)) return error;
+        if (typeof error === 'object' && error !== null && 'message' in error && hasText(error.message)) {
+          return error.message;
+        }
+        return fallback;
+      }
+
+      try {
+        throw { message: 'Bu işlem için yetkiniz yok.', status: 403 };
+      } catch (error) {
+        console.log(toErrorMessage(error, 'Bilinmeyen bir hata oluştu.'));
+      }
+    checks:
+      - name: Error ve alt sınıflarının mesajı kullanılıyor
+        test: toErrorMessage(new Error('Bağlantı koptu'), '?') === 'Bağlantı koptu' && toErrorMessage(new TypeError('x tanımsız'), '?') === 'x tanımsız'
+      - name: Fırlatılan dizgi olduğu gibi gösteriliyor
+        test: toErrorMessage('Zaman aşımı', '?') === 'Zaman aşımı'
+      - name: Mesaj alanı olan nesneden mesaj okunuyor
+        test: >-
+          toErrorMessage({ message: 'Yetkisiz', status: 401 }, '?') === 'Yetkisiz'
+      - name: Anlamlı mesaj yoksa yedek mesaj
+        test: >-
+          [null, undefined, 42, {}, { message: 42 }, { message: '  ' }, '', '   ', new Error('')].every((error) => toErrorMessage(error, '?') === '?')
+    hints:
+      - '`error instanceof Error` dalında TypeScript `error.message`''ı `string` olarak bilir.'
+      - 'Bir nesnede alan olup olmadığını `''message'' in error` ile sorun; önce `typeof error === ''object'' && error !== null` denetlenmeli. Bu denetimden sonra `error.message`''ın tipi `unknown` olur.'
+      - 'Boşluk denetimini üç yerde tekrar etmemek için `hasText(value: unknown): value is string` gibi küçük bir tip koruyucu yazın.'

@@ -1,0 +1,107 @@
+exercises:
+  - title: A green pipeline and a broken release
+    question: |
+      A Vite + React project's CI pipeline looks like this:
+
+      ```yaml
+      - run: npm ci
+      - run: npm run lint
+      - run: npx vite build
+      - run: npm run deploy
+      ```
+
+      Someone changed a function's parameter from `string` to `number` and forgot to update the callers. The editor shows red squiggles, but CI passes and the broken version goes live. Why, and which fix is right?
+    options:
+      - 'Vite turns off type checking in production builds; `vite build --mode development` should be used.'
+      - 'Vite (esbuild) only strips types; it doesn''t check them. A step that runs `tsc --noEmit` (`tsc -b` with project references) should be added before the build.'
+      - 'ESLint should have caught the type errors; lint rules are missing.'
+      - 'Because `"strict": true` isn''t in `tsconfig.json`; with `strict` on, Vite shows the error.'
+    why: |
+      esbuild translates each file very fast without looking at the others; the price is that it doesn't check types. That's why no Vite mode stops the build on a type error. Type checking is `tsc`'s job and must be a separate, mandatory step in the pipeline; `"build": "tsc --noEmit && vite build"` is a common solution. ESLint can run some type-related rules, but it doesn't replace the compiler. `strict` decides what counts as an error, not who checks for it.
+
+  - title: A line that crashes even with strict on
+    question: |
+      In a project with `"strict": true`, this code compiles without errors:
+
+      ```typescript
+      function latestOrderTotal(orders: Order[]): number {
+        return orders[orders.length - 1].total;
+      }
+      ```
+
+      For a user with no orders, a "Cannot read properties of undefined" error appears. Which option catches this kind of bug at compile time?
+    options:
+      - '`strictNullChecks`'
+      - '`noImplicitAny`'
+      - '`noUncheckedIndexedAccess`'
+      - '`exactOptionalPropertyTypes`'
+    why: |
+      With `strict` on, the type of `orders[i]` is `Order`; the compiler doesn't assume the array might be empty. `noUncheckedIndexedAccess` makes the result of index access `Order | undefined` and forces the code to handle it: something like `orders.at(-1)?.total ?? 0`. `strictNullChecks` is already part of `strict` and doesn't catch this on its own. `noImplicitAny` is about untyped parameters, and `exactOptionalPropertyTypes` about writing `undefined` explicitly into optional fields.
+
+  - title: From enum to as const
+    instructions: |
+      Post statuses are kept in a numeric `enum`. `0`, `1` and `2` go to the API and the database, and nobody knows what they mean. `Object.values(Status)` also returns six items.
+
+      Delete the `enum` and write this instead:
+
+      - An `as const` object with the same name: `Status.Draft` should be `'draft'`, `Status.Published` `'published'` and `Status.Archived` `'archived'`. Keep the order of the keys.
+      - A type with the same name, derived from the object: produce `type Status = 'draft' | 'published' | 'archived'` without writing it out by hand.
+      - `isStatus(value)`: a type guard that returns `true` if the value is one of these three strings. A capitalized `'Draft'` or other types are invalid.
+
+      The `publish` function below must compile unchanged.
+    checks:
+      - The values are readable strings
+      - The object has only three keys and no reverse mapping
+      - The type guard accepts only valid statuses
+      - publish publishes a draft and leaves the others as they are
+    hints:
+      - 'Write the object as `{ ... } as const`; without `as const`, the values'' type widens to `string`.'
+      - '`(typeof Status)[keyof typeof Status]` produces the union of the values: `keyof typeof Status` gives the keys, and indexed access gives the values at those keys.'
+      - 'In the type guard, you can use `Object.values<string>(Status).includes(value)`; check `typeof value === ''string''` first.'
+    starter: |
+      enum Status {
+        Draft,
+        Published,
+        Archived,
+      }
+
+      function isStatus(value: unknown): value is Status {
+        return false;
+      }
+
+      function publish(current: Status): Status {
+        return current === Status.Draft ? Status.Published : current;
+      }
+
+      console.log(publish(Status.Draft));
+      console.log(Object.values(Status));
+    solution: |
+      const Status = {
+        Draft: 'draft',
+        Published: 'published',
+        Archived: 'archived',
+      } as const;
+
+      type Status = (typeof Status)[keyof typeof Status];
+
+      function isStatus(value: unknown): value is Status {
+        return typeof value === 'string' && Object.values<string>(Status).includes(value);
+      }
+
+      function publish(current: Status): Status {
+        return current === Status.Draft ? Status.Published : current;
+      }
+
+      console.log(publish(Status.Draft));
+      console.log(Object.values(Status));
+
+  - title: An analytics object added to window
+    question: |
+      An analytics script adds a `window.analytics` object to the page. Writing `window.analytics.track('signup')` in the code gives the error "Property 'analytics' does not exist on type 'Window & typeof globalThis'". Which solution is best?
+    options:
+      - 'Write `(window as any).analytics.track(''signup'')` at every use'
+      - 'Add `// @ts-ignore` above the failing line'
+      - 'In a `.d.ts` file, write `declare global { interface Window { analytics: { track(event: string): void } } }`, with `export {}` if the file is a module'
+      - 'Write `interface Window { analytics: ... }` inside the module file where it''s used'
+    why: |
+      Interfaces with the same name merge; a `Window` declared inside `declare global` merges with the global `Window`, so `analytics` is typed everywhere and typos are caught. Writing `interface Window` directly inside a module file declares a new type that belongs to that module; it doesn't merge with the global one, and the error remains. `as any` and `@ts-ignore` silence the compiler only on that line: they're repeated at every use, and a typo such as `trak` slips through silently.

@@ -118,11 +118,14 @@
 
 - slug: typescript
   title: TypeScript
-  description: The structural type system, narrowing, generics and advanced type-level programming.
+  description: The structural type system, narrowing, generics, validation at the system boundary, project settings and advanced type-level programming.
   modules:
     - slug: temeller
       title: Type System
       description: Structural typing, unions, narrowing and generics.
+    - slug: projede
+      title: TypeScript in a Real Project
+      description: Validation at the system boundary, tsconfig, builds and type declarations.
     - slug: ileri
       title: Advanced Types
       description: Conditional, mapped and utility types.

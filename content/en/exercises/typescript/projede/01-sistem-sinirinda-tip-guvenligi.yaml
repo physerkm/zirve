@@ -1,0 +1,185 @@
+exercises:
+  - title: A line that compiles but crashes
+    question: |
+      On a profile page, a team wrote this, and the code compiles without errors:
+
+      ```typescript
+      const user = (await response.json()) as User;
+      document.title = user.address.city;
+      ```
+
+      The server's new version doesn't send the `address` field at all for users without an address. In production, a "Cannot read properties of undefined" error appears. Why didn't the compiler catch this?
+    options:
+      - 'Because `strict` is off; with `strict` on, the compiler checks the shape of the response.'
+      - '`as User` is a type assertion; it generates no check at runtime. The compiler can''t know what the server will send, so the response has to be really validated at the boundary.'
+      - '`JSON.parse(await response.text())` should have been used instead of `response.json()`; then the type would be checked.'
+      - 'Because `User` is an `interface`; if it were defined with `type`, the missing field would be caught.'
+    why: |
+      All TypeScript types are erased at compile time. `response.json()` returns `any`, and `as User` only tells the compiler "this is a User"; it generates no code. Whatever compiler options are on, what the server will send in the future can't be known at compile time. `JSON.parse` returns `any` too. There's no difference between `type` and `interface` here. The fix is to take the response as `unknown`, validate it with a type guard or a schema such as Zod, and catch the error where the data comes in.
+
+  - title: A type guard that validates a user
+    instructions: |
+      The response from the API is `unknown`. `isUser(value)` should return `true` if the value really is a `User`, and `false` otherwise. Because its return type is `value is User`, the compiler will treat the value as a `User` when it returns `true`; keeping that promise is up to you.
+
+      The rules:
+
+      - The value must be an object (not `null` and not an array).
+      - `id` must be a positive **integer**.
+      - `name` must be a non-empty string (only spaces counts as empty).
+      - `email` must be a string.
+      - `roles` must be an array, and each item must be `'admin'`, `'editor'` or `'viewer'`. An empty array is valid.
+      - `manager` is optional. It's fine if it's missing; if present, it must be an object whose `id` field is a number (`null` is invalid).
+
+      Write it without `as`: narrow with `typeof`, `Array.isArray` and small helper type guards.
+    checks:
+      - Valid users are accepted
+      - Values that aren't objects are rejected
+      - The id must be a positive integer
+      - The name can't be empty, and the email must be a string
+      - Roles must be an array of known values
+      - If there's a manager, it must have the right shape
+    hints:
+      - 'First write a small helper such as `isRecord(value): value is Record<string, unknown>`: `typeof value === ''object'' && value !== null && !Array.isArray(value)`. Then you can access fields like `value.id`.'
+      - 'A second type guard makes checking roles easier: `isRole(value: unknown): value is Role`. Then you can write `value.roles.every(isRole)`.'
+      - 'For `manager`, check it separately when `value.manager !== undefined`. `null` isn''t an object; `isRecord` already rejects it.'
+    starter: |
+      type Role = 'admin' | 'editor' | 'viewer';
+
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        roles: Role[];
+        manager?: { id: number };
+      }
+
+      function isUser(value: unknown): value is User {
+        // Check the rules in turn.
+        return false;
+      }
+
+      console.log(isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin'] }));
+      console.log(isUser({ id: '1', name: 'Ada', email: 'ada@example.com', roles: ['owner'] }));
+    solution: |
+      type Role = 'admin' | 'editor' | 'viewer';
+
+      interface User {
+        id: number;
+        name: string;
+        email: string;
+        roles: Role[];
+        manager?: { id: number };
+      }
+
+      const ROLES: readonly string[] = ['admin', 'editor', 'viewer'];
+
+      function isRecord(value: unknown): value is Record<string, unknown> {
+        return typeof value === 'object' && value !== null && !Array.isArray(value);
+      }
+
+      function isRole(value: unknown): value is Role {
+        return typeof value === 'string' && ROLES.includes(value);
+      }
+
+      function isUser(value: unknown): value is User {
+        if (!isRecord(value)) return false;
+        if (typeof value.id !== 'number' || !Number.isInteger(value.id) || value.id <= 0) return false;
+        if (typeof value.name !== 'string' || value.name.trim() === '') return false;
+        if (typeof value.email !== 'string') return false;
+        if (!Array.isArray(value.roles) || !value.roles.every(isRole)) return false;
+        if (value.manager !== undefined) {
+          if (!isRecord(value.manager) || typeof value.manager.id !== 'number') return false;
+        }
+        return true;
+      }
+
+      console.log(isUser({ id: 1, name: 'Ada', email: 'ada@example.com', roles: ['admin'] }));
+      console.log(isUser({ id: '1', name: 'Ada', email: 'ada@example.com', roles: ['owner'] }));
+
+  - title: A variable that doesn't narrow
+    question: |
+      This code doesn't compile:
+
+      ```typescript
+      const data: unknown = await response.json();
+      isUser(data);
+      console.log(data.name); // Error: 'data' is of type 'unknown'.
+      ```
+
+      `isUser`'s signature is `function isUser(value: unknown): value is User`, and it works correctly. What's wrong, and which fix is right?
+    options:
+      - '`isUser` should be an `async` function; the narrowing is lost because it isn''t awaited.'
+      - '`data` can''t be narrowed because it''s `const`; it should be declared with `let`.'
+      - 'The type guard''s result isn''t used. Narrowing happens either with a condition such as `if (!isUser(data)) throw ...` or with an assertion function whose return type is `asserts value is User`.'
+      - '`unknown` can''t be narrowed; `data` should be typed `any`.'
+    why: |
+      `value is User` tells the compiler "if this function returns `true`, the value is a `User`". If the result isn't used in a condition, the compiler can't know which branch you're in; a call standing on its own narrows nothing. After `if (!isUser(data)) throw new Error(...)`, or after calling a function with an `asserts value is User` signature such as `assertIsUser(data)`, `data` is a `User`. `const` variables are the best suited for narrowing. Switching to `any` silences the compiler but removes all protection.
+
+  - title: A type and a schema that drift apart
+    question: |
+      In a project, every API model has both an `interface` and a separate Zod schema:
+
+      ```typescript
+      interface Order { id: string; total: number; status: 'open' | 'paid' }
+      const OrderSchema = z.object({ id: z.string(), total: z.number() });
+      ```
+
+      Someone added the `status` field to the `interface` but forgot to add it to the schema. Validation passes, and `status` arrives as `undefined` inside. What's the best way to prevent this kind of drift for good?
+    options:
+      - 'Delete the `interface` and derive the type from the schema: `type Order = z.infer<typeof OrderSchema>`. The schema becomes the single source.'
+      - 'Check by hand in every PR that the interface and the schema match'
+      - 'Delete the schema and type the response with `as Order`'
+      - 'Add `.passthrough()` to the schema so unknown fields are accepted too'
+    why: |
+      If the same information is written in two places, sooner or later the two drift apart. `z.infer` produces the type from the schema; a field not added to the schema isn't in the type either, and code that uses it doesn't compile. Manual checks get forgotten. `as Order` removes validation completely. Accepting unknown fields doesn't validate `status`; it only lets fields the schema doesn't know about through without stripping them.
+
+  - title: A readable message from any error
+    instructions: |
+      With `strict` on, `error` inside `catch (error)` is typed `unknown`, because in JavaScript anything can be thrown. Every `catch` block in an application will use the same helper to show the user a message.
+
+      `toErrorMessage(error, fallback)` should decide in this order:
+
+      - If it's an `Error` (or a subclass such as `TypeError`) and its message isn't empty: `error.message`.
+      - If it's a non-empty string (only spaces counts as empty): the string itself.
+      - If it's a plain object whose `message` field is a non-empty string (an API error body, for example): that field.
+      - In every other case: `fallback`.
+
+      Write it without `as` and `any`.
+    checks:
+      - The message of an Error and its subclasses is used
+      - A thrown string is shown as it is
+      - The message is read from an object with a message field
+      - Without a meaningful message, the fallback is used
+    hints:
+      - 'In the `error instanceof Error` branch, TypeScript knows `error.message` is a `string`.'
+      - 'Ask whether an object has a field with `''message'' in error`; check `typeof error === ''object'' && error !== null` first. After that check, `error.message` is typed `unknown`.'
+      - 'To avoid repeating the whitespace check in three places, write a small type guard such as `hasText(value: unknown): value is string`.'
+    starter: |
+      function toErrorMessage(error: unknown, fallback: string): string {
+        return fallback;
+      }
+
+      try {
+        throw { message: 'You are not allowed to do this.', status: 403 };
+      } catch (error) {
+        console.log(toErrorMessage(error, 'Something went wrong.'));
+      }
+    solution: |
+      function hasText(value: unknown): value is string {
+        return typeof value === 'string' && value.trim() !== '';
+      }
+
+      function toErrorMessage(error: unknown, fallback: string): string {
+        if (error instanceof Error) return hasText(error.message) ? error.message : fallback;
+        if (hasText(error)) return error;
+        if (typeof error === 'object' && error !== null && 'message' in error && hasText(error.message)) {
+          return error.message;
+        }
+        return fallback;
+      }
+
+      try {
+        throw { message: 'You are not allowed to do this.', status: 403 };
+      } catch (error) {
+        console.log(toErrorMessage(error, 'Something went wrong.'));
+      }

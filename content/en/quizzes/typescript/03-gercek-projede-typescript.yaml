@@ -1,0 +1,86 @@
+title: TypeScript in a Real Project
+description: Validation at the system boundary, type guards, unknown and catch, types from schemas with Zod, separating type checking from building, tsconfig options, as const instead of enum, and type declarations.
+questions:
+  - q: |
+      Which is true about the line `const user = data as User;`?
+
+      ```typescript
+      const data: unknown = JSON.parse(text);
+      const user = data as User;
+      ```
+    options:
+      - "At runtime, `data` is checked to have the shape of a `User`; if not, an error is thrown."
+      - "With `strict` on, the compiler reads the contents of `text` and validates the shape."
+      - "It's a type assertion: it generates no code and checks nothing; `data` may really be something else."
+      - "An `unknown` value can't be turned into another type with `as`; the line doesn't compile."
+    why: |
+      Types are erased at compile time; `as` only tells the compiler "this is a User" and leaves no trace at runtime. Going from `unknown` to another type with `as` compiles; it still checks nothing. For data from outside, a real check is done with a type guard or a schema such as Zod.
+
+  - q: "The parameter `value` is typed `unknown`. Which line compiles?"
+    options:
+      - "`value.toUpperCase();`"
+      - "`if (typeof value === 'string') value.toUpperCase();`"
+      - "`value + 1;`"
+      - "`value();`"
+    why: |
+      `unknown` accepts any value but can't be used in any operation until it's narrowed: reading a property, arithmetic or calling it are all errors. In the `typeof value === 'string'` branch, `value` is typed `string`. With `any`, all four lines would compile; that difference is exactly what `unknown` is worth.
+
+  - q: "In a project with `\"strict\": true`, what is the type of the `error` variable in a `catch (error)` block?"
+    options:
+      - "`unknown`"
+      - "`Error`"
+      - "`any`"
+      - "`Error | string`"
+    why: |
+      The `useUnknownInCatchVariables` option in the `strict` family makes the `catch` variable `unknown`, because in JavaScript anything can be thrown: a string, an object, even `null`. You have to narrow it with `error instanceof Error` before writing `error.message`.
+
+  - q: "What is the main benefit of writing `type User = z.infer<typeof UserSchema>` with Zod?"
+    options:
+      - "Validation happens at compile time; the schema isn't needed at runtime."
+      - "The schema is generated automatically from the `interface`."
+      - "The application's bundle gets smaller."
+      - "Because the type is derived from the schema, there's a single source; a field not added to the schema isn't in the type either, and the two can't drift apart."
+    why: |
+      If the same information is written in an `interface` and in a separate schema, the two drift apart over time. `z.infer` reverses the direction: the schema is the source, and the type is produced from it. Validation still happens at runtime, with `parse` or `safeParse`. Because TypeScript types are erased at compile time, a schema can't be generated from an `interface`.
+
+  - q: "Which tool really checks the types of TypeScript code?"
+    options:
+      - "esbuild"
+      - "SWC"
+      - "`tsc`"
+      - "Node.js type stripping"
+    why: |
+      esbuild, SWC and Node.js type stripping only strip types and then emit or run JavaScript; that's where their speed comes from. Type checking is `tsc`'s job. That's why, in projects that use esbuild, such as Vite projects, `tsc --noEmit` should run as a separate step in CI.
+
+  - q: |
+      With `noUncheckedIndexedAccess` on, what is the type of `price`?
+
+      ```typescript
+      const prices: Record<string, number> = { apple: 12 };
+      const price = prices['pear'];
+      ```
+    options:
+      - "`number`"
+      - "`number | undefined`"
+      - "`unknown`"
+      - "`never`"
+    why: |
+      This option adds `undefined` to the result of index access: the record may not have that key, and the array may have nothing at that index. The code is forced to check the value before using it (something like `price ?? 0`). The option isn't part of `strict`; it has to be turned on separately.
+
+  - q: "What are the reasons to prefer an `as const` object and a union type derived from it over `enum`? (More than one answer is correct.)"
+    options:
+      - "It's erasable syntax; it generates no extra JavaScript code and works with type-stripping tools (such as Node.js)."
+      - "The values are readable strings; they're meaningful in the API and the database."
+      - "There's no reverse mapping or extra items from `Object.values`, which are traps of numeric enums."
+      - "`as const` freezes the object at runtime; its values can't be changed."
+    why: |
+      `as const` works only at the type level: it narrows the values' types and makes the fields `readonly`. It does nothing at runtime and doesn't freeze the object; that needs `Object.freeze`. The other three reasons are right: it generates no code, the values are readable, and it has none of the reverse-mapping traps of numeric enums.
+
+  - q: "The `lodash` library used in the project doesn't ship its own types. What's the usual way to use it with types in TypeScript?"
+    options:
+      - "Write `// @ts-ignore` above the `import _ from 'lodash'` line"
+      - "Write `declare module 'lodash';` in a `.d.ts` file"
+      - "Convert the library to TypeScript and copy it into the project"
+      - "Install the `@types/lodash` package, written by the community in DefinitelyTyped, as a dev dependency"
+    why: |
+      Types for popular libraries that don't ship their own are written in the DefinitelyTyped repository and published as `@types/...`; installing the package is enough. `declare module 'lodash';` makes the build pass but turns the whole library into `any`; it's a last resort only when there are no types at all. `@ts-ignore` silences only one line.
