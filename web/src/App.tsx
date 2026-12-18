@@ -37,7 +37,7 @@ const router = createBrowserRouter([
       { path: 'problems', element: <ProblemsPage /> },
       { path: 'problems/:problemSlug', element: <ProblemPage /> },
       { path: 'problems/:problemSlug/adim-adim', element: <WalkthroughPage /> },
-      // Okuma sürümünde hesap ve kod çalıştırma yok: bu sayfalar ana sayfaya yönlenir.
+      // Okuma sürümünde hesap ve deneme alanı yok: bu sayfalar ana sayfaya yönlenir.
       ...(isStaticSite
         ? ['playground', 'dashboard', 'login', 'register'].map((path) => ({ path, element: <Navigate to="/" replace /> }))
         : [

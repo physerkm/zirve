@@ -33,7 +33,7 @@ const messages = defineMessages({
     openMenu: 'Menüyü aç',
     closeMenu: 'Menüyü kapat',
     tagline: 'Büyük teknoloji şirketlerinde yazılım mühendisi olmak isteyenler için konu anlatımları, testler ve kodlama pratiği.',
-    readingVersion: 'Bu, Zirve\'nin okuma sürümüdür: dersler, problemler ve testler burada; hesap, ilerleme kaydı ve kod çalıştırma tam sürümdedir.',
+    readingVersion: 'Bu, Zirve\'nin okuma sürümüdür: dersler, problemler ve testler burada; JavaScript ve TypeScript çözümleri tarayıcıda çalışır. Hesap, ilerleme kaydı ve C# çalıştırma tam sürümdedir.',
     skipToContent: 'İçeriğe geç',
   },
   en: {
@@ -57,7 +57,7 @@ const messages = defineMessages({
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
     tagline: 'Lessons, quizzes and coding practice for anyone who wants to become a software engineer at a big tech company.',
-    readingVersion: 'This is the reading version of Zirve: lessons, problems and quizzes are here; accounts, progress tracking and running code are in the full version.',
+    readingVersion: 'This is the reading version of Zirve: lessons, problems and quizzes are here, and JavaScript and TypeScript solutions run in your browser. Accounts, progress tracking and running C# are in the full version.',
     skipToContent: 'Skip to content',
   },
 });
