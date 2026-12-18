@@ -4,9 +4,9 @@ import { Link, useLocation, useParams } from 'react-router';
 import LessonWithExercises from '@/components/exercises/LessonWithExercises';
 import { LessonPractice } from '@/components/LessonPractice';
 import { Markdown } from '@/components/Markdown';
-import { Button, ButtonLink, ErrorNotice, LevelBadge, PageError, PageLoading, ProgressBar } from '@/components/ui';
+import { Button, ButtonLink, ErrorNotice, LevelBadge, PageError, PageLoading } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
-import { cn, percent } from '@/lib/format';
+import { cn } from '@/lib/format';
 import { useLesson, useSetLessonProgress, useUser } from '@/lib/queries';
 import { buildToc } from '@/lib/toc';
 import { isStaticSite } from '@/lib/staticSite';
@@ -29,8 +29,6 @@ const messages = defineMessages({
     nextLesson: 'Sonraki ders',
     endOfTrack: 'Yolun sonu',
     backToTrack: (track: string) => `${track} yoluna dön`,
-    percent: (value: number) => `%${value}`,
-    trackPosition: 'Yol içindeki konum',
     inThisLesson: 'Bu derste',
   },
   en: {
@@ -50,8 +48,6 @@ const messages = defineMessages({
     nextLesson: 'Next lesson',
     endOfTrack: 'End of track',
     backToTrack: (track: string) => `Back to ${track}`,
-    percent: (value: number) => `${value}%`,
-    trackPosition: 'Position in track',
     inThisLesson: 'In this lesson',
   },
 });
@@ -215,14 +211,6 @@ export default function LessonPage() {
 
         <aside className="hidden xl:block">
           <div className="sticky top-24 space-y-6">
-            <div>
-              <div className="mb-2 flex justify-between text-xs text-muted">
-                <span>{data.track.title}</span>
-                <span className="tabular-nums">{t.percent(percent(data.position, data.total))}</span>
-              </div>
-              <ProgressBar value={percent(data.position, data.total)} label={t.trackPosition} />
-            </div>
-
             {toc.length > 1 && (
               <nav aria-label={t.inThisLesson}>
                 <h2 className="text-xs font-semibold tracking-wide text-subtle uppercase">{t.inThisLesson}</h2>

@@ -6,15 +6,16 @@ import type { QuizAttemptResult, SearchResults } from './types';
 /**
  * Okuma sürümü (ör. zirve.web.app): sunucusuz, statik bir derleme. API yanıtları derleme sırasında gerçek API'den
  * `/data/{dil}/…json` dosyalarına dökülür (scripts/export-static.mjs); istemci bunları okur. Testler tarayıcıda
- * puanlanır. Hesap, ilerleme ve kod çalıştırma yoktur.
+ * puanlanır. JavaScript/TypeScript kodu da tarayıcıda çalışır; hesap, ilerleme, deneme alanı ve sunucuda çalışan
+ * diller (C#, Dart) yoktur.
  *
  * `VITE_STATIC_SITE=true` ile derlenir; normal derlemede bu modül hiçbir isteği değiştirmez.
  */
 export const isStaticSite = import.meta.env.VITE_STATIC_SITE === 'true';
 
 const messages = defineMessages({
-  tr: { unavailable: 'Bu özellik okuma sürümünde yok. Kod çalıştırmak ve ilerlemenizi kaydetmek için tam sürümü kullanın.' },
-  en: { unavailable: 'This feature is not available in the reading version. Use the full version to run code and save your progress.' },
+  tr: { unavailable: 'Bu özellik okuma sürümünde yok. Hesap açmak, ilerlemenizi kaydetmek ve C# çalıştırmak için tam sürümü kullanın.' },
+  en: { unavailable: 'This feature is not available in the reading version. Use the full version to create an account, save your progress and run C#.' },
 });
 
 interface SearchEntry {
