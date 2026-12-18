@@ -1,5 +1,5 @@
 title: C# Fundamentals and Language Features
-description: Interview-style questions on value and reference types, boxing, async/await, LINQ and closures.
+description: Interview-style questions on value and reference types, boxing, inheritance and interfaces, exceptions, async/await, LINQ and closures.
 questions:
   - q: |
       What is the output of the following code?
@@ -132,3 +132,48 @@ questions:
       - "The type is large (hundreds of bytes) and is frequently passed to methods as a parameter."
     why: |
       A `struct` is for small, immutable types that represent a single value (a coordinate, an amount of money). Structs cannot inherit (they can only implement interfaces). Large structs are expensive because they are copied on every assignment and every parameter pass; a `class` is a better fit in that case.
+
+  - q: |
+      What is the output of the following code?
+
+      ```csharp
+      class Animal
+      {
+          public virtual string Sound() => "...";
+          public string Name() => "Hayvan";
+      }
+
+      class Dog : Animal
+      {
+          public override string Sound() => "Hav";
+          public new string Name() => "Köpek";
+      }
+
+      Animal pet = new Dog();
+      Console.WriteLine($"{pet.Sound()} {pet.Name()}");
+      ```
+    options:
+      - "Hav Köpek"
+      - "Hav Hayvan"
+      - "... Hayvan"
+      - "... Köpek"
+    why: |
+      `Sound` is virtual and has been `override`n: the object's **actual type** (`Dog`) decides which version runs. `Name`, on the other hand, is **hidden** with `new`: the variable's **compile-time type** (`Animal`) decides which one runs. So the output is `Hav Hayvan`.
+
+  - q: "In a `catch` block, what is the difference between rethrowing the caught exception with `throw;` instead of `throw ex;`?"
+    options:
+      - "There is no difference; both throw the same exception."
+      - "`throw;` keeps the original stack trace; `throw ex;` restarts the stack trace from the line where it is rethrown, and where the error really happened is lost."
+      - "`throw;` can only be used in a `finally` block."
+      - "`throw ex;` wraps the exception in an `AggregateException`."
+    why: |
+      `throw ex;` treats the exception as a new throw and resets the stack trace; the method where the error happened disappears from the trace. To rethrow the caught exception as it is, you write `throw;`. If you need to add context, throw a new exception and pass the original as the inner exception.
+
+  - q: "Which of the following are true for an abstract class but not for an interface? (More than one answer is correct.)"
+    options:
+      - "It can hold state with instance fields."
+      - "It can have a constructor."
+      - "It can contain methods with a body (default methods)."
+      - "A class can use more than one of them as a base at the same time."
+    why: |
+      An abstract class can hold state with instance fields and can have a constructor; an interface can do neither. Since C# 8, interfaces can also contain methods with a body through **default interface methods**, so the third option is true for both. The fourth option is backwards: a class can derive from only **one** class, but can implement many interfaces.

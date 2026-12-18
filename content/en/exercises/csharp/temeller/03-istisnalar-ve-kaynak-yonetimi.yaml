@@ -1,0 +1,43 @@
+exercises:
+  - title: The Try pattern instead of an exception
+    instructions: |
+      `CountValidAges` counts the valid ages in text that came from the user. Invalid text is an **expected** case, but the code handles it with `int.Parse` and `catch (FormatException)`, that is, with an exception.
+
+      - Remove the `try/catch` and use `int.TryParse`.
+      - Only numbers from 0 to 150 (inclusive) count as valid; that rule is already in the code, so keep it.
+
+      The program should print `Geçerli yaş sayısı: 2`.
+    checks:
+      - 'The output is "Geçerli yaş sayısı: 2"'
+      - Edge values are counted correctly
+      - int.TryParse is used
+      - No exception is caught
+    hints:
+      - '`int.TryParse(input, out var age)` returns `true` and writes the number to `age` if it succeeds; if it fails, it returns `false` instead of throwing.'
+      - 'The loop body can be a single `if`: `if (int.TryParse(input, out var age) && age is >= 0 and <= 150) count++;`'
+
+  - title: Where did the error go?
+    instructions: |
+      `LoadOrder` logs the error and rethrows it; but because it writes `throw ex;`, the stack trace starts over from that line, and `ParseQuantity`, where the error actually happened, disappears from the trace. The program prints `Hatanın kaynağı izde: False`.
+
+      Rethrow the error while keeping the original stack trace. The program should print `Kaydedildi: Geçersiz adet: üç` first, and then `Hatanın kaynağı izde: True`.
+    checks:
+      - 'The output: the error is logged and its source is in the trace'
+      - The rethrow uses "throw;"
+      - '"throw ex;" is gone'
+    hints:
+      - '`throw ex;` acts like a new throw and resets the stack trace. There is another way to rethrow the caught exception as it is.'
+      - 'Inside the `catch` block, write just `throw;`.'
+
+  - title: A connection that closes even on error
+    instructions: |
+      `Connection` represents a resource that has to be closed. The code calls `Dispose` by hand; but when the query fails, that line is never reached and the connection stays open.
+
+      Use `using` to guarantee that the connection is closed even if the query fails. The program should print `açıldı`, `kapandı` and `hata: Sorgu başarısız.`, in that order.
+    checks:
+      - The output order is "açıldı", "kapandı", "hata"
+      - No open connection is left
+      - The connection is used with using
+    hints:
+      - 'When `connection.Execute()` throws, the next line doesn''t run. `using` is a `try/finally` that the compiler writes for you.'
+      - 'Change the `var connection = ...` line to `using var connection = new Connection();` and delete the hand-written `connection.Dispose();` line.'

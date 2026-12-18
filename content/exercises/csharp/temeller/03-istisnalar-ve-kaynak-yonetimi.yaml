@@ -1,0 +1,223 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# C# alıştırmaları sunucuda çalışır; denetimler kodun sonunda, üst düzey değişken ve fonksiyonları da görerek çalışır.
+exercises:
+  - section: İstisna ne zaman kullanılır
+    title: İstisna yerine Try deseni
+    language: csharp
+    instructions: |
+      `CountValidAges`, kullanıcıdan gelen metinlerdeki geçerli yaşları sayıyor. Geçersiz bir metin **beklenen** bir durum, ama kod bunu `int.Parse` ve `catch (FormatException)` ile, yani istisnayla yönetiyor.
+
+      - `try/catch`'i kaldırın ve `int.TryParse` kullanın.
+      - Yalnızca 0 ile 150 arasındaki (150 dahil) sayılar geçerli olsun; bu kural zaten kodda var, koruyun.
+
+      Program `Geçerli yaş sayısı: 2` yazmalı.
+    starter: |
+      string[] inputs = ["34", "otuz", "", "200", "7"];
+      Console.WriteLine($"Geçerli yaş sayısı: {CountValidAges(inputs)}");
+
+      static int CountValidAges(string[] inputs)
+      {
+          var count = 0;
+          foreach (var input in inputs)
+          {
+              try
+              {
+                  var age = int.Parse(input);
+                  if (age is >= 0 and <= 150)
+                      count++;
+              }
+              catch (FormatException)
+              {
+                  // geçersiz metin; atla
+              }
+          }
+          return count;
+      }
+    solution: |
+      string[] inputs = ["34", "otuz", "", "200", "7"];
+      Console.WriteLine($"Geçerli yaş sayısı: {CountValidAges(inputs)}");
+
+      static int CountValidAges(string[] inputs)
+      {
+          var count = 0;
+          foreach (var input in inputs)
+          {
+              if (int.TryParse(input, out var age) && age is >= 0 and <= 150)
+                  count++;
+          }
+          return count;
+      }
+    checks:
+      - name: 'Çıktı "Geçerli yaş sayısı: 2"'
+        output: 'Geçerli yaş sayısı: 2'
+      - name: Uç değerler doğru sayılıyor
+        test: CountValidAges(["0", "150", "151", "-1", "12a", "  "]) == 2
+      - name: int.TryParse kullanılıyor
+        pattern: 'int\.TryParse\s*\('
+      - name: İstisna yakalanmıyor
+        pattern: '^(?![\s\S]*\bcatch\b)'
+    hints:
+      - '`int.TryParse(input, out var age)` başarılıysa `true` döner ve sayıyı `age`''e yazar; başarısızsa istisna fırlatmaz, `false` döner.'
+      - 'Döngünün gövdesi tek bir `if` olabilir: `if (int.TryParse(input, out var age) && age is >= 0 and <= 150) count++;`'
+
+  - section: throw ile throw ex
+    title: Kaybolan hata yeri
+    language: csharp
+    instructions: |
+      `LoadOrder`, hatayı kaydedip yeniden fırlatıyor; ama `throw ex;` yazdığı için yığın izi bu satırdan yeniden başlıyor ve hatanın asıl oluştuğu `ParseQuantity` izden kayboluyor. Program `Hatanın kaynağı izde: False` yazıyor.
+
+      Hatayı, özgün yığın izini koruyarak yeniden fırlatın. Program önce `Kaydedildi: Geçersiz adet: üç`, sonra `Hatanın kaynağı izde: True` yazmalı.
+    starter: |
+      try
+      {
+          LoadOrder("üç");
+      }
+      catch (Exception ex)
+      {
+          Console.WriteLine($"Hatanın kaynağı izde: {ex.StackTrace!.Contains("ParseQuantity")}");
+      }
+
+      static void LoadOrder(string quantity)
+      {
+          try
+          {
+              ParseQuantity(quantity);
+          }
+          catch (Exception ex)
+          {
+              Console.WriteLine($"Kaydedildi: {ex.Message}");
+              throw ex;
+          }
+      }
+
+      [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+      static int ParseQuantity(string text) =>
+          int.TryParse(text, out var value) ? value : throw new FormatException($"Geçersiz adet: {text}");
+    solution: |
+      try
+      {
+          LoadOrder("üç");
+      }
+      catch (Exception ex)
+      {
+          Console.WriteLine($"Hatanın kaynağı izde: {ex.StackTrace!.Contains("ParseQuantity")}");
+      }
+
+      static void LoadOrder(string quantity)
+      {
+          try
+          {
+              ParseQuantity(quantity);
+          }
+          catch (Exception ex)
+          {
+              Console.WriteLine($"Kaydedildi: {ex.Message}");
+              throw;
+          }
+      }
+
+      [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+      static int ParseQuantity(string text) =>
+          int.TryParse(text, out var value) ? value : throw new FormatException($"Geçersiz adet: {text}");
+    checks:
+      - name: 'Çıktı: hata kaydedildi ve kaynağı izde'
+        output: |
+          Kaydedildi: Geçersiz adet: üç
+          Hatanın kaynağı izde: True
+      - name: Yeniden fırlatma "throw;" ile
+        pattern: '\bthrow\s*;'
+      - name: '"throw ex;" kalmadı'
+        pattern: '^(?![\s\S]*\bthrow\s+ex\s*;)'
+    hints:
+      - '`throw ex;` istisnayı yeni bir fırlatma gibi davranarak yığın izini sıfırlar. Yakalanan istisnayı olduğu gibi yeniden fırlatmanın bir yolu daha var.'
+      - '`catch` bloğunun içinde yalnızca `throw;` yazın.'
+
+  - section: 'Kaynakları serbest bırakmak: IDisposable ve using'
+    title: Hata olsa da kapanan bağlantı
+    language: csharp
+    instructions: |
+      `Connection`, kapatılması gereken bir kaynağı temsil ediyor. Kod `Dispose`'u elle çağırıyor; ama sorgu hata verdiğinde o satıra hiç ulaşılmıyor ve bağlantı açık kalıyor.
+
+      Bağlantının, sorgu hata verse bile kapanmasını `using` ile garanti edin. Program sırasıyla `açıldı`, `kapandı` ve `hata: Sorgu başarısız.` yazmalı.
+    starter: |
+      try
+      {
+          RunQuery();
+      }
+      catch (Exception ex)
+      {
+          Console.WriteLine($"hata: {ex.Message}");
+      }
+
+      static void RunQuery()
+      {
+          var connection = new Connection();
+          connection.Execute();
+          connection.Dispose();
+      }
+
+      public sealed class Connection : IDisposable
+      {
+          public static int OpenCount;
+
+          public Connection()
+          {
+              OpenCount++;
+              Console.WriteLine("açıldı");
+          }
+
+          public void Execute() => throw new InvalidOperationException("Sorgu başarısız.");
+
+          public void Dispose()
+          {
+              OpenCount--;
+              Console.WriteLine("kapandı");
+          }
+      }
+    solution: |
+      try
+      {
+          RunQuery();
+      }
+      catch (Exception ex)
+      {
+          Console.WriteLine($"hata: {ex.Message}");
+      }
+
+      static void RunQuery()
+      {
+          using var connection = new Connection();
+          connection.Execute();
+      }
+
+      public sealed class Connection : IDisposable
+      {
+          public static int OpenCount;
+
+          public Connection()
+          {
+              OpenCount++;
+              Console.WriteLine("açıldı");
+          }
+
+          public void Execute() => throw new InvalidOperationException("Sorgu başarısız.");
+
+          public void Dispose()
+          {
+              OpenCount--;
+              Console.WriteLine("kapandı");
+          }
+      }
+    checks:
+      - name: Çıktı sırası "açıldı", "kapandı", "hata"
+        output: |
+          açıldı
+          kapandı
+          hata: Sorgu başarısız.
+      - name: Açık bağlantı kalmadı
+        test: Connection.OpenCount == 0
+      - name: Bağlantı using ile kullanılıyor
+        pattern: '\busing\s*(\(|var\b|Connection\b)'
+    hints:
+      - '`connection.Execute()` istisna fırlatınca sonraki satır çalışmaz. `using`, derleyicinin sizin yerinize yazdığı bir `try/finally`''dir.'
+      - '`var connection = ...` satırını `using var connection = new Connection();` yapın ve elle yazılmış `connection.Dispose();` satırını silin.'
