@@ -70,7 +70,7 @@
       description: Değer ve referans tipleri, sınıflar, kalıtım, arayüzler ve istisnalar.
     - slug: dil-ozellikleri
       title: Dil Özellikleri
-      description: Generics, delegeler, LINQ ve async/await.
+      description: Koleksiyonlar ve generic'ler, async/await, delegeler ve LINQ.
     - slug: ileri
       title: İleri Konular
       description: Eşzamanlılık, performans ve bellek, modern C#.
@@ -84,7 +84,7 @@
   modules:
     - slug: aspnet-core
       title: ASP.NET Core
-      description: Middleware, DI, yapılandırma, yönlendirme ve model bağlama, Web API tasarımı, kimlik doğrulama ve güvenlik, arka plan işleri, gRPC ve SignalR.
+      description: Middleware, DI, yapılandırma, yönlendirme ve model bağlama, Web API tasarımı, kimlik doğrulama ve güvenlik, arka plan işleri, gRPC, SignalR, barındırma ve yayına alma.
     - slug: veri-ve-uretim
       title: Veri Erişimi ve Üretim
       description: EF Core derinlemesine, önbellekleme ve Redis, test, gözlemlenebilirlik ve dayanıklılık.

@@ -1,0 +1,42 @@
+exercises:
+  - title: Covariance without copying
+    instructions: |
+      `TotalArea` asks for a `List<Shape>`. Because `List<T>` is invariant, the caller **copies** the `List<Circle>` and `List<Square>` lists with `Cast<Shape>().ToList()` every time.
+
+      - Change `TotalArea`'s parameter to a type you can pass the lists to directly, without copying. The method only reads the list.
+      - Simplify the calls to `TotalArea(circles)` and `TotalArea(squares)`; no `Cast` should be left.
+
+      The program should still print `Toplam alan: 25`.
+    checks:
+      - 'The output is "Toplam alan: 25"'
+      - The method still calculates correctly
+      - The parameter is a covariant interface
+      - The copying (Cast) is gone
+    hints:
+      - 'A `List<Circle>` is not a `List<Shape>`; but because `IEnumerable<T>` is declared with `out T`, an `IEnumerable<Circle>` can be used as an `IEnumerable<Shape>`.'
+      - 'Make the parameter `IEnumerable<Shape> shapes`; then write the calls as `TotalArea(circles) + TotalArea(squares)`.'
+
+  - title: Removing while iterating
+    instructions: |
+      `RemoveEmpty` tries to remove the zeros from the list; but because it does so with `Remove` inside a `foreach`, the program crashes with an `InvalidOperationException`.
+
+      Remove the zeros in a single pass, without changing the list while iterating over it. The program should print `5,3,8`.
+    checks:
+      - 'The output is "5,3,8"'
+      - Consecutive zeros are removed too
+    hints:
+      - 'If the collection `foreach` is iterating over changes, the version check throws an `InvalidOperationException`.'
+      - '`List<T>.RemoveAll(predicate)` removes every element matching the condition in a single pass: `items.RemoveAll(item => item == 0);`'
+
+  - title: The key that can't be found
+    instructions: |
+      Cities are stored in a dictionary with a `Point` key holding their coordinates. But a lookup with the same coordinates doesn't find the city: the program prints `Bulunamadı`.
+
+      Change `Point` so that two points with the same values count as **the same key** for the dictionary. The program should print `Bulundu: Ankara`.
+    checks:
+      - 'The output is "Bulundu: Ankara"'
+      - Equal points have equal hashes too
+      - Different points are not equal
+    hints:
+      - 'Classes use reference equality by default: `new Point(39, 32)` is a new, different key every time.'
+      - 'Write `public readonly record struct Point(int X, int Y);`. The compiler generates `Equals` and `GetHashCode` from the fields.'
