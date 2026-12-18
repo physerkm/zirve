@@ -129,14 +129,14 @@
 
 - slug: react
   title: React
-  description: The rendering model, hooks, state management and performance. The depth expected in frontend interviews.
+  description: The rendering model, hooks, forms, state management, performance and server components. The depth expected in frontend interviews.
   modules:
     - slug: temeller
       title: Fundamentals
-      description: The rendering model, hooks and state.
+      description: The rendering model, hooks, state and forms.
     - slug: ileri
       title: Advanced Topics
-      description: State management, data fetching, testing and performance.
+      description: State management, data fetching, testing, performance and server components.
 
 - slug: flutter
   title: Dart and Flutter

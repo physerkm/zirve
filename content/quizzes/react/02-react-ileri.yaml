@@ -1,7 +1,7 @@
 title: React İleri Konular
-description: Sunucu ve istemci durumu, Context'in sınırları, Redux Toolkit ve Zustand, TanStack Query, React Testing Library, MSW, gereksiz render'lar ve performans teknikleri.
+description: Sunucu ve istemci durumu, Context'in sınırları, Redux Toolkit ve Zustand, TanStack Query, React Testing Library, MSW, gereksiz render'lar, performans teknikleri, hydration ve sunucu bileşenleri.
 level: intermediate
-timeLimitMinutes: 14
+timeLimitMinutes: 18
 questions:
   - q: "Bir e-ticaret uygulamasında ürün listesi, kullanıcı profili ve sipariş geçmişi API'den geliyor. Bu veriler için en uygun yönetim yaklaşımı hangisidir?"
     options:
@@ -90,3 +90,36 @@ questions:
     difficulty: medium
     why: |
       Sanallaştırma, DOM'daki satır sayısını on binden onlara indirir. Bu, memoizasyondan çok daha büyük bir kazançtır. `useCallback` fonksiyon referanslarını sabitler, bileşenleri sarmaz. İndeks anahtarları sıralama ve silmede hatalara ve gereksiz yeniden oluşturmaya yol açar.
+
+  - q: "Sunucuda render edilen bir sayfada hydration uyuşmazlığına yol açanlar hangileridir? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "Render sırasında `Math.random()` ile bir kimlik üretmek"
+      - "`<p>` öğesinin içine bir `<div>` koymak"
+      - "Bir tıklama işleyicisinde `localStorage`'a yazmak"
+      - "Render sırasında `typeof window !== 'undefined'` ise farklı bir içerik çizmek"
+    answer: [1, 2, 4]
+    difficulty: medium
+    why: |
+      Hydration, tarayıcıdaki ilk render'ın sunucunun HTML'i ile aynı olmasını ister. Rastgele değerler ve `window` dalları iki tarafta farklı çıktı üretir. Geçersiz iç içelikte tarayıcı HTML'i kendisi düzeltir ve React'in beklediği ağaç bozulur. Olay işleyicileri ise yalnızca tarayıcıda ve hydration'dan sonra çalışır; ilk render'ı etkilemez. Kararlı kimlikler için `useId` kullanılır.
+
+  - q: "Next.js App Router'da sunucu bileşenleri ile istemci bileşenleri hakkında hangisi doğrudur?"
+    options:
+      - "`'use client'` ile işaretlenen bileşenler sunucuda hiç render edilmez."
+      - "Sunucu bileşenleri `useState` ve `useEffect` kullanabilir, ama kodları tarayıcıya gönderilmez."
+      - "Sunucu bileşenlerinin kodu tarayıcıya gönderilmez ve veriyi doğrudan `await` ile çekebilirler; istemci bileşenleri de sunucuda HTML olarak render edilir, sonra tarayıcıda hydration olur."
+      - "Bir istemci bileşeni bir sunucu bileşenini doğrudan içe aktarabilir."
+    answer: 3
+    difficulty: medium
+    why: |
+      `'use client'` bir sınır işaretidir: o dosya ve içe aktardıkları tarayıcı paketine girer, ama bileşenler yine de sunucuda HTML'e çevrilir. Sunucu bileşenleri durum ve effect kullanamaz; karşılığında kodları tarayıcıya gitmez ve veritabanına ya da gizli anahtarlara güvenle erişebilirler. İstemci bileşeni bir sunucu bileşenini içe aktaramaz, ancak onu `children` olarak alabilir.
+
+  - q: "Bir sunucu bileşeni kullanıcıyı ve siparişlerini iki ayrı sorguyla çekiyor: `const user = await getUser(id); const orders = await getOrders(id);`. İki sorgu birbirinden bağımsız. Sayfanın hızlanması için ilk adım hangisi?"
+    options:
+      - "İki satırı `useEffect` içine taşımak"
+      - "İki isteği `Promise.all` ile aynı anda başlatmak"
+      - "Bileşeni `'use client'` ile işaretlemek"
+      - "Sorguları tek bir `try/catch` içine almak"
+    answer: 2
+    difficulty: medium
+    why: |
+      Art arda iki `await`, ikinci isteği birincisi bitene kadar başlatmaz; toplam süre iki sürenin toplamı olur. Buna şelale (waterfall) denir. `Promise.all` iki isteği birlikte başlatır ve süreyi en yavaş olanınki kadar yapar. Biri çok yavaşsa ayrıca `Suspense` ile kendi sınırına alınıp akışla sonradan gönderilebilir. Sunucu bileşenleri `useEffect` kullanamaz; `'use client'` ise veri çekmeyi tarayıcıya taşır ve durumu kötüleştirir.

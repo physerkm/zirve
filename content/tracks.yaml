@@ -159,17 +159,17 @@
 
 - slug: react
   title: React
-  description: Render modeli, hook'lar, durum yönetimi ve performans. Frontend mülakatlarında beklenen derinlik.
+  description: Render modeli, hook'lar, formlar, durum yönetimi, performans ve sunucu bileşenleri. Frontend mülakatlarında beklenen derinlik.
   icon: react
   accent: cyan
   category: diller
   modules:
     - slug: temeller
       title: Temeller
-      description: Render modeli, hook'lar ve durum.
+      description: Render modeli, hook'lar, durum ve formlar.
     - slug: ileri
       title: İleri Konular
-      description: Durum yönetimi, veri çekme, test ve performans.
+      description: Durum yönetimi, veri çekme, test, performans ve sunucu bileşenleri.
 
 - slug: flutter
   title: Dart ve Flutter

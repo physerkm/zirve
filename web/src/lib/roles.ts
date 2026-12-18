@@ -240,13 +240,15 @@ const frontend: Role = {
     {
       key: 'react',
       text: {
-        tr: { title: 'React', description: 'Render modeli, hook\'lar, durum yönetimi, test ve performans.' },
-        en: { title: 'React', description: 'The render model, hooks, state management, testing and performance.' },
+        tr: { title: 'React', description: 'Render modeli, hook\'lar, formlar, durum yönetimi, test, performans ve sunucu bileşenleri.' },
+        en: { title: 'React', description: 'The render model, hooks, forms, state management, testing, performance and server components.' },
       },
       items: [
         lesson('react', 'render-modeli-ve-hooklar'),
+        lesson('react', 'formlar-ve-kullanici-girdisi'),
         lesson('react', 'durum-yonetimi-ve-veri-cekme'),
         lesson('react', 'test-ve-performans'),
+        lesson('react', 'sunucu-bilesenleri-ve-render-stratejileri'),
         quiz('react-temelleri'),
         quiz('react-ileri'),
       ],
@@ -329,6 +331,7 @@ const fullStack: Role = {
         lesson('javascript', 'event-loop-ve-promise'),
         lesson('typescript', 'tip-sistemi'),
         lesson('react', 'render-modeli-ve-hooklar'),
+        lesson('react', 'formlar-ve-kullanici-girdisi'),
         lesson('react', 'durum-yonetimi-ve-veri-cekme'),
         quiz('react-temelleri'),
       ],

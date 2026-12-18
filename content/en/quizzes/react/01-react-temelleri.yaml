@@ -1,5 +1,5 @@
 title: React Fundamentals
-description: The render model, state updates, keys, useEffect and the rules of hooks.
+description: The render model, state updates, keys, useEffect, the rules of hooks and forms.
 questions:
   - q: |
       `count` starts at `0`. After the button is clicked once, what is `count`?
@@ -107,3 +107,30 @@ questions:
       - "Resetting the component's state when a prop changes"
     why: |
       An effect is for **synchronizing the component with a system outside React**: connections, subscriptions, browser APIs. Deriving values happens during render; reacting to user interaction belongs in an event handler; and the way to reset state when a prop changes is to give the component a different `key`.
+
+  - q: "An input has `value={name}` but no `onChange`. What happens when the user tries to type?"
+    options:
+      - "The input behaves as uncontrolled; the typed value stays in the DOM."
+      - "The input becomes read-only: keystrokes don't change anything on screen, and React logs a warning to the console."
+      - "React updates the `name` state on its own."
+      - "The component goes into an infinite loop."
+    why: |
+      An input with `value` is **controlled**: on every render, the value on screen is set to `value`. With no `onChange` to change the value, every keystroke is undone on the next render. That's why React tells you to add `onChange`, to write `readOnly` if it's meant to be read-only, or to use `defaultValue` if the value is only an initial one.
+
+  - q: "Which is true about `useFormStatus` in React 19?"
+    options:
+      - "It returns the pending state of every form on the page."
+      - "It only tracks the form rendered inside the component that calls it."
+      - "It returns the state of the nearest `<form>` above the component that calls it; called in the component that renders the form itself, `pending` is always `false`."
+      - "It only works with forms that use `onSubmit`."
+    why: |
+      `useFormStatus` looks up the tree like context. That's why it's usually called in a separate `SubmitButton` component used inside the form. If you need the pending state in the component that renders the form, use the `isPending` returned by `useActionState`. The hook tracks the function given to the form's `action`, not `onSubmit`.
+
+  - q: "In a sign-up form, the email, password and age are validated on the client. Which is true?"
+    options:
+      - "Data validated on the client is safe; there's no need to validate it again on the server."
+      - "Client-side validation is for the user experience; the server must always validate again, because someone sending a request straight to the API can bypass it."
+      - "Validation should happen only on the server; client-side validation is unnecessary work."
+      - "If there's `type=\"email\"` and `required`, no other validation is needed."
+    why: |
+      Client-side validation gives instant, clear feedback, and that's why it's valuable. But nothing in the browser gives the server any guarantee: the request can be sent by hand or with a script. The server applies the rules again and returns errors in a shape the form can display. The browser's built-in rules are only part of that client layer.

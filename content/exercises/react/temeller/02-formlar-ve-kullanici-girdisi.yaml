@@ -1,0 +1,159 @@
+# Ders alıştırmaları tarayıcıda çalışır ve JSX derlemez. Bu yüzden kod alıştırması formun React'ten
+# bağımsız parçasını (saf doğrulama fonksiyonu) düz TypeScript ile kurdurur; bileşen davranışı
+# çoktan seçmeli sorularla yoklanır.
+exercises:
+  - section: Kontrollü ve kontrolsüz girdiler
+    type: choice
+    title: Kontrollü olmaya çalışan girdi
+    question: |
+      Bir arama kutusu şöyle yazılmış:
+
+      ```tsx
+      function Search() {
+        const [query, setQuery] = useState<string>();
+        return <input value={query} onChange={(event) => setQuery(event.target.value)} />;
+      }
+      ```
+
+      Kullanıcı ilk harfi yazınca konsolda "A component is changing an uncontrolled input to be controlled" uyarısı çıkıyor. Neden, ve doğru düzeltme hangisi?
+    options:
+      - '`onChange` yerine `onInput` kullanılmalı; React `onChange`''i her tuşta çağırmaz.'
+      - 'İlk render''da `value` `undefined` olduğu için girdi kontrolsüz başlıyor, ilk harfte dizgi olunca kontrollü oluyor. Başlangıç değeri `useState('''')` olmalı.'
+      - '`value` yerine `defaultValue` yazılırsa girdi hem kontrollü hem kontrolsüz çalışır.'
+      - 'Girdiye bir `key` verilmediği için React onu her tuşta yeniden kuruyor.'
+    answer: 2
+    why: |
+      React bir girdiyi `value` özelliğine bakarak sınıflandırır: `undefined` ise kontrolsüz, değilse kontrollü. `useState<string>()` başlangıçta `undefined` döndürdüğü için girdi kontrolsüz başlar; ilk tuştan sonra `value` bir dizgi olur ve girdi ömrünün ortasında model değiştirir. Bir girdi ya baştan sona kontrollü ya da baştan sona kontrolsüz olmalıdır. `defaultValue`'ya geçmek girdiyi tamamen kontrolsüz yapar; bu da `query` durumunun artık ekranı yönetmemesi demektir. React'te `onChange` her tuşta çalışır; `key` ile ilgisi yoktur.
+
+  - section: "React 19: form action'ları"
+    type: choice
+    title: Hiç dönmeyen yükleniyor yazısı
+    question: |
+      Bir ekip, gönderim sürerken düğmeyi kapatmak için şunu yazmış:
+
+      ```tsx
+      function NewsletterForm() {
+        const { pending } = useFormStatus();
+        return (
+          <form action={subscribe}>
+            <input name="email" type="email" />
+            <button disabled={pending}>{pending ? 'Gönderiliyor...' : 'Abone ol'}</button>
+          </form>
+        );
+      }
+      ```
+
+      `subscribe` iki saniye sürüyor ama düğme hiç "Gönderiliyor..." olmuyor. Neden?
+    options:
+      - '`useFormStatus` yalnızca sunucu bileşenlerinde çalışır.'
+      - '`subscribe` bir `async` fonksiyon olmadığı için React bekleme durumunu göremiyor.'
+      - '`useFormStatus`, onu çağıran bileşenin **içinde** render edilen formu değil, bileşenin **üstündeki** formu izler. Düğmeyi formun içinde render edilen ayrı bir `SubmitButton` bileşenine taşımak gerekir.'
+      - 'Düğmeye `type="submit"` yazılmadığı için form hiç gönderilmiyor.'
+    answer: 3
+    why: |
+      `useFormStatus` bağlam (context) gibi çalışır: bileşen ağacında yukarı bakar ve en yakın üst `<form>`'un durumunu döndürür. `NewsletterForm` formu kendisi render ettiği için formun üstündedir, içinde değil; bu yüzden izlediği bir form yoktur ve `pending` hep `false` kalır. Düğmeyi `function SubmitButton() { const { pending } = useFormStatus(); ... }` diye ayırıp formun içinde `<SubmitButton />` olarak kullanmak sorunu çözer. Formun içindeki bir `<button>`'un varsayılan tipi zaten `submit`'tir. Aynı formda durumu formu render eden bileşende istiyorsanız `useActionState`'in döndürdüğü `isPending` kullanılır.
+
+  - section: Doğrulama
+    title: Kayıt formunu doğrulamak
+    language: typescript
+    instructions: |
+      Kayıt formunun değerleri gönderimde `FormData`'dan okunuyor; bu yüzden **hepsi dizgi**. `validateSignup(values)` her hatalı alan için alan adından mesaja giden bir nesne döndürsün. Hiç hata yoksa boş nesne dönsün. Fonksiyon saf olsun: React'e ya da DOM'a dokunmasın.
+
+      Kurallar:
+
+      - `email`: baştaki ve sondaki boşluklar yok sayılır. Boşsa hata; `ad@alan.uzanti` biçiminde değilse hata.
+      - `password`: en az 8 karakter.
+      - `confirm`: `password` ile aynı olmalı.
+      - `age`: isteğe bağlı. Boş bırakılabilir; doluysa 13 ile 120 arasında (ikisi dahil) bir **tam sayı** olmalı. `"30.5"` ya da `"otuz"` geçersizdir.
+
+      Mesajların metnini siz seçin; denetimler yalnızca hangi alanların hatalı olduğuna bakar.
+    setup: |
+      function __fields(errors) {
+        return Object.keys(errors).sort().join(',');
+      }
+    starter: |
+      type SignupValues = { email: string; password: string; confirm: string; age: string };
+      type Errors = Partial<Record<keyof SignupValues, string>>;
+
+      function validateSignup(values: SignupValues): Errors {
+        const errors: Errors = {};
+        // Her kuralı sırayla denetleyin ve hatalı alanlara bir mesaj yazın.
+        return errors;
+      }
+
+      console.log(validateSignup({ email: ' ada@example.com ', password: 'gizli-parola', confirm: 'gizli-parola', age: '' }));
+      console.log(validateSignup({ email: 'ada@', password: 'kisa', confirm: 'farkli', age: '12' }));
+    solution: |
+      type SignupValues = { email: string; password: string; confirm: string; age: string };
+      type Errors = Partial<Record<keyof SignupValues, string>>;
+
+      const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      function validateSignup(values: SignupValues): Errors {
+        const errors: Errors = {};
+
+        const email = values.email.trim();
+        if (email === '') errors.email = 'E-posta gerekli.';
+        else if (!EMAIL.test(email)) errors.email = 'Geçerli bir e-posta girin.';
+
+        if (values.password.length < 8) errors.password = 'Parola en az 8 karakter olmalı.';
+        if (values.confirm !== values.password) errors.confirm = 'Parolalar eşleşmiyor.';
+
+        const age = values.age.trim();
+        if (age !== '') {
+          const value = Number(age);
+          if (!Number.isInteger(value) || value < 13 || value > 120) {
+            errors.age = 'Yaş 13 ile 120 arasında bir tam sayı olmalı.';
+          }
+        }
+
+        return errors;
+      }
+
+      console.log(validateSignup({ email: ' ada@example.com ', password: 'gizli-parola', confirm: 'gizli-parola', age: '' }));
+      console.log(validateSignup({ email: 'ada@', password: 'kisa', confirm: 'farkli', age: '12' }));
+    checks:
+      - name: Geçerli değerlerde hata yok
+        test: >-
+          __fields(validateSignup({ email: 'ada@example.com', password: 'gizli-parola', confirm: 'gizli-parola', age: '30' })) === ''
+      - name: Boşluklarla gelen e-posta kabul ediliyor, boş yaş isteğe bağlı
+        test: >-
+          __fields(validateSignup({ email: '  ada@example.com ', password: 'gizli-parola', confirm: 'gizli-parola', age: '' })) === ''
+      - name: Boş ve biçimsiz e-posta hatalı
+        test: >-
+          __fields(validateSignup({ email: '   ', password: 'gizli-parola', confirm: 'gizli-parola', age: '' })) === 'email' && __fields(validateSignup({ email: 'ada@example', password: 'gizli-parola', confirm: 'gizli-parola', age: '' })) === 'email'
+      - name: Kısa parola ve eşleşmeyen tekrar ayrı ayrı yakalanıyor
+        test: >-
+          __fields(validateSignup({ email: 'ada@example.com', password: 'kisa', confirm: 'kisa', age: '' })) === 'password' && __fields(validateSignup({ email: 'ada@example.com', password: 'gizli-parola', confirm: 'gizli-parol', age: '' })) === 'confirm'
+      - name: Yaş sınırları ve tam sayı kuralı
+        test: >-
+          __fields(validateSignup({ email: 'ada@example.com', password: 'gizli-parola', confirm: 'gizli-parola', age: '13' })) === '' && __fields(validateSignup({ email: 'ada@example.com', password: 'gizli-parola', confirm: 'gizli-parola', age: '120' })) === '' && ['12', '121', '30.5', 'otuz'].every((age) => __fields(validateSignup({ email: 'ada@example.com', password: 'gizli-parola', confirm: 'gizli-parola', age })) === 'age')
+      - name: Birden çok hata birlikte döndürülüyor
+        test: >-
+          __fields(validateSignup({ email: 'ada@', password: 'kisa', confirm: 'farkli', age: '12' })) === 'age,confirm,email,password'
+    hints:
+      - 'E-posta için `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` yeterli: boşluk ve `@` içermeyen bir ad, `@`, bir alan adı ve noktadan sonra bir uzantı.'
+      - 'Yaşı `Number(age)` ile çevirin ve `Number.isInteger` ile denetleyin. `Number(''30.5'')` 30.5, `Number(''otuz'')` `NaN` olur; ikisi de tam sayı değildir.'
+      - 'Boş yaşı çevirmeden önce ayırın: `Number('''')` 0 döndürür ve 13''ten küçük olduğu için yanlışlıkla hata verir.'
+
+  - section: Erişilebilir form
+    type: choice
+    title: Ekran okuyucunun duymadığı hata
+    question: |
+      Bir formda hatalı alan kırmızı kenarlıkla gösteriliyor ve altında hata metni yazıyor:
+
+      ```tsx
+      <label htmlFor="email">E-posta</label>
+      <input id="email" name="email" className={error ? 'border-red-600' : ''} />
+      {error && <p className="text-red-600">{error}</p>}
+      ```
+
+      Ekran okuyucu kullanan biri alana geldiğinde yalnızca "E-posta, metin alanı" duyuyor. Hatayı da duyması için en doğru değişiklik hangisi?
+    options:
+      - 'Hata metnini `placeholder` olarak girdinin içine yazmak'
+      - 'Girdiye `aria-invalid="true"` ve hata metninin kimliğini gösteren `aria-describedby` eklemek; hata paragrafına o kimliği vermek'
+      - 'Kırmızıyı daha koyu yapmak ve yanına bir ünlem simgesi eklemek'
+      - 'Hata metnini `<label>`''ın içine almak ve etiketi gizlemek'
+    answer: 2
+    why: |
+      `aria-invalid` alanın hatalı olduğunu, `aria-describedby` ise açıklamanın hangi öğede olduğunu bildirir. Ekran okuyucu alana gelince adı, durumu ve hata metnini birlikte okur. Renk ve simge görsel ipuçlarıdır; renkleri ayırt edemeyen ya da ekranı görmeyen biri için bilgi taşımaz. `placeholder` yazmaya başlayınca kaybolur ve etiket yerine geçmez. Hatayı etiketin içine almak alanın adını her hatada değiştirir ve görünür etiketi gizlemek görsel kullanıcıları da zorlar. Kimlikleri elle yazmak yerine bileşenlerde `useId` kullanmak, sayfada aynı alandan birden fazla olduğunda çakışmayı önler.
