@@ -145,7 +145,7 @@
 
 - slug: typescript
   title: TypeScript
-  description: Yapısal tip sistemi, daraltma, generics ve ileri tip programlama.
+  description: Yapısal tip sistemi, daraltma, generics, sistem sınırında doğrulama, proje ayarları ve ileri tip programlama.
   icon: typescript
   accent: blue
   category: diller
@@ -153,6 +153,9 @@
     - slug: temeller
       title: Tip Sistemi
       description: Yapısal tipleme, birleşimler, daraltma ve generics.
+    - slug: projede
+      title: Gerçek Projede TypeScript
+      description: Sistem sınırında doğrulama, tsconfig, derleme ve tip tanımları.
     - slug: ileri
       title: İleri Tipler
       description: Koşullu, eşlenmiş ve yardımcı tipler.

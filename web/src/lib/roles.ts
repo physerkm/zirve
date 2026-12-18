@@ -232,10 +232,18 @@ const frontend: Role = {
     {
       key: 'typescript',
       text: {
-        tr: { title: 'TypeScript', description: 'Tip sistemi ve ileri tipler.' },
-        en: { title: 'TypeScript', description: 'The type system and advanced types.' },
+        tr: { title: 'TypeScript', description: 'Tip sistemi, sistem sınırında doğrulama, proje ayarları ve ileri tipler.' },
+        en: { title: 'TypeScript', description: 'The type system, validation at the boundary, project settings and advanced types.' },
       },
-      items: [lesson('typescript', 'tip-sistemi'), lesson('typescript', 'ileri-tipler')],
+      items: [
+        lesson('typescript', 'tip-sistemi'),
+        lesson('typescript', 'sistem-sinirinda-tip-guvenligi'),
+        lesson('typescript', 'tsconfig-derleme-ve-tip-tanimlari'),
+        lesson('typescript', 'ileri-tipler'),
+        quiz('typescript-tip-sistemi'),
+        quiz('gercek-projede-typescript'),
+        quiz('ileri-tipler'),
+      ],
     },
     {
       key: 'react',
@@ -330,6 +338,7 @@ const fullStack: Role = {
         lesson('javascript', 'kapsam-closure-ve-this'),
         lesson('javascript', 'event-loop-ve-promise'),
         lesson('typescript', 'tip-sistemi'),
+        lesson('typescript', 'sistem-sinirinda-tip-guvenligi'),
         lesson('react', 'render-modeli-ve-hooklar'),
         lesson('react', 'formlar-ve-kullanici-girdisi'),
         lesson('react', 'durum-yonetimi-ve-veri-cekme'),

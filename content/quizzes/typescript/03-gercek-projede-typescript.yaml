@@ -1,0 +1,104 @@
+title: Gerçek Projede TypeScript
+description: Sistem sınırında doğrulama, tip koruyucular, unknown ve catch, Zod ile şemadan tip, tip denetimi ile derlemenin ayrımı, tsconfig ayarları, enum yerine as const ve tip tanımları.
+level: intermediate
+timeLimitMinutes: 14
+questions:
+  - q: |
+      `const user = data as User;` satırı için hangisi doğrudur?
+
+      ```typescript
+      const data: unknown = JSON.parse(text);
+      const user = data as User;
+      ```
+    options:
+      - "Çalışma zamanında `data`'nın `User` biçiminde olduğu denetlenir; değilse hata fırlatılır."
+      - "`strict` açıksa derleyici `text`'in içeriğini okuyup biçimi doğrular."
+      - "Bu bir tip iddiasıdır: hiçbir kod üretmez ve hiçbir şeyi denetlemez; `data` gerçekte başka bir şey olabilir."
+      - "`unknown` bir değer `as` ile başka bir tipe çevrilemez; satır derlenmez."
+    answer: 3
+    difficulty: easy
+    why: |
+      Tipler derlemede silinir; `as` yalnızca derleyiciye "bu bir User" der ve çalışma zamanında iz bırakmaz. `unknown`'dan başka bir tipe `as` ile geçmek derlenir; denetim yine yapılmaz. Dışarıdan gelen veri için gerçek denetim bir tip koruyucuyla ya da Zod gibi bir şemayla yapılır.
+
+  - q: "`value` parametresinin tipi `unknown`. Hangi satır derlenir?"
+    options:
+      - "`value.toUpperCase();`"
+      - "`if (typeof value === 'string') value.toUpperCase();`"
+      - "`value + 1;`"
+      - "`value();`"
+    answer: 2
+    difficulty: easy
+    why: |
+      `unknown` her değeri kabul eder ama daraltılmadan hiçbir işlemde kullanılamaz: özellik okumak, aritmetik ya da çağırmak hata verir. `typeof value === 'string'` dalında `value`'nun tipi `string` olur. `any` olsaydı dört satır da derlenirdi; `unknown`'un değeri tam da bu farktır.
+
+  - q: "`\"strict\": true` açık bir projede `catch (error)` bloğundaki `error` değişkeninin tipi nedir?"
+    options:
+      - "`unknown`"
+      - "`Error`"
+      - "`any`"
+      - "`Error | string`"
+    answer: 1
+    difficulty: easy
+    why: |
+      `strict` ailesindeki `useUnknownInCatchVariables` ayarı `catch` değişkenini `unknown` yapar, çünkü JavaScript'te her şey fırlatılabilir: bir dizgi, bir nesne, hatta `null`. `error.message` yazmadan önce `error instanceof Error` ile daraltmak gerekir.
+
+  - q: "Zod ile `type User = z.infer<typeof UserSchema>` yazmanın asıl kazancı nedir?"
+    options:
+      - "Doğrulama derleme zamanında yapılır; çalışma zamanında şemaya gerek kalmaz."
+      - "Şema, `interface`'ten otomatik olarak üretilir."
+      - "Uygulamanın paket boyutu küçülür."
+      - "Tip şemadan türetildiği için tek bir kaynak olur; şemaya eklenmeyen bir alan tipte de olmaz ve ikisi birbirinden kopamaz."
+    answer: 4
+    difficulty: medium
+    why: |
+      Aynı bilgi bir `interface`'te ve ayrı bir şemada yazılırsa zamanla ikisi birbirinden kopar. `z.infer` yönü tersine çevirir: kaynak şemadır, tip ondan üretilir. Doğrulama yine çalışma zamanında, `parse` ya da `safeParse` ile yapılır. TypeScript tipleri derlemede silindiği için `interface`'ten şema üretilemez.
+
+  - q: "Hangi araç TypeScript kodunun tiplerini gerçekten denetler?"
+    options:
+      - "esbuild"
+      - "SWC"
+      - "`tsc`"
+      - "Node.js'in tip silme özelliği"
+    answer: 3
+    difficulty: medium
+    why: |
+      esbuild, SWC ve Node.js'in tip silme özelliği tipleri yalnızca siler ve JavaScript'i çalıştırır ya da üretir; hız buradan gelir. Tip denetimi `tsc`'nin işidir. Bu yüzden Vite gibi esbuild kullanan projelerde `tsc --noEmit` ayrı bir adım olarak CI'da çalıştırılmalıdır.
+
+  - q: |
+      `noUncheckedIndexedAccess` açıkken `price`'ın tipi nedir?
+
+      ```typescript
+      const prices: Record<string, number> = { apple: 12 };
+      const price = prices['pear'];
+      ```
+    options:
+      - "`number`"
+      - "`number | undefined`"
+      - "`unknown`"
+      - "`never`"
+    answer: 2
+    difficulty: medium
+    why: |
+      Bu ayar, indeksle erişimin sonucuna `undefined`'ı ekler: kayıtta o anahtar olmayabilir, dizinin o indeksi boş olabilir. Kod, değeri kullanmadan önce kontrol etmeye zorlanır (`price ?? 0` gibi). Ayar `strict`'in parçası değildir; ayrıca açılması gerekir.
+
+  - q: "`enum` yerine `as const` nesnesi ve ondan türetilen birleşim tipini tercih etmenin nedenleri hangileridir? (Birden fazla doğru yanıt vardır.)"
+    options:
+      - "Silinebilen söz dizimidir; ek JavaScript kodu üretmez ve tip silen araçlarla (Node.js gibi) çalışır."
+      - "Değerler okunur dizgiler olur; API'de ve veritabanında anlamlıdır."
+      - "Sayısal enum'daki ters eşleme ve `Object.values`'un fazladan öğe döndürmesi tuzağı yoktur."
+      - "`as const` nesneyi çalışma zamanında dondurur; değerleri değiştirilemez."
+    answer: [1, 2, 3]
+    difficulty: medium
+    why: |
+      `as const` yalnızca tip düzeyinde çalışır: değerlerin tipini daraltır ve alanları `readonly` yapar. Çalışma zamanında hiçbir şey yapmaz, nesneyi dondurmaz; bunun için `Object.freeze` gerekir. Diğer üç neden doğrudur: kod üretmez, değerler okunurdur ve sayısal enum'un ters eşleme tuzakları yoktur.
+
+  - q: "Projede kullanılan `lodash` kendi tiplerini taşımıyor. TypeScript'te tipli kullanmanın olağan yolu hangisi?"
+    options:
+      - "`import _ from 'lodash'` satırının üstüne `// @ts-ignore` yazmak"
+      - "Bir `.d.ts` dosyasına `declare module 'lodash';` yazmak"
+      - "Kütüphaneyi TypeScript'e çevirip projeye kopyalamak"
+      - "Topluluğun DefinitelyTyped'da yazdığı `@types/lodash` paketini geliştirme bağımlılığı olarak kurmak"
+    answer: 4
+    difficulty: easy
+    why: |
+      Kendi tipleri olmayan popüler kütüphanelerin tipleri DefinitelyTyped deposunda yazılır ve `@types/...` adıyla yayımlanır; kurmak yeterlidir. `declare module 'lodash';` derlemeyi geçirir ama bütün kütüphaneyi `any` yapar; yalnızca hiç tip yoksa son çare olarak kullanılır. `@ts-ignore` yalnızca bir satırı susturur.
