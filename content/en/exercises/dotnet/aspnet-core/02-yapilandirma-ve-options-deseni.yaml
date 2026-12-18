@@ -1,0 +1,47 @@
+exercises:
+  - title: Layered configuration
+    instructions: |
+      We're building ASP.NET Core's configuration layers as a small model. `Build` merges the sources in order; `FromEnvironment` turns environment variables into configuration keys. Both are wrong: the program prints `localhost:25`.
+
+      - `Build`: **a later source should override an earlier one**. Keys should be case-insensitive: `Smtp:Port` and `SMTP:PORT` are the same key.
+      - `FromEnvironment`: `__` (two underscores) in environment variable names should be turned into `:`.
+
+      The program should print `smtp.example.com:587`.
+    checks:
+      - 'The output is "smtp.example.com:587"'
+      - The later source wins, and keys are case-insensitive
+      - __ in an environment variable becomes a colon
+    hints:
+      - '`TryAdd` does nothing if the key already exists; in other words, the first one wins. `result[key] = value` overwrites.'
+      - 'For case-insensitivity, create the dictionary with `new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)`.'
+      - 'For `FromEnvironment`: `variables.ToDictionary(v => v.Key.Replace("__", ":"), v => v.Value)`.'
+
+  - title: The current setting in a background job
+    question: |
+      A background job registered with `AddHostedService` (a singleton) uses the `Sync:IntervalSeconds` value from `appsettings.json` on every loop. When the value in the file is changed while the application is running, the job should see the new value. Which type should the job's constructor take?
+    options:
+      - '`IOptions<SyncOptions>`; `Value` is recomputed from the file every time it is read.'
+      - '`IOptionsSnapshot<SyncOptions>`; it gives the current value on every access.'
+      - '`IOptionsMonitor<SyncOptions>`; `CurrentValue` is read on every loop.'
+      - '`SyncOptions`; the class itself is injected directly.'
+    why: |
+      `IOptions<T>` computes the value once, on first access, and never changes it for the lifetime of the application. `IOptionsSnapshot<T>` gives the current value but is **scoped**; it can't be injected into a singleton service, and in the development environment scope validation catches this as an error at startup. `IOptionsMonitor<T>` is a singleton and `CurrentValue` always gives the latest value; if needed, you can also be notified of changes through `OnChange`. `SyncOptions` itself isn't registered in DI by default.
+
+  - title: Reporting every error at startup
+    instructions: |
+      `Validate` imitates what `ValidateOnStart` does: it checks the settings while the application starts and lists the errors. But it only reports the first error; the developer fixes one error and redeploys, then runs into the next one.
+
+      Check every rule and report **all** of the errors, in this order:
+
+      1. If `Host` is empty or only whitespace: `Host boş olamaz.`
+      2. If `Port` isn't between 1 and 65535: `Port 1 ile 65535 arasında olmalı.`
+      3. If `FromAddress` doesn't contain an `@`: `FromAddress bir e-posta adresi değil.`
+
+      If the settings are valid, the list should be empty.
+    checks:
+      - All three errors are reported together
+      - No errors for valid settings
+      - The port boundaries are correct
+    hints:
+      - 'Instead of returning at the first error, create a list, add to it for each rule where needed, and return the list at the end.'
+      - 'For "empty or only whitespace", use `string.IsNullOrWhiteSpace`; for the range, `options.Port is < 1 or > 65535`.'

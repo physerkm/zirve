@@ -1,0 +1,59 @@
+exercises:
+  - title: Which endpoint runs?
+    question: |
+      The endpoints are defined in this order:
+
+      ```csharp
+      app.MapGet("/products/{slug}", BySlug);
+      app.MapGet("/products/{id:int}", ById);
+      app.MapGet("/products/featured", Featured);
+      ```
+
+      Which endpoints do the `GET /products/42` and `GET /products/featured` requests go to?
+    options:
+      - 'Both go to `BySlug`; the template defined first wins.'
+      - '`/products/42` → `ById`, `/products/featured` → `Featured`.'
+      - '`/products/42` → `ById`, `/products/featured` → `BySlug`.'
+      - 'An `AmbiguousMatchException` is thrown; both match more than one template.'
+    why: |
+      Route precedence depends on **specificity**, not on the order of definition. A literal segment (`featured`) is more specific than a constrained parameter (`{id:int}`), and a constrained parameter is more specific than an unconstrained one (`{slug}`). `42` matches both `{slug}` and `{id:int}`, and the constrained one wins. `featured` doesn't match `{id:int}`; between `{slug}` and the literal segment, the literal segment wins. An `AmbiguousMatchException` is only thrown when two equally specific templates match the same request.
+
+  - title: Why isn't the route value arriving?
+    question: |
+      ```csharp
+      app.MapGet("/orders/{id:int}", (int orderId, OrderService orders) => orders.Find(orderId));
+      ```
+
+      The `GET /orders/5` request reaches the endpoint but returns `400 Bad Request`. What is the cause?
+    options:
+      - '`int` parameters can only be bound from the route with `[FromRoute]`.'
+      - 'The parameter name (`orderId`) doesn''t match the route parameter name (`id`). So the value is looked for in the query string and isn''t found; because the parameter isn''t optional, the request gets a `400`.'
+      - '`OrderService` isn''t registered in DI; when the service can''t be found, `400` is returned.'
+      - 'The `{id:int}` constraint rejects the value `5`.'
+    why: |
+      For simple types (those with a `TryParse`, such as `int`), the rule is: if the name matches a route parameter, it's bound from the route; otherwise, **from the query string**. Because `orderId` isn't in the route, `?orderId=...` is looked for; when it isn't found, the request gets a `400` because the parameter is required. The fix is to make the names match (`int id`) or to write `[FromRoute(Name = "id")] int orderId`. An unregistered service doesn't produce a `400` but a server error, at startup or on the request. The constraint accepts `5`; if it rejected it, the result would be `404`.
+
+  - title: A SKU bound from the route
+    instructions: |
+      The `Sku` type implements `IParsable<Sku>`, so a minimal API can bind it from the route or the query (`app.MapGet("/products/{sku}", (Sku sku) => ...)`). If `TryParse` returns `false`, the request gets a `400` without reaching the endpoint.
+
+      Right now `TryParse` accepts every value. Add the rules:
+
+      - A valid SKU is **exactly 8 characters** and consists only of **ASCII letters and digits**. `null` is invalid.
+      - A valid value is stored converted to upper case: `ab12cd34` → `AB12CD34`.
+      - For an invalid value, it returns `false` and `result` stays at its default value.
+
+      The program should print:
+
+      ```
+      ab12cd34 -> AB12CD34
+      AB-12-CD -> 400
+      abc -> 400
+      ```
+    checks:
+      - The output is correct
+      - null and non-ASCII letters are invalid
+      - Parse throws FormatException for an invalid value
+    hints:
+      - '`s is { Length: 8 }` checks for `null` and the length at the same time.'
+      - '`char.IsLetterOrDigit` also accepts non-ASCII letters such as `Ç`. For ASCII only, use `char.IsAsciiLetterOrDigit`: `s.All(char.IsAsciiLetterOrDigit)`.'

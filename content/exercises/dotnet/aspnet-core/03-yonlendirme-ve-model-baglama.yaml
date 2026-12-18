@@ -1,0 +1,111 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Rota önceliği
+    type: choice
+    title: Hangi uç nokta çalışır?
+    question: |
+      Uç noktalar bu sırayla tanımlanmış:
+
+      ```csharp
+      app.MapGet("/products/{slug}", BySlug);
+      app.MapGet("/products/{id:int}", ById);
+      app.MapGet("/products/featured", Featured);
+      ```
+
+      `GET /products/42` ve `GET /products/featured` istekleri hangi uç noktalara gider?
+    options:
+      - 'İkisi de `BySlug`''a; ilk tanımlanan şablon kazanır.'
+      - '`/products/42` → `ById`, `/products/featured` → `Featured`.'
+      - '`/products/42` → `ById`, `/products/featured` → `BySlug`.'
+      - '`AmbiguousMatchException` fırlar; ikisi de birden çok şablona uyuyor.'
+    answer: 2
+    why: |
+      Rota önceliği tanımlama sırasına değil **özgüllüğe** bağlıdır. Sabit parça (`featured`), kısıtlı parametreden (`{id:int}`); kısıtlı parametre de kısıtsız parametreden (`{slug}`) daha özgüldür. `42` hem `{slug}`'a hem `{id:int}`'e uyar, kısıtlı olan kazanır. `featured` ise `{id:int}`'e uymaz; `{slug}` ile sabit parça arasında sabit parça kazanır. `AmbiguousMatchException` yalnızca aynı derecede özgül iki şablon aynı isteğe uyduğunda fırlar.
+
+  - section: Bağlama kaynakları ve sırası
+    type: choice
+    title: Rotadaki değer neden gelmiyor?
+    question: |
+      ```csharp
+      app.MapGet("/orders/{id:int}", (int orderId, OrderService orders) => orders.Find(orderId));
+      ```
+
+      `GET /orders/5` isteği uç noktaya ulaşıyor ama `400 Bad Request` dönüyor. Sebep nedir?
+    options:
+      - '`int` parametreler yalnızca `[FromRoute]` ile rotadan bağlanabilir.'
+      - 'Parametrenin adı (`orderId`) rota parametresinin adıyla (`id`) aynı değil. Bu yüzden değer sorgu dizgisinde aranıyor, bulunamıyor; parametre isteğe bağlı olmadığı için istek `400` alıyor.'
+      - '`OrderService` DI''a kayıtlı değil; servis bulunamayınca `400` döner.'
+      - '`{id:int}` kısıtı `5` değerini reddediyor.'
+    answer: 2
+    why: |
+      Basit tipler (`int` gibi `TryParse`'ı olanlar) için kural şudur: adı bir rota parametresiyle aynıysa rotadan, değilse **sorgu dizgisinden** bağlanır. `orderId` rotada olmadığı için `?orderId=...` aranır; bulunamayınca parametre zorunlu olduğundan istek `400` alır. Çözüm, adları eşlemek (`int id`) ya da `[FromRoute(Name = "id")] int orderId` yazmaktır. Kayıtlı olmayan bir servis `400` değil, açılışta ya da istekte bir sunucu hatası üretir. Kısıt `5`'i kabul eder; reddetseydi sonuç `404` olurdu.
+
+  - section: 'Özel bağlama: TryParse ve BindAsync'
+    title: Rotadan bağlanan SKU
+    language: csharp
+    instructions: |
+      `Sku` tipi `IParsable<Sku>` uyguluyor; böylece minimal API onu rotadan ya da sorgudan bağlayabilir (`app.MapGet("/products/{sku}", (Sku sku) => ...)`). `TryParse` `false` dönerse istek uç noktaya ulaşmadan `400` alır.
+
+      Şu an `TryParse` her değeri kabul ediyor. Kuralları ekleyin:
+
+      - Geçerli bir SKU **tam 8 karakterdir** ve yalnızca **ASCII harf ve rakamlardan** oluşur. `null` geçersizdir.
+      - Geçerli değer büyük harfe çevrilerek saklanır: `ab12cd34` → `AB12CD34`.
+      - Geçersiz değerde `false` döner ve `result` varsayılan değerde kalır.
+
+      Program şunu yazmalı:
+
+      ```
+      ab12cd34 -> AB12CD34
+      AB-12-CD -> 400
+      abc -> 400
+      ```
+    starter: |
+      foreach (var input in new[] { "ab12cd34", "AB-12-CD", "abc" })
+          Console.WriteLine(Sku.TryParse(input, null, out var sku) ? $"{input} -> {sku.Value}" : $"{input} -> 400");
+
+      public readonly record struct Sku(string Value) : IParsable<Sku>
+      {
+          public static bool TryParse(string? s, IFormatProvider? provider, out Sku result)
+          {
+              result = new Sku(s ?? "");
+              return true;
+          }
+
+          public static Sku Parse(string s, IFormatProvider? provider) =>
+              TryParse(s, provider, out var sku) ? sku : throw new FormatException($"Geçersiz SKU: {s}");
+      }
+    solution: |
+      foreach (var input in new[] { "ab12cd34", "AB-12-CD", "abc" })
+          Console.WriteLine(Sku.TryParse(input, null, out var sku) ? $"{input} -> {sku.Value}" : $"{input} -> 400");
+
+      public readonly record struct Sku(string Value) : IParsable<Sku>
+      {
+          public static bool TryParse(string? s, IFormatProvider? provider, out Sku result)
+          {
+              if (s is { Length: 8 } && s.All(char.IsAsciiLetterOrDigit))
+              {
+                  result = new Sku(s.ToUpperInvariant());
+                  return true;
+              }
+
+              result = default;
+              return false;
+          }
+
+          public static Sku Parse(string s, IFormatProvider? provider) =>
+              TryParse(s, provider, out var sku) ? sku : throw new FormatException($"Geçersiz SKU: {s}");
+      }
+    checks:
+      - name: Çıktı doğru
+        output: |
+          ab12cd34 -> AB12CD34
+          AB-12-CD -> 400
+          abc -> 400
+      - name: null ve ASCII olmayan harfler geçersiz
+        test: '!Sku.TryParse(null, null, out _) && !Sku.TryParse("ÇAĞ12345", null, out _)'
+      - name: Geçersiz değerde Parse FormatException fırlatıyor
+        test: '((Func<bool>)(() => { try { Sku.Parse("x", null); return false; } catch (FormatException) { return true; } }))()'
+    hints:
+      - '`s is { Length: 8 }` hem `null` denetimini hem uzunluk denetimini yapar.'
+      - '`char.IsLetterOrDigit`, `Ç` gibi ASCII dışı harfleri de kabul eder. Yalnızca ASCII için `char.IsAsciiLetterOrDigit` kullanın: `s.All(char.IsAsciiLetterOrDigit)`.'

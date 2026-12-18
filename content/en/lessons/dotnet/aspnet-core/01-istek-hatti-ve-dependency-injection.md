@@ -155,7 +155,7 @@ builder.Services.AddOptions<SmtpOptions>()
     .ValidateOnStart();           // with invalid settings the app never starts
 ```
 
-Configuration sources are layered, and each later one overrides the earlier ones: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (in development) → environment variables → command line. Don't put secret values (passwords, keys) in the repository; use environment variables or a secret store.
+Configuration sources are layered, and each later one overrides the earlier ones: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (in development) → environment variables → command line. Don't put secret values (passwords, keys) in the repository; use environment variables or a secret store. The sources in detail, and the difference between `IOptionsSnapshot` and `IOptionsMonitor`, are covered in the "Configuration and the Options Pattern" lesson.
 
 ## Error handling
 

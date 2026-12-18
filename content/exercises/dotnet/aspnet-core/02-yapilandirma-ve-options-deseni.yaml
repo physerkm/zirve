@@ -1,0 +1,145 @@
+# Alıştırma biçimi için bkz. src/Zirve.Api/Content/ContentLoader.Exercises.cs
+# Runner'da ASP.NET Core yok: alıştırmalar kavramların çekirdeğini düz C# ile kurdurur.
+exercises:
+  - section: Yapılandırma kaynakları ve katmanlar
+    title: Katmanlı yapılandırma
+    language: csharp
+    instructions: |
+      ASP.NET Core'un yapılandırma katmanlarını küçük bir modelle kuruyoruz. `Build`, kaynakları sırayla birleştiriyor; `FromEnvironment` ortam değişkenlerini yapılandırma anahtarlarına çeviriyor. İkisi de hatalı: program `localhost:25` yazıyor.
+
+      - `Build`: **sonra gelen kaynak öncekini ezsin**. Anahtarlar büyük/küçük harfe duyarsız olsun: `Smtp:Port` ile `SMTP:PORT` aynı anahtar.
+      - `FromEnvironment`: ortam değişkeni adlarındaki `__` (iki alt çizgi), `:` olarak çevrilsin.
+
+      Program `smtp.example.com:587` yazmalı.
+    starter: |
+      var appsettings = new Dictionary<string, string?> { ["Smtp:Host"] = "localhost", ["Smtp:Port"] = "25" };
+      var production = new Dictionary<string, string?> { ["Smtp:Host"] = "smtp.example.com" };
+      var environment = new Dictionary<string, string?> { ["SMTP__PORT"] = "587" };
+
+      var config = Build(appsettings, production, FromEnvironment(environment));
+      Console.WriteLine($"{config["Smtp:Host"]}:{config["Smtp:Port"]}");
+
+      static Dictionary<string, string?> FromEnvironment(Dictionary<string, string?> variables) =>
+          new(variables);
+
+      static Dictionary<string, string?> Build(params Dictionary<string, string?>[] sources)
+      {
+          var result = new Dictionary<string, string?>();
+          foreach (var source in sources)
+          {
+              foreach (var (key, value) in source)
+                  result.TryAdd(key, value);
+          }
+          return result;
+      }
+    solution: |
+      var appsettings = new Dictionary<string, string?> { ["Smtp:Host"] = "localhost", ["Smtp:Port"] = "25" };
+      var production = new Dictionary<string, string?> { ["Smtp:Host"] = "smtp.example.com" };
+      var environment = new Dictionary<string, string?> { ["SMTP__PORT"] = "587" };
+
+      var config = Build(appsettings, production, FromEnvironment(environment));
+      Console.WriteLine($"{config["Smtp:Host"]}:{config["Smtp:Port"]}");
+
+      static Dictionary<string, string?> FromEnvironment(Dictionary<string, string?> variables) =>
+          variables.ToDictionary(v => v.Key.Replace("__", ":"), v => v.Value, StringComparer.OrdinalIgnoreCase);
+
+      static Dictionary<string, string?> Build(params Dictionary<string, string?>[] sources)
+      {
+          var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+          foreach (var source in sources)
+          {
+              foreach (var (key, value) in source)
+                  result[key] = value;
+          }
+          return result;
+      }
+    checks:
+      - name: 'Çıktı "smtp.example.com:587"'
+        output: 'smtp.example.com:587'
+      - name: Sonraki kaynak kazanıyor, anahtarlar harfe duyarsız
+        test: 'Build(new Dictionary<string, string?> { ["A:B"] = "1" }, new Dictionary<string, string?> { ["a:b"] = "2" }) is var merged && merged.Count == 1 && merged["A:B"] == "2"'
+      - name: Ortam değişkenindeki __ iki nokta oluyor
+        test: 'FromEnvironment(new Dictionary<string, string?> { ["Logging__LogLevel__Default"] = "Warning" }).TryGetValue("Logging:LogLevel:Default", out var level) && level == "Warning"'
+    hints:
+      - '`TryAdd`, anahtar zaten varsa hiçbir şey yapmaz; yani ilk gelen kazanır. `result[key] = value` ise üzerine yazar.'
+      - 'Harfe duyarsızlık için sözlüğü `new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)` ile oluşturun.'
+      - '`FromEnvironment` için: `variables.ToDictionary(v => v.Key.Replace("__", ":"), v => v.Value)`.'
+
+  - section: IOptions, IOptionsSnapshot, IOptionsMonitor
+    type: choice
+    title: Arka plan işinde güncel ayar
+    question: |
+      `AddHostedService` ile kaydedilmiş bir arka plan işi (singleton), her döngüde `appsettings.json`'daki `Sync:IntervalSeconds` değerini kullanıyor. Dosyadaki değer uygulama çalışırken değiştirildiğinde iş yeni değeri görmeli. İşin kurucusu hangi tipi almalı?
+    options:
+      - '`IOptions<SyncOptions>`; `Value` her okunduğunda dosyadan yeniden hesaplanır.'
+      - '`IOptionsSnapshot<SyncOptions>`; her erişimde güncel değeri verir.'
+      - '`IOptionsMonitor<SyncOptions>`; her döngüde `CurrentValue` okunur.'
+      - '`SyncOptions`; doğrudan sınıfın kendisi enjekte edilir.'
+    answer: 3
+    why: |
+      `IOptions<T>` değeri ilk erişimde bir kez hesaplar ve uygulama boyunca değiştirmez. `IOptionsSnapshot<T>` güncel değeri verir ama **scoped**'dır; singleton bir servise enjekte edilemez, geliştirme ortamında kapsam doğrulaması bunu açılışta hata olarak yakalar. `IOptionsMonitor<T>` singleton'dır ve `CurrentValue` her zaman son değeri verir; gerekirse `OnChange` ile değişiklikten haber de alınabilir. `SyncOptions`'ın kendisi ise varsayılan olarak DI'a kayıtlı değildir.
+
+  - section: 'Doğrulama: hatalı ayarla açılmayın'
+    title: Bütün hataları açılışta bildirmek
+    language: csharp
+    instructions: |
+      `Validate`, `ValidateOnStart`'ın yaptığı işi taklit ediyor: uygulama açılırken ayarları denetleyip hataları listeliyor. Ama yalnızca ilk hatayı bildiriyor; geliştirici bir hatayı düzeltip yeniden dağıtıyor, sonra sıradaki hatayla karşılaşıyor.
+
+      Bütün kuralları denetleyin ve hataların **hepsini**, bu sırayla bildirin:
+
+      1. `Host` boş ya da yalnızca boşluksa: `Host boş olamaz.`
+      2. `Port` 1 ile 65535 arasında değilse: `Port 1 ile 65535 arasında olmalı.`
+      3. `FromAddress` bir `@` içermiyorsa: `FromAddress bir e-posta adresi değil.`
+
+      Ayarlar geçerliyse liste boş olmalı.
+    starter: |
+      var options = new SmtpOptions { Host = " ", Port = 70000, FromAddress = "noreply" };
+      var errors = Validate(options);
+      Console.WriteLine(errors.Count == 0 ? "Geçerli" : string.Join(" | ", errors));
+
+      static List<string> Validate(SmtpOptions options)
+      {
+          if (options.Host.Length == 0)
+              return ["Host boş olamaz."];
+          return [];
+      }
+
+      public sealed class SmtpOptions
+      {
+          public string Host { get; set; } = "";
+          public int Port { get; set; } = 587;
+          public string FromAddress { get; set; } = "";
+      }
+    solution: |
+      var options = new SmtpOptions { Host = " ", Port = 70000, FromAddress = "noreply" };
+      var errors = Validate(options);
+      Console.WriteLine(errors.Count == 0 ? "Geçerli" : string.Join(" | ", errors));
+
+      static List<string> Validate(SmtpOptions options)
+      {
+          var errors = new List<string>();
+          if (string.IsNullOrWhiteSpace(options.Host))
+              errors.Add("Host boş olamaz.");
+          if (options.Port is < 1 or > 65535)
+              errors.Add("Port 1 ile 65535 arasında olmalı.");
+          if (!options.FromAddress.Contains('@'))
+              errors.Add("FromAddress bir e-posta adresi değil.");
+          return errors;
+      }
+
+      public sealed class SmtpOptions
+      {
+          public string Host { get; set; } = "";
+          public int Port { get; set; } = 587;
+          public string FromAddress { get; set; } = "";
+      }
+    checks:
+      - name: Üç hata birlikte bildiriliyor
+        output: 'Host boş olamaz. | Port 1 ile 65535 arasında olmalı. | FromAddress bir e-posta adresi değil.'
+      - name: Geçerli ayarlarda hata yok
+        test: 'Validate(new SmtpOptions { Host = "smtp.example.com", Port = 587, FromAddress = "noreply@example.com" }).Count == 0'
+      - name: Port sınırları doğru
+        test: 'Validate(new SmtpOptions { Host = "h", Port = 0, FromAddress = "a@b" }).Count == 1 && Validate(new SmtpOptions { Host = "h", Port = 65535, FromAddress = "a@b" }).Count == 0'
+    hints:
+      - 'İlk hatada `return` etmek yerine bir liste oluşturun, her kuralda gerekiyorsa listeye ekleyin ve en sonda listeyi döndürün.'
+      - '"Boş ya da yalnızca boşluk" için `string.IsNullOrWhiteSpace`, aralık için `options.Port is < 1 or > 65535`.'
