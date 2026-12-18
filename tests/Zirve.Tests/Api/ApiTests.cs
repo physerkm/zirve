@@ -129,6 +129,40 @@ public sealed class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False((await api.GetAsync(path)).GetProperty("completed").GetBoolean());
     }
 
+    [Fact]
+    public async Task Lessons_and_problems_link_to_each_other()
+    {
+        var api = await factory.CreateSessionAsync();
+        const string lessonPath = "/api/tracks/algoritmalar/lessons/diziler-ve-hash-tablolari";
+
+        // Ders, önerdiği problemleri içerikteki sırayla döndürür; giriş yapılmadan durum gelmez.
+        var problems = (await api.GetAsync(lessonPath)).GetProperty("problems");
+        Assert.InRange(problems.GetArrayLength(), 3, 5);
+        var first = problems[0];
+        Assert.Equal(ProblemSlug, first.GetProperty("slug").GetString());
+        Assert.Equal(1, first.GetProperty("number").GetInt32());
+        Assert.Equal("easy", first.GetProperty("difficulty").GetString());
+        Assert.False(string.IsNullOrEmpty(first.GetProperty("title").GetString()));
+        Assert.False(first.TryGetProperty("status", out var anonymousStatus) && anonymousStatus.ValueKind != JsonValueKind.Null);
+
+        // Problem de onu öneren derse bağlanır; hiçbir dersin önermediği problemde liste boştur.
+        var lessons = (await api.GetAsync($"/api/problems/{ProblemSlug}")).GetProperty("lessons");
+        var lesson = Assert.Single(lessons.EnumerateArray());
+        Assert.Equal("algoritmalar", lesson.GetProperty("track").GetProperty("slug").GetString());
+        Assert.Equal("diziler-ve-hash-tablolari", lesson.GetProperty("lesson").GetProperty("slug").GetString());
+        Assert.Equal(0, (await api.GetAsync("/api/problems/alt-kumeler")).GetProperty("lessons").GetArrayLength());
+
+        // Giriş yapan kullanıcı, dersteki problemlerin durumunu görür.
+        await api.RegisterAsync();
+        await api.PostAsync(
+            $"/api/problems/{ProblemSlug}/submit",
+            new { language = "javascript", code = "function twoSum(nums, target) { return [0, 1]; }" });
+
+        var afterAttempt = (await api.GetAsync(lessonPath)).GetProperty("problems");
+        Assert.Equal("attempted", afterAttempt[0].GetProperty("status").GetString());
+        Assert.False(afterAttempt[1].TryGetProperty("status", out var untouched) && untouched.ValueKind != JsonValueKind.Null);
+    }
+
     // ------------------------------------------------------------ testler (quiz)
 
     [Fact]

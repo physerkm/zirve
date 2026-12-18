@@ -2,6 +2,7 @@
 title: Ağaçlar ve Graflar
 summary: DFS ve BFS ile dolaşma, ikili arama ağacı, heap ve graf problemlerinin ortak iskeleti. Hangi soruda hangi dolaşmanın seçileceği.
 level: intermediate
+problems: [agaci-ters-cevir, akistaki-k-en-buyuk-eleman, ada-sayisi, ders-programi, bst-de-k-en-kucuk-eleman]
 ---
 
 Ağaç ve graf soruları kalabalık görünür, ama neredeyse hepsi iki dolaşma biçiminin çeşitlemesidir: **derinlik öncelikli** (DFS) ve **genişlik öncelikli** (BFS). Bu ikisini refleks haline getirmek, konunun büyük kısmını çözer.

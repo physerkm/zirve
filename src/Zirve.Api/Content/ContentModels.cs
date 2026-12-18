@@ -51,7 +51,11 @@ public sealed record LessonContent(
     int Order,
     string Markdown,
     LessonText? English = null,
-    IReadOnlyList<ExerciseContent>? Exercises = null);
+    IReadOnlyList<ExerciseContent>? Exercises = null)
+{
+    /// <summary>Dersin sonunda önerilen problemlerin slug'ları, gösterilecek sırayla.</summary>
+    public IReadOnlyList<string> Problems { get; init; } = [];
+}
 
 /// <summary>
 /// Dersin bir bölümüne bağlı alıştırma ya da soru. <see cref="Section"/>, Türkçe dersteki "## " başlıklarının 0 tabanlı

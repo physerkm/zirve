@@ -54,6 +54,7 @@ public static partial class ContentLoader
         var problems = LoadProblems(root, errors);
         (tracks, quizzes, problems) = ApplyEnglish(root, tracks, quizzes, problems, errors);
         tracks = AttachExercises(root, tracks, errors);
+        ValidateLessonProblems(tracks, problems, errors);
 
         if (errors.Count > 0)
         {
@@ -199,10 +200,46 @@ public static partial class ContentLoader
                 errors.Add($"{where}: ders içeriği boş.");
             }
 
-            lessons.Add(new LessonContent(slug, meta.Title, meta.Summary, level, int.Parse(match.Groups[1].Value), body.Trim()));
+            lessons.Add(new LessonContent(slug, meta.Title, meta.Summary, level, int.Parse(match.Groups[1].Value), body.Trim())
+            {
+                Problems = meta.Problems,
+            });
         }
 
         return [.. lessons.OrderBy(lesson => lesson.Order)];
+    }
+
+    /// <summary>
+    /// Derslerin önerdiği problemler var olmalı; bir derste aynı problem iki kez geçemez. Problemler ders sayfasında
+    /// "Bu dersle pratik yapın" bölümünde, ders de problem sayfasında "Konuyu anlatan ders" bağlantısında gösterilir.
+    /// </summary>
+    private static void ValidateLessonProblems(List<TrackContent> tracks, List<ProblemContent> problems, List<string> errors)
+    {
+        var known = problems.Select(problem => problem.Slug).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var track in tracks)
+        {
+            foreach (var module in track.Modules)
+            {
+                foreach (var lesson in module.Lessons)
+                {
+                    var where = $"lessons/{track.Slug}/{module.Slug}/{lesson.Slug}";
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
+
+                    foreach (var slug in lesson.Problems)
+                    {
+                        if (!seen.Add(slug))
+                        {
+                            errors.Add($"{where}: '{slug}' problemi listede birden çok kez geçiyor.");
+                        }
+                        else if (!known.Contains(slug))
+                        {
+                            errors.Add($"{where}: problems listesindeki '{slug}' adlı problem bulunamadı.");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ================================================================ testler (quiz)
@@ -890,6 +927,9 @@ public static partial class ContentLoader
         public string Summary { get; set; } = string.Empty;
 
         public string Level { get; set; } = string.Empty;
+
+        /// <summary>Dersin sonunda önerilen problemlerin slug'ları, gösterilecek sırayla.</summary>
+        public List<string> Problems { get; set; } = [];
     }
 
     private sealed class QuizYaml

@@ -2,6 +2,7 @@
 title: İki İşaretçi ve Kayan Pencere
 summary: Dizi ve dizgi problemlerinde iç içe döngüleri tek geçişe indiren iki kalıp. Ne zaman kullanılır, nasıl kurulur ve hangi hatalara dikkat edilir.
 level: intermediate
+problems: [palindrom-kontrolu, mutlu-sayi, uc-sayinin-toplami, en-cok-su-tutan-kap, tekrarsiz-en-uzun-alt-dizgi]
 ---
 
 Pek çok dizi ve dizgi problemi "bütün çiftleri" ya da "bütün alt dizileri" denemekle çözülebilir; bu O(n²) ya da daha kötüsüdür. İki işaretçi ve kayan pencere kalıpları, aynı problemleri **tek geçişte** çözer. Ortak fikir: bir işaretçiyi ilerlettiğinizde, artık asla işe yaramayacak adayları toplu olarak elersiniz.

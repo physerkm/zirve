@@ -133,6 +133,7 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
                     lesson.ContentEn = lessonContent.English?.Markdown ?? lessonContent.Markdown;
                     lesson.Exercises = SerializeExercises(lessonContent.Exercises, english: false);
                     lesson.ExercisesEn = SerializeExercises(lessonContent.Exercises, english: true);
+                    lesson.ProblemSlugs = [.. lessonContent.Problems];
                     lesson.Level = lessonContent.Level;
                     lesson.Order = lessonContent.Order;
                 }

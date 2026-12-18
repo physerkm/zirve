@@ -2,6 +2,7 @@
 title: İkili Arama
 summary: Sıralı veride O(log n) arama. Sınır hatası yapmadan yazmanın şablonu, ilk/son konumu bulma ve "yanıt üzerinde ikili arama" tekniği.
 level: intermediate
+problems: [ikili-arama, dondurulmus-dizide-arama, matriste-arama, agirlikli-rastgele-secim, iki-sirali-dizinin-ortancasi]
 ---
 
 İkili arama fikir olarak basittir: sıralı bir aralığın ortasına bakın, hedef hangi yarıdaysa oraya devam edin. Yine de mülakatlarda en çok **sınır hatası** yapılan konudur. Bu derste hatasız yazmanın yolunu ve fikrin yalnızca "dizide eleman aramak"tan ibaret olmadığını göreceksiniz.

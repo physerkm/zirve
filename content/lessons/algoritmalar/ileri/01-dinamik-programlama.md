@@ -2,6 +2,7 @@
 title: Dinamik Programlama
 summary: Örtüşen alt problemleri bir kez çözüp saklama tekniği. Bir problemi DP olarak tanımak, durumu ve geçişi tanımlamak, yukarıdan aşağı ve aşağıdan yukarı yazmak.
 level: advanced
+problems: [merdiven-tirmanma, bozuk-para, en-uzun-artan-alt-dizi, ev-soyguncusu, en-uzun-ortak-alt-dizi]
 ---
 
 Dinamik programlama (DP) gözü korkutur, çünkü çözümler ilk bakışta sihir gibi görünür. Oysa yöntem mekaniktir: kaba kuvvet özyinelemeyi yazın, **aynı alt problemin tekrar tekrar çözüldüğünü** fark edin ve sonuçları saklayın.

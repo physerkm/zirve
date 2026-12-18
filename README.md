@@ -78,9 +78,17 @@ Dersi henüz yazılmamış bölümler ve yollar sitede yayımlanmaz; `tracks.yam
 title: Değer ve Referans Tipleri
 summary: Tek cümlelik özet.
 level: beginner        # beginner | intermediate | advanced
+problems: [iki-sayinin-toplami, anagram-kontrolu]   # isteğe bağlı
 ---
 Markdown içerik. ```mermaid kod blokları diyagram olarak çizilir.
 ```
+
+`problems`, dersin sonundaki **"Bu dersle pratik yapın"** listesidir. Problemler slug'larıyla, gösterilecek sırayla yazılır. Kolaydan zora sıralayın ve en fazla 5 problem koyun. Problem sayfası da ters yönde, onu öneren dersi "Konuyu anlatan ders" olarak gösterir. Yükleyici, listedeki her problemin var olduğunu ve tekrar etmediğini denetler.
+
+Algoritma derslerinin listeleri, `node scripts/suggest-lesson-problems.mjs` ile problemlerin etiketlerinden önerilir ve elle gözden geçirilir. Betik dosyalara yazmaz. Her dersin önerisini dersteki listeyle karşılaştırır, farklı olanları gösterir. Yeni problem eklendiğinde çalıştırın. Kuralları betiğin başında açıklanmıştır:
+- Bir problem, gerektirdiği en ileri derste önerilir.
+- Anlatılmayan bir teknik isteyen problem önerilmez.
+- Dersin her alt konusu temsil edilir.
 
 **Test** (`quizzes/csharp/01-temeller.yaml`):
 
