@@ -85,6 +85,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             lesson.Property(l => l.Level).HasConversion<string>().HasMaxLength(20);
             lesson.Property(l => l.Exercises).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
             lesson.Property(l => l.ExercisesEn).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            lesson.Property(l => l.ProblemSlugs).HasDefaultValueSql("'{}'::text[]");
             lesson.HasIndex(l => new { l.TrackId, l.Slug }).IsUnique();
             lesson.HasOne(l => l.Module).WithMany(m => m.Lessons).HasForeignKey(l => l.ModuleId).OnDelete(DeleteBehavior.Cascade);
             lesson.HasOne(l => l.Track).WithMany().HasForeignKey(l => l.TrackId).OnDelete(DeleteBehavior.Cascade);

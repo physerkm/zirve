@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CircleCheck, Eye, Lightbulb, List, ListOrdered, Play, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, Eye, Lightbulb, List, ListOrdered, Play, RotateCcw, Send } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { JudgeResultPanel } from '@/components/JudgeResultPanel';
@@ -52,6 +52,8 @@ const messages = defineMessages({
       allProblems: 'Bütün problemler',
       solved: 'Çözüldü',
       problemNav: 'Problemler arası gezinme',
+      lessonsTitle: 'Konuyu anlatan ders',
+      lessonsIntro: 'Takıldıysanız bu problemin dayandığı tekniği anlatan dersi okuyun.',
     },
     hints: {
       none: 'Bu problem için ipucu yok.',
@@ -115,6 +117,8 @@ const messages = defineMessages({
       allProblems: 'All problems',
       solved: 'Solved',
       problemNav: 'Problem navigation',
+      lessonsTitle: 'Learn the technique',
+      lessonsIntro: 'Stuck? Read the lesson that teaches the technique this problem relies on.',
     },
     hints: {
       none: 'This problem has no hints.',
@@ -459,6 +463,26 @@ function DescriptionTab({ problem, solved }: { problem: ProblemDetail; solved: b
       <Markdown size="sm" className="mt-5" headingShift={1}>
         {problem.statement}
       </Markdown>
+
+      {problem.lessons && problem.lessons.length > 0 && (
+        <aside aria-labelledby="problem-lessons" className="mt-6 rounded-xl border border-border bg-surface p-4">
+          <h2 id="problem-lessons" className="flex items-center gap-2 text-sm font-semibold">
+            <BookOpen className="size-4 text-primary-text" aria-hidden />
+            {t.lessonsTitle}
+          </h2>
+          <p className="mt-1 text-sm text-muted">{t.lessonsIntro}</p>
+          <ul className="mt-2 space-y-1 text-sm">
+            {problem.lessons.map(({ track, lesson }) => (
+              <li key={`${track.slug}/${lesson.slug}`}>
+                <Link to={`/tracks/${track.slug}/${lesson.slug}`} className="font-medium text-primary-text hover:underline">
+                  {lesson.title}
+                </Link>
+                <span className="text-muted"> · {track.title}</span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
 
       <nav aria-label={t.problemNav} className="mt-8 flex justify-between gap-3 border-t border-border pt-5 text-sm">
         {problem.previous ? (

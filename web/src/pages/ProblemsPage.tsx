@@ -1,13 +1,14 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleCheck, CircleDot, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Search } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ProblemStatusIcon } from '@/components/ProblemStatusIcon';
 import { Card, DifficultyBadge, EmptyState, PageError, PageHeader, PageLoading, ProgressBar } from '@/components/ui';
 import { intlLocale, useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
 import { cn, difficultyLabel, percent, tagLabel } from '@/lib/format';
 import { filterAndSort, nextSort, parseList, parseSort, type Sort, type SortKey } from '@/lib/problemFilters';
 import { useProblems, useUser } from '@/lib/queries';
-import type { Difficulty, ProblemListItem } from '@/lib/types';
+import type { Difficulty } from '@/lib/types';
 
 const messages = defineMessages({
   tr: {
@@ -59,13 +60,6 @@ const statuses = ['todo', 'attempted', 'solved'] as const;
 
 /** Konu süzgecinde kapalıyken gösterilen en sık konu sayısı; seçili konular her zaman görünür. */
 const collapsedTopicCount = 10;
-
-function StatusIcon({ status }: { status: ProblemListItem['status'] }) {
-  const t = useMessages(messages);
-  if (status === 'solved') return <CircleCheck role="img" className="size-4.5 text-emerald-600 dark:text-emerald-400" aria-label={t.status.solved} />;
-  if (status === 'attempted') return <CircleDot role="img" className="size-4.5 text-amber-600 dark:text-amber-400" aria-label={t.status.attempted} />;
-  return <span role="img" className="block size-4.5" aria-label={t.status.todo} />;
-}
 
 function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -319,7 +313,7 @@ export default function ProblemsPage() {
                 <tr key={problem.slug} className="transition-colors hover:bg-surface-2">
                   {user && (
                     <td className="px-4 py-3">
-                      <StatusIcon status={problem.status} />
+                      <ProblemStatusIcon status={problem.status} />
                     </td>
                   )}
                   <td className={user ? 'px-2 py-3' : 'px-4 py-3'}>

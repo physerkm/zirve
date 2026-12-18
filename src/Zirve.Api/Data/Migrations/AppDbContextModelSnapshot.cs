@@ -266,6 +266,13 @@ namespace Zirve.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("order");
 
+                    b.PrimitiveCollection<List<string>>("ProblemSlugs")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("problem_slugs")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<NpgsqlTsVector>("SearchVector")
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()

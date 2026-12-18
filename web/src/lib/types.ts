@@ -103,6 +103,17 @@ export interface LessonDetail {
   completed: boolean;
   /** Eski statik dışa aktarımlarda bulunmayabilir. */
   exercises?: LessonExercise[];
+  /** Dersin sonunda önerilen problemler, içerikteki sırayla. Eski statik dışa aktarımlarda bulunmayabilir. */
+  problems?: LessonProblem[];
+}
+
+/** Derste önerilen problem; status yalnızca giriş yapan kullanıcı için dolu gelir. */
+export interface LessonProblem {
+  slug: string;
+  number: number;
+  title: string;
+  difficulty: Difficulty;
+  status?: ProblemStatus;
 }
 
 export type ExerciseLanguage = 'javascript' | 'typescript' | 'html' | 'sql' | 'csharp' | 'dart';
@@ -256,6 +267,14 @@ export interface ProblemDetail {
   status?: ProblemStatus;
   previous?: Link;
   next?: Link;
+  /** Problemi öneren dersler. Eski statik dışa aktarımlarda bulunmayabilir. */
+  lessons?: ProblemLesson[];
+}
+
+/** Problemi pratik olarak öneren ders. */
+export interface ProblemLesson {
+  track: Link;
+  lesson: Link;
 }
 
 export interface Editorial {

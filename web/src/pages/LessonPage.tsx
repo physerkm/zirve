@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, CircleCheck } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import LessonWithExercises from '@/components/exercises/LessonWithExercises';
+import { LessonPractice } from '@/components/LessonPractice';
 import { Markdown } from '@/components/Markdown';
 import { Button, ButtonLink, ErrorNotice, LevelBadge, PageError, PageLoading, ProgressBar } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
@@ -108,6 +109,8 @@ export default function LessonPage() {
 
   const footer = (
     <footer className="mt-12 border-t border-border pt-8">
+      <LessonPractice problems={data.problems ?? []} signedIn={!isStaticSite && Boolean(user)} />
+
       <div className={cn('rounded-xl border border-border bg-surface p-5', isStaticSite && 'hidden')}>
         {user ? (
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

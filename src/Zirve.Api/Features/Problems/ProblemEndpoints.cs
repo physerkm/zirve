@@ -48,7 +48,11 @@ public sealed record ProblemDetail(
     bool HasEditorial,
     string? Status,
     LessonLink? Previous,
-    LessonLink? Next);
+    LessonLink? Next,
+    IReadOnlyList<ProblemLesson> Lessons);
+
+/// <summary>Problemi pratik olarak öneren ders: problem sayfasındaki "Konuyu anlatan ders" bağlantısı.</summary>
+public sealed record ProblemLesson(LessonLink Track, LessonLink Lesson);
 
 public sealed record EditorialResponse(string Editorial, IReadOnlyDictionary<string, string> Solutions);
 
@@ -149,7 +153,7 @@ public static class ProblemEndpoints
             })
             .ToListAsync(cancellationToken);
 
-        var statuses = await LoadStatusesAsync(db, http.User.GetUserId(), problemId: null, cancellationToken);
+        var statuses = await LoadStatusesAsync(db, http.User.GetUserId(), problemIds: null, cancellationToken);
 
         return TypedResults.Ok(problems
             .Select(problem => new ProblemListItem(
@@ -179,7 +183,7 @@ public static class ProblemEndpoints
         var en = Localization.IsEnglish;
         var starters = problem.Languages.ToDictionary(
             language => language, language => StarterCodeGenerator.Generate(spec, language, Localization.LanguageCode));
-        var statuses = await LoadStatusesAsync(db, http.User.GetUserId(), problem.Id, cancellationToken);
+        var statuses = await LoadStatusesAsync(db, http.User.GetUserId(), [problem.Id], cancellationToken);
 
         var previous = await db.Problems
             .AsNoTracking()
@@ -195,11 +199,23 @@ public static class ProblemEndpoints
             .Select(p => new LessonLink(p.Slug, en ? p.TitleEn : p.Title))
             .FirstOrDefaultAsync(cancellationToken);
 
+        // Yol ve bölüm sırasına göre; bir problemi birden çok ders önerebilir.
+        var lessons = await db.Lessons
+            .AsNoTracking()
+            .Where(lesson => lesson.ProblemSlugs.Contains(problem.Slug))
+            .OrderBy(lesson => lesson.Track.Order)
+            .ThenBy(lesson => lesson.Module.Order)
+            .ThenBy(lesson => lesson.Order)
+            .Select(lesson => new ProblemLesson(
+                new LessonLink(lesson.Track.Slug, en ? lesson.Track.TitleEn : lesson.Track.Title),
+                new LessonLink(lesson.Slug, en ? lesson.TitleEn : lesson.Title)))
+            .ToListAsync(cancellationToken);
+
         return TypedResults.Ok(new ProblemDetail(
             problem.Slug, problem.Number, en ? problem.TitleEn : problem.Title, problem.Difficulty, problem.Tags,
             en ? problem.StatementEn : problem.Statement, en ? problem.HintsEn : problem.Hints,
             problem.Languages, spec, starters, samples, tests.Count, !string.IsNullOrEmpty(problem.Editorial),
-            statuses.GetValueOrDefault(problem.Id), previous, next));
+            statuses.GetValueOrDefault(problem.Id), previous, next, lessons));
     }
 
     private static async Task<Results<Ok<EditorialResponse>, NotFound>> GetEditorialAsync(
@@ -351,8 +367,9 @@ public static class ProblemEndpoints
         return submission is null ? TypedResults.NotFound() : TypedResults.Ok(submission);
     }
 
-    private static async Task<Dictionary<int, string>> LoadStatusesAsync(
-        AppDbContext db, Guid? userId, int? problemId, CancellationToken cancellationToken)
+    /// <summary>Kullanıcının problem durumları (çözüldü / denendi); <paramref name="problemIds"/> boşsa bütün problemler.</summary>
+    internal static async Task<Dictionary<int, string>> LoadStatusesAsync(
+        AppDbContext db, Guid? userId, IReadOnlyCollection<int>? problemIds, CancellationToken cancellationToken)
     {
         if (userId is null)
         {
@@ -360,7 +377,7 @@ public static class ProblemEndpoints
         }
 
         var rows = await db.Submissions
-            .Where(submission => submission.UserId == userId && (problemId == null || submission.ProblemId == problemId))
+            .Where(submission => submission.UserId == userId && (problemIds == null || problemIds.Contains(submission.ProblemId)))
             .GroupBy(submission => submission.ProblemId)
             .Select(group => new { ProblemId = group.Key, Solved = group.Any(submission => submission.Verdict == Verdict.Accepted) })
             .ToListAsync(cancellationToken);

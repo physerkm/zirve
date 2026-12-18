@@ -94,6 +94,12 @@ public sealed class Lesson
     /// <summary><see cref="Exercises"/> alanının İngilizce karşılığı; çevirisi olmayan metinler Türkçe kalır.</summary>
     public string ExercisesEn { get; set; } = "[]";
 
+    /// <summary>
+    /// Dersin sonunda önerilen problemlerin slug'ları, gösterilecek sırayla. İçerik yükleyici her slug'ın var olduğunu
+    /// denetler; problem sayfasındaki "Konuyu anlatan ders" bağlantısı da bu listeden bulunur.
+    /// </summary>
+    public List<string> ProblemSlugs { get; set; } = [];
+
     public ContentLevel Level { get; set; }
 
     public int Order { get; set; }

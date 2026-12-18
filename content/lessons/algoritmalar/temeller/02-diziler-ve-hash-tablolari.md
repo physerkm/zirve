@@ -2,6 +2,7 @@
 title: Diziler ve Hash Tabloları
 summary: Mülakat sorularının yarısından fazlasında kullanılan iki veri yapısı. Nasıl çalışırlar, hangi işlem ne kadar sürer ve hash tablosuyla O(n²) çözümler nasıl O(n)'e iner.
 level: beginner
+problems: [iki-sayinin-toplami, tekrar-eden-eleman, anagram-kontrolu, anagramlari-grupla, en-uzun-ardisik-dizi]
 ---
 
 Kodlama mülakatlarında en sık kullanacağınız iki araç dizi ve hash tablosudur. Çoğu "kolay" ve "orta" problem, bu ikisinin doğru kullanımına dayanır.

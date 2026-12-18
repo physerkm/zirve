@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Zirve.Api.Data;
 using Zirve.Api.Data.Entities;
+using Zirve.Api.Features.Problems;
 using Zirve.Api.Infrastructure;
 
 namespace Zirve.Api.Features.Catalog;
@@ -55,7 +56,14 @@ public sealed record LessonDetail(
     int Position,
     int Total,
     bool Completed,
-    IReadOnlyList<LessonExercise> Exercises);
+    IReadOnlyList<LessonExercise> Exercises,
+    IReadOnlyList<LessonProblem> Problems);
+
+/// <summary>
+/// Dersin sonunda önerilen problem; içerikteki sırayla. Status, giriş yapan kullanıcı için "solved" ya da "attempted"
+/// olur (problem listesindekiyle aynı), aksi hâlde boştur.
+/// </summary>
+public sealed record LessonProblem(string Slug, int Number, string Title, Difficulty Difficulty, string? Status);
 
 /// <summary>
 /// Dersin bir bölümüne bağlı alıştırma ya da soru. Section, dersteki "## " başlıklarının 0 tabanlı sırasıdır. Type
@@ -255,6 +263,7 @@ public static class CatalogEndpoints
                 l.Level,
                 Content = en ? l.ContentEn : l.Content,
                 Exercises = en ? l.ExercisesEn : l.Exercises,
+                l.ProblemSlugs,
                 Track =new LessonLink(l.Track.Slug, en ? l.Track.TitleEn : l.Track.Title),
                 Module = new LessonLink(l.Module.Slug, en ? l.Module.TitleEn : l.Module.Title),
             })
@@ -264,13 +273,39 @@ public static class CatalogEndpoints
         var completed = userId is not null
             && await db.LessonProgress.AnyAsync(progress => progress.UserId == userId && progress.LessonId == lessonId, cancellationToken);
 
+        var problems = await LoadLessonProblemsAsync(db, lesson.ProblemSlugs, userId, en, cancellationToken);
+
         return TypedResults.Ok(new LessonDetail(
             lesson.Slug, lesson.Title, lesson.Summary, lesson.Level, lesson.Content,
             lesson.Track, lesson.Module,
             index > 0 ? new LessonLink(outline[index - 1].Slug, outline[index - 1].Title) : null,
             index < outline.Count - 1 ? new LessonLink(outline[index + 1].Slug, outline[index + 1].Title) : null,
             index + 1, outline.Count, completed,
-            JsonSerializer.Deserialize<List<LessonExercise>>(lesson.Exercises, JsonSerializerOptions.Web) ?? []));
+            JsonSerializer.Deserialize<List<LessonExercise>>(lesson.Exercises, JsonSerializerOptions.Web) ?? [],
+            problems));
+    }
+
+    private static async Task<List<LessonProblem>> LoadLessonProblemsAsync(
+        AppDbContext db, List<string> slugs, Guid? userId, bool en, CancellationToken cancellationToken)
+    {
+        if (slugs.Count == 0)
+        {
+            return [];
+        }
+
+        var problems = await db.Problems
+            .AsNoTracking()
+            .Where(problem => slugs.Contains(problem.Slug))
+            .Select(problem => new { problem.Id, problem.Slug, problem.Number, Title = en ? problem.TitleEn : problem.Title, problem.Difficulty })
+            .ToListAsync(cancellationToken);
+
+        var statuses = await ProblemEndpoints.LoadStatusesAsync(db, userId, [.. problems.Select(problem => problem.Id)], cancellationToken);
+
+        // İçerikteki sıra korunur.
+        return [.. problems
+            .OrderBy(problem => slugs.IndexOf(problem.Slug))
+            .Select(problem => new LessonProblem(
+                problem.Slug, problem.Number, problem.Title, problem.Difficulty, statuses.GetValueOrDefault(problem.Id)))];
     }
 
     private static async Task<Results<NoContent, NotFound>> SetLessonProgressAsync(
