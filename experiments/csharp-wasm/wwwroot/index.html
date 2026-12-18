@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deneme: Tarayıcıda C#</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1c1917; }
+    textarea { width: 100%; height: 220px; font: 13px/1.5 ui-monospace, monospace; padding: .75rem; box-sizing: border-box; }
+    pre { background: #f5f5f4; padding: .75rem; white-space: pre-wrap; min-height: 3rem; }
+    button { font: inherit; padding: .4rem 1rem; }
+    #status { color: #57534e; }
+  </style>
+</head>
+<body>
+  <h1>Deneme: Tarayıcıda C#</h1>
+  <p id="status">Çalışma zamanı yükleniyor…</p>
+  <textarea id="code" spellcheck="false">var numbers = Enumerable.Range(1, 10).ToList();
+Console.WriteLine($"Toplam: {numbers.Sum()}");
+Console.WriteLine(string.Join(", ", numbers.Where(n => n % 2 == 0)));
+
+record Point(int X, int Y);</textarea>
+  <p><button id="run" disabled>Çalıştır</button></p>
+  <pre id="output"></pre>
+  <script type="module">
+    import { CSharpRunner } from './runner.js';
+
+    const runner = new CSharpRunner();
+    const status = document.getElementById('status');
+    const button = document.getElementById('run');
+    const output = document.getElementById('output');
+    const t0 = performance.now();
+
+    const ready = await runner.ready();
+    status.textContent = `Hazır: ${Math.round(performance.now() - t0)} ms (çalışma zamanı ${ready.runtimeMs} ms, derleyici hazırlığı ${ready.prepareMs} ms)`;
+    button.disabled = false;
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      output.textContent = 'Derleniyor…';
+      const result = await runner.run(document.getElementById('code').value);
+      output.textContent = result.timedOut
+        ? 'Süre sınırı aşıldı; çalıştırma durduruldu.'
+        : !result.compiled
+          ? result.errors.map((e) => `${e.line ? `Satır ${e.line}: ` : ''}${e.message}`).join('\n')
+          : result.output + (result.exception ? `\n${result.exception}` : '') +
+            `\n\n— derleme ${result.compileMs} ms, çalıştırma ${result.runMs} ms`;
+      button.disabled = false;
+    });
+  </script>
+</body>
+</html>
