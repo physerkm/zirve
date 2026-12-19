@@ -7,10 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <ProjectReference Include="..\Zirve.CSharp\Zirve.CSharp.csproj" />
     <ProjectReference Include="..\Zirve.Shared\Zirve.Shared.csproj" />
   </ItemGroup>
 

@@ -12,9 +12,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/Zirve.Shared/Zirve.Shared.csproj src/Zirve.Shared/
+COPY src/Zirve.CSharp/Zirve.CSharp.csproj src/Zirve.CSharp/
 COPY src/Zirve.Runner/Zirve.Runner.csproj src/Zirve.Runner/
 RUN dotnet restore src/Zirve.Runner/Zirve.Runner.csproj
 COPY src/Zirve.Shared src/Zirve.Shared
+COPY src/Zirve.CSharp src/Zirve.CSharp
 COPY src/Zirve.Runner src/Zirve.Runner
 RUN dotnet publish src/Zirve.Runner/Zirve.Runner.csproj -c Release -o /app/publish --no-restore
 

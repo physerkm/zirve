@@ -19,7 +19,7 @@ builder.Services
 
 builder.Services.AddSingleton<WorkDirectory>();
 builder.Services.AddSingleton<Sandbox>();
-builder.Services.AddSingleton<CSharpCompiler>();
+builder.Services.AddSingleton(_ => RunnerCSharpCompiler.Create());
 builder.Services.AddSingleton<CSharpExecutor>();
 builder.Services.AddSingleton<NodeExecutor>();
 builder.Services.AddSingleton<DartExecutor>();

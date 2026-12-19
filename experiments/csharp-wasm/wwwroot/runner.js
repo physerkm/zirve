@@ -6,7 +6,7 @@ export class CSharpRunner {
 
   /**
    * @param {{ runTimeoutMs?: number, compileTimeoutMs?: number }} options
-   * Süre sınırı ayrı ayrıdır: derleme kullanıcının elinde değildir ve ilk seferde yavaş olabilir.
+   * Süre sınırları ayrıdır: derleme kullanıcının elinde değildir ve ilk seferde yavaş olabilir.
    */
   constructor({ runTimeoutMs = 5000, compileTimeoutMs = 30000 } = {}) {
     this.runTimeoutMs = runTimeoutMs;
@@ -19,9 +19,10 @@ export class CSharpRunner {
     const worker = this.#worker;
     this.#ready = new Promise((resolve, reject) => {
       const onMessage = ({ data }) => {
-        if (data.type !== 'ready') return;
+        if (data.type !== 'ready' && data.type !== 'failed') return;
         worker.removeEventListener('message', onMessage);
-        resolve(data);
+        if (data.type === 'ready') resolve(data);
+        else reject(Object.assign(new Error(data.message), { stack: data.stack }));
       };
       worker.addEventListener('message', onMessage);
       worker.addEventListener('error', (event) => reject(new Error(event.message)), { once: true });
@@ -33,12 +34,25 @@ export class CSharpRunner {
     return this.#ready;
   }
 
+  /** Serbest kodu (deneme alanı) derleyip çalıştırır. */
+  run(code, { locale = 'tr' } = {}) {
+    return this.#execute({ kind: 'script', code, locale });
+  }
+
   /**
-   * Kodu derleyip çalıştırır.
-   * @returns {Promise<{ compiled: boolean, compileMs: number, errors: {line: number, message: string}[],
-   *   timedOut?: boolean, runMs?: number, output?: string, exception?: string | null }>}
+   * Ders alıştırmasını çalıştırır: "test" denetimleri (C# ifadeleri) kodla aynı programda değerlendirilir.
+   * Sonucun `tests` dizisindeki `id`, `checks` içindeki sıradır.
    */
-  async run(code) {
+  runExercise(code, checks, setup, { locale = 'tr' } = {}) {
+    return this.#execute({ kind: 'exercise', code, checks, setup, locale });
+  }
+
+  /**
+   * @returns {Promise<{ compiled: boolean, compileMs: number, errors: {line: number, message: string}[],
+   *   timedOut?: boolean, runMs?: number, output?: string, error?: {message: string, line?: number},
+   *   checksStarted?: boolean, tests?: {id: number, actual?: boolean, error?: string, line?: number, stdout?: string}[] }>}
+   */
+  async #execute(request) {
     await this.#ready;
     const id = ++this.#nextId;
     const worker = this.#worker;
@@ -61,13 +75,14 @@ export class CSharpRunner {
 
       const onMessage = ({ data }) => {
         if (data.id !== id) return;
-        if (data.type === 'compiled') {
-          compile = data;
-          if (!data.compiled) return finish(data);
+        const { type, id: _, ...payload } = data;
+        if (type === 'compiled') {
+          compile = payload;
+          if (!payload.compiled) return finish(payload);
           clearTimeout(timer);
-          timer = setTimeout(() => abort({ ...compile, timedOut: true, output: '', exception: null }), this.runTimeoutMs);
-        } else if (data.type === 'result') {
-          finish({ ...compile, ...data, type: undefined });
+          timer = setTimeout(() => abort({ ...compile, timedOut: true, output: '', tests: [] }), this.runTimeoutMs);
+        } else if (type === 'result') {
+          finish({ ...compile, ...payload });
         }
       };
 
@@ -76,7 +91,7 @@ export class CSharpRunner {
         () => abort({ compiled: false, compileMs: this.compileTimeoutMs, errors: [{ line: 0, message: 'Derleme süre sınırını aştı.' }] }),
         this.compileTimeoutMs,
       );
-      worker.postMessage({ id, code });
+      worker.postMessage({ id, ...request });
     });
   }
 }
