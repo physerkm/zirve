@@ -10,6 +10,7 @@ import { api, ApiError } from '@/lib/api';
 import { emitJavaScript, typeErrors } from '@/lib/exercises/emit';
 import type { CheckResult, ExerciseRunResult, SqlTable } from '@/lib/exercises/execute';
 import type { FrameController } from '@/lib/exercises/htmlFrame';
+import { isCSharpReady, runCSharp, warmUpCSharp } from '@/lib/exercises/csharpRunner';
 import { runExercise } from '@/lib/exercises/runner';
 import { runSql, warmUpSql } from '@/lib/exercises/sqlRunner';
 import { cn } from '@/lib/format';
@@ -88,6 +89,10 @@ const messages = defineMessages({
     serverAfter: '. Yazdığınız kod bu tarayıcıda saklanır.',
     serverStatic: (name: string) =>
       `${name} alıştırmaları sunucuda çalıştığı için okuma sürümünde çalıştırılamaz; görevi, ipuçlarını ve örnek çözümü yine de inceleyebilirsiniz.`,
+    serverOnlyBefore: 'Bu alıştırma bellek kullanımını ölçtüğü için tarayıcıda değil, yalnızca sunucuda çalışır; çalıştırmak için ',
+    serverOnlyStatic:
+      'Bu alıştırma bellek kullanımını ölçtüğü için tarayıcıda değil, yalnızca sunucuda çalışır; okuma sürümünde çalıştırılamaz. Görevi, ipuçlarını ve örnek çözümü yine de inceleyebilirsiniz.',
+    csharpLoading: 'C# derleyicisi yükleniyor; ilk seferde birkaç saniye sürebilir…',
   },
   en: {
     exercise: (n: number, total: number) => `Exercise ${n} of ${total}`,
@@ -141,6 +146,10 @@ const messages = defineMessages({
     serverAfter: ' to run them. The code you write is saved in this browser.',
     serverStatic: (name: string) =>
       `${name} exercises run on the server, so they cannot be run in the reading version; you can still read the task, the hints and the sample solution.`,
+    serverOnlyBefore: 'This exercise measures memory use, so it runs only on the server, not in the browser; ',
+    serverOnlyStatic:
+      'This exercise measures memory use, so it runs only on the server, not in the browser; it cannot be run in the reading version. You can still read the task, the hints and the sample solution.',
+    csharpLoading: 'Loading the C# compiler; the first time can take a few seconds…',
   },
 });
 
@@ -158,13 +167,15 @@ interface ExercisePanelProps {
   variant: 'side' | 'inline';
   onPrevious?: () => void;
   onNext?: () => void;
-  /** Sunucuda çalışan (C#) alıştırmanın API adresi. */
+  /** Sunucuda çalışan (C#, Dart) alıştırmanın API adresi. */
   runPath: string;
 }
 
 /**
  * Bir ders alıştırması: görev, kod editörü, çalıştırma ve denetim sonuçları. JavaScript, TypeScript, HTML ve SQL
- * tarayıcıda çalışır, giriş gerektirmez; C# sunucudaki Runner'da çalışır ve giriş ister. Yazılan kod tarayıcıda saklanır.
+ * tarayıcıda çalışır, giriş gerektirmez. C# giriş yapan kullanıcıda sunucudaki Runner'da, okuma sürümünde ve giriş
+ * yapmamış kullanıcıda tarayıcıda (WebAssembly, aynı derleyici) çalışır; serverOnly alıştırmalar yalnızca sunucuda.
+ * Dart yalnızca sunucuda çalışır ve giriş ister. Yazılan kod tarayıcıda saklanır.
  */
 export default function ExercisePanel({
   exercise,
@@ -196,15 +207,21 @@ export default function ExercisePanel({
   const html = language === 'html';
   const { user } = useUser();
   const location = useLocation();
-  // C# ve Dart sunucuda çalışır: okuma sürümünde hiç, tam sürümde yalnızca giriş yapınca çalıştırılabilir.
+  // C# ve Dart sunucuda çalışır: okuma sürümünde hiç, tam sürümde yalnızca giriş yapınca çalıştırılabilir. C# bunun
+  // dışında (okuma sürümü, giriş yapmamış kullanıcı) tarayıcıda çalışır; giriş yapan kullanıcı sunucuyu kullanmaya
+  // devam eder. Bellek ölçen (serverOnly) alıştırmalar tarayıcıda farklı sonuç verdiği için yalnızca sunucuda çalışır.
   const serverName = SERVER_LANGUAGES[language];
-  const server = serverName !== undefined;
-  const canRun = !server || (!isStaticSite && Boolean(user));
+  const signedIn = !isStaticSite && Boolean(user);
+  const browserCSharp = language === 'csharp' && !exercise.serverOnly && !signedIn;
+  const server = serverName !== undefined && !browserCSharp;
+  const canRun = !server || signedIn;
 
-  // Veritabanı motoru ilk açılışta yaklaşık bir saniyede yüklenir; kullanıcı kodunu yazarken hazırlanır.
+  // Veritabanı motoru ilk açılışta yaklaşık bir saniyede yüklenir; C# çalışma zamanı ve derleyicisi ilk seferde
+  // birkaç saniyede iner ve ısınır. İkisi de kullanıcı kodu yazarken hazırlanır.
   useEffect(() => {
     if (language === 'sql') warmUpSql();
-  }, [language]);
+    if (browserCSharp) warmUpCSharp();
+  }, [language, browserCSharp]);
 
   // Sonuç gelince, görünmüyorsa çıktı alanı görünür alana kaydırılır (panelde ya da sayfada en yakın kaydırıcıda).
   useEffect(() => {
@@ -241,6 +258,7 @@ export default function ExercisePanel({
     const checks = mode === 'check' ? exercise.checks : undefined;
     if (language === 'html') return runHtml(mode);
     if (language === 'sql') return runSql({ code, setup: exercise.setup, solution: mode === 'check' ? exercise.solution : undefined, checks });
+    if (browserCSharp) return runCSharp({ code, setup: exercise.setup, checks, locale });
     if (server) {
       try {
         return await api.post<ExerciseRunResult>(runPath, { code, check: mode === 'check' });
@@ -291,8 +309,16 @@ export default function ExercisePanel({
   const iconButton = 'inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent';
 
   // Henüz çalıştırılmamış alıştırmada çıktı alanı boştur; yalnızca HTML'de önizlemenin nasıl çalıştığı söylenir.
+  // İlk C# çalıştırması derleyicinin inmesini bekler (yavaş bağlantıda birkaç saniye): beklemenin nedeni yazılır.
   const output = running ? (
-    <Spinner label={t.running} />
+    browserCSharp && !isCSharpReady() ? (
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Spinner label={t.csharpLoading} />
+        <span aria-hidden>{t.csharpLoading}</span>
+      </div>
+    ) : (
+      <Spinner label={t.running} />
+    )
   ) : result ? (
     <Result result={result} language={language} onNext={onNext} />
   ) : html ? (
@@ -376,10 +402,10 @@ export default function ExercisePanel({
       {!canRun && (
         <p className="border-t border-border bg-primary-soft px-4 py-2 text-sm">
           {isStaticSite ? (
-            t.serverStatic(serverName ?? '')
+            exercise.serverOnly ? t.serverOnlyStatic : t.serverStatic(serverName ?? '')
           ) : (
             <>
-              {t.serverBefore(serverName ?? '')}
+              {exercise.serverOnly ? t.serverOnlyBefore : t.serverBefore(serverName ?? '')}
               <Link to="/login" state={{ from: location.pathname + location.search }} className="font-medium text-primary-text underline underline-offset-2">
                 {t.serverLink}
               </Link>
@@ -400,7 +426,7 @@ export default function ExercisePanel({
           language={language}
           value={code}
           onChange={updateCode}
-          errorLine={language === 'javascript' || language === 'sql' || server ? result?.error?.line : undefined}
+          errorLine={language === 'javascript' || language === 'sql' || language === 'csharp' || server ? result?.error?.line : undefined}
           onRun={() => void run('run')}
           onSubmit={() => void run('check')}
           ariaLabel={t.editorLabel(exercise.title)}

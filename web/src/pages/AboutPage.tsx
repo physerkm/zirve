@@ -19,7 +19,7 @@ const messages = defineMessages({
       { label: 'Testler', text: 'Her sorunun yanıtıyla birlikte neden doğru olduğunu anlatan açıklamalı testler.', to: '/quizzes' },
     ],
     readingHeading: 'Okuma sürümü',
-    reading: 'Bu site Zirve\'nin okuma sürümüdür: dersler, problemler ve testler burada; JavaScript ve TypeScript çözümleri de tarayıcınızda çalışır. Hesap, ilerleme kaydı, deneme alanı ve C# çalıştırma, sunucuyla çalışan tam sürümdedir.',
+    reading: 'Bu site Zirve\'nin okuma sürümüdür: dersler, problemler ve testler burada; JavaScript ve TypeScript çözümleri ile C# ders alıştırmaları da tarayıcınızda çalışır. Hesap, ilerleme kaydı, deneme alanı ve C# problem çözümleri, sunucuyla çalışan tam sürümdedir.',
     techHeading: 'Nasıl yapıldı?',
     tech: [
       'Arayüz: React 19, TypeScript, Vite ve Tailwind CSS.',
@@ -44,7 +44,7 @@ const messages = defineMessages({
       { label: 'Quizzes', text: 'Quizzes where every answer comes with an explanation of why it is correct.', to: '/quizzes' },
     ],
     readingHeading: 'Reading version',
-    reading: 'This site is the reading version of Zirve: lessons, problems and quizzes are here, and JavaScript and TypeScript solutions run in your browser. Accounts, progress tracking, the playground and running C# are in the full, server-backed version.',
+    reading: 'This site is the reading version of Zirve: lessons, problems and quizzes are here, and JavaScript and TypeScript solutions and C# lesson exercises run in your browser. Accounts, progress tracking, the playground and C# problem solutions are in the full, server-backed version.',
     techHeading: 'How is it built?',
     tech: [
       'Frontend: React 19, TypeScript, Vite and Tailwind CSS.',

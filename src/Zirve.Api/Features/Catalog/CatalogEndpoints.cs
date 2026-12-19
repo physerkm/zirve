@@ -68,7 +68,8 @@ public sealed record LessonProblem(string Slug, int Number, string Title, Diffic
 /// <summary>
 /// Dersin bir bölümüne bağlı alıştırma ya da soru. Section, dersteki "## " başlıklarının 0 tabanlı sırasıdır. Type
 /// "code" (kod alıştırması: C# sunucuda, diğer diller tarayıcıda çalışır) ya da "choice" (çoktan seçmeli soru: soru
-/// metni Instructions'ta; Options, 0 tabanlı Answer ve Explanation dolu, kod alanları boş) olur.
+/// metni Instructions'ta; Options, 0 tabanlı Answer ve Explanation dolu, kod alanları boş) olur. C# alıştırmaları
+/// giriş yapmamış kullanıcıda ve okuma sürümünde tarayıcıda çalışır; ServerOnly olanlar yalnızca sunucuda.
 /// </summary>
 public sealed record LessonExercise(
     int Section,
@@ -83,7 +84,8 @@ public sealed record LessonExercise(
     string Type = "code",
     IReadOnlyList<string>? Options = null,
     int? Answer = null,
-    string? Explanation = null);
+    string? Explanation = null,
+    bool ServerOnly = false);
 
 /// <summary>Kind: test (doğru olması gereken ifade), output (beklenen çıktı) ya da pattern (kodda aranan düzenli ifade).</summary>
 public sealed record LessonExerciseCheck(string Name, string Kind, string Value);

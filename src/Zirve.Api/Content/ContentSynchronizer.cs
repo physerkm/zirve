@@ -297,7 +297,8 @@ public sealed class ContentSynchronizer(AppDbContext db, TimeProvider timeProvid
                 exercise.Type,
                 exercise.Choice is null ? null : text?.Options ?? exercise.Choice.Options,
                 exercise.Choice?.Answer,
-                exercise.Choice is null ? null : text?.Explanation ?? exercise.Choice.Explanation);
+                exercise.Choice is null ? null : text?.Explanation ?? exercise.Choice.Explanation,
+                exercise.ServerOnly);
         });
 
         return JsonSerializer.Serialize(items, JsonSerializerOptions.Web);

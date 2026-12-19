@@ -37,8 +37,27 @@ function socialPreview(): Plugin {
   };
 }
 
+/**
+ * Tarayıcıdaki C# çalıştırıcısı (public/csharp, scripts/build-csharp-runner.mjs) worker'da çalışma anında
+ * import(url) ile yüklenir. Geliştirme sunucusu bu çağrıları yeniden yazıp adrese "?import" ekler; public klasöründeki
+ * dosyalar o zaman düz dosya olarak sunulmaz. Yalnızca geliştirmede, bu klasörün adreslerinden sorgu atılır; üretim
+ * derlemesinde çağrı olduğu gibi kalır.
+ */
+function csharpRuntime(): Plugin {
+  return {
+    name: 'zirve-csharp-runtime',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url?.startsWith('/csharp/')) request.url = request.url.replace(/\?import$/, '');
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), socialPreview()],
+  plugins: [react(), tailwindcss(), socialPreview(), csharpRuntime()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

@@ -1,0 +1,217 @@
+// Sitedeki bütün C# ders alıştırmalarını, web uygulamasının tarayıcıdaki C# çalıştırıcısıyla
+// (web/src/lib/exercises/csharpRunner.ts: worker, .NET WebAssembly ve değerlendirici) sınar. Kurallar sunucudaki
+// tests/Zirve.Tests/Content/ServerExerciseContentTests.cs ile aynıdır:
+//   - örnek çözüm (Türkçe ve İngilizce) hatasız çalışmalı ve bütün denetimleri geçmeli,
+//   - başlangıç kodu derlenmeli, en az bir denetimde kalmalı ve hiçbir denetimi "derlenemedi" olmamalı.
+// Yalnızca sunucuda çalışan (serverOnly) alıştırmalar atlanır.
+//
+// Uygulama Vite geliştirme sunucusunda açılır; C# worker'ına yayındakiyle (firebase.json) aynı içerik politikası
+// (CSP) uygulanır: politika çalışma zamanını engellerse bütün alıştırmalar düşer.
+//
+//   node scripts/build-csharp-runner.mjs      (bir kez; web/public/csharp)
+//   node scripts/verify-csharp-browser.mjs [süzgeç]
+// Tarayıcı yolu BROWSER ortam değişkeniyle değiştirilebilir. FROM=<n> verilirse n. alıştırmadan (1'den sayılır)
+// başlar. Bir alıştırma kurala uymazsa çıkış kodu 1 olur.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const web = join(root, 'web');
+const requireWeb = createRequire(join(web, 'package.json'));
+const { parse } = requireWeb('yaml');
+const [filter = ''] = process.argv.slice(2);
+
+if (!existsSync(join(web, 'public/csharp/_framework/dotnet.js'))) {
+  console.error('C# çalıştırıcısı derlenmemiş: önce node scripts/build-csharp-runner.mjs');
+  process.exit(1);
+}
+
+function* yamlFiles(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) yield* yamlFiles(path);
+    else if (entry.name.endsWith('.yaml')) yield path;
+  }
+}
+
+const exercises = [];
+const skipped = [];
+for (const file of yamlFiles(join(root, 'content/exercises'))) {
+  const items = parse(readFileSync(file, 'utf8'))?.exercises ?? [];
+  const englishFile = join(root, 'content/en', relative(join(root, 'content'), file));
+  const english = existsSync(englishFile) ? parse(readFileSync(englishFile, 'utf8'))?.exercises ?? [] : [];
+  items.forEach((exercise, index) => {
+    if (exercise.language !== 'csharp' || (exercise.type ?? 'code') !== 'code') return;
+    const label = `${relative(join(root, 'content/exercises'), file).replaceAll('\\', '/')} › ${index + 1}. ${exercise.title}`;
+    if (!label.includes(filter)) return;
+    if (exercise.serverOnly) {
+      skipped.push(label);
+      return;
+    }
+    // İçerik yükleyicisi (ContentLoader) gibi: denetimin türü dolu alandan gelir, değer kırpılır.
+    const checks = exercise.checks.map((check) => {
+      const kind = ['test', 'output', 'pattern'].find((k) => check[k] !== undefined);
+      return { name: check.name, kind, value: String(check[kind]).replaceAll('\r\n', '\n').trim() };
+    });
+    exercises.push({ label, exercise: { ...exercise, checks }, english: english[index] });
+  });
+}
+exercises.splice(0, Math.max(0, Number(process.env.FROM ?? 1) - 1));
+
+// Yayındaki C# worker politikası (firebase.json); nginx'teki (deploy/nginx.conf) bununla aynıdır.
+const firebase = JSON.parse(readFileSync(join(root, 'firebase.json'), 'utf8'));
+const workerPolicy = firebase.hosting.headers
+  .find((rule) => rule.source === '/assets/csharp.worker-*.js')
+  .headers.find((header) => header.key === 'Content-Security-Policy').value;
+
+const { createServer } = await import(pathToFileURL(requireWeb.resolve('vite')).href);
+const server = await createServer({
+  root: web,
+  configFile: join(web, 'vite.config.ts'),
+  logLevel: 'error',
+  server: { port: 0, strictPort: false, open: false },
+  plugins: [
+    {
+      name: 'csharp-worker-csp',
+      configureServer(vite) {
+        vite.middlewares.use((request, response, next) => {
+          if (request.url?.includes('csharp.worker')) response.setHeader('Content-Security-Policy', workerPolicy);
+          next();
+        });
+      },
+    },
+  ],
+});
+await server.listen();
+const url = server.resolvedUrls.local[0];
+
+const browserPath = process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const port = 9300 + Math.floor(Math.random() * 500);
+const browser = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'edge-'))}`, '--no-first-run', 'about:blank']);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Tarayıcıyı bütün alt süreçleriyle kapatır; yalnızca ana süreci öldürmek GPU, ağ ve çizim süreçlerini geride bırakır.
+// Betik hata verip yarıda kalsa da çalışır.
+let browserClosed = false;
+function closeBrowser() {
+  if (browserClosed) return;
+  browserClosed = true;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
+  else browser.kill();
+}
+process.on('exit', closeBrowser);
+let target;
+for (let i = 0; i < 50 && !target; i++) {
+  try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  if (!target) await sleep(200);
+}
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r));
+let id = 0;
+const pending = new Map();
+ws.addEventListener('message', (e) => {
+  const msg = JSON.parse(e.data);
+  if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg.error); pending.delete(msg.id); }
+  // Worker'lardaki hatalar ve konsol uyarıları (ör. içerik politikasının engellediği bir yükleme) gösterilir.
+  if (msg.method === 'Target.attachedToTarget') {
+    ws.send(JSON.stringify({ id: ++id, sessionId: msg.params.sessionId, method: 'Runtime.enable' }));
+    ws.send(JSON.stringify({ id: ++id, sessionId: msg.params.sessionId, method: 'Log.enable' }));
+    ws.send(JSON.stringify({ id: ++id, sessionId: msg.params.sessionId, method: 'Runtime.runIfWaitingForDebugger' }));
+  }
+  if (msg.method === 'Runtime.exceptionThrown') console.log(`  [tarayıcı] ${msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text}`);
+  if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(msg.params.type)) {
+    console.log(`  [tarayıcı ${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`);
+  }
+  if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error' && !msg.params.entry.url?.endsWith('/favicon.ico')) console.log(`  [tarayıcı] ${msg.params.entry.text}${msg.params.entry.url ? ` (${msg.params.entry.url})` : ""}`);
+});
+// Tarayıcı ya da sekme çökerse bekleyen istekler sessizce asılı kalmasın.
+ws.addEventListener('close', () => {
+  for (const resolve of pending.values()) resolve({ exceptionDetails: { text: 'Tarayıcı bağlantısı koptu (sekme ya da tarayıcı çöktü).' } });
+  pending.clear();
+});
+const send = (method, params = {}) => new Promise((r) => { const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+const evaluate = async (expression) => {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+
+await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+await send('Runtime.enable');
+await send('Log.enable');
+
+// Uygulamanın kendisi açılmaz (API ister); aynı kökenden düz bir dosya yeterli: modüller oradan içe aktarılır.
+await send('Page.navigate', { url: new URL('/theme-init.js', url).href });
+await sleep(1500);
+// Uygulamanın kendi modülleri: ham sonuç (derlendi mi) ve onu arayüzdekiyle aynı biçimde değerlendiren işlev.
+const modules = `(window.__m ??= Promise.all([import('/src/lib/exercises/csharpRunner.ts'), import('/src/lib/exercises/csharp.ts')]))`;
+const started = Date.now();
+await evaluate(`${modules}.then(([r]) => r.executeCSharp({ code: 'Console.WriteLine(1);', checks: [], locale: 'tr' }))`);
+console.log(`hazır: ${Date.now() - started} ms (çalışma zamanı + derleyici + ilk çalıştırma); ${exercises.length} C# alıştırması${skipped.length ? `, ${skipped.length} yalnızca sunucuda (atlandı)` : ''}\n`);
+
+/** Ham sonuç ve arayüzdeki değerlendirme (denetim sonuçları). */
+const run = (exercise, code, locale) => evaluate(`${modules}.then(async ([r, j]) => {
+  const request = { code: ${JSON.stringify(code)}, setup: ${JSON.stringify(exercise.setup ?? undefined)}, checks: ${JSON.stringify(exercise.checks)}, locale: '${locale}' };
+  const raw = await r.executeCSharp(request);
+  return { raw, judged: j.judgeCSharp(raw, request.code, request.checks, request.locale) };
+})`);
+
+const describe = ({ raw, judged }) => raw.timedOut ? 'süre aşıldı'
+  : !raw.compiled ? `derlenmedi: ${raw.errors.map((e) => `[${e.line}] ${e.message}`).join(' | ')}`
+  : judged.error ? `çalışma hatası: ${judged.error.message}` : 'çalıştı';
+
+const failures = [];
+for (const { label, exercise, english } of exercises) {
+  const problems = [];
+  let slowest = 0;
+  const variants = [['tr', exercise.solution, exercise.starter], ['en', english?.solution, english?.starter]];
+  const seen = new Set();
+  let connectionLost = false;
+  try {
+    for (const [locale, solution, starter] of variants) {
+      if (solution && !seen.has(`s${solution}`)) {
+        seen.add(`s${solution}`);
+        const t = Date.now();
+        const result = await run(exercise, solution, locale);
+        slowest = Math.max(slowest, Date.now() - t);
+        const failed = result.judged.checks.filter((c) => !c.passed);
+        if (!result.raw.compiled || result.judged.error || result.raw.timedOut) problems.push(`çözüm (${locale}) ${describe(result)}`);
+        else if (failed.length) problems.push(`çözüm (${locale}) şu denetimlerde kaldı: ${failed.map((c) => `${c.name}${c.error ? ` (${c.error})` : c.actual !== undefined ? ` (çıktı: ${JSON.stringify(c.actual)})` : ''}`).join('; ')}`);
+      }
+
+      if (starter && !seen.has(`b${starter}`)) {
+        seen.add(`b${starter}`);
+        const t = Date.now();
+        const result = await run(exercise, starter, locale);
+        slowest = Math.max(slowest, Date.now() - t);
+        const checks = result.judged.checks;
+        if (!result.raw.compiled) problems.push(`başlangıç kodu (${locale}) ${describe(result)}`);
+        else if (checks.every((c) => c.passed)) problems.push(`başlangıç kodu (${locale}) bütün denetimleri geçti`);
+        if (checks.some((c) => c.error?.startsWith('Denetim derlenemedi') || c.error?.startsWith('The check could not'))) {
+          problems.push(`başlangıç kodu (${locale}) bir denetimi derleyemedi`);
+        }
+      }
+    }
+
+  } catch (error) {
+    problems.push(`tarayıcı hatası: ${error.message}`);
+    connectionLost = /bağlantısı koptu/.test(error.message);
+  }
+
+  console.log(`${problems.length ? '✗' : '✓'} ${label} (${slowest} ms)`);
+  for (const problem of problems) console.log(`    ${problem}`);
+  if (problems.length) failures.push(label);
+  if (connectionLost) {
+    console.log(`\nTarayıcı bağlantısı koptu; ${exercises.indexOf(exercises.find((e) => e.label === label)) + 1}. alıştırmada durdu.`);
+    break;
+  }
+}
+
+console.log(`\n${exercises.length - failures.length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
+ws.close();
+closeBrowser();
+await server.close();
+process.exitCode = failures.length ? 1 : 0;

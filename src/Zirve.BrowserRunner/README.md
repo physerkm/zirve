@@ -1,17 +1,22 @@
-# Deneme: C#'ı tarayıcıda çalıştırmak
+# Tarayıcıdaki C# çalıştırıcısı
 
-**Soru:** zirve.web.app gibi sunucusu olmayan bir sitede, giriş yapmadan C# kodu derlenip çalıştırılabilir mi?
+Okuma sürümünde (zirve.web.app) ve giriş yapmamış kullanıcıda C# ders alıştırmaları sunucusuz, tarayıcıda çalışır. Tarayıcı, sunucuyla **aynı derleyiciyi** (`src/Zirve.CSharp`) .NET'in WebAssembly çalışma zamanında, bir Web Worker içinde çalıştırır. Sitedeki 129 C# alıştırmasının 128'i tarayıcıda sunucuyla aynı sonucu verir. Kalan biri bellek ayırmayı ölçtüğü için `serverOnly: true` ile işaretlidir ve yalnızca sunucuda çalışır. Bunun bedeli ilk ziyarette yaklaşık 7,4 MB indirme ve birkaç saniyelik hazırlıktır.
 
-**Kısa cevap:** Evet. Tarayıcı, sunucuyla **aynı derleyiciyi** (`src/Zirve.CSharp`) .NET'in WebAssembly çalışma zamanında, bir Web Worker içinde çalıştırıyor. Sitedeki 129 C# alıştırmasının 128'i tarayıcıda sunucuyla aynı sonucu veriyor. Bunun bedeli ilk ziyarette yaklaşık 7,4 MB indirme ve birkaç saniyelik hazırlık.
-
-Bu klasör hâlâ bir denemedir. Sitenin hiçbir sayfası bunu kullanmıyor ve çözüme (`Zirve.slnx`) eklenmedi.
+Giriş yapan kullanıcı tam sürümde sunucuyu kullanmaya devam eder. Problem çözümleri ve deneme alanı bu çalıştırıcıyı henüz kullanmıyor.
 
 ## Nasıl çalışıyor?
 
 ```
-sayfa (runner.js) ──postMessage──▶ worker.js ──JSExport──▶ Program.cs ──▶ Zirve.CSharp.CSharpCompiler
-     ▲  süre aşılırsa worker'ı sonlandırır ve yenisini açar                  (sunucuyla aynı derleyici)
+ExercisePanel ──▶ csharpRunner.ts ──postMessage──▶ csharp.worker.ts ──JSExport──▶ Program.cs ──▶ Zirve.CSharp.CSharpCompiler
+                  csharp.ts (değerlendirme)   ▲ süre aşılırsa worker sonlandırılır        (sunucuyla aynı derleyici)
 ```
+
+- **Derleme:** `scripts/build-csharp-runner.mjs` projeyi yayımlar ve `_framework` klasörünü `web/public/csharp/` altına kopyalar (git'e girmez). Okuma sürümü iş akışı ve `web/Dockerfile` bunu web derlemesinden önce yapar.
+- **İstemci (`web/src/lib/exercises/`):**
+  - `csharp.worker.ts`: Çalışma zamanını `/csharp/_framework/dotnet.js`'ten yükler.
+  - `csharpRunner.ts`: Worker'ı yönetir. Paket yalnızca C# alıştırması olan bir panel açılınca iner ve hemen ısınır.
+  - `csharp.ts`: `output` ve `pattern` denetimlerini sunucudaki `ExerciseJudge` ile aynı kurallarla değerlendirir.
+- **Güvenlik politikası:** Worker'a yalnızca `'wasm-unsafe-eval'` ve kendi kökenine `connect-src` tanınır (`firebase.json`, `deploy/nginx.conf`). Sitenin geneli değişmez.
 
 ### Ortak derleyici (`src/Zirve.CSharp`)
 
@@ -28,11 +33,12 @@ sayfa (runner.js) ──postMessage──▶ worker.js ──JSExport──▶ P
 - **Kültür:** Varsayılan kültür, sunucudaki gibi sabit kültürdür (invariant). Kültür verisi (ICU) tam yüklü olduğu için kod açıkça istediğinde `tr-TR` de çalışır.
 - **Isınma:** `Prepare`, hazırlık sırasında küçük programlar derler; böylece kullanıcının ilk derlemesi yavaşlamaz.
 
-### Süre sınırı (`runner.js`)
+### Süre sınırı (`csharpRunner.ts`)
 
-- Derleme ve çalıştırmanın süre sınırları ayrıdır: derleme için 30 s, çalıştırma için 5 s.
-- Sonsuz döngüde worker sonlandırılır; sayfa hiç donmaz.
-- Worker başlatılamazsa nedeni ve hata yığını sayfaya iletilir.
+- Süre sınırları ayrıdır: ilk yükleme için 180 s, derleme için 30 s, çalıştırma için 10 s.
+- Sonsuz döngüde worker sonlandırılır; sayfa hiç donmaz. Sonraki çalıştırma yeni bir worker açar.
+- Çalışma zamanı yüklenemezse ya da çökerse nedeni alıştırma panelinde gösterilir.
+- Worker ileti işleyicisini `addEventListener` ile kurar. Çalışma zamanı başlarken `self.onmessage` doluysa `dotnet.create()` hiç bitmiyor.
 
 ## Sonuçlar
 
@@ -48,21 +54,19 @@ sayfa (runner.js) ──postMessage──▶ worker.js ──JSExport──▶ P
 
 En büyük parçalar (brotli): Roslyn C# 1,9 MB, CoreLib 1,2 MB, WebAssembly çalışma zamanı 0,95 MB, Roslyn ortak 0,87 MB.
 
-### Doğrulama betikleri
+### Doğrulama
 
-- **`measure.mjs`:** 16 serbest kod denemesinin hepsi beklenen çıktıyı veriyor.
-  - Dil ve kütüphane: LINQ, record, async/await, BigInteger, Regex, yansımalı JSON, koleksiyonlar, `Channel`, `Parallel.For`, kültür.
-  - Hata ve sınırlar: derleme hatası, çalışma hatası, sonsuz döngü.
-  - Kısıtlamalar: Sunucudaki gibi `System.IO` ve `System.Linq.Expressions` reddediliyor.
-- **`verify-exercises.mjs`:** `content/` altındaki bütün C# ders alıştırmalarını (129 alıştırma, Türkçe ve İngilizce) tarayıcıda çalıştırır. Kurallar sunucudaki `ServerExerciseContentTests` ile aynıdır:
+- **`scripts/verify-csharp-browser.mjs`:** `content/` altındaki bütün C# ders alıştırmalarını (Türkçe ve İngilizce) web uygulamasının kendi koduyla (`csharpRunner.ts` ve `csharp.ts`) tarayıcıda çalıştırır. Worker'a yayındakiyle aynı güvenlik politikası uygulanır. Kurallar sunucudaki `ServerExerciseContentTests` ile aynıdır:
   - Örnek çözüm hatasız çalışmalı ve bütün denetimleri geçmeli.
   - Başlangıç kodu derlenmeli ve en az bir denetimde kalmalı.
+- **`web/src/lib/exercises/csharp.test.ts`:** Değerlendirmenin sunucudakiyle aynı kuralları izlediğini sınar.
+- Deneme sırasında 16 serbest kod örneği de (LINQ, async/await, Regex, JSON, kültür, derleme ve çalışma hataları, sonsuz döngü, `System.IO` kısıtlaması) beklenen sonucu verdi.
 
 ## Sunucudan farkları
 
 | Fark | Neden | Etkisi |
 | --- | --- | --- |
-| **Bellek ayırmayı ölçen denetimler** farklı sonuç verir | Tarayıcıdaki .NET kodu yorumlayıcıyla çalıştırır ve kendi iç işleri için bellek ayırır; sunucu JIT ile derleyip çalıştırır | "Kutulamayan sözlük anahtarı" alıştırmasının çözümü tarayıcıda "0 bayt" denetiminde kalıyor. **Bu tür alıştırmalar sunucuda çalışmalı.** |
+| **Bellek ayırmayı ölçen denetimler** farklı sonuç verir | Tarayıcıdaki .NET kodu yorumlayıcıyla çalıştırır ve kendi iç işleri için bellek ayırır; sunucu JIT ile derleyip çalıştırır | "Kutulamayan sözlük anahtarı" alıştırmasının çözümü tarayıcıda "0 bayt" denetiminde kalıyor. Bu tür alıştırmalar `serverOnly: true` ile işaretlenir; panel bunlar için giriş yapmayı önerir, okuma sürümünde bir not gösterir. |
 | **Gerçek eşzamanlılık yok** | WebAssembly tek iş parçacıklı; `Parallel.For` sırayla çalışır | Yarış durumu gösteren kod tarayıcıda yanlışlıkla doğru sonuç verebilir. Bugünkü alıştırmalar kurala uyuyor, çünkü başlangıç kodları başka bir denetimde (ör. `Interlocked` arayan desen) kalıyor. |
 | **Çalışma hatalarının satırı yok** | Roslyn hata ayıklama bilgisini (PDB) üretirken bir arka plan işinin bitmesini eşzamanlı bekliyor; tek iş parçacığında bu bekleme bitemez. Tarayıcıda bu bilgi kapalı (`debugInformation: false`) | Çalışma hatasının iletisi görünür, satırı görünmez. Derleme hatalarının satırları etkilenmez. |
 | **Tek tek denetimlerin süre sınırı yok** | Eşzamanlı bir sonsuz döngü tek iş parçacığında kesilemez | Süre sınırı bütün çalıştırmaya uygulanır; hangi denetimin takıldığı bildirilemez. |
@@ -86,23 +90,15 @@ API kısıtlamalarının amacı da tarayıcıda farklı:
 
 ## Sonraki adımlar
 
-1. **Okuma sürümünde kullanmak:**
-   - C# alıştırmaları ve deneme alanı bu çalıştırıcıyı kullanmalı.
-   - Bellek ölçen alıştırmalar, alıştırma dosyasında sunucuda çalışacağı belirtilerek tarayıcıdan hariç tutulmalı. Okuma sürümünde bunlar için bir not gösterilmeli.
-   - `output` ve `pattern` denetimlerinin değerlendirmesi, sunucudaki `ExerciseJudge` ile aynı biçimde web tarafına taşınmalı.
-2. **Paketi yalnızca gerektiğinde indirmek:**
-   - 7,4 MB, kullanıcı C# içeren bir sayfaya girdiğinde indirilmeli; ana sayfada değil.
-   - Kod yazılırken arka planda ısınmalı.
-   - Tarayıcı önbelleği sayesinde ikinci ziyarette indirme olmaz.
-3. **CI'a almak:** Proje çözüme eklenmeli; `verify-exercises.mjs` CI'da çalışmalı.
+1. **CI'a almak:** `verify-csharp-browser.mjs` CI'da çalışmalı; böylece tarayıcıda çalışmayan bir alıştırma birleştirilmeden yakalanır.
+2. **Deneme alanı ve problemler:** Okuma sürümünde deneme alanı (C#, TypeScript, JavaScript) ve C# problem çözümleri de tarayıcıda çalışabilir.
 
 ## Yerelde çalıştırmak
 
 ```sh
-dotnet publish -c Release
-node serve.mjs                                   # http://localhost:5190/
-node measure.mjs http://localhost:5190/ bin/Release/net10.0/publish/wwwroot
-node verify-exercises.mjs http://localhost:5190/  # bütün C# alıştırmaları, ~6 dakika
+node scripts/build-csharp-runner.mjs       # web/public/csharp; bir kez ve bu proje değişince
+cd web && npm run dev                      # giriş yapmadan bir C# dersini açın
+node scripts/verify-csharp-browser.mjs     # bütün C# alıştırmaları, ~5 dakika
 ```
 
-Betikler varsayılan olarak Edge'i kullanır; başka bir Chromium tarayıcı için `BROWSER` ortam değişkenine yolunu verin. `verify-exercises.mjs`'e ikinci argüman olarak bir süzgeç (ör. `csharp/ileri`) verilebilir.
+Doğrulama betiği varsayılan olarak Edge'i kullanır; başka bir Chromium tarayıcı için `BROWSER` ortam değişkenine yolunu verin. Argüman olarak bir süzgeç (ör. `csharp/ileri`) verilebilir.

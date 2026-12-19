@@ -147,6 +147,14 @@ public sealed class ExerciseContentTests : IDisposable
               - section: Birinci bölüm
                 type: quiz
                 title: Bilinmeyen tür
+              - section: Birinci bölüm
+                title: Yalnızca sunucuda çalışan JavaScript
+                serverOnly: true
+                instructions: Yap.
+                solution: x
+                checks:
+                  - name: Çalışır
+                    test: 'true'
             """);
         Write("exercises/yol/bolum/02-olmayan.yaml", "exercises: []");
 
@@ -166,6 +174,7 @@ public sealed class ExerciseContentTests : IDisposable
         Assert.Contains(error.Errors, e => e.Contains("alıştırma 5: sorularda yalnızca section, title", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("alıştırma 6: answer 1 ile 2 arasında", StringComparison.Ordinal));
         Assert.Contains(error.Errors, e => e.Contains("alıştırma 7: type 'code'", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("alıştırma 8: serverOnly yalnızca csharp alıştırmalarında kullanılır", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -220,6 +229,18 @@ public sealed class ExerciseContentTests : IDisposable
         Assert.Equal(["Adds"], exercise.English.CheckNames);
         Assert.Equal("// start", exercise.English.Starter);
         Assert.Null(exercise.English.Solution);
+        Assert.False(exercise.ServerOnly);
+    }
+
+    [Fact]
+    public void Server_only_csharp_exercises_are_marked_and_the_rest_run_in_the_browser_too()
+    {
+        var csharp = AllExercises().Where(item => item.Exercise.Language == "csharp" && item.Exercise.Type == ExerciseTypes.Code).ToList();
+
+        // Bellek ayırmayı ölçen alıştırma tarayıcıdaki yorumlayıcıda farklı sonuç verir (src/Zirve.BrowserRunner/README.md).
+        Assert.Contains(csharp, item => item.Exercise.ServerOnly && item.Exercise.Title == "Kutulamayan sözlük anahtarı");
+        Assert.Contains(csharp, item => !item.Exercise.ServerOnly);
+        Assert.All(AllExercises().Where(item => item.Exercise.ServerOnly), item => Assert.Equal("csharp", item.Exercise.Language));
     }
 
     private void Write(string relativePath, string content)
