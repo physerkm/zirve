@@ -141,6 +141,11 @@ export interface ExerciseCheck {
 export interface LessonExercise {
   /** Dersteki "## " başlıklarının 0 tabanlı sırası. */
   section: number;
+  /**
+   * C#: tarayıcıda çalıştırılamaz, yalnızca sunucuda (giriş yapınca) çalışır; ör. bellek ayırmayı ölçen alıştırmalar.
+   * Eski statik dışa aktarımlarda bulunmayabilir.
+   */
+  serverOnly?: boolean;
   title: string;
   type?: 'code' | 'choice';
   language: ExerciseLanguage;

@@ -80,7 +80,7 @@ const messages = defineMessages({
     },
     signup: {
       title: 'Ücretsiz hesap oluşturun',
-      text: 'Dersleri ve JavaScript/TypeScript problemlerini hesap açmadan kullanabilirsiniz. İlerlemenizi kaydetmek ve C# çalıştırmak için hesap gerekir.',
+      text: 'Dersleri (C# alıştırmaları dahil) ve JavaScript/TypeScript problemlerini hesap açmadan kullanabilirsiniz. İlerlemenizi kaydetmek ve C# problemleri çözmek için hesap gerekir.',
       button: 'Kayıt ol',
     },
   },
@@ -152,7 +152,7 @@ const messages = defineMessages({
     },
     signup: {
       title: 'Create a free account',
-      text: 'You can use the lessons and the JavaScript/TypeScript problems without an account. You need one to save your progress and to run C#.',
+      text: 'You can use the lessons (C# exercises included) and the JavaScript/TypeScript problems without an account. You need one to save your progress and to solve C# problems.',
       button: 'Sign up',
     },
   },

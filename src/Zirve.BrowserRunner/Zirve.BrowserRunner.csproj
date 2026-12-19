@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
   <!--
-    Deneme: C# kodunu sunucu olmadan, tarayıcıda, sunucuyla aynı derleyiciyle (src/Zirve.CSharp) çalıştırmak.
+    Tarayıcıdaki C# çalıştırıcısı: okuma sürümünde ve giriş yapmamış kullanıcıda C# alıştırmalarını sunucu olmadan,
+    sunucuyla aynı derleyiciyle (src/Zirve.CSharp) çalıştırır. Yayımlanan dosyalar web uygulamasına kopyalanır
+    (scripts/build-csharp-runner.mjs); istemci kodu web/src/lib/exercises/csharp*.ts.
     Kök klasördeki Directory.Build.props ayarları (net10.0, uyarılar hata) burada da geçerli.
   -->
   <PropertyGroup>
@@ -31,7 +33,7 @@
 
   <ItemGroup>
     <!-- Sunucudaki çalıştırıcıyla aynı derleyici: aynı kurallar, eklenen denetimler ve API kısıtlamaları. -->
-    <ProjectReference Include="..\..\src\Zirve.CSharp\Zirve.CSharp.csproj" />
+    <ProjectReference Include="..\Zirve.CSharp\Zirve.CSharp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

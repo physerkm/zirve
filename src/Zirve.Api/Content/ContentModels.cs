@@ -61,6 +61,8 @@ public sealed record LessonContent(
 /// Dersin bir bölümüne bağlı alıştırma ya da soru. <see cref="Section"/>, Türkçe dersteki "## " başlıklarının 0 tabanlı
 /// sırasıdır; İngilizce derste de aynı sıradaki başlığa denk gelir. <see cref="Type"/> "code" (kod alıştırması) ya da
 /// "choice" (çoktan seçmeli soru) olur; sorularda soru metni <see cref="Instructions"/>'tadır, kod alanları boştur.
+/// <see cref="ServerOnly"/>: C# alıştırması tarayıcıda çalıştırılamaz (ör. bellek ayırmayı ölçer; tarayıcıdaki .NET
+/// yorumlayıcısında sonuç farklıdır), yalnızca sunucuda çalışır.
 /// </summary>
 public sealed record ExerciseContent(
     int Section,
@@ -74,7 +76,8 @@ public sealed record ExerciseContent(
     IReadOnlyList<string> Hints,
     ExerciseText? English = null,
     string Type = ExerciseTypes.Code,
-    ExerciseChoice? Choice = null);
+    ExerciseChoice? Choice = null,
+    bool ServerOnly = false);
 
 public static class ExerciseTypes
 {

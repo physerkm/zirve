@@ -193,6 +193,12 @@ public static partial class ContentLoader
             errors.Add($"{where}: en az bir denetim (checks) olmalı.");
         }
 
+        // Yalnızca C# hem sunucuda hem tarayıcıda çalışır; diğer diller zaten tek bir yerde çalışır.
+        if (exercise.ServerOnly && exercise.Language != "csharp")
+        {
+            errors.Add($"{where}: serverOnly yalnızca csharp alıştırmalarında kullanılır.");
+        }
+
         var checks = new List<ExerciseCheck>();
 
         foreach (var (check, index) in exercise.Checks.Select((c, i) => (c, i)))
@@ -261,7 +267,8 @@ public static partial class ContentLoader
             TrimCode(exercise.Solution),
             string.IsNullOrWhiteSpace(exercise.Setup) ? null : TrimCode(exercise.Setup),
             checks,
-            [.. exercise.Hints.Select(hint => hint.Trim())]);
+            [.. exercise.Hints.Select(hint => hint.Trim())],
+            ServerOnly: exercise.ServerOnly);
     }
 
     private static void ApplyEnglishExercises(
@@ -449,6 +456,9 @@ public static partial class ContentLoader
         public List<ExerciseCheckYaml> Checks { get; set; } = [];
 
         public List<string> Hints { get; set; } = [];
+
+        /// <summary>C#: tarayıcıda çalıştırılamaz, yalnızca sunucuda çalışır (ör. bellek ayırmayı ölçen denetimler).</summary>
+        public bool ServerOnly { get; set; }
     }
 
     private sealed class ExerciseCheckYaml

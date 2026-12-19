@@ -306,6 +306,8 @@ exercises:
   - section: Kutulama ve struct tasarımı
     title: Kutulamayan sözlük anahtarı
     language: csharp
+    # Denetim bellek ayırmayı ölçer; tarayıcıdaki .NET yorumlayıcısında sonuç farklıdır. Yalnızca sunucuda çalışır.
+    serverOnly: true
     instructions: |
       `GridPoint` bir sözlüğün anahtarı olarak kullanılıyor. Ama `IEquatable<GridPoint>` uygulamadığı için sözlük her aramada `GetHashCode` ve `Equals` çağrılarında yapıyı **kutuluyor** (heap'e kopyalıyor). Ayrıca alanları değişebilir.
 

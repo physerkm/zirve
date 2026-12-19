@@ -80,6 +80,10 @@ jobs:
           cat api.log
           exit 1
 
+      # Okuma sürümünde C# alıştırmaları tarayıcıda, sunucuyla aynı derleyiciyle çalışır (src/Zirve.BrowserRunner).
+      - name: Tarayıcıdaki C# çalıştırıcısını derle
+        run: node scripts/build-csharp-runner.mjs
+
       - name: Ön yüzü okuma modunda derle
         run: npm run build
         working-directory: web

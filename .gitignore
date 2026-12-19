@@ -11,6 +11,8 @@ coverage/
 # Node / web
 node_modules/
 web/dist/
+# Tarayıcıdaki C# çalıştırıcısı derleme sırasında üretilir (scripts/build-csharp-runner.mjs).
+web/public/csharp/
 *.tsbuildinfo
 .vite/
 
