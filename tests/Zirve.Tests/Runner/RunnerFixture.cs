@@ -25,7 +25,7 @@ public sealed class RunnerFixture
         });
 
         var workDirectory = new WorkDirectory(options, NullLogger<WorkDirectory>.Instance);
-        var compiler = new CSharpCompiler();
+        var compiler = RunnerCSharpCompiler.Create();
         var sandbox = new Sandbox(options, NullLogger<Sandbox>.Instance);
 
         Service = new ExecutionService(

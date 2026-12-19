@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Zirve.Api/Zirve.Api.csproj" />
+    <Project Path="src/Zirve.CSharp/Zirve.CSharp.csproj" />
     <Project Path="src/Zirve.Runner/Zirve.Runner.csproj" />
     <Project Path="src/Zirve.Shared/Zirve.Shared.csproj" />
   </Folder>

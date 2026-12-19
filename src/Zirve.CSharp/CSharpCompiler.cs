@@ -6,10 +6,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
-using Zirve.Runner.Execution;
 using Zirve.Shared.Execution;
 
-namespace Zirve.Runner.CSharp;
+namespace Zirve.CSharp;
 
 public sealed record CSharpCompileResult(byte[]? Assembly, IReadOnlyList<CompileDiagnostic> Diagnostics)
 {
@@ -20,8 +19,20 @@ public sealed record CSharpCompileResult(byte[]? Assembly, IReadOnlyList<Compile
 }
 
 /// <summary>
-/// Kullanıcının C# kodunu Roslyn ile bellekte derler. Test modunda kod, gömülü test koşucusuyla
-/// birlikte tek bir çalıştırılabilir derlemeye dönüştürülür.
+/// Kullanıcı kodunun yanına derlenen ve ortama göre değişen kaynaklar. Sunucu, süreç içinde stdin/stdout ile
+/// haberleşen koşucuları; tarayıcı, sonuçları bellekte tutan koşucuları verir. Alıştırma koşucusu
+/// <c>ZirveExercise.Harness.RunAsync(Func&lt;Task&lt;bool&gt;&gt;[])</c> metodunu, test koşucusu
+/// <c>ZirveHarness.Program</c> giriş noktasını tanımlamalıdır.
+/// </summary>
+/// <param name="Exercise">Ders alıştırmalarının koşucusu.</param>
+/// <param name="Tests">Problem testlerinin koşucusu; yoksa test kipi desteklenmez.</param>
+/// <param name="ScriptPrelude">Serbest kipte kullanıcı koduna eklenen kaynak (ör. çıktı kodlamasını ayarlayan başlatıcı).</param>
+public sealed record CSharpHarnessSources(string Exercise, string? Tests = null, string? ScriptPrelude = null);
+
+/// <summary>
+/// Kullanıcının C# kodunu Roslyn ile bellekte derler. Test modunda kod, test koşucusuyla birlikte tek bir
+/// çalıştırılabilir derlemeye dönüştürülür. Başvuru derlemeleri ve koşucular ortama özgüdür ve oluşturucuya verilir;
+/// derleme kuralları (dil sürümü, eklenen denetimler, API kısıtlamaları) her ortamda aynıdır.
 /// </summary>
 public sealed class CSharpCompiler
 {
@@ -32,7 +43,7 @@ public sealed class CSharpCompiler
     /// Kullanıcı kodunun başvurabileceği derlemeler. Burada olmayan bir derlemedeki tipler
     /// (ör. System.Net.Http, System.Diagnostics.Process) hiç derlenemez.
     /// </summary>
-    private static readonly string[] AllowedAssemblies =
+    public static readonly IReadOnlyList<string> AllowedAssemblies =
     [
         "System.Private.CoreLib",
         "System.Runtime",
@@ -67,36 +78,61 @@ public sealed class CSharpCompiler
         global using System.Threading.Tasks;
         """;
 
-    // Deneme alanında Türkçe karakterler bozulmasın diye çıktı akışları UTF-8'e sabitlenir.
-    private const string ScriptInitializer = """
-        internal static class ZirveScriptInitializer
-        {
-            [System.Runtime.CompilerServices.ModuleInitializer]
-            internal static void Initialize()
-            {
-                var utf8 = new System.Text.UTF8Encoding(false);
-                System.Console.SetOut(new System.IO.StreamWriter(System.Console.OpenStandardOutput(), utf8) { AutoFlush = true });
-                System.Console.SetError(new System.IO.StreamWriter(System.Console.OpenStandardError(), utf8) { AutoFlush = true });
-            }
-        }
-        """;
-
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
 
     private readonly ImmutableArray<MetadataReference> _references;
     private readonly SyntaxTree _globalUsingsTree;
-    private readonly SyntaxTree _harnessTree;
+    private readonly SyntaxTree? _harnessTree;
     private readonly SyntaxTree _exerciseHarnessTree;
-    private readonly SyntaxTree _scriptInitializerTree;
+    private readonly SyntaxTree? _scriptPreludeTree;
+    private readonly EmitOptions _emitOptions;
 
-    public CSharpCompiler()
+    /// <param name="references">Kullanıcı kodunun başvurabileceği derlemeler; yalnızca <see cref="AllowedAssemblies"/> içindekiler olmalı.</param>
+    /// <param name="harness">Ortama özgü koşucu kaynakları.</param>
+    /// <param name="debugInformation">
+    /// Çalışma hatalarının kullanıcı kodundaki satırını bulmak için gömülü hata ayıklama bilgisi (PDB) üretilir mi?
+    /// Tek iş parçacıklı ortamlarda (tarayıcıdaki WebAssembly) kapatılmalıdır: Roslyn bu bilgiyi üretirken kaynak
+    /// sağlamasını <c>Task.Run</c> ile hesaplayıp sonucunu eşzamanlı bekler; tek iş parçacığında bu bekleme bitemez.
+    /// </param>
+    public CSharpCompiler(IEnumerable<MetadataReference> references, CSharpHarnessSources harness, bool debugInformation = true)
     {
-        _references = LoadReferences();
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(harness);
+
+        _references = [.. references];
+        if (_references.IsEmpty)
+        {
+            throw new ArgumentException("C# derlemesi için en az bir başvuru derlemesi gerekir.", nameof(references));
+        }
+
         _globalUsingsTree = Parse(GlobalUsings, "GlobalUsings.cs");
-        _harnessTree = Parse(LoadEmbeddedSource("Zirve.Runner.TestHarness.cs"), "Harness.cs");
-        _exerciseHarnessTree = Parse(LoadEmbeddedSource("Zirve.Runner.ExerciseHarness.cs"), "ExerciseHarness.cs");
-        _scriptInitializerTree = Parse(ScriptInitializer, "ScriptInitializer.cs");
+        _exerciseHarnessTree = Parse(harness.Exercise, "ExerciseHarness.cs");
+        _harnessTree = harness.Tests is null ? null : Parse(harness.Tests, "Harness.cs");
+        _scriptPreludeTree = harness.ScriptPrelude is null ? null : Parse(harness.ScriptPrelude, "ScriptPrelude.cs");
+        _emitOptions = debugInformation
+            ? new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded)
+            : new EmitOptions();
+    }
+
+    /// <summary>
+    /// Çalışan sürecin kendi çalışma zamanı derlemelerinden <see cref="AllowedAssemblies"/> içindekileri yükler.
+    /// Dosya sistemine erişilebilen ortamlar (sunucu) için; tarayıcı başvuruları kendisi verir.
+    /// </summary>
+    public static IReadOnlyList<MetadataReference> LoadRuntimeReferences()
+    {
+        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string trusted || trusted.Length == 0)
+        {
+            throw new InvalidOperationException("Çalışma zamanı derlemeleri bulunamadı (TRUSTED_PLATFORM_ASSEMBLIES boş).");
+        }
+
+        var allowed = new HashSet<string>(AllowedAssemblies, StringComparer.OrdinalIgnoreCase);
+
+        return trusted
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => allowed.Contains(Path.GetFileNameWithoutExtension(path)))
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .ToList();
     }
 
     public CSharpCompileResult Compile(string code, ExecutionMode mode, bool enforceRestrictions)
@@ -104,13 +140,15 @@ public sealed class CSharpCompiler
         var userTree = Parse(code, UserFileName);
 
         SyntaxTree[] trees = mode == ExecutionMode.Tests
-            ? [userTree, _globalUsingsTree, _harnessTree]
-            : [userTree, _globalUsingsTree, _scriptInitializerTree];
+            ? [userTree, _globalUsingsTree, _harnessTree ?? throw new NotSupportedException("Bu ortamda test kipi desteklenmiyor.")]
+            : _scriptPreludeTree is null
+                ? [userTree, _globalUsingsTree]
+                : [userTree, _globalUsingsTree, _scriptPreludeTree];
 
         var compilation = CreateCompilation(trees, mode == ExecutionMode.Tests ? "ZirveHarness.Program" : null);
 
         using var assembly = new MemoryStream();
-        var emitResult = compilation.Emit(assembly, options: EmitOptions);
+        var emitResult = compilation.Emit(assembly, options: _emitOptions);
 
         if (!emitResult.Success)
         {
@@ -154,7 +192,7 @@ public sealed class CSharpCompiler
             var compilation = CreateCompilation(trees, mainTypeName: null, OptimizationLevel.Debug);
 
             using var assembly = new MemoryStream();
-            var emitResult = compilation.Emit(assembly, options: EmitOptions);
+            var emitResult = compilation.Emit(assembly, options: _emitOptions);
 
             if (!emitResult.Success)
             {
@@ -240,7 +278,6 @@ public sealed class CSharpCompiler
         return CSharpCompilation.Create("run", trees, _references, options);
     }
 
-    private static readonly EmitOptions EmitOptions = new(debugInformationFormat: DebugInformationFormat.Embedded);
 
     private static List<CompileDiagnostic> Errors(IEnumerable<Diagnostic> diagnostics, SyntaxTree userTree, TextSpan? inserted) =>
         diagnostics
@@ -274,35 +311,4 @@ public sealed class CSharpCompiler
 
     private static SyntaxTree Parse(string source, string path) =>
         CSharpSyntaxTree.ParseText(SourceText.From(source, Encoding.UTF8), ParseOptions, path);
-
-    private static ImmutableArray<MetadataReference> LoadReferences()
-    {
-        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string trusted || trusted.Length == 0)
-        {
-            throw new InvalidOperationException("Çalışma zamanı derlemeleri bulunamadı (TRUSTED_PLATFORM_ASSEMBLIES boş).");
-        }
-
-        var allowed = new HashSet<string>(AllowedAssemblies, StringComparer.OrdinalIgnoreCase);
-
-        var references = trusted
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(path => allowed.Contains(Path.GetFileNameWithoutExtension(path)))
-            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-            .ToImmutableArray();
-
-        if (references.Length == 0)
-        {
-            throw new InvalidOperationException("C# derlemesi için başvuru derlemeleri yüklenemedi.");
-        }
-
-        return references;
-    }
-
-    private static string LoadEmbeddedSource(string name)
-    {
-        using var stream = typeof(CSharpCompiler).Assembly.GetManifestResourceStream(name)
-                           ?? throw new InvalidOperationException($"Gömülü kaynak bulunamadı: {name}.");
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
-    }
 }

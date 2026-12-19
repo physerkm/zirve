@@ -2,7 +2,7 @@
 //   node measure.mjs <url> [yayın klasörü]
 // Tarayıcı yolu BROWSER ortam değişkeniyle değiştirilebilir. Yayın klasörü verilirse indirme boyutu da hesaplanır.
 // Bir denemenin çıktısı beklenenden farklıysa çıkış kodu 1 olur.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,16 @@ const edge = process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Appli
 const port = 9300 + Math.floor(Math.random() * 500);
 const browser = spawn(edge, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'edge-'))}`, '--no-first-run', 'about:blank']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Tarayıcıyı bütün alt süreçleriyle kapatır; yalnızca ana süreci öldürmek GPU, ağ ve çizim süreçlerini geride bırakır.
+// Betik hata verip yarıda kalsa da çalışır.
+let browserClosed = false;
+function closeBrowser() {
+  if (browserClosed) return;
+  browserClosed = true;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
+  else browser.kill();
+}
+process.on('exit', closeBrowser);
 let target;
 for (let i = 0; i < 50 && !target; i++) {
   try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
@@ -56,7 +66,7 @@ const cases = {
   channel: `var ch = System.Threading.Channels.Channel.CreateUnbounded<int>();\nawait ch.Writer.WriteAsync(7); ch.Writer.Complete();\nawait foreach (var x in ch.Reader.ReadAllAsync()) Console.WriteLine(x);`,
   parallel: `var sum = 0; Parallel.For(0, 100, i => System.Threading.Interlocked.Add(ref sum, i)); Console.WriteLine(sum);`,
   linqIfade: `System.Linq.Expressions.Expression<Func<int, int>> e = x => x * 2; Console.WriteLine(e.Compile()(21) + " " + e);`,
-  kultur: `Console.WriteLine("istanbul".ToUpper() + " " + 3.5.ToString() + " " + DateTime.UnixEpoch.ToString("yyyy-MM-dd"));`,
+  kultur: `var tr = new System.Globalization.CultureInfo("tr-TR");\nConsole.WriteLine("istanbul".ToUpper() + " " + 3.5.ToString() + " " + "istanbul".ToUpper(tr) + " " + 3.5.ToString(tr));`,
   dosyaErisimi: `Console.WriteLine(System.IO.File.Exists("/etc/passwd"));`,
 };
 
@@ -65,7 +75,8 @@ const expected = {
   ilk: 'Merhaba, dünya! 55',
   ikinci: 'ARMUT\nELMA\nERIK',
   derlemeHatasi: /CS0029/,
-  calismaHatasi: /IndexOutOfRangeException: Index was outside/,
+  // Tarayıcıda hata ayıklama bilgisi üretilemediğinden çalışma hatasının satırı bilinmez.
+  calismaHatasi: /\[-\] IndexOutOfRangeException: Index was outside/,
   asenkron: 'bekledi',
   sonsuzDongu: 'SÜRE AŞILDI',
   sonrasi: '1,2,3',
@@ -75,9 +86,10 @@ const expected = {
   koleksiyonlar: 'a 1,2,3 1 1',
   channel: '7',
   parallel: '4950',
-  linqIfade: '42 x => (x * 2)',
-  kultur: 'ISTANBUL 3.5 1970-01-01',
-  dosyaErisimi: 'False',
+  linqIfade: /System\.Linq\.Expressions/,
+  // Varsayılan kültür sunucudaki gibi sabit kültür; tr-TR açıkça istenince çalışır.
+  kultur: 'ISTANBUL 3.5 İSTANBUL 3,5',
+  dosyaErisimi: /System\.IO/,
 };
 let failures = 0;
 
@@ -87,7 +99,7 @@ await evaluate(`${runner}.then(r => r.ready()).then(() => 1)`);
 for (const [name, code] of Object.entries(cases)) {
   const started = Date.now();
   const r = await evaluate(`${runner}.then(r => r.run(${JSON.stringify(code)}))`);
-  const shown = r.timedOut ? 'SÜRE AŞILDI' : !r.compiled ? r.errors.map((e) => `[${e.line}] ${e.message}`).join(' | ') : (r.output.trim() + (r.exception ? ` ⚠ ${r.exception}` : ''));
+  const shown = r.timedOut ? 'SÜRE AŞILDI' : !r.compiled ? r.errors.map((e) => `[${e.line}] ${e.message}`).join(' | ') : (r.output.trim() + (r.error ? ` ⚠ [${r.error.line ?? '-'}] ${r.error.message}` : ''));
   const want = expected[name];
   const ok = want instanceof RegExp ? want.test(shown) : shown === want;
   if (!ok) failures++;
@@ -103,5 +115,5 @@ if (publishDir) {
 console.log('sayfa hataları:', errors.length ? errors.join('\n') : 'yok');
 console.log(failures ? `${failures} deneme beklenenden farklı` : 'bütün denemeler beklendiği gibi');
 ws.close();
-browser.kill();
+closeBrowser();
 process.exitCode = failures || errors.length ? 1 : 0;

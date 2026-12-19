@@ -1,8 +1,8 @@
-namespace Zirve.Runner.Execution;
+namespace Zirve.Shared.Execution;
 
 /// <summary>
-/// Kullanıcıya dönen iletilerin dili. API isteğin dilini <see cref="Zirve.Shared.Execution.ExecutionRequest.Locale"/>
-/// ile bildirir; <see cref="ExecutionService"/> bunu çalıştırmanın başında ayarlar ve değer o çalıştırmanın
+/// Kullanıcıya dönen iletilerin dili. API isteğin dilini <see cref="ExecutionRequest.Locale"/>
+/// ile bildirir; çalıştırıcı bunu çalıştırmanın başında ayarlar ve değer o çalıştırmanın
 /// asenkron akışı boyunca geçerli kalır. Alt süreçlere (test koşucuları) <see cref="EnvironmentVariable"/> ile geçirilir.
 /// </summary>
 public static class RunnerText

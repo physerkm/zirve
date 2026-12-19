@@ -2,10 +2,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
-using Zirve.Runner.Execution;
 using Zirve.Shared.Execution;
 
-namespace Zirve.Runner.CSharp;
+namespace Zirve.CSharp;
 
 /// <summary>
 /// Kullanıcı kodunda dosya sistemi, ağ, yansıma, süreç ve birlikte çalışma (interop) API'lerinin

@@ -43,7 +43,7 @@ record Point(int X, int Y);</textarea>
         ? 'Süre sınırı aşıldı; çalıştırma durduruldu.'
         : !result.compiled
           ? result.errors.map((e) => `${e.line ? `Satır ${e.line}: ` : ''}${e.message}`).join('\n')
-          : result.output + (result.exception ? `\n${result.exception}` : '') +
+          : result.output + (result.error ? `\n${result.error.line ? `Satır ${result.error.line}: ` : ''}${result.error.message}` : '') +
             `\n\n— derleme ${result.compileMs} ms, çalıştırma ${result.runMs} ms`;
       button.disabled = false;
     });

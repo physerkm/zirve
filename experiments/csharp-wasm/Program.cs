@@ -1,43 +1,34 @@
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Loader;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Emit;
+using Zirve.CSharp;
+using Zirve.Shared.Execution;
 
 namespace Zirve.BrowserRunner;
 
 /// <summary>
-/// Tarayıcıda, bir Web Worker içinde çalışır. Kullanıcının C# kodunu Roslyn ile bellekte derler, ayrı ve
-/// toplanabilir bir yükleme bağlamında çalıştırır, konsol çıktısını yakalar. Süre sınırı JS tarafındadır:
-/// sonsuz döngüde ana sayfa worker'ı sonlandırır.
+/// Tarayıcıda, bir Web Worker içinde çalışır. Kodu sunucuyla aynı derleyiciyle (<see cref="CSharpCompiler"/>, aynı
+/// kurallar ve API kısıtlamaları) derler; ayrı ve toplanabilir bir yükleme bağlamında çalıştırır. Derleme ile
+/// çalıştırma ayrıdır, çünkü süre sınırı yalnızca kullanıcı kodunun çalışmasına uygulanır; sınırı JS tarafı
+/// worker'ı sonlandırarak uygular.
 /// </summary>
-[System.Runtime.Versioning.SupportedOSPlatform("browser")]
+[SupportedOSPlatform("browser")]
 public static partial class Runner
 {
     private const int MaxOutputChars = 64 * 1024;
-    private const int MaxErrors = 20;
+    private const string ChecksStartedKey = "Zirve.Exercise.ChecksStarted";
+    private const string ResultsKey = "Zirve.Exercise.Results";
 
-    private const string GlobalUsings = """
-        global using System;
-        global using System.Collections.Generic;
-        global using System.Linq;
-        global using System.Text;
-        global using System.Threading.Tasks;
-        """;
-
-    private static readonly CSharpParseOptions ParseOptions =
-        CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-
-    private static ImmutableArray<MetadataReference>? references;
-    private static SyntaxTree? globalUsingsTree;
-    private static byte[]? compiled;
+    private static CSharpCompiler? compiler;
+    private static Compiled? pending;
 
     public static void Main()
     {
@@ -45,81 +36,101 @@ public static partial class Runner
     }
 
     /// <summary>
-    /// Başvuru derlemelerini yükler ve küçük bir programı derleyerek derleyiciyi ısıtır: ilk derleme, derleyici
-    /// kodunun ilk kez çalışması yüzünden belirgin biçimde yavaştır. Kullanıcı daha kod yazarken arka planda çağrılır.
+    /// Derleyiciyi kurar ve küçük programlar derleyerek ısıtır: ilk derleme, derleyici kodunun ilk kez çalışması
+    /// yüzünden belirgin biçimde yavaştır. Kullanıcı daha kod yazarken arka planda çağrılır.
     /// </summary>
     [JSExport]
     public static int Prepare()
     {
         var watch = Stopwatch.StartNew();
-        if (references is null)
+        if (compiler is null)
         {
-            references = LoadReferences();
-            globalUsingsTree = CSharpSyntaxTree.ParseText(GlobalUsings, ParseOptions, "GlobalUsings.cs");
-            Emit(CSharpSyntaxTree.ParseText("Console.WriteLine(new List<int> { 1 }.Select(x => $\"{x}\").First());", ParseOptions), out _);
+            // Sunucu kullanıcı kodunu ortam değişkenleri temizlenmiş bir süreçte çalıştırır; varsayılan kültür orada
+            // sabit kültürdür. Tarayıcının dili (ör. tr-TR) sonucu değiştirmesin: "3.5" sunucuda da tarayıcıda da "3.5".
+            // Kod açıkça bir kültür isterse (new CultureInfo("tr-TR")) kültür verisi yüklü olduğundan çalışır.
+            CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+            // Hata ayıklama bilgisi kapalı: tek iş parçacığında üretilemez (bkz. CSharpCompiler). Bu yüzden çalışma
+            // hatalarının satırı tarayıcıda bilinmez; derleme hatalarının satırları etkilenmez.
+            compiler = new CSharpCompiler(
+                LoadReferences(),
+                new CSharpHarnessSources(Exercise: LoadEmbeddedSource("ExerciseHarness.cs")),
+                debugInformation: false);
+            compiler.Compile("Console.WriteLine(new List<int> { 1 }.Select(x => $\"{x}\").First());", ExecutionMode.Script, enforceRestrictions: true);
+            compiler.CompileExercise("var x = 1;", ["x == 1"], setup: null, enforceRestrictions: true);
         }
 
         return (int)watch.ElapsedMilliseconds;
     }
 
+    /// <summary>Serbest kodu (deneme alanı) derler; başarılıysa <see cref="RunAsync"/> için saklar.</summary>
+    [JSExport]
+    public static string Compile(string code, string locale) =>
+        CompileWith(locale, c => c.Compile(code, ExecutionMode.Script, enforceRestrictions: true));
+
     /// <summary>
-    /// Kodu derler; başarılıysa derlemeyi <see cref="RunAsync"/> için saklar. Derleme ile çalıştırma ayrıdır, çünkü
-    /// süre sınırı yalnızca kullanıcı kodunun çalışmasına uygulanır.
+    /// Ders alıştırmasını derler: <paramref name="checksJson"/> içindeki "test" denetimleri kullanıcının koduyla aynı
+    /// programa, sunucudakiyle aynı biçimde eklenir.
     /// </summary>
     [JSExport]
-    public static string Compile(string code)
+    public static string CompileExercise(string code, string checksJson, string? setup, string locale)
     {
-        Prepare();
-        compiled = null;
-
-        var watch = Stopwatch.StartNew();
-        var userTree = CSharpSyntaxTree.ParseText(code, ParseOptions, "Program.cs", Encoding.UTF8);
-        var emit = Emit(userTree, out var image);
-        var compileMs = watch.ElapsedMilliseconds;
-
-        if (!emit.Success)
-        {
-            var errors = emit.Diagnostics
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .OrderBy(d => d.Location.SourceTree == userTree ? 0 : 1)
-                .ThenBy(d => d.Location.SourceSpan.Start)
-                .Take(MaxErrors)
-                .Select(d => new CompileError(
-                    d.Location.SourceTree == userTree ? d.Location.GetLineSpan().StartLinePosition.Line + 1 : 0,
-                    $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}"))
-                .ToList();
-            return JsonSerializer.Serialize(new CompileResult(false, compileMs, errors), RunnerJson.Default.CompileResult);
-        }
-
-        compiled = image;
-        return JsonSerializer.Serialize(new CompileResult(true, compileMs, []), RunnerJson.Default.CompileResult);
+        var checks = JsonSerializer.Deserialize(checksJson, RunnerJson.Default.StringArray) ?? [];
+        return CompileWith(locale, c => c.CompileExercise(code, checks, setup, enforceRestrictions: true));
     }
 
-    /// <summary>Son başarılı derlemeyi ayrı, toplanabilir bir yükleme bağlamında çalıştırır.</summary>
+    private static string CompileWith(string locale, Func<CSharpCompiler, CSharpCompileResult> compile)
+    {
+        Prepare();
+        RunnerText.Use(locale);
+        pending = null;
+
+        var watch = Stopwatch.StartNew();
+        var result = compile(compiler!);
+        var compileMs = watch.ElapsedMilliseconds;
+
+        if (result.Success)
+        {
+            pending = new Compiled(result.Assembly!, result.CheckErrors);
+        }
+
+        return JsonSerializer.Serialize(
+            new CompileResponse(result.Success, compileMs, [.. result.Diagnostics.Select(d => new CompileError(d.Line, d.Message))]),
+            RunnerJson.Default.CompileResponse);
+    }
+
+    /// <summary>Son başarılı derlemeyi çalıştırır.</summary>
     [JSExport]
     public static async Task<string> RunAsync()
     {
-        var image = compiled ?? throw new InvalidOperationException("Önce Compile çağrılmalı.");
-        compiled = null;
+        var compiled = pending ?? throw new InvalidOperationException("Önce derlenmeli.");
+        pending = null;
+
+        AppContext.SetData(ChecksStartedKey, null);
+        AppContext.SetData(ResultsKey, null);
 
         var watch = Stopwatch.StartNew();
         var output = new BoundedWriter(MaxOutputChars);
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var context = new AssemblyLoadContext("user-code", isCollectible: true);
-        string? exception = null;
+        RunError? error = null;
 
         try
         {
             Console.SetOut(output);
             Console.SetError(output);
-            using var stream = new MemoryStream(image, writable: false);
+            using var stream = new MemoryStream(compiled.Image, writable: false);
             await InvokeEntryPointAsync(Load(context, stream));
         }
-        catch (Exception error)
+        catch (Exception exception)
         {
-            var inner = error is TargetInvocationException { InnerException: { } real } ? real : error;
-            exception = $"{inner.GetType().FullName}: {inner.Message}";
+            var inner = exception is TargetInvocationException { InnerException: { } real } ? real : exception;
+            // Satır bilinmez: tarayıcıda hata ayıklama bilgisi üretilemiyor (bkz. Prepare).
+            error = new RunError($"{inner.GetType().Name}: {inner.Message}", Line: null);
         }
         finally
         {
@@ -128,27 +139,18 @@ public static partial class Runner
             context.Unload();
         }
 
-        return JsonSerializer.Serialize(new RunResult(watch.ElapsedMilliseconds, output.ToString(), exception), RunnerJson.Default.RunResult);
-    }
+        var tests = AppContext.GetData(ResultsKey) is string json
+            ? JsonSerializer.Deserialize(json, RunnerJson.Default.ListCheckResult) ?? []
+            : [];
+        tests.AddRange(compiled.CheckErrors.Select(pair => new CheckResult
+        {
+            Id = pair.Key,
+            Error = RunnerText.T("Denetim derlenemedi: ", "The check could not be compiled: ") + pair.Value,
+        }));
 
-    private static EmitResult Emit(SyntaxTree userTree, out byte[] image)
-    {
-        var compilation = CSharpCompilation.Create(
-            "run",
-            [userTree, globalUsingsTree!],
-            references!.Value,
-            new CSharpCompilationOptions(
-                OutputKind.ConsoleApplication,
-                optimizationLevel: OptimizationLevel.Release,
-                allowUnsafe: false,
-                nullableContextOptions: NullableContextOptions.Disable,
-                concurrentBuild: false,
-                deterministic: true));
-
-        using var stream = new MemoryStream();
-        var result = compilation.Emit(stream);
-        image = stream.ToArray();
-        return result;
+        return JsonSerializer.Serialize(
+            new RunResponse(watch.ElapsedMilliseconds, output.ToString(), error, AppContext.GetData(ChecksStartedKey) is true, tests),
+            RunnerJson.Default.RunResponse);
     }
 
     // Kullanıcı kodunun başvurabildiği bütün kütüphaneler projede TrimmerRootAssembly ile budamadan korunur.
@@ -168,40 +170,64 @@ public static partial class Runner
             : entry;
 
         object?[]? arguments = target.GetParameters().Length == 0 ? null : [Array.Empty<string>()];
-        var result = target.Invoke(null, arguments);
-        if (result is Task task)
+        if (target.Invoke(null, arguments) is Task task)
         {
             await task;
         }
     }
 
-    private static ImmutableArray<MetadataReference> LoadReferences()
+    /// <summary>Kullanıcı kodunun başvuru derlemeleri: SDK'nın hedefleme paketinden alınıp bu derlemeye gömülür.</summary>
+    private static List<MetadataReference> LoadReferences()
     {
         var assembly = typeof(Runner).Assembly;
-        var builder = ImmutableArray.CreateBuilder<MetadataReference>();
-        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("ref/", StringComparison.Ordinal)))
-        {
-            using var stream = assembly.GetManifestResourceStream(name)!;
-            builder.Add(MetadataReference.CreateFromStream(stream, filePath: name));
-        }
-
-        return builder.Count > 0
-            ? builder.ToImmutable()
-            : throw new InvalidOperationException("Başvuru derlemeleri bulunamadı.");
+        return
+        [
+            .. assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith("ref/", StringComparison.Ordinal))
+                .Select(name =>
+                {
+                    using var stream = assembly.GetManifestResourceStream(name)!;
+                    return (MetadataReference)MetadataReference.CreateFromStream(stream, filePath: name);
+                }),
+        ];
     }
 
+    private static string LoadEmbeddedSource(string name)
+    {
+        using var stream = typeof(Runner).Assembly.GetManifestResourceStream(name)
+                           ?? throw new InvalidOperationException($"Gömülü kaynak bulunamadı: {name}.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    private sealed record Compiled(byte[] Image, IReadOnlyDictionary<int, string> CheckErrors);
 }
 
 public sealed record CompileError(int Line, string Message);
 
-public sealed record CompileResult(bool Compiled, long CompileMs, IReadOnlyList<CompileError> Errors);
+public sealed record CompileResponse(bool Compiled, long CompileMs, IReadOnlyList<CompileError> Errors);
 
-public sealed record RunResult(long RunMs, string Output, string? Exception);
+public sealed record RunError(string Message, int? Line);
 
-[System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
-[System.Text.Json.Serialization.JsonSerializable(typeof(CompileResult))]
-[System.Text.Json.Serialization.JsonSerializable(typeof(RunResult))]
-internal sealed partial class RunnerJson : System.Text.Json.Serialization.JsonSerializerContext;
+/// <summary>Bir "test" denetiminin sonucu; biçimi sunucudaki koşucunun protokolüyle aynıdır.</summary>
+public sealed record CheckResult
+{
+    public int Id { get; init; }
+    public bool? Actual { get; init; }
+    public string? Error { get; init; }
+    public int? Line { get; init; }
+    public string? Stdout { get; init; }
+    public double? Ms { get; init; }
+}
+
+public sealed record RunResponse(long RunMs, string Output, RunError? Error, bool ChecksStarted, IReadOnlyList<CheckResult> Tests);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(CompileResponse))]
+[JsonSerializable(typeof(RunResponse))]
+[JsonSerializable(typeof(List<CheckResult>))]
+[JsonSerializable(typeof(string[]))]
+internal sealed partial class RunnerJson : JsonSerializerContext;
 
 /// <summary>Sonsuz yazdırma belleği doldurmasın diye çıktıyı sınırlar.</summary>
 internal sealed class BoundedWriter(int limit) : StringWriter(CultureInfo.InvariantCulture)
