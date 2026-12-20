@@ -88,10 +88,13 @@ API kısıtlamalarının amacı da tarayıcıda farklı:
 - **Tam kültür verisi (`WasmIncludeFullIcuData`):** Varsayılan parçalı yükleme yalnızca tarayıcının diline göre bir alt küme getirir.
 - **Worker:** Süre sınırını gerçekten uygulamanın tek yolu bu. Tek iş parçacıklı WebAssembly'de kullanıcı kodu kesilemez; ancak worker sonlandırılabilir.
 
+## CI
+
+`.github/workflows/ci.yml` içindeki "C# tarayıcıda" işi her PR'da çalıştırıcıyı derler ve `verify-csharp-browser.mjs` ile bütün C# alıştırmalarını başsız Chrome'da sınar. Tarayıcıda farklı davranan bir alıştırma ya da çalışma zamanını engelleyen bir güvenlik politikası değişikliği birleştirilmeden yakalanır.
+
 ## Sonraki adımlar
 
-1. **CI'a almak:** `verify-csharp-browser.mjs` CI'da çalışmalı; böylece tarayıcıda çalışmayan bir alıştırma birleştirilmeden yakalanır.
-2. **Deneme alanı ve problemler:** Okuma sürümünde deneme alanı (C#, TypeScript, JavaScript) ve C# problem çözümleri de tarayıcıda çalışabilir.
+- **Deneme alanı ve problemler:** Okuma sürümünde deneme alanı (C#, TypeScript, JavaScript) ve C# problem çözümleri de tarayıcıda çalışabilir.
 
 ## Yerelde çalıştırmak
 
@@ -101,4 +104,4 @@ cd web && npm run dev                      # giriş yapmadan bir C# dersini aç�
 node scripts/verify-csharp-browser.mjs     # bütün C# alıştırmaları, ~5 dakika
 ```
 
-Doğrulama betiği varsayılan olarak Edge'i kullanır; başka bir Chromium tarayıcı için `BROWSER` ortam değişkenine yolunu verin. Argüman olarak bir süzgeç (ör. `csharp/ileri`) verilebilir.
+Doğrulama betiği bilinen yerlerdeki ilk Chrome ya da Edge'i kullanır; başka bir Chromium tarayıcı için `BROWSER` ortam değişkenine yolunu verin. Argüman olarak bir süzgeç (ör. `csharp/ileri`) verilebilir.
