@@ -10,7 +10,7 @@
 //
 //   node scripts/build-csharp-runner.mjs      (bir kez; web/public/csharp)
 //   node scripts/verify-csharp-browser.mjs [süzgeç]
-// Tarayıcı yolu BROWSER ortam değişkeniyle değiştirilebilir. FROM=<n> verilirse n. alıştırmadan (1'den sayılır)
+// Tarayıcı yolu BROWSER (ya da CHROME_PATH) ortam değişkeniyle verilebilir; verilmezse bilinen yerlerde aranır. FROM=<n> verilirse n. alıştırmadan (1'den sayılır)
 // başlar. Bir alıştırma kurala uymazsa çıkış kodu 1 olur.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -89,9 +89,45 @@ const server = await createServer({
 await server.listen();
 const url = server.resolvedUrls.local[0];
 
-const browserPath = process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const port = 9300 + Math.floor(Math.random() * 500);
-const browser = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'edge-'))}`, '--no-first-run', 'about:blank']);
+// Tarayıcı: BROWSER ile verilen ya da bilinen yerlerdeki ilk Chromium tabanlı tarayıcı (web/tests/exercises.html.test.ts ile aynı).
+const browserPath = [
+  process.env.BROWSER,
+  process.env.CHROME_PATH,
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/microsoft-edge',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+].find((path) => path && existsSync(path));
+if (!browserPath) {
+  console.error('Chrome ya da Edge bulunamadı; BROWSER ile yolunu verin.');
+  process.exit(1);
+}
+
+// Hata ayıklama kapısını tarayıcı seçer ve profil klasörüne yazar: rastgele seçilen bir kapı başka bir süreçle çakışabilir.
+const profile = mkdtempSync(join(tmpdir(), 'zirve-csharp-'));
+const browser = spawn(
+  browserPath,
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    // Tarayıcının dili her makinede İngilizce: .NET kültür verisini tarayıcının diline göre seçebilir; Türkçe bir
+    // tarayıcıda gizlenen bir eksik (ör. İngilizce tarayıcıda tr-TR kültürünün olmaması) yerelde de görünsün.
+    '--lang=en-US',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    // Ubuntu 24.04'te (GitHub Actions) Chrome'un kendi sandbox'ı AppArmor yüzünden açılamıyor; açılan sayfa yerel sunucudur.
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    'about:blank',
+  ],
+  { stdio: 'ignore', detached: process.platform !== 'win32' },
+);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Tarayıcıyı bütün alt süreçleriyle kapatır; yalnızca ana süreci öldürmek GPU, ağ ve çizim süreçlerini geride bırakır.
 // Betik hata verip yarıda kalsa da çalışır.
@@ -100,13 +136,48 @@ function closeBrowser() {
   if (browserClosed) return;
   browserClosed = true;
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
-  else browser.kill();
+  else {
+    try {
+      process.kill(-browser.pid, 'SIGKILL');
+    } catch {
+      browser.kill('SIGKILL');
+    }
+  }
 }
 process.on('exit', closeBrowser);
+
+// Tarayıcıyı kendi komutuyla (CDP Browser.close) kapatır: Edge, Windows'ta alt süreçlerinin bir kısmını başlatılan
+// sürecin dışında açar ve taskkill /T bunları yakalayamaz. Kapanmazsa yukarıdaki zorla kapatma devreye girer.
+async function shutdownBrowser() {
+  try {
+    const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${debuggingPort}/json/version`)).json();
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve);
+      socket.addEventListener('error', reject);
+    });
+    const exited = new Promise((resolve) => browser.once('exit', resolve));
+    socket.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+    await Promise.race([exited, sleep(5000)]);
+  } catch {
+    // Tarayıcı zaten kapanmış ya da yanıt vermiyor.
+  }
+  closeBrowser();
+}
+
+// Yavaş bir CI makinesinde tarayıcının açılması birkaç saniyeyi bulabilir: bir dakikaya kadar beklenir.
 let target;
-for (let i = 0; i < 50 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+let debuggingPort;
+for (let i = 0; i < 300 && !target; i++) {
+  try {
+    debuggingPort = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+    target = (await (await fetch(`http://127.0.0.1:${debuggingPort}/json/list`)).json()).find((t) => t.type === 'page');
+  } catch {}
   if (!target) await sleep(200);
+}
+if (!target) {
+  console.error(`Tarayıcı bir dakikada açılmadı: ${browserPath}`);
+  process.exit(1);
 }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));
@@ -146,6 +217,7 @@ await send('Log.enable');
 // Uygulamanın kendisi açılmaz (API ister); aynı kökenden düz bir dosya yeterli: modüller oradan içe aktarılır.
 await send('Page.navigate', { url: new URL('/theme-init.js', url).href });
 await sleep(1500);
+console.log(`tarayıcı dili: ${await evaluate('navigator.language')}`);
 // Uygulamanın kendi modülleri: ham sonuç (derlendi mi) ve onu arayüzdekiyle aynı biçimde değerlendiren işlev.
 const modules = `(window.__m ??= Promise.all([import('/src/lib/exercises/csharpRunner.ts'), import('/src/lib/exercises/csharp.ts')]))`;
 const started = Date.now();
@@ -212,6 +284,6 @@ for (const { label, exercise, english } of exercises) {
 
 console.log(`\n${exercises.length - failures.length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
 ws.close();
-closeBrowser();
+await shutdownBrowser();
 await server.close();
 process.exitCode = failures.length ? 1 : 0;

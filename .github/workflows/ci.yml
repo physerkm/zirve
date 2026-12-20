@@ -90,6 +90,41 @@ jobs:
       - run: npm run test
       - run: npm run build
 
+  # Okuma sürümünde ve giriş yapmamış kullanıcıda C# alıştırmaları tarayıcıda (WebAssembly) çalışır. Bütün C#
+  # alıştırmaları web uygulamasının kendi koduyla, yayındaki güvenlik politikası altında başsız Chrome'da sınanır:
+  # kurallar sunucudaki ServerExerciseContentTests ile aynıdır. Tarayıcıda farklı davranan bir alıştırma ya da
+  # çalışma zamanını engelleyen bir politika değişikliği birleştirilmeden yakalanır.
+  csharp-browser:
+    name: C# tarayıcıda (bütün alıştırmalar)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Ön yüz bağımlılıkları
+        run: npm ci
+        working-directory: web
+
+      - name: Tarayıcıdaki C# çalıştırıcısını derle
+        run: node scripts/build-csharp-runner.mjs
+
+      - name: Bütün C# alıştırmalarını tarayıcıda sına
+        run: node scripts/verify-csharp-browser.mjs
+
   # Çalıştırma başına yalıtım (Runner:Isolation) yalnızca Linux'ta, root ve belirli yetkilerle çalışır;
   # burada iki düzeyde gerçekten sınanır.
   runner-isolation:

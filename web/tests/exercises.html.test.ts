@@ -146,14 +146,19 @@ beforeAll(async () => {
     { stdio: 'ignore' },
   );
 
-  const debuggingPort = await waitFor(async () => readFileSync(join(profile!, 'DevToolsActivePort'), 'utf8').split('\n')[0] || undefined);
+  // Yavaş bir CI makinesinde tarayıcının açılması 15 saniyeyi aşabiliyor (main'de bir kez görüldü): açılış için bir
+  // dakikaya kadar beklenir.
+  const debuggingPort = await waitFor(
+    async () => readFileSync(join(profile!, 'DevToolsActivePort'), 'utf8').split('\n')[0] || undefined,
+    60_000,
+  );
   const target = await waitFor(async () => {
     const targets = (await (await fetch(`http://127.0.0.1:${debuggingPort}/json/list`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
     return targets.find((candidate) => candidate.type === 'page' && candidate.url.includes('/exercise-frame/'));
-  });
+  }, 60_000);
   page = await Page.connect(target.webSocketDebuggerUrl);
   await waitFor(async () => ((await page!.evaluate<string>('typeof window.zirveFrame?.evaluate')) === 'function' ? true : undefined));
-}, 30_000);
+}, 150_000);
 
 afterAll(async () => {
   page?.close();

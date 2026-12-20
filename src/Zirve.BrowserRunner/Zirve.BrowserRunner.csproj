@@ -21,11 +21,13 @@
     <!-- Budama açıkken SDK bunu kapatır; kullanıcı kodu JsonSerializer.Serialize(nesne) yazabilmeli. -->
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <!--
-      Kültür verisi (ICU) tam olarak yüklenir: sunucu gibi tr-TR dahil bütün kültürler çalışmalı (ör. "Türkçe I tuzağı"
-      alıştırması). Varsayılan parçalı yükleme yalnızca tarayıcının diline göre bir alt küme getirir.
+      Kültür verisi (ICU) tam olarak yüklenir: sunucu gibi tr-TR dahil bütün kültürler, tarayıcının dilinden bağımsız
+      çalışmalı (ör. "Türkçe I tuzağı", "Türkçeye duyarlı ters indeks"). Varsayılan parçalı yüklemede çalışma zamanı
+      tarayıcının diline göre bir parça seçer: İngilizce bir tarayıcıda gelen parçada (EFIGS) tr-TR yoktur. Bu SDK'da
+      ayarın adı BlazorWebAssemblyLoadAllGlobalizationData'dır; WasmIncludeFullIcuData okunmaz.
     -->
     <InvariantGlobalization>false</InvariantGlobalization>
-    <WasmIncludeFullIcuData>true</WasmIncludeFullIcuData>
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
     <!-- Çalışma hatalarında "Arg_IndexOutOfRangeException" gibi anahtarlar yerine okunur iletiler görünsün. -->
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
     <WasmEnableWebcil>true</WasmEnableWebcil>
