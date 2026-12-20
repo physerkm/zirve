@@ -85,7 +85,7 @@ API kısıtlamalarının amacı da tarayıcıda farklı:
   - Roslyn'in ve CoreLib'in kendi iç budama uyarısı (`IL2104`) görünür, ama derlemeyi kırmıyor.
 - **`JsonSerializerIsReflectionEnabledByDefault=true`:** Budama açıkken SDK bunu kapatır; kullanıcı `JsonSerializer.Serialize(nesne)` yazabilmeli.
 - **`UseSystemResourceKeys=false`:** Bu olmadan çalışma hataları "Arg_IndexOutOfRangeException" gibi anahtarlarla görünüyordu.
-- **Tam kültür verisi (`WasmIncludeFullIcuData`):** Varsayılan parçalı yükleme yalnızca tarayıcının diline göre bir alt küme getirir.
+- **Tam kültür verisi (`BlazorWebAssemblyLoadAllGlobalizationData`):** Varsayılan parçalı yüklemede çalışma zamanı tarayıcının diline göre bir parça seçer; İngilizce bir tarayıcıya gelen parçada `tr-TR` yoktur. Bu SDK'da `WasmIncludeFullIcuData` okunmaz (CI'daki İngilizce Chrome'da "Türkçeye duyarlı ters indeks" bu yüzden düştü). Doğrulama betiği tarayıcıyı bu yüzden her makinede İngilizce açar.
 - **Worker:** Süre sınırını gerçekten uygulamanın tek yolu bu. Tek iş parçacıklı WebAssembly'de kullanıcı kodu kesilemez; ancak worker sonlandırılabilir.
 
 ## CI

@@ -117,6 +117,9 @@ const browser = spawn(
     '--disable-gpu',
     '--no-first-run',
     '--no-default-browser-check',
+    // Tarayıcının dili her makinede İngilizce: .NET kültür verisini tarayıcının diline göre seçebilir; Türkçe bir
+    // tarayıcıda gizlenen bir eksik (ör. İngilizce tarayıcıda tr-TR kültürünün olmaması) yerelde de görünsün.
+    '--lang=en-US',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
     // Ubuntu 24.04'te (GitHub Actions) Chrome'un kendi sandbox'ı AppArmor yüzünden açılamıyor; açılan sayfa yerel sunucudur.
@@ -214,6 +217,7 @@ await send('Log.enable');
 // Uygulamanın kendisi açılmaz (API ister); aynı kökenden düz bir dosya yeterli: modüller oradan içe aktarılır.
 await send('Page.navigate', { url: new URL('/theme-init.js', url).href });
 await sleep(1500);
+console.log(`tarayıcı dili: ${await evaluate('navigator.language')}`);
 // Uygulamanın kendi modülleri: ham sonuç (derlendi mi) ve onu arayüzdekiyle aynı biçimde değerlendiren işlev.
 const modules = `(window.__m ??= Promise.all([import('/src/lib/exercises/csharpRunner.ts'), import('/src/lib/exercises/csharp.ts')]))`;
 const started = Date.now();
