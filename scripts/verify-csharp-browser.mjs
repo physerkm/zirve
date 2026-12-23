@@ -1,17 +1,22 @@
-// Deneme alanının C# betik kipini ve sitedeki bütün C# ders alıştırmalarını, web uygulamasının tarayıcıdaki C# çalıştırıcısıyla
-// (web/src/lib/exercises/csharpRunner.ts: worker, .NET WebAssembly ve değerlendirici) sınar. Kurallar sunucudaki
-// tests/Zirve.Tests/Content/ServerExerciseContentTests.cs ile aynıdır:
-//   - örnek çözüm (Türkçe ve İngilizce) hatasız çalışmalı ve bütün denetimleri geçmeli,
-//   - başlangıç kodu derlenmeli, en az bir denetimde kalmalı ve hiçbir denetimi "derlenemedi" olmamalı.
-// Yalnızca sunucuda çalışan (serverOnly) alıştırmalar atlanır.
+// Web uygulamasının tarayıcıdaki C# çalıştırıcısını (web/src/lib/exercises/csharpRunner.ts: worker, .NET WebAssembly
+// ve değerlendiriciler) sitedeki bütün C# içeriğiyle sınar:
+//   - deneme alanının betik kipi: birkaç örnek,
+//   - problemler: bütün C# referans çözümleri, bütün testleriyle, arayüzün kullandığı yoldan
+//     (web/src/lib/problems/browserJudge.ts) kabul edilmeli (sunucuda: ContentValidationTests); ayrıca süre aşımı,
+//     çalışma ve derleme hatası, yanlış yanıt ve İngilizce iletiler için birkaç örnek,
+//   - ders alıştırmaları: kurallar sunucudaki tests/Zirve.Tests/Content/ServerExerciseContentTests.cs ile aynıdır:
+//     örnek çözüm (Türkçe ve İngilizce) hatasız çalışmalı ve bütün denetimleri geçmeli; başlangıç kodu derlenmeli,
+//     en az bir denetimde kalmalı ve hiçbir denetimi "derlenemedi" olmamalı. Yalnızca sunucuda çalışan (serverOnly)
+//     alıştırmalar atlanır.
 //
 // Uygulama Vite geliştirme sunucusunda açılır; C# worker'ına yayındakiyle (firebase.json) aynı içerik politikası
 // (CSP) uygulanır: politika çalışma zamanını engellerse bütün alıştırmalar düşer.
 //
 //   node scripts/build-csharp-runner.mjs      (bir kez; web/public/csharp)
 //   node scripts/verify-csharp-browser.mjs [süzgeç]
-// Tarayıcı yolu BROWSER (ya da CHROME_PATH) ortam değişkeniyle verilebilir; verilmezse bilinen yerlerde aranır. FROM=<n> verilirse n. alıştırmadan (1'den sayılır)
-// başlar. Bir alıştırma kurala uymazsa çıkış kodu 1 olur.
+// Süzgeç verilirse yalnızca adında geçen problemler ve alıştırmalar sınanır (ör. "problems/001", "temeller/01").
+// Tarayıcı yolu BROWSER (ya da CHROME_PATH) ortam değişkeniyle verilebilir; verilmezse bilinen yerlerde aranır.
+// FROM=<n> verilirse n. alıştırmadan (1'den sayılır) başlar. Bir şey kurala uymazsa çıkış kodu 1 olur.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,6 +41,22 @@ function* yamlFiles(directory) {
     if (entry.isDirectory()) yield* yamlFiles(path);
     else if (entry.name.endsWith('.yaml')) yield path;
   }
+}
+
+// Problemler: ön bilgi (imza), testler ve C# referans çözümü, içerik yükleyicisinin (ContentLoader.cs) okuduğu gibi.
+const problems = [];
+for (const name of readdirSync(join(root, 'content/problems')).filter((n) => n.endsWith('.md')).sort()) {
+  const label = `problems/${name}`;
+  if (!label.includes(filter)) continue;
+  const text = readFileSync(join(root, 'content/problems', name), 'utf8').replaceAll('\r\n', '\n');
+  const meta = parse(text.match(/^---\n([\s\S]*?)\n---\n/)[1]);
+  const solution = text.match(/\n```csharp solution\n([\s\S]*?)\n```\n/)?.[1];
+  const testsJson = text.slice(text.indexOf('\n## Testler')).match(/```json\n([\s\S]*?)\n```/)[1];
+  if (!solution) continue;
+  const kind = meta.kind ?? 'function';
+  const spec = { kind, name: kind === 'class' ? meta.class : meta.function, params: [], returns: '', methods: [], compare: meta.compare ?? 'exact' };
+  const tests = JSON.parse(testsJson).map((test, index) => ({ id: index + 1, args: test.args, ops: test.ops, expected: test.expected, sample: true }));
+  problems.push({ label, slug: name.replace(/\.md$/, ''), spec, tests, solution: solution + '\n' });
 }
 
 const exercises = [];
@@ -297,6 +318,87 @@ for (const { name, code, locale, expect } of scriptCases) {
   }
 }
 console.log('');
+
+// Problemler: arayüzün kullandığı yol (judgeInBrowser). "run" kipi testleri problemden alır; burada bütün testler verilir.
+const problemModules = `(window.__p ??= import('/src/lib/problems/browserJudge.ts'))`;
+const judgeProblem = (problem, code, locale = 'tr') => evaluate(`${problemModules}.then(async (b) => {
+  document.documentElement.lang = '${locale}';
+  const problem = { slug: ${JSON.stringify(problem.slug)}, spec: ${JSON.stringify(problem.spec)}, sampleTests: ${JSON.stringify(problem.tests)} };
+  return b.judgeInBrowser({ problem, language: 'csharp', code: ${JSON.stringify(code)}, mode: 'run', editorPath: '' });
+})`);
+const summary = (r) => `${r.verdict} ${r.passedCount}/${r.totalCount}${r.message ? ` (${r.message})` : ''}${r.diagnostics.length ? ` [${r.diagnostics.map((d) => `${d.line}:${d.column} ${d.message}`).join(' | ')}]` : ''}`;
+
+const twoSum = problems.find((p) => p.slug === '001-iki-sayinin-toplami');
+if (twoSum) {
+  const body = (inner) => `public class Solution\n{\n    public int[] TwoSum(int[] nums, int target)\n    {\n${inner}\n    }\n}\n`;
+  const problemCases = [
+    {
+      name: 'yanlış yanıt ve test başına çıktı',
+      code: body('        Console.WriteLine("deneme " + nums.Length);\n        return new[] { 0, 0 };'),
+      expect: (r) => r.verdict === 'wrongAnswer' && r.passedCount === 0 && r.tests[0].stdout === 'deneme 4\n',
+    },
+    {
+      name: 'çalışma hatası',
+      code: body('        return new[] { nums[100], 0 };'),
+      expect: (r) => r.verdict === 'runtimeError' && /IndexOutOfRangeException/.test(r.tests[0].error),
+    },
+    {
+      name: 'derleme hatasının satırı ve sütunu',
+      code: body('        return yok;'),
+      expect: (r) => r.verdict === 'compileError' && r.diagnostics.some((d) => d.line === 5 && d.column === 16 && /CS0103/.test(d.message)),
+    },
+    {
+      name: 'sonsuz döngü: önceki testler korunur, süreyi aşan test işaretlenir',
+      code: body('        if (target == 0) while (true) { }\n        for (var i = 0; i < nums.Length; i++)\n            for (var j = i + 1; j < nums.Length; j++)\n                if (nums[i] + nums[j] == target) return new[] { i, j };\n        return null;'),
+      expect: (r) => r.verdict === 'timeLimitExceeded' && r.passedCount === 4 && r.tests[4].status === 'timeout' && r.tests[5].status === 'skipped',
+    },
+    {
+      name: 'süre aşımından sonra çalıştırıcı yeniden açılır',
+      code: twoSum.solution,
+      expect: (r) => r.verdict === 'accepted',
+    },
+    {
+      name: 'İngilizce iletiler (metot bulunamadı)',
+      locale: 'en',
+      code: 'public class Solution\n{\n    public int[] Other(int[] nums, int target) => nums;\n}\n',
+      expect: (r) => r.verdict === 'runtimeError' && /^No method 'twoSum'/.test(r.tests[0].error),
+    },
+  ];
+  for (const { name, code, locale, expect } of problemCases) {
+    const result = await judgeProblem(twoSum, code, locale);
+    const ok = expect(result);
+    console.log(`${ok ? '✓' : '✗'} problem › ${name}`);
+    if (!ok) {
+      console.log(`    sonuç: ${summary(result)}; testler: ${JSON.stringify(result.tests.map((t) => [t.status, t.error ?? '']))}`);
+      failures.push(`problem › ${name}`);
+    }
+  }
+  console.log('');
+}
+
+let slowestTest = { ms: 0 };
+for (const problem of problems) {
+  const t = Date.now();
+  let line;
+  try {
+    const result = await judgeProblem(problem, problem.solution);
+    const slowest = result.tests.reduce((a, b) => (b.durationMs > a.durationMs ? b : a), { durationMs: 0 });
+    if (slowest.durationMs > slowestTest.ms) slowestTest = { ms: slowest.durationMs, label: `${problem.label} #${slowest.id}` };
+    line = result.verdict === 'accepted' ? null : summary(result);
+    console.log(`${line ? '✗' : '✓'} ${problem.label} (${Date.now() - t} ms; testler ${result.durationMs} ms, en yavaşı ${Math.round(slowest.durationMs)} ms)`);
+  } catch (error) {
+    line = `tarayıcı hatası: ${error.message}`;
+    console.log(`✗ ${problem.label}`);
+  }
+  if (line) {
+    console.log(`    ${line}`);
+    failures.push(problem.label);
+  }
+}
+if (problems.length) {
+  const problemFailures = failures.filter((f) => f.startsWith('problems/')).length;
+  console.log(`\n${problems.length - problemFailures}/${problems.length} problemin C# çözümü kabul edildi; en yavaş test: ${Math.round(slowestTest.ms)} ms (${slowestTest.label ?? '-'})\n`);
+}
 for (const { label, exercise, english } of exercises) {
   const problems = [];
   let slowest = 0;
@@ -343,7 +445,7 @@ for (const { label, exercise, english } of exercises) {
   }
 }
 
-console.log(`\n${exercises.length - failures.filter((f) => !f.startsWith('deneme alanı')).length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(`\n${exercises.length - failures.filter((f) => !/^(deneme alanı|problem)/.test(f)).length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
 ws.close();
 await shutdownBrowser();
 await server.close();

@@ -1,11 +1,12 @@
 import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, Eye, Lightbulb, List, ListOrdered, Play, RotateCcw, Send } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { JudgeResultPanel } from '@/components/JudgeResultPanel';
 import { Markdown } from '@/components/Markdown';
 import { SplitPane } from '@/components/SplitPane';
 import { Badge, Button, ButtonLink, DifficultyBadge, ErrorNotice, PageError, PageLoading, Spinner } from '@/components/ui';
 import { defineMessages, useMessages } from '@/i18n/messages';
+import { isCSharpReady, warmUpCSharp } from '@/lib/exercises/csharpRunner';
 import { cn, formatRelative, languageLabels, tagLabel, verdictLabel } from '@/lib/format';
 import { useMediaQuery } from '@/lib/hooks';
 import { useEditorial, useJudge, useProblem, useSubmission, useSubmissions, useUser } from '@/lib/queries';
@@ -29,14 +30,9 @@ const messages = defineMessages({
       reset: 'Sıfırla',
       run: 'Çalıştır',
       submit: 'Gönder',
-      readingBrowser:
-        'Okuma sürümü: JavaScript ve TypeScript çözümleriniz bu tarayıcıda çalışır; gönderimler kaydedilmez. C# çözümleri yalnızca tam sürümde çalıştırılabilir.',
-      readingServerOnly:
-        'Okuma sürümü: C# çözümleri bu sürümde çalıştırılamaz. Kodunuzu denemek için JavaScript ya da TypeScript seçin.',
-      browserBefore: 'JavaScript ve TypeScript kodunuz bu tarayıcıda çalışır. Gönderimlerinizi kaydetmek ve C# kullanmak için ',
+      readingBrowser: 'Okuma sürümü: çözümleriniz bu tarayıcıda çalışır; gönderimler kaydedilmez.',
+      browserBefore: 'Kodunuz bu tarayıcıda çalışır. Gönderimlerinizi kaydetmek için ',
       browserAfter: '.',
-      serverOnlyBefore: 'C# kodunu çalıştırmak için ',
-      serverOnlyAfter: '. JavaScript ya da TypeScript seçerseniz kodunuzu giriş yapmadan da deneyebilirsiniz.',
       signInLink: 'giriş yapın',
       editorLoading: 'Editör yükleniyor',
       editorLabel: (title: string, language: string) => `${title} için ${language} kod editörü`,
@@ -95,13 +91,9 @@ const messages = defineMessages({
       reset: 'Reset',
       run: 'Run',
       submit: 'Submit',
-      readingBrowser:
-        'Reading version: your JavaScript and TypeScript solutions run in this browser; submissions are not saved. C# solutions can only be run in the full version.',
-      readingServerOnly: "Reading version: C# solutions can't be run here. Choose JavaScript or TypeScript to try your code.",
-      browserBefore: 'Your JavaScript and TypeScript code runs in this browser. ',
-      browserAfter: ' to save your submissions and to use C#.',
-      serverOnlyBefore: '',
-      serverOnlyAfter: ' to run C# code. If you choose JavaScript or TypeScript, you can try your code without signing in.',
+      readingBrowser: 'Reading version: your solutions run in this browser; submissions are not saved.',
+      browserBefore: 'Your code runs in this browser. ',
+      browserAfter: ' to save your submissions.',
       signInLink: 'Sign in',
       editorLoading: 'Loading editor',
       editorLabel: (title: string, language: string) => `${language} code editor for ${title}`,
@@ -159,10 +151,6 @@ const infoTabs: readonly InfoTab[] = isStaticSite
 
 const fileExtensions: Record<Language, string> = { csharp: 'cs', javascript: 'js', typescript: 'ts' };
 
-// Sunucu yokken (okuma sürümü) ya da kullanıcı giriş yapmamışken bu dillerdeki kod tarayıcıda değerlendirilir
-// (bkz. lib/problems/browserJudge.ts). C# yalnızca sunucuda derlenebilir.
-const runsInBrowser = (language: Language) => language === 'javascript' || language === 'typescript';
-
 export default function ProblemPage() {
   const { problemSlug = '' } = useParams();
   const problem = useProblem(problemSlug);
@@ -177,8 +165,6 @@ export default function ProblemPage() {
 function initialLanguage(problem: ProblemDetail): Language {
   const preferred = readStorage('language') as Language | null;
   if (preferred && problem.languages.includes(preferred)) return preferred;
-  // Okuma sürümünde varsayılan dil, çalıştırılabilen bir dildir.
-  if (isStaticSite && problem.languages.includes('typescript')) return 'typescript';
   return problem.languages[0];
 }
 
@@ -225,14 +211,19 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
   };
 
   const editorPath = `file:///problems/${problem.slug}/solution.${fileExtensions[language]}`;
-  // Giriş yapan kullanıcının kodu sunucuda çalışır ve gönderimi kaydedilir; değilse JS/TS tarayıcıda değerlendirilir.
-  const onServer = !isStaticSite && Boolean(user);
-  const inBrowser = !onServer && runsInBrowser(language);
-  const canRun = onServer || inBrowser;
+  // Giriş yapan kullanıcının kodu sunucuda çalışır ve gönderimi kaydedilir. Sunucu yokken (okuma sürümü) ya da
+  // kullanıcı giriş yapmamışken kod tarayıcıda değerlendirilir (bkz. lib/problems/browserJudge.ts).
+  const inBrowser = isStaticSite || !user;
   const [judgedInBrowser, setJudgedInBrowser] = useState(false);
 
+  // C# çalışma zamanı ve derleyicisi kullanıcı kodu yazarken arka planda indirilip ısıtılır.
+  const browserCSharp = inBrowser && language === 'csharp';
+  useEffect(() => {
+    if (browserCSharp) warmUpCSharp();
+  }, [browserCSharp]);
+
   const execute = (nextMode: 'run' | 'submit') => {
-    if (!canRun || judge.isPending) return;
+    if (judge.isPending) return;
 
     setMode(nextMode);
     setSelectedTestId(null);
@@ -293,11 +284,11 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         </Button>
 
         <div className="ml-auto flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => execute('run')} disabled={!canRun} loading={judge.isPending && mode === 'run'}>
+          <Button variant="secondary" size="sm" onClick={() => execute('run')} loading={judge.isPending && mode === 'run'}>
             {!(judge.isPending && mode === 'run') && <Play className="size-3.5" aria-hidden />}
             {t.run}
           </Button>
-          <Button variant="success" size="sm" onClick={() => execute('submit')} disabled={!canRun} loading={judge.isPending && mode === 'submit'}>
+          <Button variant="success" size="sm" onClick={() => execute('submit')} loading={judge.isPending && mode === 'submit'}>
             {!(judge.isPending && mode === 'submit') && <Send className="size-3.5" aria-hidden />}
             {t.submit}
           </Button>
@@ -305,15 +296,15 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
       </div>
 
       {isStaticSite ? (
-        <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">{inBrowser ? t.readingBrowser : t.readingServerOnly}</p>
+        <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">{t.readingBrowser}</p>
       ) : (
         !user && (
           <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">
-            {inBrowser ? t.browserBefore : t.serverOnlyBefore}
+            {t.browserBefore}
             <Link to="/login" state={{ from: location.pathname }} className="font-medium text-primary-text underline underline-offset-2">
               {t.signInLink}
             </Link>
-            {inBrowser ? t.browserAfter : t.serverOnlyAfter}
+            {t.browserAfter}
           </p>
         )
       )}
@@ -340,20 +331,18 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         </Suspense>
       </div>
 
-      {/* Okuma sürümünde C# çalışmaz: "Ctrl + Enter ile çalıştırın" diyen boş bir sonuç alanı yanıltıcı olur. */}
-      {(!isStaticSite || inBrowser) && (
-        <section aria-label={t.results} className="min-h-48 flex-[2] basis-0 border-t border-border">
-          <JudgeResultPanel
-            spec={problem.spec}
-            mode={mode}
-            result={result}
-            error={judge.error}
-            pending={judge.isPending}
-            selectedTestId={selectedTestId}
-            onSelectTest={setSelectedTestId}
-          />
-        </section>
-      )}
+      <section aria-label={t.results} className="min-h-48 flex-[2] basis-0 border-t border-border">
+        <JudgeResultPanel
+          spec={problem.spec}
+          mode={mode}
+          result={result}
+          error={judge.error}
+          pending={judge.isPending}
+          loadingCSharp={browserCSharp && !isCSharpReady()}
+          selectedTestId={selectedTestId}
+          onSelectTest={setSelectedTestId}
+        />
+      </section>
     </div>
   );
 

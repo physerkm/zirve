@@ -3,7 +3,7 @@
   <!--
     C# derleyicisi: kullanıcı kodunu Roslyn ile derler, alıştırma denetimlerini ekler ve API kısıtlamalarını uygular.
     Hem sunucudaki çalıştırıcı (Zirve.Runner) hem de tarayıcıdaki WebAssembly çalıştırıcısı bunu kullanır; iki ortamda
-    aynı kod aynı kurallarla derlenir. Başvuru derlemeleri ve test koşucusu ortama özgüdür, oluşturucuya verilir.
+    aynı kod aynı kurallarla derlenir. Başvuru derlemeleri ve koşucuların giriş noktaları ortama özgüdür, oluşturucuya verilir.
   -->
   <PropertyGroup>
     <RootNamespace>Zirve.CSharp</RootNamespace>
@@ -15,6 +15,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Zirve.Shared\Zirve.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Problem testlerinin ortak koşucusu projeye derlenmez; test kipinde kullanıcı koduyla birlikte derlenir. -->
+    <Compile Remove="Harness\**\*.cs" />
+    <EmbeddedResource Include="Harness\TestHarness.cs" LogicalName="Zirve.CSharp.TestHarness.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -190,7 +190,7 @@ Zirve.Runner  (:5081)
 | `CSharp/CSharpCompiler.cs` | Roslyn ile bellekte derleme, izinli derleme listesi |
 | `CSharp/ApiRestrictionAnalyzer.cs` | Yasaklı API denetimi |
 | `CSharp/CSharpExecutor.cs` | Derle, `dotnet exec` ile çalıştır, sonucu topla |
-| `CSharp/Harness/TestHarness.cs` | Kullanıcı koduyla birlikte derlenen test koşucusu (`ListNode`, `TreeNode`, yansıma ile çağrı) |
+| `CSharp/Harness/TestHarnessMain.cs` | Test koşucusunun sunucu giriş noktası (stdin/stdout); ortak koşucu (`ListNode`, `TreeNode`, yansıma ile çağrı) `src/Zirve.CSharp/Harness/TestHarness.cs`'te |
 | `Node/NodeExecutor.cs` | Node sürecini izin modeliyle başlatır |
 | `Node/harness.mjs` | JS/TS koşucusu: tip silme (amaro), yalıtılmış bağlam, test ve script kipleri |
 | `Node/package.json`, `package-lock.json` | `amaro` bağımlılığı |

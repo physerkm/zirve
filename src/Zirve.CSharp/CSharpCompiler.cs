@@ -21,11 +21,13 @@ public sealed record CSharpCompileResult(byte[]? Assembly, IReadOnlyList<Compile
 /// <summary>
 /// Kullanıcı kodunun yanına derlenen ve ortama göre değişen kaynaklar. Sunucu, süreç içinde stdin/stdout ile
 /// haberleşen koşucuları; tarayıcı, sonuçları bellekte tutan koşucuları verir. Alıştırma koşucusu
-/// <c>ZirveExercise.Harness.RunAsync(Func&lt;Task&lt;bool&gt;&gt;[])</c> metodunu, test koşucusu
-/// <c>ZirveHarness.Program</c> giriş noktasını tanımlamalıdır.
+/// <c>ZirveExercise.Harness.RunAsync(Func&lt;Task&lt;bool&gt;&gt;[])</c> metodunu tanımlamalıdır. Problem testlerini
+/// çalıştıran kısım her ortamda aynıdır ve derleyiciyle gelir (Harness/TestHarness.cs); ortam yalnızca
+/// <c>ZirveHarness.Program</c> sınıfının <c>Main</c> giriş noktasını verir: yükü okur, <c>RunTests</c>'i çağırır ve
+/// sonuçları iletir.
 /// </summary>
 /// <param name="Exercise">Ders alıştırmalarının koşucusu.</param>
-/// <param name="Tests">Problem testlerinin koşucusu; yoksa test kipi desteklenmez.</param>
+/// <param name="Tests">Problem testlerinin giriş noktası; yoksa test kipi desteklenmez.</param>
 /// <param name="ScriptPrelude">Serbest kipte kullanıcı koduna eklenen kaynak (ör. çıktı kodlamasını ayarlayan başlatıcı).</param>
 public sealed record CSharpHarnessSources(string Exercise, string? Tests = null, string? ScriptPrelude = null);
 
@@ -84,6 +86,7 @@ public sealed class CSharpCompiler
     private readonly ImmutableArray<MetadataReference> _references;
     private readonly SyntaxTree _globalUsingsTree;
     private readonly SyntaxTree? _harnessTree;
+    private readonly SyntaxTree? _harnessEntryTree;
     private readonly SyntaxTree _exerciseHarnessTree;
     private readonly SyntaxTree? _scriptPreludeTree;
     private readonly EmitOptions _emitOptions;
@@ -108,7 +111,8 @@ public sealed class CSharpCompiler
 
         _globalUsingsTree = Parse(GlobalUsings, "GlobalUsings.cs");
         _exerciseHarnessTree = Parse(harness.Exercise, "ExerciseHarness.cs");
-        _harnessTree = harness.Tests is null ? null : Parse(harness.Tests, "Harness.cs");
+        _harnessTree = harness.Tests is null ? null : Parse(LoadEmbeddedSource("Zirve.CSharp.TestHarness.cs"), "Harness.cs");
+        _harnessEntryTree = harness.Tests is null ? null : Parse(harness.Tests, "HarnessMain.cs");
         _scriptPreludeTree = harness.ScriptPrelude is null ? null : Parse(harness.ScriptPrelude, "ScriptPrelude.cs");
         _emitOptions = debugInformation
             ? new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded)
@@ -140,7 +144,7 @@ public sealed class CSharpCompiler
         var userTree = Parse(code, UserFileName);
 
         SyntaxTree[] trees = mode == ExecutionMode.Tests
-            ? [userTree, _globalUsingsTree, _harnessTree ?? throw new NotSupportedException("Bu ortamda test kipi desteklenmiyor.")]
+            ? [userTree, _globalUsingsTree, _harnessTree ?? throw new NotSupportedException("Bu ortamda test kipi desteklenmiyor."), _harnessEntryTree!]
             : _scriptPreludeTree is null
                 ? [userTree, _globalUsingsTree]
                 : [userTree, _globalUsingsTree, _scriptPreludeTree];
@@ -307,6 +311,14 @@ public sealed class CSharpCompiler
 
         var position = diagnostic.Location.GetMappedLineSpan().StartLinePosition;
         return new CompileDiagnostic(position.Line + 1, position.Character + 1, message);
+    }
+
+    private static string LoadEmbeddedSource(string name)
+    {
+        using var stream = typeof(CSharpCompiler).Assembly.GetManifestResourceStream(name)
+                           ?? throw new InvalidOperationException($"Gömülü kaynak bulunamadı: {name}.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     private static SyntaxTree Parse(string source, string path) =>

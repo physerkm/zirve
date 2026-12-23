@@ -16,6 +16,7 @@ const messages = defineMessages({
     consoleOutput: 'Konsol çıktısı',
     judgingAll: 'Bütün testlerle değerlendiriliyor…',
     runningSamples: 'Örnek testlerle çalıştırılıyor…',
+    csharpLoading: 'C# derleyicisi yükleniyor; ilk seferde birkaç saniye sürebilir…',
     emptyTitle: 'Sonuçlar burada görünecek.',
     shortcutBefore: '',
     shortcutAfter: ' ile örnek testleri çalıştırın.',
@@ -36,6 +37,7 @@ const messages = defineMessages({
     consoleOutput: 'Console output',
     judgingAll: 'Judging against all tests…',
     runningSamples: 'Running the sample tests…',
+    csharpLoading: 'Loading the C# compiler; the first time can take a few seconds…',
     emptyTitle: 'Results will appear here.',
     shortcutBefore: 'Press ',
     shortcutAfter: ' to run the sample tests.',
@@ -54,6 +56,8 @@ interface JudgeResultPanelProps {
   result?: JudgeResponse;
   error: unknown;
   pending: boolean;
+  /** Kod tarayıcıdaki C# çalıştırıcısında çalışacak ve çalıştırıcı henüz yükleniyor. */
+  loadingCSharp?: boolean;
   selectedTestId: number | null;
   onSelectTest: (id: number) => void;
 }
@@ -101,14 +105,14 @@ function TestDetail({ test, spec }: { test: JudgedTest; spec: ProblemSpec }) {
 }
 
 /** "Çalıştır" ve "Gönder" sonuçlarını gösterir: hüküm, test listesi ve seçili testin ayrıntıları. */
-export function JudgeResultPanel({ spec, mode, result, error, pending, selectedTestId, onSelectTest }: JudgeResultPanelProps) {
+export function JudgeResultPanel({ spec, mode, result, error, pending, loadingCSharp, selectedTestId, onSelectTest }: JudgeResultPanelProps) {
   const t = useMessages(messages);
 
   if (pending) {
     return (
       <div className="flex h-full items-center justify-center gap-3 text-sm text-muted" role="status">
         <Spinner label="" />
-        {mode === 'submit' ? t.judgingAll : t.runningSamples}
+        {loadingCSharp ? t.csharpLoading : mode === 'submit' ? t.judgingAll : t.runningSamples}
       </div>
     );
   }

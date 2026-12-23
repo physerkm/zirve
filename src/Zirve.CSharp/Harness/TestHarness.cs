@@ -1,8 +1,10 @@
-// Bu dosya Zirve.Runner'a kaynak olarak gömülür ve her çalıştırmada kullanıcı koduyla BİRLİKTE derlenir.
-// Runner projesinin kendisine derlenmez (csproj: Compile Remove).
+// Problem testlerinin koşucusu. Bu dosya Zirve.CSharp'a kaynak olarak gömülür ve test kipinde kullanıcı koduyla
+// BİRLİKTE derlenir (CSharpCompiler); projenin kendisine derlenmez (csproj: Compile Remove). Sunucuda ve tarayıcıda
+// aynıdır: testleri yansımayla çağırır, sonuçları JSON'a çevirir. Yükü nereden okuyacağını ve sonuçları nereye
+// yazacağını ortama özgü giriş noktası (ZirveHarness.Program.Main) belirler: sunucuda stdin/stdout, tarayıcıda worker.
 //
-// Protokol: stdin'den JSON yük okunur; her test için stdout'a "<nonce>{json}" satırı yazılır.
-// Kullanıcının Console çıktısı test başına yakalanır ve sonuç satırının içinde taşınır.
+// Her test için bir JSON satırı üretilir: {"id","actual"|"error","line"?,"stdout"?,"ms"}. Kullanıcının Console
+// çıktısı test başına yakalanır ve sonuç satırının içinde taşınır.
 using System.Collections;
 using System.Diagnostics;
 using System.IO;
@@ -38,7 +40,7 @@ public class TreeNode
 
 namespace ZirveHarness
 {
-    /// <summary>İletilerin dili; Runner ZIRVE_LOCALE ortam değişkeniyle bildirir.</summary>
+    /// <summary>İletilerin dili; ortam ZIRVE_LOCALE değişkeniyle bildirir.</summary>
     internal static class Text
     {
         private static readonly bool English = System.Environment.GetEnvironmentVariable("ZIRVE_LOCALE") == "en";
@@ -126,7 +128,7 @@ namespace ZirveHarness
         }
     }
 
-    internal static class Program
+    internal static partial class Program
     {
         private const int MaxNodes = 200000;
 
@@ -136,20 +138,12 @@ namespace ZirveHarness
             IncludeFields = true,
         };
 
-        private static int Main(string[] args)
+        /// <summary>
+        /// Yükteki bütün testleri sırayla çalıştırır; her testin sonucunu biter bitmez <paramref name="emit"/> ile bildirir.
+        /// Console çıktısı test başına yakalanır; çağıran, gerekirse kendi çıktısını önceden ayırmalıdır.
+        /// </summary>
+        private static void RunTests(JsonElement root, Action<string> emit)
         {
-            var utf8 = new UTF8Encoding(false);
-            var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
-
-            string payloadText;
-            using (var reader = new StreamReader(Console.OpenStandardInput(), utf8))
-            {
-                payloadText = reader.ReadToEnd();
-            }
-
-            using var payload = JsonDocument.Parse(payloadText);
-            var root = payload.RootElement;
-            var nonce = root.TryGetProperty("nonce", out var nonceElement) ? nonceElement.GetString() : string.Empty;
             var kind = root.GetProperty("kind").GetString();
             var name = root.GetProperty("name").GetString();
 
@@ -188,16 +182,8 @@ namespace ZirveHarness
                 watch.Stop();
                 var stdout = capture.Drain();
                 outputBudget -= stdout.Length;
-                WriteResult(output, nonce, id, actual, error, line, stdout, watch.Elapsed.TotalMilliseconds);
+                emit(FormatResult(id, actual, error, line, stdout, watch.Elapsed.TotalMilliseconds));
             }
-
-            output.WriteLine(nonce + "{\"done\":true}");
-            output.Flush();
-
-            // Bütün sonuçlar yazıldı: kullanıcı kodunun bıraktığı ön plan thread'leri süreci süre sınırına kadar
-            // açık tutmasın (aksi halde her testi sonuçlanmış bir çalıştırma "zaman aşımı" görünür).
-            Environment.Exit(0);
-            return 0;
         }
 
         // ------------------------------------------------------------ test türleri
@@ -579,7 +565,7 @@ namespace ZirveHarness
             return exception.GetType().Name + ": " + exception.Message;
         }
 
-        private static void WriteResult(TextWriter output, string nonce, int id, string actual, string error, int line, string stdout, double milliseconds)
+        private static string FormatResult(int id, string actual, string error, int line, string stdout, double milliseconds)
         {
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
@@ -612,7 +598,7 @@ namespace ZirveHarness
                 writer.WriteEndObject();
             }
 
-            output.WriteLine(nonce + Encoding.UTF8.GetString(stream.ToArray()));
+            return Encoding.UTF8.GetString(stream.ToArray());
         }
     }
 }

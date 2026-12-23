@@ -28,7 +28,7 @@ public static class RunnerCSharpCompiler
             CSharpCompiler.LoadRuntimeReferences(),
             new CSharpHarnessSources(
                 Exercise: LoadEmbeddedSource("Zirve.Runner.ExerciseHarness.cs"),
-                Tests: LoadEmbeddedSource("Zirve.Runner.TestHarness.cs"),
+                Tests: LoadEmbeddedSource("Zirve.Runner.TestHarnessMain.cs"),
                 ScriptPrelude: ScriptInitializer));
 
     private static string LoadEmbeddedSource(string name)
