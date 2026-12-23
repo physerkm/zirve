@@ -6,8 +6,8 @@ import type { QuizAttemptResult, SearchResults } from './types';
 /**
  * Okuma sürümü (ör. zirve.web.app): sunucusuz, statik bir derleme. API yanıtları derleme sırasında gerçek API'den
  * `/data/{dil}/…json` dosyalarına dökülür (scripts/export-static.mjs); istemci bunları okur. Testler tarayıcıda
- * puanlanır. JavaScript/TypeScript kodu ve C# ders alıştırmaları (WebAssembly, src/Zirve.BrowserRunner) da tarayıcıda
- * çalışır; hesap, ilerleme, deneme alanı, C# problem çözümleri ve Dart yoktur.
+ * puanlanır. JavaScript/TypeScript kodu, C# ders alıştırmaları ve deneme alanı (C# için WebAssembly,
+ * src/Zirve.BrowserRunner) da tarayıcıda çalışır; hesap, ilerleme, C# problem çözümleri ve Dart yoktur.
  *
  * `VITE_STATIC_SITE=true` ile derlenir; normal derlemede bu modül hiçbir isteği değiştirmez.
  */

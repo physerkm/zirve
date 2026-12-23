@@ -122,6 +122,16 @@ export async function runCSharp(request: CSharpRunRequest): Promise<ExerciseRunR
 }
 
 /**
+ * Deneme alanındaki serbest C# kodunu (betik kipi: üst düzey ifadeler, hazır using'ler) çalıştırır ve ham sonucu
+ * döndürür. Çalışma zamanı yüklenemezse hata fırlatır.
+ */
+export async function executeCSharpScript(code: string, locale: Locale): Promise<CSharpRawResult> {
+  const current = open();
+  await current.ready;
+  return execute(current, { id: ++nextId, kind: 'script', code, checks: [], locale });
+}
+
+/**
  * Kodu çalıştırır, ham sonucu (derlendi mi, çıktı, "test" denetimlerinin sonuçları) döndürür. Çalışma zamanı
  * yüklenemezse hata fırlatır. İçerik doğrulaması (scripts/verify-csharp-browser.mjs) derlenip derlenmediğini buradan okur.
  */
@@ -130,6 +140,7 @@ export async function executeCSharp(request: CSharpRunRequest): Promise<CSharpRa
   await current.ready;
   return execute(current, {
     id: ++nextId,
+    kind: 'exercise',
     code: request.code,
     checks: request.checks ? testExpressions(request.checks) : [],
     setup: request.setup ?? undefined,
@@ -169,8 +180,8 @@ function execute(current: Session, request: CSharpWorkerRequest): Promise<CSharp
         clearTimeout(timer);
         timer = setTimeout(() => abort({ compiled: true, timedOut: true }), RUN_TIMEOUT_MS);
       } else if (message.type === 'result' && compiled) {
-        const { runMs, output, error, checksStarted, tests } = message;
-        finish({ compiled: true, runMs, output, error, checksStarted, tests });
+        const { runMs, output, errorOutput, outputTruncated, error, checksStarted, tests } = message;
+        finish({ compiled: true, runMs, output, errorOutput, outputTruncated, error, checksStarted, tests });
       }
     };
 

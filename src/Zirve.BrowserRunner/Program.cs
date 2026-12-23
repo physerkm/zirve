@@ -94,11 +94,11 @@ public static partial class Runner
 
         if (result.Success)
         {
-            pending = new Compiled(result.Assembly!, result.CheckErrors);
+            pending = new Compiled(result.Assembly!, result.CheckErrors, locale);
         }
 
         return JsonSerializer.Serialize(
-            new CompileResponse(result.Success, compileMs, [.. result.Diagnostics.Select(d => new CompileError(d.Line, d.Message))]),
+            new CompileResponse(result.Success, compileMs, [.. result.Diagnostics.Select(d => new CompileError(d.Line, d.Column, d.Message))]),
             RunnerJson.Default.CompileResponse);
     }
 
@@ -108,12 +108,16 @@ public static partial class Runner
     {
         var compiled = pending ?? throw new InvalidOperationException("Önce derlenmeli.");
         pending = null;
+        // İletilerin dili derlemede seçilir; çalıştırma JS'ten ayrı bir çağrıyla geldiği için yeniden ayarlanır.
+        RunnerText.Use(compiled.Locale);
 
         AppContext.SetData(ChecksStartedKey, null);
         AppContext.SetData(ResultsKey, null);
 
         var watch = Stopwatch.StartNew();
+        // Sunucudaki gibi standart çıktı ve hata çıktısı ayrı tutulur; alıştırma denetimleri yalnızca standart çıktıya bakar.
         var output = new BoundedWriter(MaxOutputChars);
+        var errorOutput = new BoundedWriter(MaxOutputChars);
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var context = new AssemblyLoadContext("user-code", isCollectible: true);
@@ -122,7 +126,7 @@ public static partial class Runner
         try
         {
             Console.SetOut(output);
-            Console.SetError(output);
+            Console.SetError(errorOutput);
             using var stream = new MemoryStream(compiled.Image, writable: false);
             await InvokeEntryPointAsync(Load(context, stream));
         }
@@ -149,7 +153,14 @@ public static partial class Runner
         }));
 
         return JsonSerializer.Serialize(
-            new RunResponse(watch.ElapsedMilliseconds, output.ToString(), error, AppContext.GetData(ChecksStartedKey) is true, tests),
+            new RunResponse(
+                watch.ElapsedMilliseconds,
+                output.ToString(),
+                errorOutput.ToString(),
+                output.Truncated || errorOutput.Truncated,
+                error,
+                AppContext.GetData(ChecksStartedKey) is true,
+                tests),
             RunnerJson.Default.RunResponse);
     }
 
@@ -200,10 +211,10 @@ public static partial class Runner
         return reader.ReadToEnd();
     }
 
-    private sealed record Compiled(byte[] Image, IReadOnlyDictionary<int, string> CheckErrors);
+    private sealed record Compiled(byte[] Image, IReadOnlyDictionary<int, string> CheckErrors, string Locale);
 }
 
-public sealed record CompileError(int Line, string Message);
+public sealed record CompileError(int Line, int Column, string Message);
 
 public sealed record CompileResponse(bool Compiled, long CompileMs, IReadOnlyList<CompileError> Errors);
 
@@ -220,7 +231,15 @@ public sealed record CheckResult
     public double? Ms { get; init; }
 }
 
-public sealed record RunResponse(long RunMs, string Output, RunError? Error, bool ChecksStarted, IReadOnlyList<CheckResult> Tests);
+/// <summary>Çalıştırmanın sonucu. <see cref="OutputTruncated"/>: çıktı sınırı aşıldı, fazlası atıldı.</summary>
+public sealed record RunResponse(
+    long RunMs,
+    string Output,
+    string ErrorOutput,
+    bool OutputTruncated,
+    RunError? Error,
+    bool ChecksStarted,
+    IReadOnlyList<CheckResult> Tests);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CompileResponse))]
@@ -232,7 +251,7 @@ internal sealed partial class RunnerJson : JsonSerializerContext;
 /// <summary>Sonsuz yazdırma belleği doldurmasın diye çıktıyı sınırlar.</summary>
 internal sealed class BoundedWriter(int limit) : StringWriter(CultureInfo.InvariantCulture)
 {
-    private bool truncated;
+    public bool Truncated { get; private set; }
 
     public override void Write(char value)
     {
@@ -240,10 +259,10 @@ internal sealed class BoundedWriter(int limit) : StringWriter(CultureInfo.Invari
         {
             base.Write(value);
         }
-        else if (!truncated)
+        else if (!Truncated)
         {
-            truncated = true;
-            base.Write("\n[çıktı kesildi]");
+            Truncated = true;
+            base.Write(RunnerText.T("\n[çıktı kesildi]", "\n[output truncated]"));
         }
     }
 

@@ -49,7 +49,9 @@ self.addEventListener('message', async (event: MessageEvent<CSharpWorkerRequest>
   if (!current) return;
 
   const compile = JSON.parse(
-    current.CompileExercise(request.code, JSON.stringify(request.checks), request.setup ?? null, request.locale),
+    request.kind === 'script'
+      ? current.Compile(request.code, request.locale)
+      : current.CompileExercise(request.code, JSON.stringify(request.checks), request.setup ?? null, request.locale),
   ) as CSharpCompileResponse;
   post({ type: 'compiled', id: request.id, ...compile });
   if (!compile.compiled) return;

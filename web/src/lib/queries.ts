@@ -271,9 +271,17 @@ export function useJudge(slug: string) {
   });
 }
 
-export const useRunPlayground = () =>
+/**
+ * Deneme alanında kodu çalıştırır. inBrowser (okuma sürümü ya da giriş yapmamış kullanıcı): kod tarayıcıda çalışır;
+ * çalıştırıcı Monaco'yu ve C# worker'ını içerdiği için ancak ilk çalıştırmada yüklenir. Aksi hâlde sunucuda çalışır.
+ */
+export const useRunPlayground = (inBrowser: boolean) =>
   useMutation({
-    mutationFn: (body: { language: Language; code: string }) => api.post<ExecutionResult>('/playground/run', body),
+    mutationFn: async (body: { language: Language; code: string; path: string; locale: Locale }) => {
+      if (!inBrowser) return api.post<ExecutionResult>('/playground/run', { language: body.language, code: body.code });
+      const { runInBrowser } = await import('./playground/runner');
+      return runInBrowser(body.language, body.code, body.path, body.locale);
+    },
   });
 
 // ------------------------------------------------------------------ panel ve arama
