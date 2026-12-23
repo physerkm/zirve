@@ -22,7 +22,8 @@ export interface JudgeInput {
   spec: ProblemSpec;
   tests: ProblemTest[];
   outcomes: HarnessOutcome[];
-  compileError?: CompileDiagnostic | null;
+  /** Derleme hataları; boş değilse hiçbir test çalışmamıştır. */
+  compileErrors?: readonly CompileDiagnostic[];
   end: RunEnd;
   durationMs: number;
   locale: Locale;
@@ -38,10 +39,10 @@ export function judge(input: JudgeInput): JudgeResponse {
   const { spec, tests, end, durationMs, locale } = input;
   const t = (turkish: string, english: string) => (locale === 'en' ? english : turkish);
 
-  if (input.compileError) {
+  if (input.compileErrors?.length) {
     return {
       verdict: 'compileError',
-      diagnostics: [input.compileError],
+      diagnostics: [...input.compileErrors],
       tests: [],
       passedCount: 0,
       totalCount: tests.length,

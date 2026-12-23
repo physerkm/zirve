@@ -1,6 +1,6 @@
 import type { Locale } from '@/i18n/locale';
 import { defineMessages } from '@/i18n/messages';
-import type { ExerciseCheck } from '@/lib/types';
+import type { ExerciseCheck, Json } from '@/lib/types';
 import type { CheckResult, ExerciseRunResult } from './execute';
 
 /**
@@ -50,18 +50,33 @@ export interface CSharpRunResponse {
  */
 export interface CSharpWorkerRequest {
   id: number;
-  kind: 'exercise' | 'script';
+  /** exercise: ders alıştırması; script: deneme alanı; tests: problem çözümü (payload'daki testlerle). */
+  kind: 'exercise' | 'script' | 'tests';
   code: string;
   checks: string[];
   setup?: string;
+  /** Yalnızca tests: sunucudaki test koşucusunun yükü (kind, name, tests). */
+  payload?: string;
   locale: string;
+}
+
+/** Problem testlerinden birinin sonucu; biçimi sunucudaki ve JavaScript koşucusununkiyle aynıdır. */
+export interface CSharpProblemTestOutcome {
+  id: number;
+  actual?: Json;
+  error?: string;
+  line?: number;
+  stdout?: string;
+  ms: number;
 }
 
 export type CSharpWorkerMessage =
   | { type: 'ready'; runtimeMs: number; prepareMs: number }
   | { type: 'failed'; message: string }
   | ({ type: 'compiled'; id: number } & CSharpCompileResponse)
-  | ({ type: 'result'; id: number } & CSharpRunResponse);
+  | ({ type: 'result'; id: number } & CSharpRunResponse)
+  | { type: 'test'; id: number; outcome: CSharpProblemTestOutcome }
+  | { type: 'testsDone'; id: number; runMs: number; error?: { message: string } | null };
 
 /** Worker'ın ham sonucu; süre aşıldıysa çalıştırma sonucu yoktur. */
 export type CSharpRawResult =

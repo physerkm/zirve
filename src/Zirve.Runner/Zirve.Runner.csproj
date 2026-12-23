@@ -14,7 +14,7 @@
   <ItemGroup>
     <!-- Test koşucusu kaynakları Runner'ın kendisine derlenmez; kullanıcı koduyla birlikte çalışma anında derlenir. -->
     <Compile Remove="CSharp\Harness\**\*.cs" />
-    <EmbeddedResource Include="CSharp\Harness\TestHarness.cs" LogicalName="Zirve.Runner.TestHarness.cs" />
+    <EmbeddedResource Include="CSharp\Harness\TestHarnessMain.cs" LogicalName="Zirve.Runner.TestHarnessMain.cs" />
     <EmbeddedResource Include="CSharp\Harness\ExerciseHarness.cs" LogicalName="Zirve.Runner.ExerciseHarness.cs" />
     <None Include="Node\harness.mjs" CopyToOutputDirectory="PreserveNewest" />
     <!-- amaro (TypeScript dönüştürücü). "npm ci" çalıştırılmadıysa bu glob boştur ve koşucu Node'un yerleşik tip silicisine düşer. -->

@@ -212,11 +212,14 @@ CI (`.github/workflows/ci.yml`) bunların hepsini her itme ve PR'da çalıştır
 
 ## Okuma sürümü (zirve.web.app)
 
-Zirve'nin sunucusuz, salt okunur bir sürümü Firebase Hosting'de yayımlanır: <https://zirve.web.app>. Dersler, problemler (tanım, ipuçları, çözüm, adım adım anlatımlar) ve testler iki dilde okunabilir; testler tarayıcıda puanlanır. Problemlerin JavaScript ve TypeScript çözümleri de tarayıcıda, bütün testlerle değerlendirilir (aşağıya bakın). Hesap, ilerleme kaydı, gönderim geçmişi ve C# kodu çalıştırma yalnızca tam sürümdedir.
+Zirve'nin sunucusuz, salt okunur bir sürümü Firebase Hosting'de yayımlanır: <https://zirve.web.app>. Dersler, problemler (tanım, ipuçları, çözüm, adım adım anlatımlar) ve testler iki dilde okunabilir; testler tarayıcıda puanlanır. Problem çözümleri (C#, JavaScript, TypeScript), C# ders alıştırmaları ve deneme alanı da tarayıcıda çalışır (aşağıya bakın). Hesap, ilerleme kaydı ve gönderim geçmişi yalnızca tam sürümdedir.
 
 ### Problemlerin tarayıcıda değerlendirilmesi
 
-Sunucu olmadığında (okuma sürümü) ya da kullanıcı giriş yapmamışken, JavaScript ve TypeScript çözümleri sunucuya gönderilmez: `web/src/lib/problems/` altındaki koşucu, kodu kullanıcının kendi tarayıcısında, her çalıştırma için yeni bir Web Worker'da çalıştırır. Giriş yapan kullanıcının kodu yine Runner'da çalışır ve gönderimi kaydedilir. C# tarayıcıda derlenemediği için yalnızca sunucuda çalışır.
+Sunucu olmadığında (okuma sürümü) ya da kullanıcı giriş yapmamışken, çözümler sunucuya gönderilmez; kod kullanıcının kendi tarayıcısında, bir Web Worker'da çalışır. Giriş yapan kullanıcının kodu yine Runner'da çalışır ve gönderimi kaydedilir.
+
+- **JavaScript ve TypeScript:** `web/src/lib/problems/` altındaki koşucu, her çalıştırma için yeni bir worker açar.
+- **C#:** Sunucuyla aynı derleyici ve aynı test koşucusu .NET WebAssembly worker'ında çalışır; ayrıntılar `src/Zirve.BrowserRunner/README.md`'de.
 
 - `harness.ts`, Runner'daki `harness.mjs`'in test kipinin karşılığıdır (bağlı liste/ağaç dönüşümü, sınıf problemleri); `compare.ts` ve `judge.ts`, `ResultComparer.cs` ile `ProblemJudge.cs`'in kurallarını uygular. Sonuç API'nin `JudgeResponse` biçimindedir; sonuç paneli iki kaynağı ayırt etmez.
 - Süre sınırı worker'ı çalıştıran tarafta uygulanır: her test biter bitmez bildirilir, bir test süreyi aşarsa worker sonlandırılır.

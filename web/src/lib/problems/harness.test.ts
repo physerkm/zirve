@@ -32,7 +32,7 @@ function run(code: string, spec: ProblemSpec, tests: ProblemTest[], reportLines 
     spec,
     tests,
     outcomes,
-    compileError: compile && compile.type === 'compileError' ? { line: compile.line, column: compile.column, message: compile.message } : null,
+    compileErrors: compile && compile.type === 'compileError' ? [{ line: compile.line, column: compile.column, message: compile.message }] : [],
     end: { kind: 'completed' },
     durationMs: 0,
     locale: 'tr',

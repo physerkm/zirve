@@ -241,8 +241,8 @@ export interface JudgeRequest {
   language: Language;
   code: string;
   /**
-   * Verilirse kod sunucuya gönderilmez, tarayıcıda değerlendirilir (okuma sürümü ve giriş yapmamış kullanıcı;
-   * yalnızca JavaScript ve TypeScript). Gönderim kaydedilmez.
+   * Verilirse kod sunucuya gönderilmez, tarayıcıda değerlendirilir (okuma sürümü ve giriş yapmamış kullanıcı).
+   * Gönderim kaydedilmez.
    */
   inBrowser?: { problem: ProblemDetail; editorPath: string };
 }

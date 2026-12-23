@@ -21,7 +21,7 @@ const messages = defineMessages({
       titleAfter: ' hazırlanın.',
       lead: 'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, gerçek kod yazarak pekiştirin.',
       staticLead:
-        'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, JavaScript ya da TypeScript ile problem çözün; kodunuz tarayıcınızda çalışır.',
+        'Algoritmalar, sistem tasarımı, C#, .NET, JavaScript, TypeScript, React, HTML/CSS ve Flutter. Konuyu öğrenin, testle sınayın, C#, JavaScript ya da TypeScript ile problem çözün; kodunuz tarayıcınızda çalışır.',
       continue: 'Kaldığım yerden devam et',
       start: 'Buradan başla',
       browseProblems: 'Problemlere göz at',
@@ -80,7 +80,7 @@ const messages = defineMessages({
     },
     signup: {
       title: 'Ücretsiz hesap oluşturun',
-      text: 'Dersleri (C# alıştırmaları dahil) ve JavaScript/TypeScript problemlerini hesap açmadan kullanabilirsiniz. İlerlemenizi kaydetmek ve C# problemleri çözmek için hesap gerekir.',
+      text: 'Dersleri, problemleri ve deneme alanını hesap açmadan kullanabilirsiniz; kodunuz tarayıcınızda çalışır. İlerlemenizi ve gönderimlerinizi kaydetmek için hesap gerekir.',
       button: 'Kayıt ol',
     },
   },
@@ -93,7 +93,7 @@ const messages = defineMessages({
       titleAfter: '.',
       lead: 'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and reinforce it by writing real code.',
       staticLead:
-        'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and solve problems in JavaScript or TypeScript; your code runs in your browser.',
+        'Algorithms, system design, C#, .NET, JavaScript, TypeScript, React, HTML/CSS and Flutter. Learn the topic, test yourself with quizzes, and solve problems in C#, JavaScript or TypeScript; your code runs in your browser.',
       continue: 'Continue where I left off',
       start: 'Start here',
       browseProblems: 'Browse problems',
@@ -152,7 +152,7 @@ const messages = defineMessages({
     },
     signup: {
       title: 'Create a free account',
-      text: 'You can use the lessons (C# exercises included) and the JavaScript/TypeScript problems without an account. You need one to save your progress and to solve C# problems.',
+      text: 'You can use the lessons, the problems and the playground without an account; your code runs in your browser. You need one to save your progress and your submissions.',
       button: 'Sign up',
     },
   },

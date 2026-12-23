@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
   <!--
-    Tarayıcıdaki C# çalıştırıcısı: okuma sürümünde ve giriş yapmamış kullanıcıda C# alıştırmalarını sunucu olmadan,
+    Tarayıcıdaki C# çalıştırıcısı: okuma sürümünde ve giriş yapmamış kullanıcıda C# alıştırmalarını, deneme alanını ve
+    problem çözümlerini sunucu olmadan,
     sunucuyla aynı derleyiciyle (src/Zirve.CSharp) çalıştırır. Yayımlanan dosyalar web uygulamasına kopyalanır
     (scripts/build-csharp-runner.mjs); istemci kodu web/src/lib/exercises/csharp*.ts.
     Kök klasördeki Directory.Build.props ayarları (net10.0, uyarılar hata) burada da geçerli.
@@ -39,20 +40,23 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Tarayıcının alıştırma koşucusu kullanıcı koduyla birlikte, çalışma anında derlenir. -->
+    <!-- Tarayıcının alıştırma koşucusu ve problem testlerinin giriş noktası kullanıcı koduyla birlikte, çalışma anında derlenir. -->
     <Compile Remove="Harness\**\*.cs" />
     <EmbeddedResource Include="Harness\ExerciseHarness.cs" LogicalName="ExerciseHarness.cs" />
+    <EmbeddedResource Include="Harness\TestHarnessMain.cs" LogicalName="TestHarnessMain.cs" />
   </ItemGroup>
 
   <!--
     Kullanıcı kodunun derlendiği başvuru derlemeleri: SDK'nın kendi hedefleme paketinden, sunucudaki
     CSharpCompiler ile aynı izinli liste. Derlemeye gömülür; ayrı indirme ve JS tarafında dosya taşıma gerekmez.
+    System.Diagnostics.StackTrace listede yok ama eklenir: sunucu uygulama derlemeleriyle derlediği için StackTrace orada
+    CoreLib'den gelir; başvuru derlemelerinde ise ayrı derlemededir. Problem testlerinin koşucusu (TestHarness.cs) onu kullanır.
   -->
   <PropertyGroup>
     <ZirveRefDir>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Ref/$(BundledNETCoreAppPackageVersion)/ref/$(TargetFramework)/</ZirveRefDir>
   </PropertyGroup>
   <ItemGroup>
-    <ZirveReference Include="System.Runtime;System.Console;System.Collections;System.Collections.Concurrent;System.Collections.Immutable;System.Collections.NonGeneric;System.Linq;System.Linq.Expressions;System.Memory;System.Numerics.Vectors;System.ObjectModel;System.Runtime.Extensions;System.Runtime.Numerics;System.Text.Json;System.Text.Encodings.Web;System.Text.RegularExpressions;System.Threading;System.Threading.Channels;System.Threading.Tasks;System.Threading.Tasks.Parallel;System.Threading.Thread" />
+    <ZirveReference Include="System.Runtime;System.Console;System.Collections;System.Collections.Concurrent;System.Collections.Immutable;System.Collections.NonGeneric;System.Linq;System.Linq.Expressions;System.Memory;System.Numerics.Vectors;System.ObjectModel;System.Runtime.Extensions;System.Runtime.Numerics;System.Text.Json;System.Text.Encodings.Web;System.Text.RegularExpressions;System.Threading;System.Threading.Channels;System.Threading.Tasks;System.Threading.Tasks.Parallel;System.Threading.Thread;System.Diagnostics.StackTrace" />
     <EmbeddedResource Include="@(ZirveReference->'$(ZirveRefDir)%(Identity).dll')" LogicalName="ref/%(Identity).dll" />
     <TrimmerRootAssembly Include="System.Private.CoreLib" />
     <TrimmerRootAssembly Include="@(ZirveReference)" />

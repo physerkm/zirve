@@ -26,6 +26,8 @@ public static partial class Runner
     private const int MaxOutputChars = 64 * 1024;
     private const string ChecksStartedKey = "Zirve.Exercise.ChecksStarted";
     private const string ResultsKey = "Zirve.Exercise.Results";
+    private const string TestsPayloadKey = "Zirve.Tests.Payload";
+    private const string TestsEmitKey = "Zirve.Tests.Emit";
 
     private static CSharpCompiler? compiler;
     private static Compiled? pending;
@@ -57,7 +59,7 @@ public static partial class Runner
             // hatalarının satırı tarayıcıda bilinmez; derleme hatalarının satırları etkilenmez.
             compiler = new CSharpCompiler(
                 LoadReferences(),
-                new CSharpHarnessSources(Exercise: LoadEmbeddedSource("ExerciseHarness.cs")),
+                new CSharpHarnessSources(Exercise: LoadEmbeddedSource("ExerciseHarness.cs"), Tests: LoadEmbeddedSource("TestHarnessMain.cs")),
                 debugInformation: false);
             compiler.Compile("Console.WriteLine(new List<int> { 1 }.Select(x => $\"{x}\").First());", ExecutionMode.Script, enforceRestrictions: true);
             compiler.CompileExercise("var x = 1;", ["x == 1"], setup: null, enforceRestrictions: true);
@@ -81,6 +83,60 @@ public static partial class Runner
         var checks = JsonSerializer.Deserialize(checksJson, RunnerJson.Default.StringArray) ?? [];
         return CompileWith(locale, c => c.CompileExercise(code, checks, setup, enforceRestrictions: true));
     }
+
+    /// <summary>Problem çözümünü test koşucusuyla birlikte derler; başarılıysa <see cref="RunTestsAsync"/> için saklar.</summary>
+    [JSExport]
+    public static string CompileTests(string code, string locale) =>
+        CompileWith(locale, c => c.Compile(code, ExecutionMode.Tests, enforceRestrictions: true));
+
+    /// <summary>
+    /// Son başarılı test derlemesini <paramref name="payload"/> içindeki testlerle (sunucudaki koşucunun yük biçimi:
+    /// kind, name, tests) çalıştırır. Her testin sonucu biter bitmez <see cref="ReportTest"/> ile JS'e iletilir;
+    /// dönen değer yalnızca toplam süre ve testlerin dışındaki hatadır.
+    /// </summary>
+    [JSExport]
+    public static async Task<string> RunTestsAsync(string payload)
+    {
+        var compiled = pending ?? throw new InvalidOperationException("Önce derlenmeli.");
+        pending = null;
+        RunnerText.Use(compiled.Locale);
+        // Ortak koşucu iletilerin dilini sunucudaki gibi ortam değişkeninden okur.
+        Environment.SetEnvironmentVariable("ZIRVE_LOCALE", compiled.Locale);
+        AppContext.SetData(TestsPayloadKey, payload);
+        AppContext.SetData(TestsEmitKey, (Action<string>)ReportTest);
+
+        var watch = Stopwatch.StartNew();
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        var context = new AssemblyLoadContext("user-code", isCollectible: true);
+        RunError? error = null;
+
+        try
+        {
+            using var stream = new MemoryStream(compiled.Image, writable: false);
+            await InvokeEntryPointAsync(Load(context, stream));
+        }
+        catch (Exception exception)
+        {
+            var inner = exception is TargetInvocationException { InnerException: { } real } ? real : exception;
+            error = new RunError($"{inner.GetType().Name}: {inner.Message}", Line: null);
+        }
+        finally
+        {
+            // Koşucu çıktıyı test başına yakalamak için Console'u değiştirir.
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+            AppContext.SetData(TestsPayloadKey, null);
+            AppContext.SetData(TestsEmitKey, null);
+            context.Unload();
+        }
+
+        return JsonSerializer.Serialize(new TestsResponse(watch.ElapsedMilliseconds, error), RunnerJson.Default.TestsResponse);
+    }
+
+    /// <summary>Bir testin sonucunu (JSON) worker'a iletir; worker sayfaya gönderir (csharp.worker.ts: "zirve" modülü).</summary>
+    [JSImport("reportTest", "zirve")]
+    private static partial void ReportTest(string result);
 
     private static string CompileWith(string locale, Func<CSharpCompiler, CSharpCompileResult> compile)
     {
@@ -231,6 +287,9 @@ public sealed record CheckResult
     public double? Ms { get; init; }
 }
 
+/// <summary>Problem testlerinin çalıştırılması bitti; test sonuçları ayrı ayrı iletildi.</summary>
+public sealed record TestsResponse(long RunMs, RunError? Error);
+
 /// <summary>Çalıştırmanın sonucu. <see cref="OutputTruncated"/>: çıktı sınırı aşıldı, fazlası atıldı.</summary>
 public sealed record RunResponse(
     long RunMs,
@@ -244,6 +303,7 @@ public sealed record RunResponse(
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CompileResponse))]
 [JsonSerializable(typeof(RunResponse))]
+[JsonSerializable(typeof(TestsResponse))]
 [JsonSerializable(typeof(List<CheckResult>))]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class RunnerJson : JsonSerializerContext;
