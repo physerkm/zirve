@@ -12,6 +12,8 @@ import type { CheckResult, ExerciseRunResult } from './execute';
 /** Derleyicinin bildirdiği hata; satır kullanıcının kodundadır, 0 ise belirli bir satıra bağlı değildir. */
 export interface CSharpCompileError {
   line: number;
+  /** 1 tabanlı; eski çalıştırıcı derlemelerinde bulunmayabilir. */
+  column?: number;
   message: string;
 }
 
@@ -30,16 +32,25 @@ export interface CSharpTestOutcome {
 
 export interface CSharpRunResponse {
   runMs: number;
+  /** Standart çıktı; alıştırmalarda "output" denetimleri buna bakar. */
   output: string;
+  /** Hata çıktısı (Console.Error). */
+  errorOutput?: string;
+  /** Çıktı sınırı aşıldı; fazlası atıldı. */
+  outputTruncated?: boolean;
   /** Kullanıcının kodu (denetimlerden önce) yakalanmamış bir hata fırlattı. Tarayıcıda satır bilinmez. */
   error?: { message: string; line?: number | null } | null;
   checksStarted: boolean;
   tests: CSharpTestOutcome[];
 }
 
-/** Worker'a giden istek: kod, "test" denetimlerinin ifadeleri ve görünmeyen hazırlık kodu. */
+/**
+ * Worker'a giden istek. exercise: ders alıştırması (kod, "test" denetimlerinin ifadeleri, görünmeyen hazırlık kodu);
+ * script: deneme alanındaki serbest kod (üst düzey ifadeler, hazır using'ler; sunucudaki betik kipiyle aynı).
+ */
 export interface CSharpWorkerRequest {
   id: number;
+  kind: 'exercise' | 'script';
   code: string;
   checks: string[];
   setup?: string;

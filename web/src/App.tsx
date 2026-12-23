@@ -41,11 +41,12 @@ const router = createBrowserRouter([
       { path: 'problems', element: <ProblemsPage /> },
       { path: 'problems/:problemSlug', element: <ProblemPage /> },
       { path: 'problems/:problemSlug/adim-adim', element: <WalkthroughPage /> },
-      // Okuma sürümünde hesap ve deneme alanı yok: bu sayfalar ana sayfaya yönlenir.
+      // Deneme alanı okuma sürümünde de var: kod tarayıcıda çalışır.
+      { path: 'playground', element: <PlaygroundPage /> },
+      // Okuma sürümünde hesap yok: bu sayfalar ana sayfaya yönlenir.
       ...(isStaticSite
-        ? ['playground', 'dashboard', 'login', 'register'].map((path) => ({ path, element: <Navigate to="/" replace /> }))
+        ? ['dashboard', 'login', 'register'].map((path) => ({ path, element: <Navigate to="/" replace /> }))
         : [
-            { path: 'playground', element: <PlaygroundPage /> },
             { path: 'dashboard', element: <DashboardPage /> },
             { path: 'login', element: <AuthPage key="login" mode="login" /> },
             { path: 'register', element: <AuthPage key="register" mode="register" /> },

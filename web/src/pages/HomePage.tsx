@@ -167,12 +167,13 @@ function Stat({ value, label }: { value: ReactNode; label: string }) {
   );
 }
 
-// Okuma sürümünde sunucu ve deneme alanı yoktur; problemler yalnızca JavaScript/TypeScript ile, tarayıcıda çözülür.
+// Okuma sürümünde sunucu yoktur; problemler yalnızca JavaScript/TypeScript ile, deneme alanındaki kod da tarayıcıda çalışır.
 const features = isStaticSite
   ? ([
       { icon: BookOpen, key: 'lessons' },
       { icon: Code2, key: 'browserCoding' },
       { icon: ListChecks, key: 'quizzes' },
+      { icon: SquareTerminal, key: 'playground' },
     ] as const)
   : ([
       { icon: BookOpen, key: 'lessons' },
@@ -348,7 +349,7 @@ export default function HomePage() {
           <h2 id="features-heading" className="text-2xl font-bold tracking-tight">
             {t.featuresHeading}
           </h2>
-          <div className={`mt-8 grid gap-4 sm:grid-cols-2 ${features.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {features.map(({ icon: Icon, key }) => (
               <Card key={key} className="p-6">
                 <span className="inline-flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary-text">

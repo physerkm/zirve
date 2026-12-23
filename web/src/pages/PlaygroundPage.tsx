@@ -1,11 +1,14 @@
 import { Clock, Play, RotateCcw } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Button, ErrorNotice, Spinner } from '@/components/ui';
+import { useLocale } from '@/i18n/locale';
 import { defineMessages, useMessages } from '@/i18n/messages';
+import { isCSharpReady, warmUpCSharp } from '@/lib/exercises/csharpRunner';
 import { cn, languageLabels } from '@/lib/format';
 import { useMediaQuery } from '@/lib/hooks';
 import { useRunPlayground, useUser } from '@/lib/queries';
+import { isStaticSite } from '@/lib/staticSite';
 import { readStorage, writeStorage } from '@/lib/storage';
 import type { ExecutionStatus, Language } from '@/lib/types';
 
@@ -17,16 +20,16 @@ const messages = defineMessages({
     resetTitle: 'Örnek koda dön',
     reset: 'Örnek kod',
     run: 'Çalıştır',
-    signInBefore: 'Kod çalıştırmak için ',
-    signInLink: 'giriş yapın',
-    signInAfter: '.',
     editorLoading: 'Editör yükleniyor',
     editorLabel: (language: string) => `${language} deneme alanı editörü`,
     output: 'Çıktı',
     running: 'Çalıştırılıyor…',
+    csharpLoading: 'C# derleyicisi yükleniyor; ilk seferde birkaç saniye sürebilir…',
     hintBefore: 'Kodu çalıştırmak için ',
     hintAfter:
       ' tuşlarına basın. Kod, sunucuda yalıtılmış bir ortamda süre ve bellek sınırıyla çalışır; dosya ve ağ erişimi yoktur.',
+    hintAfterBrowser:
+      ' tuşlarına basın. Kod bu tarayıcıda, sayfadan ayrı bir worker içinde süre sınırıyla çalışır. C# sunucudakiyle aynı derleyiciyle derlenir.',
     line: (line: number) => `Satır ${line}: `,
     noOutput: 'Program çıktı üretmedi.',
     status: {
@@ -104,16 +107,16 @@ console.log(typeof null, 0.1 + 0.2 === 0.3, [] + {});
     resetTitle: 'Restore the sample code',
     reset: 'Sample code',
     run: 'Run',
-    signInBefore: '',
-    signInLink: 'Sign in',
-    signInAfter: ' to run code.',
     editorLoading: 'Loading editor',
     editorLabel: (language: string) => `${language} playground editor`,
     output: 'Output',
     running: 'Running…',
+    csharpLoading: 'Loading the C# compiler; the first time can take a few seconds…',
     hintBefore: 'Press ',
     hintAfter:
       ' to run your code. It runs on the server in an isolated environment with time and memory limits, and has no file or network access.',
+    hintAfterBrowser:
+      ' to run your code. It runs in this browser, in a worker separate from the page, with a time limit. C# is compiled with the same compiler as on the server.',
     line: (line: number) => `Line ${line}: `,
     noOutput: 'The program produced no output.',
     status: {
@@ -203,7 +206,10 @@ export default function PlaygroundPage() {
   const incoming = (location.state ?? {}) as IncomingState;
   const isWide = useMediaQuery('(min-width: 1024px)');
   const { user } = useUser();
-  const run = useRunPlayground();
+  const locale = useLocale();
+  // Okuma sürümünde ve giriş yapmamış kullanıcıda kod tarayıcıda çalışır; giriş yapan kullanıcı sunucuyu kullanır.
+  const inBrowser = isStaticSite || !user;
+  const run = useRunPlayground(inBrowser);
 
   const [language, setLanguage] = useState<Language>(() => {
     const stored = readStorage('playground:language') as Language | null;
@@ -226,6 +232,13 @@ export default function PlaygroundPage() {
   }, [incoming.language, incoming.code, location.pathname, location.search, navigate]);
 
   const storageKey = `playground:code:${language}`;
+  const path = `file:///playground/main.${fileExtensions[language]}`;
+
+  // C# çalışma zamanı ve derleyicisi ilk seferde birkaç saniyede iner ve ısınır: kullanıcı kod yazarken hazırlanır.
+  const browserCSharp = inBrowser && language === 'csharp';
+  useEffect(() => {
+    if (browserCSharp) warmUpCSharp();
+  }, [browserCSharp]);
   // Kullanıcının yazdığı ya da kaydettiği kod her zaman önceliklidir; örnek kod yalnızca ikisi de yoksa, geçerli dilde gösterilir.
   const code = codeByLanguage[language] ?? readStorage(storageKey) ?? t.samples[language];
 
@@ -241,7 +254,7 @@ export default function PlaygroundPage() {
   };
 
   const execute = () => {
-    if (user && !run.isPending) run.mutate({ language, code });
+    if (!run.isPending) run.mutate({ language, code, path, locale });
   };
 
   const result = run.data;
@@ -273,21 +286,11 @@ export default function PlaygroundPage() {
           {t.reset}
         </Button>
 
-        <Button size="sm" className="ml-auto" onClick={execute} disabled={!user} loading={run.isPending}>
+        <Button size="sm" className="ml-auto" onClick={execute} loading={run.isPending}>
           {!run.isPending && <Play className="size-3.5" aria-hidden />}
           {t.run}
         </Button>
       </div>
-
-      {!user && (
-        <p className="border-b border-border bg-primary-soft px-4 py-2 text-sm">
-          {t.signInBefore}
-          <Link to="/login" state={{ from: '/playground' }} className="font-medium text-primary-text underline underline-offset-2">
-            {t.signInLink}
-          </Link>
-          {t.signInAfter}
-        </p>
-      )}
 
       <div className="min-h-72 flex-1">
         <Suspense
@@ -298,7 +301,7 @@ export default function PlaygroundPage() {
           }
         >
           <CodeEditor
-            path={`file:///playground/main.${fileExtensions[language]}`}
+            path={path}
             language={language}
             value={code}
             onChange={changeCode}
@@ -320,10 +323,13 @@ export default function PlaygroundPage() {
             <span className={cn('font-medium', failed ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400')}>
               {t.status[result.status]}
             </span>
-            <span className="inline-flex items-center gap-1 text-muted tabular-nums">
-              <Clock className="size-3.5" aria-hidden />
-              {Math.round(result.durationMs)} ms
-            </span>
+            {/* Derleme hatasında kod çalışmadı; süre (tarayıcıda ilk yüklemeyi de içerebilir) anlamsızdır. */}
+            {result.status !== 'compileError' && (
+              <span className="inline-flex items-center gap-1 text-muted tabular-nums">
+                <Clock className="size-3.5" aria-hidden />
+                {Math.round(result.durationMs)} ms
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -332,7 +338,7 @@ export default function PlaygroundPage() {
         {run.isPending && (
           <p className="flex items-center gap-2 font-sans text-sm text-muted" role="status">
             <Spinner label="" className="size-4" />
-            {t.running}
+            {browserCSharp && !isCSharpReady() ? t.csharpLoading : t.running}
           </p>
         )}
 
@@ -343,7 +349,7 @@ export default function PlaygroundPage() {
             {t.hintBefore}
             <kbd className="rounded border border-border px-1.5 font-mono text-xs">Ctrl</kbd> +{' '}
             <kbd className="rounded border border-border px-1.5 font-mono text-xs">Enter</kbd>
-            {t.hintAfter}
+            {inBrowser ? t.hintAfterBrowser : t.hintAfter}
           </p>
         )}
 

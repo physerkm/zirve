@@ -2,7 +2,7 @@
 
 Okuma sürümünde (zirve.web.app) ve giriş yapmamış kullanıcıda C# ders alıştırmaları sunucusuz, tarayıcıda çalışır. Tarayıcı, sunucuyla **aynı derleyiciyi** (`src/Zirve.CSharp`) .NET'in WebAssembly çalışma zamanında, bir Web Worker içinde çalıştırır. Sitedeki 129 C# alıştırmasının 128'i tarayıcıda sunucuyla aynı sonucu verir. Kalan biri bellek ayırmayı ölçtüğü için `serverOnly: true` ile işaretlidir ve yalnızca sunucuda çalışır. Bunun bedeli ilk ziyarette yaklaşık 7,4 MB indirme ve birkaç saniyelik hazırlıktır.
 
-Giriş yapan kullanıcı tam sürümde sunucuyu kullanmaya devam eder. Problem çözümleri ve deneme alanı bu çalıştırıcıyı henüz kullanmıyor.
+Deneme alanındaki C# kodu da aynı yerlerde bu çalıştırıcıyla, sunucudaki betik kipinde (üst düzey ifadeler, hazır `using`'ler) çalışır (`web/src/lib/playground/`). Giriş yapan kullanıcı tam sürümde sunucuyu kullanmaya devam eder. C# problem çözümleri bu çalıştırıcıyı henüz kullanmıyor.
 
 ## Nasıl çalışıyor?
 
@@ -56,7 +56,7 @@ En büyük parçalar (brotli): Roslyn C# 1,9 MB, CoreLib 1,2 MB, WebAssembly ça
 
 ### Doğrulama
 
-- **`scripts/verify-csharp-browser.mjs`:** `content/` altındaki bütün C# ders alıştırmalarını (Türkçe ve İngilizce) web uygulamasının kendi koduyla (`csharpRunner.ts` ve `csharp.ts`) tarayıcıda çalıştırır. Worker'a yayındakiyle aynı güvenlik politikası uygulanır. Kurallar sunucudaki `ServerExerciseContentTests` ile aynıdır:
+- **`scripts/verify-csharp-browser.mjs`:** Önce deneme alanının betik kipini birkaç örnekle sınar (üst düzey `await`, ayrı hata çıktısı, çalışma ve derleme hataları, çıktı sınırı, İngilizce iletiler). Sonra `content/` altındaki bütün C# ders alıştırmalarını (Türkçe ve İngilizce) web uygulamasının kendi koduyla (`csharpRunner.ts` ve `csharp.ts`) tarayıcıda çalıştırır. Worker'a yayındakiyle aynı güvenlik politikası uygulanır. Kurallar sunucudaki `ServerExerciseContentTests` ile aynıdır:
   - Örnek çözüm hatasız çalışmalı ve bütün denetimleri geçmeli.
   - Başlangıç kodu derlenmeli ve en az bir denetimde kalmalı.
 - **`web/src/lib/exercises/csharp.test.ts`:** Değerlendirmenin sunucudakiyle aynı kuralları izlediğini sınar.
@@ -94,7 +94,7 @@ API kısıtlamalarının amacı da tarayıcıda farklı:
 
 ## Sonraki adımlar
 
-- **Deneme alanı ve problemler:** Okuma sürümünde deneme alanı (C#, TypeScript, JavaScript) ve C# problem çözümleri de tarayıcıda çalışabilir.
+- **Problemler:** Okuma sürümünde C# problem çözümleri de tarayıcıda çalışabilir.
 
 ## Yerelde çalıştırmak
 

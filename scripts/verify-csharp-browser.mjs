@@ -1,4 +1,4 @@
-// Sitedeki bütün C# ders alıştırmalarını, web uygulamasının tarayıcıdaki C# çalıştırıcısıyla
+// Deneme alanının C# betik kipini ve sitedeki bütün C# ders alıştırmalarını, web uygulamasının tarayıcıdaki C# çalıştırıcısıyla
 // (web/src/lib/exercises/csharpRunner.ts: worker, .NET WebAssembly ve değerlendirici) sınar. Kurallar sunucudaki
 // tests/Zirve.Tests/Content/ServerExerciseContentTests.cs ile aynıdır:
 //   - örnek çözüm (Türkçe ve İngilizce) hatasız çalışmalı ve bütün denetimleri geçmeli,
@@ -135,7 +135,19 @@ let browserClosed = false;
 function closeBrowser() {
   if (browserClosed) return;
   browserClosed = true;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
+    // Edge bazı alt süreçlerini başlatılan sürecin ağacının dışında açar; bunlar bu çalıştırmanın profil klasöründen tanınır.
+    spawnSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${profile}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+      ],
+      { stdio: 'ignore' },
+    );
+  }
   else {
     try {
       process.kill(-browser.pid, 'SIGKILL');
@@ -236,6 +248,55 @@ const describe = ({ raw, judged }) => raw.timedOut ? 'süre aşıldı'
   : judged.error ? `çalışma hatası: ${judged.error.message}` : 'çalıştı';
 
 const failures = [];
+
+// Deneme alanı: serbest kod, sunucudaki betik kipiyle (üst düzey ifadeler, hazır using'ler) ve arayüzün gösterdiği
+// biçimde (src/lib/playground/result.ts) sınanır.
+const scriptModules = `(window.__s ??= Promise.all([import('/src/lib/exercises/csharpRunner.ts'), import('/src/lib/playground/result.ts')]))`;
+const runScript = (code, locale = 'tr') => evaluate(`${scriptModules}.then(async ([r, p]) =>
+  p.fromCSharp(await r.executeCSharpScript(${JSON.stringify(code)}, '${locale}'), 0, '${locale}'))`);
+const scriptCases = [
+  {
+    name: 'üst düzey await, LINQ ve hazır using\'ler',
+    code: 'var kareler = new[] { 3, 1, 2 }.Select(n => n * n).Order();\nawait Task.Delay(10);\nConsole.WriteLine(string.Join(",", kareler));',
+    expect: (r) => r.status === 'completed' && r.stdout === '1,4,9\n',
+  },
+  {
+    name: 'hata çıktısı ayrı tutulur',
+    code: 'Console.WriteLine("çıktı");\nConsole.Error.WriteLine("uyarı");',
+    expect: (r) => r.status === 'completed' && r.stdout === 'çıktı\n' && r.stderr === 'uyarı',
+  },
+  {
+    name: 'çalışma hatası',
+    code: 'Console.WriteLine("önce");\nint[] dizi = [];\nConsole.WriteLine(dizi[1]);',
+    expect: (r) => r.status === 'runtimeError' && r.stdout === 'önce\n' && /IndexOutOfRangeException/.test(r.stderr),
+  },
+  {
+    name: 'derleme hatasının satırı ve sütunu',
+    code: 'var x = 1;\nConsole.WriteLine(y);',
+    expect: (r) => r.status === 'compileError' && r.diagnostics.some((d) => d.line === 2 && d.column === 19 && /CS0103/.test(d.message)),
+  },
+  {
+    name: 'çıktı sınırı',
+    code: 'for (var i = 0; i < 100_000; i++) Console.WriteLine("satır " + i);',
+    expect: (r) => r.status === 'outputLimit' && r.stdout.endsWith('[çıktı kesildi]'),
+  },
+  {
+    name: 'İngilizce iletiler',
+    locale: 'en',
+    code: 'for (var i = 0; i < 100_000; i++) Console.WriteLine(i);',
+    expect: (r) => r.status === 'outputLimit' && r.stdout.endsWith('[output truncated]'),
+  },
+];
+for (const { name, code, locale, expect } of scriptCases) {
+  const result = await runScript(code, locale);
+  const ok = expect(result);
+  console.log(`${ok ? '✓' : '✗'} deneme alanı › ${name}`);
+  if (!ok) {
+    console.log(`    sonuç: ${JSON.stringify({ ...result, stdout: result.stdout?.slice(-200) })}`);
+    failures.push(`deneme alanı › ${name}`);
+  }
+}
+console.log('');
 for (const { label, exercise, english } of exercises) {
   const problems = [];
   let slowest = 0;
@@ -282,7 +343,7 @@ for (const { label, exercise, english } of exercises) {
   }
 }
 
-console.log(`\n${exercises.length - failures.length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(`\n${exercises.length - failures.filter((f) => !f.startsWith('deneme alanı')).length}/${exercises.length} alıştırma kurala uydu; toplam ${Math.round((Date.now() - started) / 1000)} s`);
 ws.close();
 await shutdownBrowser();
 await server.close();
